@@ -4,6 +4,10 @@ LiteWiki 是受 TiddlyWiki 启发的单html文件文档系统
 
 # LiteWiki 微内核
 
+## 编译创建
+
+将项目中的文件编译生成一个html文件
+
 ## 运行时原理
 
 html 打开后，首先执行位于`<body>`标签的初始化 javascript 脚本：
