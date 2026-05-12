@@ -9,7 +9,6 @@ declare global {
     listComponents(): LiteWikiComponent[]
     getComponent(path: string): LiteWikiComponent | null
     getText(path: string): string | null
-    getJson(path: string): unknown
   }
 
   interface Window {

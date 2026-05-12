@@ -22,7 +22,11 @@ function bootstrapLiteWiki() {
   const imports: Record<string, string> = {}
 
   for (const component of components) {
-    if (component.type === 'application/javascript') {
+    if (
+      component.type === 'application/javascript'
+      || component.type === 'application/json'
+      || component.type === 'text/css; charset=utf-8'
+    ) {
       imports[component.path] = URL.createObjectURL(new Blob([component.text], { type: component.type }))
     }
   }
@@ -37,14 +41,6 @@ function bootstrapLiteWiki() {
     getText(componentPath) {
       const component = componentMap.get(componentPath)
       return component ? component.text : null
-    },
-    getJson(componentPath) {
-      const component = componentMap.get(componentPath)
-      if (!component) {
-        return null
-      }
-
-      return JSON.parse(component.text)
     },
   }
 

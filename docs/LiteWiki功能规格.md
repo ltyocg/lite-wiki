@@ -71,12 +71,14 @@ LiteWiki 在运行时使用统一的虚拟路径，不直接暴露真实磁盘�
 
 - `src/**/*.ts`
 - `src/**/*.json`
+- `src/**/*.css`
 - `src/**/*.txt`
 - `src/**/*.d.ts` 仅用于类型检查，不进入最终 HTML
 
 其中：
 
 - `ts` 文件会被编译为 `js`
+- `css` 文件保持原文本内容，并以 CSS 模块方式在运行时导入
 - `json`、`txt` 文件保持原文本内容
 
 ## 5. 构建流程
@@ -92,18 +94,19 @@ LiteWiki 在运行时使用统一的虚拟路径，不直接暴露真实磁盘�
 
 - `*.ts` -> 同路径、扩展名改为 `.js`
 - `*.json` -> 路径不变
+- `*.css` -> 路径不变
 - `*.txt` -> 路径不变
 
 最终统一加上 `$:/` 前缀。
 
 ### 5.3 编译 TypeScript
 
-`ts` 文件使用 TypeScript 编译为 ES Module JavaScript。
+`ts` 文件使用 `rolldown` 编译为 ES Module JavaScript。
 
 约束：
 
 - 输出模块格式固定为 `ESNext`
-- 不做 bundle
+- 不把整个应用压成单个 JS 文件
 - 不生成 sourcemap
 
 ### 5.4 重写模块路径
@@ -196,14 +199,15 @@ interface LiteWikiRuntime {
   listComponents(): LiteWikiComponent[]
   getComponent(path: string): LiteWikiComponent | null
   getText(path: string): string | null
-  getJson(path: string): unknown
 }
 ```
 
 用途：
 
 - JS 入口模块可读取 `json`、`txt` 资源
-- 资源不需要通过 ESM import 参与浏览器模块解析
+- `txt` 资源通过 `window.LiteWiki.getText()` 读取
+- `css` 资源通过 `import sheet from '$:/foo.css' with { type: 'css' }` 读取
+- `json` 资源通过 `import siteInfo from '$:/content/site.json' with { type: 'json' }` 读取
 
 ### 6.3 为 JS 组件建立 import map
 
@@ -250,7 +254,7 @@ src/
     welcome.txt
     site.json
 scripts/
-  build.mjs
+  build.ts
 dist/
   lite-wiki.html
 ```
@@ -261,7 +265,7 @@ dist/
 
 1. 执行 `pnpm build` 可以生成 `dist/lite-wiki.html`。
 2. 打开该 HTML 后，`$:/main.js` 能成功执行。
-3. `main.ts` 可以通过 `window.LiteWiki.getText()` 或 `getJson()` 读取内嵌资源。
+3. `main.ts` 可以通过 `window.LiteWiki.getText()` 读取文本资源，并通过 `import ... with { type: 'json' }` 读取 JSON 资源。
 4. 源码中的相对模块导入在构建后可以被正确重写并运行。
 5. 构建结果不依赖外部服务器和额外文件。
 

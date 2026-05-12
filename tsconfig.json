@@ -1,16 +1,27 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "baseUrl": ".",
+    "paths": {
+      "$:/*": [
+        "src/*"
+      ]
+    },
+    "resolveJsonModule": true,
+    "allowArbitraryExtensions": true,
+    "ignoreDeprecations": "6.0",
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    "types": ["node"],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
   "include": [
     "boot/**/*.ts",
+    "scripts/**/*.ts",
     "src/**/*.ts",
     "src/**/*.d.ts"
   ]
