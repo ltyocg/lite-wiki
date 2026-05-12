@@ -1,0 +1,1 @@
+LiteWiki MVP 已从单 HTML 文件启动。

@@ -1,15 +1,17 @@
 {
   "compilerOptions": {
-    "target": "esnext",
-    "module": "esnext",
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
     "strict": true,
     "skipLibCheck": true,
+    "noEmit": true,
     "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true,
-    "paths": {
-      "$:/*": [
-        "src/*"
-      ]
-    }
-  }
+    "verbatimModuleSyntax": true
+  },
+  "include": [
+    "boot/**/*.ts",
+    "src/**/*.ts",
+    "src/**/*.d.ts"
+  ]
 }

@@ -1,67 +1,276 @@
-# 简介
+# LiteWiki MVP 技术方案
 
-LiteWiki 是受 TiddlyWiki 启发的单html文件文档系统
+## 1. 目标
 
-# LiteWiki 微内核
+LiteWiki 的目标是提供一个受 TiddlyWiki 启发的单 HTML 文档系统。  
+本阶段只实现一个可运行的 MVP 微内核，验证下面这条最关键的技术链路：
 
-## 编译创建
+1. 项目源码可以被编译为一个独立的 HTML 文件。
+2. HTML 文件可以离线打开并启动应用入口模块。
+3. HTML 文件内部可以携带只读资源，并在运行时按虚拟路径读取。
 
-将项目中的文件编译生成一个html文件，过程如下：
+## 2. 非目标
 
-将src下面的所有`ts`和`tsx`文件编译成`js`，其他类型的文件比如txt、json等保持原样，内容记为`text`；
-文件的所在的路径，通过 tsconfig.json 的路径别名转换为`$:/`开头的路径记为`path`（ts编译后，扩展名要变成js）；
-记录当前文件的类型（以编译后的为准），比如`application/javascript`、`application/json`，记为`type`；
-把上面得到的所有内容组装成一个对象`{text,path,type}`，每个文件一个，然后将所有的文件放到一个数组里，这个数组就是所有的组件数据；
-将数组转换为json字符，作为`.lite-wiki-components-store`元素的内容：`<script class="lite-wiki-components-store" type="application/json">[...]</script>`
+当前 MVP 不解决以下问题：
 
-最后得到一个这样的html：
+- 不支持在浏览器内编辑并写回当前 HTML 文件。
+- 不支持“打开后再另存为即可保留运行态修改”的能力。
+- 不支持 npm 第三方包的裸模块导入，例如 `import x from 'lodash'`。
+- 不支持复杂资源管线，例如图片、CSS 模块、WASM、代码分割。
+- 不把 `tsconfig.json` 的 `paths` 直接作为运行时虚拟文件系统规范。
+- 不强行支持 `tsx`；首版原型只保证 `ts` 模块链路可用。
+
+## 3. 核心术语
+
+### 3.1 源文件
+
+位于 `src/` 目录下的业务源码，以及位于 `boot/` 目录下的引导源码。
+
+### 3.2 组件
+
+每个输入文件在构建后都会被转换为一个组件对象：
+
+```ts
+type LiteWikiComponent = {
+  path: string
+  type: string
+  text: string
+}
+```
+
+字段说明：
+
+- `path`：LiteWiki 虚拟路径，以 `$:/` 开头。
+- `type`：运行时 MIME 类型，例如 `application/javascript`、`application/json`。
+- `text`：文件内容。对于 TypeScript 文件，这里保存编译后的 JavaScript 文本。
+
+### 3.3 组件仓库
+
+所有组件会被序列化为 JSON 数组，并嵌入到 HTML 中：
+
+```html
+<script class="lite-wiki-components-store" type="application/json">[...]</script>
+```
+
+### 3.4 虚拟路径
+
+LiteWiki 在运行时使用统一的虚拟路径，不直接暴露真实磁盘路径。
+
+示例：
+
+- `src/main.ts` -> `$:/main.js`
+- `src/util/add.ts` -> `$:/util/add.js`
+- `src/content/welcome.txt` -> `$:/content/welcome.txt`
+- `src/content/site.json` -> `$:/content/site.json`
+
+虚拟路径规则由 LiteWiki 构建器定义，不依赖 `tsconfig.paths`。
+
+## 4. MVP 输入范围
+
+首版原型支持以下输入类型：
+
+- `src/**/*.ts`
+- `src/**/*.json`
+- `src/**/*.txt`
+- `src/**/*.d.ts` 仅用于类型检查，不进入最终 HTML
+
+其中：
+
+- `ts` 文件会被编译为 `js`
+- `json`、`txt` 文件保持原文本内容
+
+## 5. 构建流程
+
+### 5.1 扫描输入文件
+
+构建器递归扫描 `src/`，收集所有受支持的业务源文件。  
+另外，构建器还会读取 `boot/boot.ts` 作为运行时引导脚本源码。
+
+### 5.2 生成虚拟路径
+
+每个源文件都映射到一个 LiteWiki 虚拟路径：
+
+- `*.ts` -> 同路径、扩展名改为 `.js`
+- `*.json` -> 路径不变
+- `*.txt` -> 路径不变
+
+最终统一加上 `$:/` 前缀。
+
+### 5.3 编译 TypeScript
+
+`ts` 文件使用 TypeScript 编译为 ES Module JavaScript。
+
+约束：
+
+- 输出模块格式固定为 `ESNext`
+- 不做 bundle
+- 不生成 sourcemap
+
+### 5.4 重写模块路径
+
+这是 MVP 的关键步骤。
+
+由于运行时代码会被加载为 `blob:` URL，模块内的相对路径导入不能直接依赖浏览器默认解析规则，因此构建器必须将模块导入统一重写为 LiteWiki 虚拟路径。
+
+例如：
+
+```ts
+import add from './util/add.ts'
+```
+
+重写后变为：
+
+```js
+import add from "$:/util/add.js";
+```
+
+MVP 只支持以下模块引用形式：
+
+- 相对路径导入：`./foo.ts`、`../bar`
+- LiteWiki 虚拟路径导入：`$:/util/add.ts`、`$:/util/add.js`
+
+以下形式在 MVP 中直接判定为构建错误：
+
+- 裸模块导入：`react`、`lodash`
+- 指向 `json`、`txt` 的 ESM 导入
+- 无法解析到 `src/` 内部模块的导入
+
+### 5.5 组装组件仓库
+
+每个文件都被转换为组件对象：
+
+```json
+{
+  "path": "$:/main.js",
+  "type": "application/javascript",
+  "text": "..."
+}
+```
+
+所有组件组成数组后嵌入 HTML。
+
+### 5.6 生成 HTML 外壳
+
+构建输出为一个 HTML 文件，包含两部分：
+
+1. 组件仓库脚本
+2. 运行时启动脚本
+
+其中：
+
+- `src/` 中的文件会进入组件仓库
+- `boot/boot.ts` 不进入组件仓库，而是会被编译后直接内联到最终 HTML 的启动脚本位置
+
+HTML 结构如下：
 
 ```html
 <!DOCTYPE html>
 <html lang="zh">
 <head>
   <meta charset="UTF-8">
-  <title>Title</title>
+  <title>LiteWiki MVP</title>
 </head>
 <body>
-<script class="lite-wiki-components-store" type="application/json">
-<!--LiteWiki 的所有组件数据（数组格式）->
-</script>
-<script type="module">
-const components = JSON.parse(document.querySelector('script.lite-wiki-components-store[type="application/json"]').textContent)
-const imports = buildImports(components)
-appendImportmap({imports})
-const scriptElement = document.createElement('script')
-scriptElement.type = 'module'
-scriptElement.src = imports['$:/main.js']
-document.body.appendChild(scriptElement)
-
-function buildImports(components) {
-  const imports = {}
-  components
-      .filter(o => o.type === 'application/javascript')
-      .forEach(component => {
-        imports[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
-      })
-  return imports
-}
-
-function appendImportmap(children) {
-  const scriptElement = document.createElement('script')
-  scriptElement.type = 'importmap'
-  scriptElement.text = JSON.stringify(children)
-  document.head.appendChild(scriptElement)
-  // importmap元素被加载后要移除掉，是为了保证html被浏览器另存为之后仍然能正常运行
-  scriptElement.remove()
-}
-</script>
+  <script class="lite-wiki-components-store" type="application/json">[...]</script>
+  <script type="module">
+    // 由 boot/boot.ts 编译后内联得到的启动脚本
+  </script>
 </body>
 </html>
 ```
 
-## 运行时原理
+## 6. 运行时设计
 
-html 打开后，首先执行位于`<body>`标签的初始化 javascript 脚本
+HTML 打开后，`boot/boot.ts` 编译得到的启动脚本执行以下步骤：
 
-首先创建一个importmap
-然后将`$:/main.js`作为`script`元素放入document，作为执行入口
+### 6.1 读取组件仓库
+
+从 `.lite-wiki-components-store` 中读取 JSON，并建立内存索引。
+
+### 6.2 暴露 LiteWiki 只读 API
+
+运行时向 `window` 暴露一个最小只读接口：
+
+```ts
+interface LiteWikiRuntime {
+  listComponents(): LiteWikiComponent[]
+  getComponent(path: string): LiteWikiComponent | null
+  getText(path: string): string | null
+  getJson(path: string): unknown
+}
+```
+
+用途：
+
+- JS 入口模块可读取 `json`、`txt` 资源
+- 资源不需要通过 ESM import 参与浏览器模块解析
+
+### 6.3 为 JS 组件建立 import map
+
+所有 `application/javascript` 组件都会被转换为 `Blob URL`，并放入 `import map`：
+
+```js
+{
+  imports: {
+    "$:/main.js": "blob:...",
+    "$:/util/add.js": "blob:..."
+  }
+}
+```
+
+### 6.4 启动入口模块
+
+运行时查找 `$:/main.js` 对应的 `Blob URL`，并通过 `<script type="module">` 启动它。
+
+如果入口不存在，页面直接报错。
+
+## 7. 浏览器要求
+
+MVP 依赖以下浏览器能力：
+
+- ES Module
+- Import Map
+- `Blob`
+- `URL.createObjectURL`
+
+因此目标环境是现代 Chromium 浏览器，其他浏览器兼容性后续再评估。
+
+## 8. 原型目录约定
+
+原型阶段推荐使用如下目录结构：
+
+```text
+boot/
+  boot.ts
+src/
+  main.ts
+  util/
+    add.ts
+  content/
+    welcome.txt
+    site.json
+scripts/
+  build.mjs
+dist/
+  lite-wiki.html
+```
+
+## 9. MVP 验收标准
+
+满足以下条件即可认为 MVP 原型成立：
+
+1. 执行 `pnpm build` 可以生成 `dist/lite-wiki.html`。
+2. 打开该 HTML 后，`$:/main.js` 能成功执行。
+3. `main.ts` 可以通过 `window.LiteWiki.getText()` 或 `getJson()` 读取内嵌资源。
+4. 源码中的相对模块导入在构建后可以被正确重写并运行。
+5. 构建结果不依赖外部服务器和额外文件。
+
+## 10. 后续迭代建议
+
+MVP 跑通后，下一阶段建议按下面顺序推进：
+
+1. 支持 `tsx` 与可配置 JSX 运行时。
+2. 支持更多资源类型，例如 `md`、`html`、`css`、图片。
+3. 提供更正式的模块解析规则与别名配置。
+4. 设计页面内编辑模型和保存策略。
+5. 评估是否需要增量更新、组件索引和压缩策略。
