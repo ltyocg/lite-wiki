@@ -6,6 +6,7 @@ import {collectModuleEntries, collectResourceFiles} from './lib/collect.ts'
 import {buildHtml} from './lib/html.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
+import {collectVendorEntries, createVendorImportAliases, getVendorExternalSpecifiers, vendorChunkDirectory} from './lib/vendor.ts'
 
 const rootDir = process.cwd()
 const srcDir = path.join(rootDir, 'src')
@@ -18,20 +19,36 @@ const resourceTypes = new Map<string, string>([
   ['.css', 'text/css'],
   ['.txt', 'text/plain']
 ])
+const vendorEntries = collectVendorEntries(rootDir)
+const importAliases = createVendorImportAliases()
 const {moduleComponents, bootScript} = await buildCodeArtifacts({
   bootFile,
+  chunkDirectory: '_chunks',
   distDir,
   entries: await collectModuleEntries(srcDir),
+  external: getVendorExternalSpecifiers(),
+  plugins: [createLiteWikiBuildPlugin(srcDir)],
+  rootDir
+})
+const {moduleComponents: vendorComponents} = await buildCodeArtifacts({
+  chunkDirectory: vendorChunkDirectory,
+  distDir,
+  entries: vendorEntries,
+  external: [],
   plugins: [createLiteWikiBuildPlugin(srcDir)],
   rootDir
 })
 const resourceComponents = await buildResourceComponents(await collectResourceFiles(srcDir, resourceTypes), srcDir, resourceTypes)
-const components = [...moduleComponents, ...resourceComponents].sort((a, b) => a.path.localeCompare(b.path))
+if (!bootScript) {
+  throw new Error('无法生成 boot 脚本。')
+}
+
+const components = [...moduleComponents, ...vendorComponents, ...resourceComponents].sort((a, b) => a.path.localeCompare(b.path))
 
 assertNoDuplicateVirtualPaths(components.map((component) => component.path))
 
 await fs.mkdir(distDir, {recursive: true})
-await fs.writeFile(outputFile, buildHtml(components, bootScript), 'utf8')
+await fs.writeFile(outputFile, buildHtml(components, bootScript, importAliases), 'utf8')
 
 console.log(`生成完成: ${outputFile}`)
 console.log(`组件数量: ${components.length}`)

@@ -3,32 +3,41 @@ import {sourceUrlForChunk, toVirtualPath} from './paths.ts'
 import type {LiteWikiComponent, ModuleEntry} from './types.ts'
 
 export async function buildCodeArtifacts(options: {
-  bootFile: string
+  bootFile?: string
+  chunkDirectory: string
   distDir: string
   entries: ModuleEntry[]
+  external: string[]
   plugins: Plugin[]
   rootDir: string
 }): Promise<{
-  bootScript: string
+  bootScript: string | null
   moduleComponents: LiteWikiComponent[]
 }> {
-  const { bootFile, distDir, entries, plugins, rootDir } = options
+  const { bootFile, chunkDirectory, distDir, entries, external, plugins, rootDir } = options
   const input = Object.fromEntries([
     ...entries.map((entry) => [entry.name, entry.absolutePath]),
-    ['boot/boot', bootFile],
+    ...(bootFile ? [['boot/boot', bootFile]] : []),
   ])
 
   const result = await build({
     input,
     cwd: rootDir,
+    external,
     write: false,
     platform: 'browser',
     plugins,
+    transform: {
+      define: {
+        'process.env.NODE_ENV': "'production'",
+      },
+    },
     output: {
       format: 'es',
       dir: distDir,
       entryFileNames: '[name].js',
-      chunkFileNames: '_chunks/[name]-[hash].js',
+      chunkFileNames: `${chunkDirectory}/[name]-[hash].js`,
+      minify: true,
       sourcemap: false,
       postFooter: (chunk) => `\n//# sourceURL=${sourceUrlForChunk(chunk.fileName)}\n`,
     },
@@ -42,7 +51,7 @@ export async function buildCodeArtifacts(options: {
       continue
     }
 
-    if (output.fileName === 'boot/boot.js') {
+    if (bootFile && output.fileName === 'boot/boot.js') {
       bootScript = output.code.trim()
       continue
     }
@@ -54,7 +63,7 @@ export async function buildCodeArtifacts(options: {
     })
   }
 
-  if (!bootScript) {
+  if (bootFile && !bootScript) {
     throw new Error('无法生成 boot 脚本。')
   }
 

@@ -4,6 +4,8 @@ export type LiteWikiComponent = {
   text: string
 }
 
+export type LiteWikiImportAliases = Record<string, string>
+
 export type ModuleEntry = {
   absolutePath: string
   name: string

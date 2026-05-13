@@ -5,7 +5,7 @@ export function normalizePath(filePath: string): string {
 }
 
 export function toVirtualPath(relativePath: string): string {
-  return `$:/${normalizePath(relativePath).replace(/\.ts$/, '.js')}`
+  return `$:/${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
 }
 
 export function sourceUrlForChunk(fileName: string): string {

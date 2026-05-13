@@ -3,6 +3,8 @@
     "target": "ESNext",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
     "baseUrl": ".",
     "paths": {
       "#lite-wiki": [
@@ -21,13 +23,16 @@
     "types": [
       "node"
     ],
+    "allowSyntheticDefaultImports": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
   "include": [
     "boot/**/*.ts",
+    "boot/**/*.tsx",
     "scripts/**/*.ts",
     "src/**/*.ts",
+    "src/**/*.tsx",
     "src/**/*.d.ts"
   ]
 }

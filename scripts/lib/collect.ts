@@ -4,10 +4,10 @@ import {normalizePath} from './paths.ts'
 import type {ModuleEntry} from './types.ts'
 
 export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[]> {
-  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts']))
+  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']))
   return absolutePaths.map((absolutePath) => ({
     absolutePath,
-    name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.ts$/, ''),
+    name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),
   }))
 }
 

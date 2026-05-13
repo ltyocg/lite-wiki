@@ -3,6 +3,7 @@ import type {LiteWikiComponent} from '#lite-wiki'
 const entryVirtualPath = '$:/main.js'
 const runtimeVirtualPath = '#lite-wiki'
 const componentsStoreSelector = 'script.lite-wiki-components-store[type="application/json"]'
+const importAliasesStoreSelector = 'script.lite-wiki-import-aliases[type="application/json"]'
 
 try {
   bootstrapLiteWiki()
@@ -18,13 +19,25 @@ try {
 function bootstrapLiteWiki() {
   const storeElement = document.querySelector(componentsStoreSelector)
   if (!storeElement) throw new Error('未找到 LiteWiki 组件仓库。')
+  const aliasesStoreElement = document.querySelector(importAliasesStoreSelector)
+  if (!aliasesStoreElement) throw new Error('未找到 LiteWiki import 别名仓库。')
   const components = JSON.parse(storeElement.textContent ?? '[]') as LiteWikiComponent[]
+  const importAliases = JSON.parse(aliasesStoreElement.textContent ?? '{}') as Record<string, string>
   const imports: Record<string, string> = {}
   for (const component of components)
     if (component.type === 'application/javascript' || component.type === 'application/json' || component.type === 'text/css')
       imports[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
 
   imports[runtimeVirtualPath] = createRuntimeModuleUrl()
+
+  for (const [specifier, componentPath] of Object.entries(importAliases)) {
+    const targetUrl = imports[componentPath]
+    if (!targetUrl) {
+      throw new Error(`未找到 import 别名 ${specifier} 对应的组件 ${componentPath}`)
+    }
+
+    imports[specifier] = targetUrl
+  }
 
   const importMapElement = document.createElement('script')
   importMapElement.type = 'importmap'
