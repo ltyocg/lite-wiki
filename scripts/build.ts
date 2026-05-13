@@ -15,25 +15,22 @@ const outputFile = path.join(distDir, 'lite-wiki.html')
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
-  ['.css', 'text/css; charset=utf-8'],
-  ['.txt', 'text/plain; charset=utf-8'],
+  ['.css', 'text/css'],
+  ['.txt', 'text/plain']
 ])
-const rolldownPlugins = [createLiteWikiBuildPlugin(srcDir)]
-
-const moduleEntries = await collectModuleEntries(srcDir)
-const { moduleComponents, bootScript } = await buildCodeArtifacts({
+const {moduleComponents, bootScript} = await buildCodeArtifacts({
   bootFile,
   distDir,
-  entries: moduleEntries,
-  plugins: rolldownPlugins,
-  rootDir,
+  entries: await collectModuleEntries(srcDir),
+  plugins: [createLiteWikiBuildPlugin(srcDir)],
+  rootDir
 })
 const resourceComponents = await buildResourceComponents(await collectResourceFiles(srcDir, resourceTypes), srcDir, resourceTypes)
 const components = [...moduleComponents, ...resourceComponents].sort((a, b) => a.path.localeCompare(b.path))
 
 assertNoDuplicateVirtualPaths(components.map((component) => component.path))
 
-await fs.mkdir(distDir, { recursive: true })
+await fs.mkdir(distDir, {recursive: true})
 await fs.writeFile(outputFile, buildHtml(components, bootScript), 'utf8')
 
 console.log(`生成完成: ${outputFile}`)

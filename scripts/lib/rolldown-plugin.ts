@@ -7,6 +7,10 @@ export function createLiteWikiBuildPlugin(srcDir: string): Plugin {
   return {
     name: 'lite-wiki-build',
     resolveId(source, importer) {
+      if (source === '#lite-wiki') {
+        return { id: source, external: true }
+      }
+
       if (importer && (source.startsWith('./') || source.startsWith('../'))) {
         const extension = path.posix.extname(source)
         if (extension === '.css' || extension === '.json') {

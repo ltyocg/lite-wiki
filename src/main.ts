@@ -1,11 +1,12 @@
+import LiteWiki from '#lite-wiki'
 import appStyles from '$:/content/app.css' with {type: 'css'}
 import siteInfo from '$:/content/site.json' with {type: 'json'}
 import add from '$:/util/add.ts'
 
 const sum = add(1, 2)
-const welcomeText = window.LiteWiki.getText('$:/content/welcome.txt') ?? 'LiteWiki'
+const welcomeText = LiteWiki.getText('$:/content/welcome.txt') ?? 'LiteWiki'
 const typedSiteInfo = siteInfo as { title?: string; mode?: string } | null
-const componentPaths = window.LiteWiki.listComponents().map((component) => component.path)
+const componentPaths = LiteWiki.listComponents().map((component) => component.path)
 
 document.adoptedStyleSheets = [...document.adoptedStyleSheets, appStyles]
 

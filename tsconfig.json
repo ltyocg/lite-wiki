@@ -5,17 +5,22 @@
     "moduleResolution": "Bundler",
     "baseUrl": ".",
     "paths": {
+      "#lite-wiki": [
+        "src/lite-wiki-runtime.d.ts"
+      ],
       "$:/*": [
         "src/*"
       ]
     },
     "resolveJsonModule": true,
     "allowArbitraryExtensions": true,
-    "ignoreDeprecations": "6.0",
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"],
+    "ignoreDeprecations": "6.0",
+    "types": [
+      "node"
+    ],
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
