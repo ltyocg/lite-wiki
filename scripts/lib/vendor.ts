@@ -1,9 +1,10 @@
 import path from 'node:path'
 import {toVirtualPath} from './paths.ts'
-import type {LiteWikiImportAliases, ModuleEntry} from './types.ts'
+import type {LiteWikiComponent, LiteWikiImportAliases, ModuleEntry} from './types.ts'
 
 export const vendorNamespace = '_deps'
 export const vendorChunkDirectory = `${vendorNamespace}/chunks`
+export const importMapVirtualPath = toVirtualPath(`${vendorNamespace}/importmap.json`)
 
 const reactVendors = [
   {specifier: 'react', entryName: `${vendorNamespace}/react`, sourceFile: 'scripts/vendor/react.ts'},
@@ -26,4 +27,12 @@ export function createVendorImportAliases(): LiteWikiImportAliases {
   return Object.fromEntries(
     reactVendors.map((vendor) => [vendor.specifier, toVirtualPath(`${vendor.entryName}.js`)]),
   )
+}
+
+export function createImportMapComponent(importAliases: LiteWikiImportAliases): LiteWikiComponent {
+  return {
+    path: importMapVirtualPath,
+    type: 'application/json',
+    text: JSON.stringify(importAliases),
+  }
 }

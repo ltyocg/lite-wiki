@@ -1,0 +1,9 @@
+{
+  "id": "demo-clock",
+  "name": "Demo Clock",
+  "version": "0.1.0",
+  "entry": "$:/plugins/demo-clock/index.js",
+  "dependsOn": [],
+  "activatesOn": ["startup"],
+  "description": "LiteWiki 插件系统的示例插件，展示最小清单结构。"
+}

@@ -6,7 +6,7 @@ import {collectModuleEntries, collectResourceFiles} from './lib/collect.ts'
 import {buildHtml} from './lib/html.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
-import {collectVendorEntries, createVendorImportAliases, getVendorExternalSpecifiers, vendorChunkDirectory} from './lib/vendor.ts'
+import {collectVendorEntries, createImportMapComponent, createVendorImportAliases, getVendorExternalSpecifiers, vendorChunkDirectory} from './lib/vendor.ts'
 
 const rootDir = process.cwd()
 const srcDir = path.join(rootDir, 'src')
@@ -43,12 +43,17 @@ if (!bootScript) {
   throw new Error('无法生成 boot 脚本。')
 }
 
-const components = [...moduleComponents, ...vendorComponents, ...resourceComponents].sort((a, b) => a.path.localeCompare(b.path))
+const components = [
+  ...moduleComponents,
+  ...vendorComponents,
+  ...resourceComponents,
+  createImportMapComponent(importAliases),
+].sort((a, b) => a.path.localeCompare(b.path))
 
 assertNoDuplicateVirtualPaths(components.map((component) => component.path))
 
 await fs.mkdir(distDir, {recursive: true})
-await fs.writeFile(outputFile, buildHtml(components, bootScript, importAliases), 'utf8')
+await fs.writeFile(outputFile, buildHtml(components, bootScript), 'utf8')
 
 console.log(`生成完成: ${outputFile}`)
 console.log(`组件数量: ${components.length}`)
