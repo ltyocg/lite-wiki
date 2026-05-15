@@ -1,0 +1,8 @@
+{
+  "id": "lite-wiki-react",
+  "name": "LiteWiki React Renderer",
+  "version": "0.1.0",
+  "entry": "$:/plugins/lite-wiki-react/index.js",
+  "activatesOn": ["startup"],
+  "vendors": ["react", "react/jsx-runtime", "react-dom/client"]
+}

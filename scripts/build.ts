@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import {assertNoDuplicateVirtualPaths} from './lib/checks.ts'
 import {buildCodeArtifacts} from './lib/code-artifacts.ts'
-import {collectModuleEntries, collectResourceFiles} from './lib/collect.ts'
+import {collectModuleEntries, collectPluginManifests, collectResourceFiles} from './lib/collect.ts'
 import {buildHtml} from './lib/html.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
@@ -19,14 +19,17 @@ const resourceTypes = new Map<string, string>([
   ['.css', 'text/css'],
   ['.txt', 'text/plain']
 ])
-const vendorEntries = collectVendorEntries(rootDir)
-const importAliases = createVendorImportAliases()
+
+const plugins = await collectPluginManifests(srcDir)
+const vendorEntries = collectVendorEntries(plugins)
+const importAliases = createVendorImportAliases(plugins)
+
 const {moduleComponents, bootScript} = await buildCodeArtifacts({
   bootFile,
   chunkDirectory: '_chunks',
   distDir,
   entries: await collectModuleEntries(srcDir),
-  external: getVendorExternalSpecifiers(),
+  external: getVendorExternalSpecifiers(plugins),
   plugins: [createLiteWikiBuildPlugin(srcDir)],
   rootDir
 })
@@ -57,3 +60,4 @@ await fs.writeFile(outputFile, buildHtml(components, bootScript), 'utf8')
 
 console.log(`生成完成: ${outputFile}`)
 console.log(`组件数量: ${components.length}`)
+console.log(`发现插件: ${plugins.map((p) => p.id).join(', ') || '(无)'}`)

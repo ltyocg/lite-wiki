@@ -10,3 +10,9 @@ export type ModuleEntry = {
   absolutePath: string
   name: string
 }
+
+export type DiscoveredPlugin = {
+  id: string
+  dir: string
+  vendors?: string[]
+}
