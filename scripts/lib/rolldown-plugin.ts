@@ -43,12 +43,8 @@ export function createLiteWikiBuildPlugin(srcDir: string): Plugin {
     load(id) {
       if (id.startsWith(virtualVendorPrefix)) {
         const specifier = id.slice(virtualVendorPrefix.length)
-        const mod = require(specifier)
-        const keys = Object.keys(mod)
-        return `import mod from '${specifier}';
-const { ${keys.join(', ')} } = mod;
-export { ${keys.join(', ')} };
-export default mod;`
+        const keys = Object.keys(require(specifier))
+        return `export { ${keys.join(', ')} } from '${specifier}';`
       }
       return null
     },
