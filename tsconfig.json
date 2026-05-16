@@ -8,7 +8,7 @@
     "baseUrl": ".",
     "paths": {
       "#lite-wiki": [
-        "src/lite-wiki-runtime.d.ts"
+        "boot/runtime-module.ts"
       ],
       "$:/*": [
         "src/*"

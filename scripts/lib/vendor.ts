@@ -15,6 +15,7 @@ import type {
 export const dependencyChunkDirectory = 'chunks'
 export const virtualVendorPrefix = 'virtual:vendor:'
 const dependencyPrefix = '@vendor/'
+const runtimePrefix = '@runtime/'
 const dependencyPackageDirectory = 'packages'
 
 type VirtualVendorRequest = {
@@ -104,7 +105,7 @@ export function parseVirtualVendorId(id: string): VirtualVendorRequest | null {
 }
 
 export function isDependencyPath(specifier: string): boolean {
-  return specifier.startsWith(dependencyPrefix)
+  return specifier.startsWith(dependencyPrefix) || specifier.startsWith(runtimePrefix)
 }
 
 function resolveVendorModulePath(pluginRequire: NodeRequire, pluginId: string, specifier: string): string {

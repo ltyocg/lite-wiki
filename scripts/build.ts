@@ -4,7 +4,7 @@ import {assertNoDuplicateVirtualPaths} from './lib/checks.ts'
 import {buildCodeArtifacts} from './lib/code-artifacts.ts'
 import {collectModuleEntries, collectPluginManifests, collectResourceFiles} from './lib/collect.ts'
 import {buildHtml} from './lib/html.ts'
-import {toDependencyPath} from './lib/paths.ts'
+import {toDependencyPath, toRuntimePath} from './lib/paths.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
 import {collectVendorBuildPlan, createDependencyStore, dependencyChunkDirectory, getVendorExternalSpecifiers} from './lib/vendor.ts'
@@ -13,6 +13,7 @@ import type {LiteWikiComponent, LiteWikiDependencyModule} from './lib/types.ts'
 const rootDir = process.cwd()
 const srcDir = path.join(rootDir, 'src')
 const bootFile = path.join(rootDir, 'boot', 'boot.ts')
+const runtimeModuleFile = path.join(rootDir, 'boot', 'runtime-module.ts')
 const distDir = path.join(rootDir, 'dist')
 const outputFile = path.join(distDir, 'lite-wiki.html')
 
@@ -43,6 +44,15 @@ const {moduleComponents: dependencyModules} = await buildCodeArtifacts({
   plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
   rootDir
 })
+const {moduleComponents: runtimeModules} = await buildCodeArtifacts({
+  chunkDirectory: 'chunks',
+  distDir,
+  entries: [{absolutePath: runtimeModuleFile, name: 'lite-wiki'}],
+  external: [],
+  pathMapper: toRuntimePath,
+  plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
+  rootDir
+})
 const resourceComponents = await buildResourceComponents(await collectResourceFiles(srcDir, resourceTypes), srcDir, resourceTypes)
 if (!bootScript) {
   throw new Error('无法生成 boot 脚本。')
@@ -55,7 +65,10 @@ const components = [
 const dependencyStore = createDependencyStore(
   plugins,
   moduleComponents as LiteWikiComponent[],
-  dependencyModules as LiteWikiDependencyModule[],
+  [
+    ...(runtimeModules as LiteWikiDependencyModule[]),
+    ...(dependencyModules as LiteWikiDependencyModule[]),
+  ],
   vendorBuildPlan.pluginImports,
 )
 

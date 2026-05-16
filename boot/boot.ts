@@ -1,10 +1,10 @@
 import type {LiteWikiComponent, LiteWikiPluginContext, LiteWikiPluginManifest, LiteWikiPluginModule, LiteWikiPluginRecord, LiteWikiRuntime} from '#lite-wiki'
+import {runtimeModulePath, runtimeStateKeyDescription} from './runtime-state.ts'
 
 const entryVirtualPath = '$:/main.js'
 const pluginManifestDirectory = '$:/plugins/'
 const pluginManifestFileName = '/plugin.json'
 const runtimeVirtualPath = '#lite-wiki'
-const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 const componentsStoreSelector = 'script.lite-wiki-components-store[type="application/json"]'
 const dependenciesStoreSelector = 'script.lite-wiki-dependencies-store[type="application/json"]'
 
@@ -53,7 +53,12 @@ async function bootstrapLiteWiki() {
   for (const [componentPath, componentUrl] of Object.entries(componentUrls))
     imports[componentPath] = componentUrl
 
-  imports[runtimeVirtualPath] = createRuntimeModuleUrl()
+  const runtimeModuleUrl = dependencyUrls[runtimeModulePath]
+  if (!runtimeModuleUrl) {
+    throw new Error(`未找到 LiteWiki 运行时模块 ${runtimeModulePath}`)
+  }
+
+  imports[runtimeVirtualPath] = runtimeModuleUrl
 
   for (const [specifier, modulePath] of Object.entries(dependencyStore.importMap?.imports ?? {})) {
     const targetUrl = resolveModuleUrl(modulePath, componentUrls, dependencyUrls)
@@ -291,56 +296,7 @@ function createPluginLogger(pluginId: string): Pick<Console, 'info' | 'warn' | '
 }
 
 function setRuntimeState(runtimeState: LiteWikiRuntimeState) {
-  ;(globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] = runtimeState
-}
-
-function createRuntimeModuleUrl(): string {
-  const runtimeModuleSource = `
-const runtimeState = globalThis[Symbol.for(${JSON.stringify(runtimeStateKeyDescription)})]
-if (!runtimeState) throw new Error('未找到 LiteWiki 运行时状态。')
-
-function clonePluginManifest(manifest) {
-  return {
-    ...manifest,
-    dependsOn: manifest.dependsOn ? [...manifest.dependsOn] : [],
-    activatesOn: manifest.activatesOn ? [...manifest.activatesOn] : [],
-    runtimeDependencies: manifest.runtimeDependencies ? [...manifest.runtimeDependencies] : [],
-  }
-}
-
-function clonePluginRecord(plugin) {
-  return {
-    manifest: clonePluginManifest(plugin.manifest),
-    manifestPath: plugin.manifestPath,
-    status: plugin.status,
-    error: plugin.error,
-  }
-}
-
-const LiteWiki = {
-  listComponents() {
-    return [...runtimeState.components]
-  },
-  getComponent(componentPath) {
-    return runtimeState.componentMap.get(componentPath) ?? null
-  },
-  getText(componentPath) {
-    const component = runtimeState.componentMap.get(componentPath)
-    return component ? component.text : null
-  },
-  listPlugins() {
-    return runtimeState.plugins.map(clonePluginRecord)
-  },
-  getPlugin(pluginId) {
-    const plugin = runtimeState.plugins.find((candidate) => candidate.manifest.id === pluginId)
-    return plugin ? clonePluginRecord(plugin) : null
-  }
-}
-
-export default LiteWiki
-`.trim()
-
-  return URL.createObjectURL(new Blob([runtimeModuleSource], {type: 'application/javascript'}))
+  (globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] = runtimeState
 }
 
 function renderBootstrapError(error: unknown) {
