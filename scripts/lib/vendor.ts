@@ -5,7 +5,7 @@ import ts from 'typescript'
 import {normalizePath, toDependencyPath} from './paths.ts'
 import type {
   DiscoveredPlugin,
-  LiteWikiDependencyModule,
+  LiteWikiComponent,
   LiteWikiDependencyStore,
   LiteWikiImportAliases,
   LiteWikiImportScopes,
@@ -79,8 +79,8 @@ export function collectVendorBuildPlan(plugins: DiscoveredPlugin[]): VendorBuild
 
 export function createDependencyStore(
   plugins: DiscoveredPlugin[],
-  moduleComponents: LiteWikiDependencyModule[],
-  dependencyModules: LiteWikiDependencyModule[],
+  moduleComponents: LiteWikiComponent[],
+  dependencyModules: LiteWikiComponent[],
   pluginImports: Record<string, LiteWikiImportAliases>,
 ): LiteWikiDependencyStore {
   const scopes: LiteWikiImportScopes = {}
@@ -135,7 +135,7 @@ function createVendorBundleSlug(specifier: string, resolvedPath: string): string
 function createPluginDependencyScopes(
   scopes: LiteWikiImportScopes,
   plugins: DiscoveredPlugin[],
-  moduleComponents: LiteWikiDependencyModule[],
+  moduleComponents: LiteWikiComponent[],
   pluginImports: Record<string, LiteWikiImportAliases>,
 ): void {
   for (const plugin of plugins) {
@@ -156,7 +156,7 @@ function createPluginDependencyScopes(
 
 function createPrivateDependencyScopes(
   scopes: LiteWikiImportScopes,
-  dependencyModules: LiteWikiDependencyModule[],
+  dependencyModules: LiteWikiComponent[],
 ): void {
   for (const module of dependencyModules) {
     if (module.type !== 'application/javascript') {

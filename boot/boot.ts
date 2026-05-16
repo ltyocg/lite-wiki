@@ -1,5 +1,15 @@
-import type {LiteWikiComponent, LiteWikiPluginContext, LiteWikiPluginManifest, LiteWikiPluginModule, LiteWikiPluginRecord, LiteWikiRuntime} from '#lite-wiki'
-import {runtimeModulePath, runtimeStateKeyDescription} from './runtime-state.ts'
+import {
+  clonePluginManifest,
+  createRuntimeApi,
+  runtimeModulePath,
+  runtimeStateKeyDescription,
+  type LiteWikiComponent,
+  type LiteWikiPluginContext,
+  type LiteWikiPluginManifest,
+  type LiteWikiPluginModule,
+  type LiteWikiPluginRecord,
+  type LiteWikiRuntimeState,
+} from './runtime-common.ts'
 
 const entryVirtualPath = '$:/main.js'
 const pluginManifestDirectory = '$:/plugins/'
@@ -8,14 +18,7 @@ const runtimeVirtualPath = '#lite-wiki'
 const componentsStoreSelector = 'script.lite-wiki-components-store[type="application/json"]'
 const dependenciesStoreSelector = 'script.lite-wiki-dependencies-store[type="application/json"]'
 
-type LiteWikiRuntimeState = {
-  components: LiteWikiComponent[]
-  componentMap: Map<string, LiteWikiComponent>
-  plugins: LiteWikiPluginRecord[]
-}
-
 type LiteWikiImportMapData = {
-  imports?: Record<string, string>
   scopes?: Record<string, Record<string, string>>
 }
 
@@ -59,15 +62,6 @@ async function bootstrapLiteWiki() {
   }
 
   imports[runtimeVirtualPath] = runtimeModuleUrl
-
-  for (const [specifier, modulePath] of Object.entries(dependencyStore.importMap?.imports ?? {})) {
-    const targetUrl = resolveModuleUrl(modulePath, componentUrls, dependencyUrls)
-    if (!targetUrl) {
-      throw new Error(`未找到 import 别名 ${specifier} 对应的模块 ${modulePath}`)
-    }
-
-    imports[specifier] = targetUrl
-  }
 
   for (const [scopePath, scopedAliases] of Object.entries(dependencyStore.importMap?.scopes ?? {})) {
     const scopeUrl = resolveModuleUrl(scopePath, componentUrls, dependencyUrls)
@@ -239,46 +233,6 @@ function resolveStartupPluginOrder(plugins: LiteWikiPluginRecord[]): LiteWikiPlu
   }
 
   return orderedPlugins
-}
-
-function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRuntime {
-  return {
-    listComponents() {
-      return [...runtimeState.components]
-    },
-    getComponent(componentPath) {
-      return runtimeState.componentMap.get(componentPath) ?? null
-    },
-    getText(componentPath) {
-      const component = runtimeState.componentMap.get(componentPath)
-      return component ? component.text : null
-    },
-    listPlugins() {
-      return runtimeState.plugins.map(clonePluginRecord)
-    },
-    getPlugin(pluginId) {
-      const plugin = runtimeState.plugins.find((candidate) => candidate.manifest.id === pluginId)
-      return plugin ? clonePluginRecord(plugin) : null
-    },
-  }
-}
-
-function clonePluginRecord(plugin: LiteWikiPluginRecord): LiteWikiPluginRecord {
-  return {
-    manifest: clonePluginManifest(plugin.manifest),
-    manifestPath: plugin.manifestPath,
-    status: plugin.status,
-    error: plugin.error,
-  }
-}
-
-function clonePluginManifest(manifest: LiteWikiPluginManifest): LiteWikiPluginManifest {
-  return {
-    ...manifest,
-    dependsOn: manifest.dependsOn ? [...manifest.dependsOn] : [],
-    activatesOn: manifest.activatesOn ? [...manifest.activatesOn] : [],
-    runtimeDependencies: manifest.runtimeDependencies ? [...manifest.runtimeDependencies] : [],
-  }
 }
 
 function createPluginLogger(pluginId: string): Pick<Console, 'info' | 'warn' | 'error'> {

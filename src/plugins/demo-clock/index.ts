@@ -12,6 +12,4 @@ const DemoClockPlugin: LiteWikiPluginModule = {
 }
 
 export const plugin = DemoClockPlugin
-export const pluginId = manifest.id
-export const pluginReadmePath = '$:/plugins/demo-clock/readme.txt'
 export default DemoClockPlugin

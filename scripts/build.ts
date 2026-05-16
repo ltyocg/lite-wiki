@@ -8,7 +8,7 @@ import {toDependencyPath, toRuntimePath} from './lib/paths.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
 import {collectVendorBuildPlan, createDependencyStore, dependencyChunkDirectory, getVendorExternalSpecifiers} from './lib/vendor.ts'
-import type {LiteWikiComponent, LiteWikiDependencyModule} from './lib/types.ts'
+import type {LiteWikiComponent} from './lib/types.ts'
 
 const rootDir = process.cwd()
 const srcDir = path.join(rootDir, 'src')
@@ -66,8 +66,8 @@ const dependencyStore = createDependencyStore(
   plugins,
   moduleComponents as LiteWikiComponent[],
   [
-    ...(runtimeModules as LiteWikiDependencyModule[]),
-    ...(dependencyModules as LiteWikiDependencyModule[]),
+    ...(runtimeModules as LiteWikiComponent[]),
+    ...(dependencyModules as LiteWikiComponent[]),
   ],
   vendorBuildPlan.pluginImports,
 )

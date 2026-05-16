@@ -40,11 +40,7 @@ type LiteWikiComponent = {
 插件声明的运行时依赖不会进入组件仓库，而是进入独立的依赖仓库：
 
 ```ts
-type LiteWikiDependencyModule = {
-  path: string
-  type: string
-  text: string
-}
+type LiteWikiDependencyModule = LiteWikiComponent
 ```
 
 - `path` 以 `@vendor/` 开头。

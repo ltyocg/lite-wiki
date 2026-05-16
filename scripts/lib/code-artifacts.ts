@@ -1,6 +1,6 @@
 import {build, type Plugin} from 'rolldown'
 import {sourceUrlForChunk, toVirtualPath} from './paths.ts'
-import type {LiteWikiComponent, LiteWikiDependencyModule, ModuleEntry} from './types.ts'
+import type {LiteWikiComponent, ModuleEntry} from './types.ts'
 
 export async function buildCodeArtifacts(options: {
   bootFile?: string
@@ -14,7 +14,7 @@ export async function buildCodeArtifacts(options: {
   sourceUrlMapper?: (fileName: string) => string
 }): Promise<{
   bootScript: string | null
-  moduleComponents: Array<LiteWikiComponent | LiteWikiDependencyModule>
+  moduleComponents: LiteWikiComponent[]
 }> {
   const {
     bootFile,
