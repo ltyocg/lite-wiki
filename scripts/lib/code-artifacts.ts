@@ -1,6 +1,6 @@
 import {build, type Plugin} from 'rolldown'
 import {sourceUrlForChunk, toVirtualPath} from './paths.ts'
-import type {LiteWikiComponent, ModuleEntry} from './types.ts'
+import type {LiteWikiComponent, LiteWikiDependencyModule, ModuleEntry} from './types.ts'
 
 export async function buildCodeArtifacts(options: {
   bootFile?: string
@@ -8,13 +8,25 @@ export async function buildCodeArtifacts(options: {
   distDir: string
   entries: ModuleEntry[]
   external: string[]
+  pathMapper?: (fileName: string) => string
   plugins: Plugin[]
   rootDir: string
+  sourceUrlMapper?: (fileName: string) => string
 }): Promise<{
   bootScript: string | null
-  moduleComponents: LiteWikiComponent[]
+  moduleComponents: Array<LiteWikiComponent | LiteWikiDependencyModule>
 }> {
-  const { bootFile, chunkDirectory, distDir, entries, external, plugins, rootDir } = options
+  const {
+    bootFile,
+    chunkDirectory,
+    distDir,
+    entries,
+    external,
+    pathMapper = toVirtualPath,
+    plugins,
+    rootDir,
+    sourceUrlMapper = (fileName) => sourceUrlForChunk(fileName, pathMapper),
+  } = options
   const input = Object.fromEntries([
     ...entries.map((entry) => [entry.name, entry.absolutePath]),
     ...(bootFile ? [['boot/boot', bootFile]] : []),
@@ -39,7 +51,7 @@ export async function buildCodeArtifacts(options: {
       chunkFileNames: `${chunkDirectory}/[name]-[hash].js`,
       minify: true,
       sourcemap: false,
-      postFooter: (chunk) => `\n//# sourceURL=${sourceUrlForChunk(chunk.fileName)}\n`,
+      postFooter: (chunk) => `\n//# sourceURL=${sourceUrlMapper(chunk.fileName)}\n`,
     },
   })
 
@@ -57,7 +69,7 @@ export async function buildCodeArtifacts(options: {
     }
 
     components.push({
-      path: toVirtualPath(output.fileName),
+      path: pathMapper(output.fileName),
       type: 'application/javascript',
       text: output.code,
     })

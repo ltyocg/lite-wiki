@@ -4,9 +4,11 @@ import {assertNoDuplicateVirtualPaths} from './lib/checks.ts'
 import {buildCodeArtifacts} from './lib/code-artifacts.ts'
 import {collectModuleEntries, collectPluginManifests, collectResourceFiles} from './lib/collect.ts'
 import {buildHtml} from './lib/html.ts'
+import {toDependencyPath} from './lib/paths.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
-import {collectVendorEntries, createImportMapComponent, createVendorImportAliases, getVendorExternalSpecifiers, vendorChunkDirectory} from './lib/vendor.ts'
+import {collectVendorBuildPlan, createDependencyStore, dependencyChunkDirectory, getVendorExternalSpecifiers} from './lib/vendor.ts'
+import type {LiteWikiComponent, LiteWikiDependencyModule} from './lib/types.ts'
 
 const rootDir = process.cwd()
 const srcDir = path.join(rootDir, 'src')
@@ -21,8 +23,7 @@ const resourceTypes = new Map<string, string>([
 ])
 
 const plugins = await collectPluginManifests(srcDir)
-const vendorEntries = collectVendorEntries(plugins)
-const importAliases = createVendorImportAliases(plugins)
+const vendorBuildPlan = collectVendorBuildPlan(plugins)
 
 const {moduleComponents, bootScript} = await buildCodeArtifacts({
   bootFile,
@@ -33,12 +34,13 @@ const {moduleComponents, bootScript} = await buildCodeArtifacts({
   plugins: [createLiteWikiBuildPlugin(srcDir)],
   rootDir
 })
-const {moduleComponents: vendorComponents} = await buildCodeArtifacts({
-  chunkDirectory: vendorChunkDirectory,
+const {moduleComponents: dependencyModules} = await buildCodeArtifacts({
+  chunkDirectory: dependencyChunkDirectory,
   distDir,
-  entries: vendorEntries,
+  entries: vendorBuildPlan.entries,
   external: [],
-  plugins: [createLiteWikiBuildPlugin(srcDir)],
+  pathMapper: toDependencyPath,
+  plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
   rootDir
 })
 const resourceComponents = await buildResourceComponents(await collectResourceFiles(srcDir, resourceTypes), srcDir, resourceTypes)
@@ -47,16 +49,23 @@ if (!bootScript) {
 }
 
 const components = [
-  ...moduleComponents,
-  ...vendorComponents,
+  ...(moduleComponents as LiteWikiComponent[]),
   ...resourceComponents,
-  createImportMapComponent(importAliases, vendorComponents),
 ].sort((a, b) => a.path.localeCompare(b.path))
+const dependencyStore = createDependencyStore(
+  plugins,
+  moduleComponents as LiteWikiComponent[],
+  dependencyModules as LiteWikiDependencyModule[],
+  vendorBuildPlan.pluginImports,
+)
 
-assertNoDuplicateVirtualPaths(components.map((component) => component.path))
+assertNoDuplicateVirtualPaths([
+  ...components.map((component) => component.path),
+  ...dependencyStore.modules.map((module) => module.path),
+])
 
 await fs.mkdir(distDir, {recursive: true})
-await fs.writeFile(outputFile, buildHtml(components, bootScript), 'utf8')
+await fs.writeFile(outputFile, buildHtml(components, dependencyStore, bootScript), 'utf8')
 
 console.log(`生成完成: ${outputFile}`)
 console.log(`组件数量: ${components.length}`)

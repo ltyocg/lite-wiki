@@ -11,7 +11,7 @@ export interface LiteWikiPluginManifest {
   entry: string
   dependsOn?: string[]
   activatesOn?: string[]
-  vendors?: string[]
+  runtimeDependencies?: string[]
   description?: string
 }
 

@@ -1,12 +1,12 @@
 import type {LiteWikiComponent, LiteWikiPluginContext, LiteWikiPluginManifest, LiteWikiPluginModule, LiteWikiPluginRecord, LiteWikiRuntime} from '#lite-wiki'
 
 const entryVirtualPath = '$:/main.js'
-const importMapVirtualPath = '$:/_deps/importmap.json'
 const pluginManifestDirectory = '$:/plugins/'
 const pluginManifestFileName = '/plugin.json'
 const runtimeVirtualPath = '#lite-wiki'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 const componentsStoreSelector = 'script.lite-wiki-components-store[type="application/json"]'
+const dependenciesStoreSelector = 'script.lite-wiki-dependencies-store[type="application/json"]'
 
 type LiteWikiRuntimeState = {
   components: LiteWikiComponent[]
@@ -19,24 +19,26 @@ type LiteWikiImportMapData = {
   scopes?: Record<string, Record<string, string>>
 }
 
+type LiteWikiDependencyStoreData = {
+  modules?: LiteWikiComponent[]
+  importMap?: LiteWikiImportMapData
+}
+
 void bootstrapLiteWiki().catch(renderBootstrapError)
 
 async function bootstrapLiteWiki() {
-  const storeElement = document.querySelector(componentsStoreSelector)
-  if (!storeElement) throw new Error('未找到 LiteWiki 组件仓库。')
-  const components = JSON.parse(storeElement.textContent ?? '[]') as LiteWikiComponent[]
-  const importMapComponent = components.find((component) => component.path === importMapVirtualPath)
-  const importMapData = importMapComponent
-    ? JSON.parse(importMapComponent.text) as LiteWikiImportMapData
+  const componentStoreElement = document.querySelector(componentsStoreSelector)
+  if (!componentStoreElement) throw new Error('未找到 LiteWiki 组件仓库。')
+  const dependencyStoreElement = document.querySelector(dependenciesStoreSelector)
+  const components = JSON.parse(componentStoreElement.textContent ?? '[]') as LiteWikiComponent[]
+  const dependencyStore = dependencyStoreElement
+    ? JSON.parse(dependencyStoreElement.textContent ?? '{}') as LiteWikiDependencyStoreData
     : {}
   const runtimeState = createRuntimeState(components)
   const componentUrls: Record<string, string> = {}
+  const dependencyUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
   const scopes: Record<string, Record<string, string>> = {}
-  const privateComponentPaths = new Set(
-    Object.values(importMapData.scopes ?? {})
-      .flatMap((scopeImports) => Object.values(scopeImports)),
-  )
 
   setRuntimeState(runtimeState)
 
@@ -44,33 +46,36 @@ async function bootstrapLiteWiki() {
     if (component.type === 'application/javascript' || component.type === 'application/json' || component.type === 'text/css')
       componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
 
+  for (const module of dependencyStore.modules ?? [])
+    if (module.type === 'application/javascript' || module.type === 'application/json' || module.type === 'text/css')
+      dependencyUrls[module.path] = URL.createObjectURL(new Blob([module.text], {type: module.type}))
+
   for (const [componentPath, componentUrl] of Object.entries(componentUrls))
-    if (!privateComponentPaths.has(componentPath))
-      imports[componentPath] = componentUrl
+    imports[componentPath] = componentUrl
 
   imports[runtimeVirtualPath] = createRuntimeModuleUrl()
 
-  for (const [specifier, componentPath] of Object.entries(importMapData.imports ?? {})) {
-    const targetUrl = componentUrls[componentPath]
+  for (const [specifier, modulePath] of Object.entries(dependencyStore.importMap?.imports ?? {})) {
+    const targetUrl = resolveModuleUrl(modulePath, componentUrls, dependencyUrls)
     if (!targetUrl) {
-      throw new Error(`未找到 import 别名 ${specifier} 对应的组件 ${componentPath}`)
+      throw new Error(`未找到 import 别名 ${specifier} 对应的模块 ${modulePath}`)
     }
 
     imports[specifier] = targetUrl
   }
 
-  for (const [scopePath, scopedAliases] of Object.entries(importMapData.scopes ?? {})) {
-    const scopeUrl = componentUrls[scopePath]
+  for (const [scopePath, scopedAliases] of Object.entries(dependencyStore.importMap?.scopes ?? {})) {
+    const scopeUrl = resolveModuleUrl(scopePath, componentUrls, dependencyUrls)
     if (!scopeUrl) {
-      throw new Error(`未找到 import scope 对应的组件 ${scopePath}`)
+      throw new Error(`未找到 import scope 对应的模块 ${scopePath}`)
     }
 
     scopes[scopeUrl] = {}
 
-    for (const [specifier, componentPath] of Object.entries(scopedAliases)) {
-      const targetUrl = componentUrls[componentPath]
+    for (const [specifier, modulePath] of Object.entries(scopedAliases)) {
+      const targetUrl = resolveModuleUrl(modulePath, componentUrls, dependencyUrls)
       if (!targetUrl) {
-        throw new Error(`未找到 scoped import ${specifier} 对应的组件 ${componentPath}`)
+        throw new Error(`未找到 scoped import ${specifier} 对应的模块 ${modulePath}`)
       }
 
       scopes[scopeUrl][specifier] = targetUrl
@@ -96,6 +101,14 @@ async function bootstrapLiteWiki() {
   entryScript.type = 'module'
   entryScript.src = entryUrl
   document.body.appendChild(entryScript)
+}
+
+function resolveModuleUrl(
+  modulePath: string,
+  componentUrls: Record<string, string>,
+  dependencyUrls: Record<string, string>,
+): string | null {
+  return componentUrls[modulePath] ?? dependencyUrls[modulePath] ?? null
 }
 
 function createRuntimeState(components: LiteWikiComponent[]): LiteWikiRuntimeState {
@@ -148,6 +161,9 @@ function parsePluginManifestComponent(component: LiteWikiComponent): LiteWikiPlu
     activatesOn: Array.isArray(parsedManifest.activatesOn)
       ? parsedManifest.activatesOn.filter((activation): activation is string => typeof activation === 'string' && activation.trim() !== '')
       : ['startup'],
+    runtimeDependencies: Array.isArray(parsedManifest.runtimeDependencies)
+      ? parsedManifest.runtimeDependencies.filter((specifier): specifier is string => typeof specifier === 'string' && specifier.trim() !== '')
+      : [],
     description: typeof parsedManifest.description === 'string' ? parsedManifest.description : undefined,
   }
 }
@@ -256,6 +272,7 @@ function clonePluginManifest(manifest: LiteWikiPluginManifest): LiteWikiPluginMa
     ...manifest,
     dependsOn: manifest.dependsOn ? [...manifest.dependsOn] : [],
     activatesOn: manifest.activatesOn ? [...manifest.activatesOn] : [],
+    runtimeDependencies: manifest.runtimeDependencies ? [...manifest.runtimeDependencies] : [],
   }
 }
 
@@ -287,6 +304,7 @@ function clonePluginManifest(manifest) {
     ...manifest,
     dependsOn: manifest.dependsOn ? [...manifest.dependsOn] : [],
     activatesOn: manifest.activatesOn ? [...manifest.activatesOn] : [],
+    runtimeDependencies: manifest.runtimeDependencies ? [...manifest.runtimeDependencies] : [],
   }
 }
 

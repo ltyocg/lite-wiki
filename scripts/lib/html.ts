@@ -1,10 +1,12 @@
-import type {LiteWikiComponent} from './types.ts'
+import type {LiteWikiComponent, LiteWikiDependencyStore} from './types.ts'
 
 export function buildHtml(
   components: LiteWikiComponent[],
+  dependencyStore: LiteWikiDependencyStore,
   bootScript: string,
 ): string {
   const serializedComponents = JSON.stringify(components).replace(/</g, '\\u003C')
+  const serializedDependencies = JSON.stringify(dependencyStore).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
@@ -16,6 +18,7 @@ export function buildHtml(
 </head>
 <body>
   <script class="lite-wiki-components-store" type="application/json">${serializedComponents}</script>
+  <script class="lite-wiki-dependencies-store" type="application/json">${serializedDependencies}</script>
   <script type="module">${inlinedBootScript}</script>
 </body>
 </html>

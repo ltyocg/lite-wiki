@@ -32,7 +32,8 @@ export async function collectPluginManifests(srcDir: string): Promise<Discovered
       manifests.push({
         id: manifest.id,
         dir: pluginDir,
-        vendors: manifest.vendors ?? [],
+        modulePathPrefix: `$:/${normalizePath(path.relative(srcDir, pluginDir))}/`,
+        runtimeDependencies: manifest.runtimeDependencies ?? [],
       })
     } catch {
       // plugin dir has no valid plugin.json — skip

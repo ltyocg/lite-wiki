@@ -3,11 +3,14 @@ import path from 'node:path'
 import {type Plugin} from 'rolldown'
 import ts from 'typescript'
 import {normalizePath, toVirtualPath} from './paths.ts'
-import {virtualVendorPrefix} from './vendor.ts'
+import {parseVirtualVendorId, virtualVendorPrefix} from './vendor.ts'
 
 const require = createRequire(import.meta.url)
 
-export function createLiteWikiBuildPlugin(srcDir: string): Plugin {
+export function createLiteWikiBuildPlugin(
+  srcDir: string,
+  outputPathMapper: (relativePath: string) => string = toVirtualPath,
+): Plugin {
   return {
     name: 'lite-wiki-build',
     resolveId(source, importer) {
@@ -41,20 +44,27 @@ export function createLiteWikiBuildPlugin(srcDir: string): Plugin {
       return null
     },
     load(id) {
-      if (id.startsWith(virtualVendorPrefix)) {
-        const specifier = id.slice(virtualVendorPrefix.length)
-        const keys = Object.keys(require(specifier))
-        return `export { ${keys.join(', ')} } from '${specifier}';`
+      const vendorRequest = parseVirtualVendorId(id)
+      if (vendorRequest) {
+        const requiredModule = require(vendorRequest.resolvedPath)
+        const keys = Object.keys(requiredModule)
+        const exportClause = keys.length > 0 ? `{ ${keys.join(', ')} }` : '{}'
+        return `export ${exportClause} from ${JSON.stringify(vendorRequest.resolvedPath)};`
       }
       return null
     },
     renderChunk(code, chunk) {
-      return rewriteChunkImportSpecifiers(stripRegionComments(code), chunk.fileName, srcDir)
+      return rewriteChunkImportSpecifiers(stripRegionComments(code), chunk.fileName, srcDir, outputPathMapper)
     },
   }
 }
 
-function rewriteChunkImportSpecifiers(sourceText: string, importerFileName: string, srcDir: string): string {
+function rewriteChunkImportSpecifiers(
+  sourceText: string,
+  importerFileName: string,
+  srcDir: string,
+  outputPathMapper: (relativePath: string) => string,
+): string {
   const sourceFile = ts.createSourceFile(
     importerFileName,
     sourceText,
@@ -72,7 +82,7 @@ function rewriteChunkImportSpecifiers(sourceText: string, importerFileName: stri
           node,
           node.modifiers,
           node.importClause,
-          factory.createStringLiteral(resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir)),
+          factory.createStringLiteral(resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)),
           node.attributes,
         )
       }
@@ -83,7 +93,7 @@ function rewriteChunkImportSpecifiers(sourceText: string, importerFileName: stri
           node.modifiers,
           node.isTypeOnly,
           node.exportClause,
-          factory.createStringLiteral(resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir)),
+          factory.createStringLiteral(resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)),
           node.attributes,
         )
       }
@@ -98,7 +108,7 @@ function rewriteChunkImportSpecifiers(sourceText: string, importerFileName: stri
           node,
           node.expression,
           node.typeArguments,
-          [factory.createStringLiteral(resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir))],
+          [factory.createStringLiteral(resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper))],
         )
       }
 
@@ -116,7 +126,12 @@ function rewriteChunkImportSpecifiers(sourceText: string, importerFileName: stri
   return output
 }
 
-function resolveOutputSpecifier(specifier: string, importerFileName: string, srcDir: string): string {
+function resolveOutputSpecifier(
+  specifier: string,
+  importerFileName: string,
+  srcDir: string,
+  outputPathMapper: (relativePath: string) => string,
+): string {
   if (specifier.startsWith('$:/')) {
     return specifier
   }
@@ -124,13 +139,13 @@ function resolveOutputSpecifier(specifier: string, importerFileName: string, src
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
     const importerDirectory = path.posix.dirname(normalizePath(importerFileName))
     const resolvedPath = path.posix.normalize(path.posix.join(importerDirectory, specifier))
-    return toVirtualPath(resolvedPath)
+    return outputPathMapper(resolvedPath)
   }
 
   if (isAbsoluteModulePath(specifier)) {
     const relativePath = normalizePath(path.relative(srcDir, specifier))
     if (!relativePath.startsWith('../') && relativePath !== '..') {
-      return toVirtualPath(relativePath)
+      return outputPathMapper(relativePath)
     }
   }
 
