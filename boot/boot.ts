@@ -14,6 +14,11 @@ type LiteWikiRuntimeState = {
   plugins: LiteWikiPluginRecord[]
 }
 
+type LiteWikiImportMapData = {
+  imports?: Record<string, string>
+  scopes?: Record<string, Record<string, string>>
+}
+
 void bootstrapLiteWiki().catch(renderBootstrapError)
 
 async function bootstrapLiteWiki() {
@@ -21,22 +26,32 @@ async function bootstrapLiteWiki() {
   if (!storeElement) throw new Error('未找到 LiteWiki 组件仓库。')
   const components = JSON.parse(storeElement.textContent ?? '[]') as LiteWikiComponent[]
   const importMapComponent = components.find((component) => component.path === importMapVirtualPath)
-  const importAliases = importMapComponent
-    ? JSON.parse(importMapComponent.text) as Record<string, string>
+  const importMapData = importMapComponent
+    ? JSON.parse(importMapComponent.text) as LiteWikiImportMapData
     : {}
   const runtimeState = createRuntimeState(components)
+  const componentUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
+  const scopes: Record<string, Record<string, string>> = {}
+  const privateComponentPaths = new Set(
+    Object.values(importMapData.scopes ?? {})
+      .flatMap((scopeImports) => Object.values(scopeImports)),
+  )
 
   setRuntimeState(runtimeState)
 
   for (const component of components)
     if (component.type === 'application/javascript' || component.type === 'application/json' || component.type === 'text/css')
-      imports[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
+      componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
+
+  for (const [componentPath, componentUrl] of Object.entries(componentUrls))
+    if (!privateComponentPaths.has(componentPath))
+      imports[componentPath] = componentUrl
 
   imports[runtimeVirtualPath] = createRuntimeModuleUrl()
 
-  for (const [specifier, componentPath] of Object.entries(importAliases)) {
-    const targetUrl = imports[componentPath]
+  for (const [specifier, componentPath] of Object.entries(importMapData.imports ?? {})) {
+    const targetUrl = componentUrls[componentPath]
     if (!targetUrl) {
       throw new Error(`未找到 import 别名 ${specifier} 对应的组件 ${componentPath}`)
     }
@@ -44,14 +59,35 @@ async function bootstrapLiteWiki() {
     imports[specifier] = targetUrl
   }
 
+  for (const [scopePath, scopedAliases] of Object.entries(importMapData.scopes ?? {})) {
+    const scopeUrl = componentUrls[scopePath]
+    if (!scopeUrl) {
+      throw new Error(`未找到 import scope 对应的组件 ${scopePath}`)
+    }
+
+    scopes[scopeUrl] = {}
+
+    for (const [specifier, componentPath] of Object.entries(scopedAliases)) {
+      const targetUrl = componentUrls[componentPath]
+      if (!targetUrl) {
+        throw new Error(`未找到 scoped import ${specifier} 对应的组件 ${componentPath}`)
+      }
+
+      scopes[scopeUrl][specifier] = targetUrl
+    }
+  }
+
   const importMapElement = document.createElement('script')
   importMapElement.type = 'importmap'
-  importMapElement.textContent = JSON.stringify({imports})
+  importMapElement.textContent = JSON.stringify({
+    imports,
+    ...(Object.keys(scopes).length > 0 ? {scopes} : {}),
+  })
   document.head.appendChild(importMapElement)
 
   await activateStartupPlugins(runtimeState)
 
-  const entryUrl = imports[entryVirtualPath]
+  const entryUrl = componentUrls[entryVirtualPath]
   if (!entryUrl) {
     throw new Error(`未找到入口模块 ${entryVirtualPath}`)
   }

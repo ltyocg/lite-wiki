@@ -50,7 +50,7 @@ const components = [
   ...moduleComponents,
   ...vendorComponents,
   ...resourceComponents,
-  createImportMapComponent(importAliases),
+  createImportMapComponent(importAliases, vendorComponents),
 ].sort((a, b) => a.path.localeCompare(b.path))
 
 assertNoDuplicateVirtualPaths(components.map((component) => component.path))
