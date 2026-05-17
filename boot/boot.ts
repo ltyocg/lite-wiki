@@ -88,7 +88,7 @@ async function bootstrapLiteWiki() {
     ...(Object.keys(scopes).length > 0 ? {scopes} : {}),
   })
   document.head.appendChild(importMapElement)
-
+  document.head.removeChild(importMapElement)
   await activateStartupPlugins(runtimeState)
 
   const entryUrl = componentUrls[entryVirtualPath]
@@ -111,9 +111,11 @@ function resolveModuleUrl(
 }
 
 function createRuntimeState(components: LiteWikiComponent[]): LiteWikiRuntimeState {
-  const plugins = collectPluginRecords(components)
-  const componentMap = new Map(components.map((component) => [component.path, component]))
-  return {components, componentMap, plugins}
+  return {
+    components,
+    componentMap: new Map(components.map(component => [component.path, component])),
+    plugins: collectPluginRecords(components)
+  }
 }
 
 function collectPluginRecords(components: LiteWikiComponent[]): LiteWikiPluginRecord[] {
