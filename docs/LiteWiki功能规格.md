@@ -72,7 +72,6 @@ type LiteWikiDependencyStore = {
 示例：
 
 - `src/main.ts` -> `$:/main.js`
-- `src/core/content/welcome.txt` -> `$:/core/content/welcome.txt`
 - `boot/runtime-module.ts` -> `@runtime/lite-wiki.js`
 
 这两套命名空间是故意分开的：

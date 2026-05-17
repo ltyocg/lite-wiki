@@ -1,28 +1,23 @@
-import {startTransition, useDeferredValue, useEffect, useState} from 'react'
 import type {LiteWikiComponent} from '#lite-wiki'
+import {startTransition, useDeferredValue, useEffect, useState} from 'react'
 import add from './core/util/add.ts'
 
-type SiteConfig = {
-  title: string
-  mode: string
-}
-
-type AppProps = {
+export function App({components, site}: {
   components: LiteWikiComponent[]
-  site: SiteConfig
-  welcomeText: string
-}
-
-export function App({components, site, welcomeText}: AppProps) {
+  site: {
+    title: string
+    mode: string
+  }
+}) {
   const [query, setQuery] = useState('')
   const [selectedPath, setSelectedPath] = useState<string | null>(components[0]?.path ?? null)
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
   const visibleComponents = deferredQuery === ''
     ? components
     : components.filter((component) => {
-        const haystack = `${component.path}\n${component.type}`.toLowerCase()
-        return haystack.includes(deferredQuery)
-      })
+      const haystack = `${component.path}\n${component.type}`.toLowerCase()
+      return haystack.includes(deferredQuery)
+    })
   const selectedComponent = visibleComponents.find((component) => component.path === selectedPath) ?? visibleComponents[0] ?? null
   const scriptCount = components.filter((component) => component.type === 'application/javascript').length
   const resourceCount = components.length - scriptCount
@@ -45,11 +40,11 @@ export function App({components, site, welcomeText}: AppProps) {
       <section className="hero-panel">
         <p className="eyebrow">NATIVE REACT RUNTIME</p>
         <h1>{site.title}</h1>
-        <p className="hero-copy">{welcomeText}</p>
+        <p className="hero-copy">React 界面直接从 LiteWiki 组件仓库渲染，只依赖运行时里现有的代码与配置组件。</p>
         <div className="metric-grid">
-          <MetricCard label="组件总数" value={String(components.length)} detail="直接来自 LiteWiki 组件仓库" />
-          <MetricCard label="运行模式" value={site.mode} detail="React UI 由 $:/main.js 启动" />
-          <MetricCard label="示例函数" value={String(add(14, 28))} detail="证明普通 TS 模块与 React 组件可共存" />
+          <MetricCard label="组件总数" value={String(components.length)} detail="直接来自 LiteWiki 组件仓库"/>
+          <MetricCard label="运行模式" value={site.mode} detail="React UI 由 $:/main.js 启动"/>
+          <MetricCard label="示例函数" value={String(add(14, 28))} detail="证明普通 TS 模块与 React 组件可共存"/>
         </div>
       </section>
 
@@ -141,13 +136,11 @@ export function App({components, site, welcomeText}: AppProps) {
   )
 }
 
-type MetricCardProps = {
+function MetricCard({detail, label, value}: {
   detail: string
   label: string
   value: string
-}
-
-function MetricCard({detail, label, value}: MetricCardProps) {
+}) {
   return (
     <article className="metric-card">
       <p className="metric-label">{label}</p>

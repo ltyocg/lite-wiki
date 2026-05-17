@@ -1,7 +1,7 @@
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import LiteWiki from '#lite-wiki'
-import {App} from './app.tsx'
+import {App} from './App.tsx'
 
 type SiteConfig = {
   title: string
@@ -15,7 +15,6 @@ const site = readJsonComponent<SiteConfig>(
     mode: 'single-html-readonly',
   },
 )
-const welcomeText = LiteWiki.getText('$:/core/content/welcome.txt') ?? 'LiteWiki 已启动。'
 const appCss = LiteWiki.getText('$:/core/content/app.css') ?? ''
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
@@ -36,7 +35,6 @@ createRoot(mountNode).render(
     <App
       components={components}
       site={site}
-      welcomeText={welcomeText}
     />
   </StrictMode>,
 )

@@ -1,1 +1,0 @@
-LiteWiki 已从单 HTML 文件启动，当前示例界面由原生 React 驱动。
