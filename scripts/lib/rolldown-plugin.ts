@@ -1,11 +1,7 @@
-import {createRequire} from 'node:module'
 import path from 'node:path'
 import {type Plugin} from 'rolldown'
 import ts from 'typescript'
 import {normalizePath, toVirtualPath} from './paths.ts'
-import {parseVirtualVendorId, virtualVendorPrefix} from './vendor.ts'
-
-const require = createRequire(import.meta.url)
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
@@ -14,10 +10,6 @@ export function createLiteWikiBuildPlugin(
   return {
     name: 'lite-wiki-build',
     resolveId(source, importer) {
-      if (source.startsWith(virtualVendorPrefix)) {
-        return source
-      }
-
       if (source === '#lite-wiki') {
         return { id: source, external: true }
       }
@@ -41,16 +33,6 @@ export function createLiteWikiBuildPlugin(
         return { id: source, external: true }
       }
 
-      return null
-    },
-    load(id) {
-      const vendorRequest = parseVirtualVendorId(id)
-      if (vendorRequest) {
-        const requiredModule = require(vendorRequest.resolvedPath)
-        const keys = Object.keys(requiredModule)
-        const exportClause = keys.length > 0 ? `{ ${keys.join(', ')} }` : '{}'
-        return `export ${exportClause} from ${JSON.stringify(vendorRequest.resolvedPath)};`
-      }
       return null
     },
     renderChunk(code, chunk) {

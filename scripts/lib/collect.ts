@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {normalizePath} from './paths.ts'
-import type {DiscoveredPlugin, ModuleEntry} from './types.ts'
+import type {ModuleEntry} from './types.ts'
 
 export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[]> {
   const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']))
@@ -9,38 +9,6 @@ export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[
     absolutePath,
     name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),
   }))
-}
-
-export async function collectPluginManifests(srcDir: string): Promise<DiscoveredPlugin[]> {
-  const pluginsDir = path.join(srcDir, 'plugins')
-  let pluginDirs: string[] = []
-  try {
-    const entries = await fs.readdir(pluginsDir, {withFileTypes: true})
-    pluginDirs = entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => path.join(pluginsDir, entry.name))
-  } catch {
-    return []
-  }
-
-  const manifests: DiscoveredPlugin[] = []
-  for (const pluginDir of pluginDirs) {
-    const manifestPath = path.join(pluginDir, 'plugin.json')
-    try {
-      const raw = await fs.readFile(manifestPath, 'utf8')
-      const manifest = JSON.parse(raw)
-      manifests.push({
-        id: manifest.id,
-        dir: pluginDir,
-        modulePathPrefix: `$:/${normalizePath(path.relative(srcDir, pluginDir))}/`,
-        runtimeDependencies: manifest.runtimeDependencies ?? [],
-      })
-    } catch {
-      // plugin dir has no valid plugin.json — skip
-    }
-  }
-
-  return manifests
 }
 
 export async function collectResourceFiles(srcDir: string, resourceTypes: ReadonlyMap<string, string>): Promise<string[]> {
