@@ -19,7 +19,7 @@ export function buildHtml(
 <body>
   <script class="lite-wiki-components-store" type="application/json">${serializedComponents}</script>
   <script class="lite-wiki-dependencies-store" type="application/json">${serializedDependencies}</script>
-  <script type="module">${inlinedBootScript}</script>
+  <script class="lite-wiki-bootstrap" type="module">${inlinedBootScript}</script>
 </body>
 </html>
 `

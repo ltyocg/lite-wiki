@@ -1,14 +1,14 @@
 import {
   clonePluginManifest,
   createRuntimeApi,
-  runtimeModulePath,
-  runtimeStateKeyDescription,
   type LiteWikiComponent,
   type LiteWikiPluginContext,
   type LiteWikiPluginManifest,
   type LiteWikiPluginModule,
   type LiteWikiPluginRecord,
   type LiteWikiRuntimeState,
+  runtimeModulePath,
+  runtimeStateKeyDescription
 } from './runtime-common.ts'
 
 const entryVirtualPath = '$:/main.js'
@@ -17,6 +17,7 @@ const pluginManifestFileName = '/plugin.json'
 const runtimeVirtualPath = '#lite-wiki'
 const componentsStoreSelector = 'script.lite-wiki-components-store[type="application/json"]'
 const dependenciesStoreSelector = 'script.lite-wiki-dependencies-store[type="application/json"]'
+const bootstrapScriptSelector = 'script.lite-wiki-bootstrap[type="module"]'
 
 type LiteWikiImportMapData = {
   scopes?: Record<string, Record<string, string>>
@@ -27,7 +28,20 @@ type LiteWikiDependencyStoreData = {
   importMap?: LiteWikiImportMapData
 }
 
+resetHtml()
 void bootstrapLiteWiki().catch(renderBootstrapError)
+
+function resetHtml() {
+  const bootstrapScriptElement = document.body.querySelector(bootstrapScriptSelector)
+  if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '') return
+
+  let nextSibling = bootstrapScriptElement.nextSibling
+  while (nextSibling) {
+    const nodeToRemove = nextSibling
+    nextSibling = nextSibling.nextSibling
+    bootstrapScriptElement.parentNode?.removeChild(nodeToRemove)
+  }
+}
 
 async function bootstrapLiteWiki() {
   const componentStoreElement = document.querySelector(componentsStoreSelector)
@@ -85,7 +99,7 @@ async function bootstrapLiteWiki() {
   importMapElement.type = 'importmap'
   importMapElement.textContent = JSON.stringify({
     imports,
-    ...(Object.keys(scopes).length > 0 ? {scopes} : {}),
+    ...(Object.keys(scopes).length > 0 ? {scopes} : {})
   })
   document.head.appendChild(importMapElement)
   document.head.removeChild(importMapElement)
@@ -105,7 +119,7 @@ async function bootstrapLiteWiki() {
 function resolveModuleUrl(
   modulePath: string,
   componentUrls: Record<string, string>,
-  dependencyUrls: Record<string, string>,
+  dependencyUrls: Record<string, string>
 ): string | null {
   return componentUrls[modulePath] ?? dependencyUrls[modulePath] ?? null
 }
@@ -126,7 +140,7 @@ function collectPluginRecords(components: LiteWikiComponent[]): LiteWikiPluginRe
     manifest: parsePluginManifestComponent(component),
     manifestPath: component.path,
     status: 'discovered' as const,
-    error: null,
+    error: null
   }))
   const pluginIds = new Set<string>()
 
@@ -165,7 +179,7 @@ function parsePluginManifestComponent(component: LiteWikiComponent): LiteWikiPlu
     runtimeDependencies: Array.isArray(parsedManifest.runtimeDependencies)
       ? parsedManifest.runtimeDependencies.filter((specifier): specifier is string => typeof specifier === 'string' && specifier.trim() !== '')
       : [],
-    description: typeof parsedManifest.description === 'string' ? parsedManifest.description : undefined,
+    description: typeof parsedManifest.description === 'string' ? parsedManifest.description : undefined
   }
 }
 
@@ -179,7 +193,7 @@ async function activateStartupPlugins(runtimeState: LiteWikiRuntimeState) {
       const pluginContext: LiteWikiPluginContext = {
         plugin: clonePluginManifest(pluginRecord.manifest),
         wiki: runtimeApi,
-        log: createPluginLogger(pluginRecord.manifest.id),
+        log: createPluginLogger(pluginRecord.manifest.id)
       }
 
       await pluginModule.activate?.(pluginContext)
@@ -198,7 +212,7 @@ function resolveStartupPluginOrder(plugins: LiteWikiPluginRecord[]): LiteWikiPlu
   const pendingPlugins = new Map(
     plugins
       .filter((plugin) => plugin.manifest.activatesOn?.includes('startup') ?? true)
-      .map((plugin) => [plugin.manifest.id, plugin]),
+      .map((plugin) => [plugin.manifest.id, plugin])
   )
   const orderedPlugins: LiteWikiPluginRecord[] = []
   const resolvedPluginIds = new Set<string>()
@@ -247,7 +261,7 @@ function createPluginLogger(pluginId: string): Pick<Console, 'info' | 'warn' | '
     },
     error(...args) {
       console.error(`[plugin:${pluginId}]`, ...args)
-    },
+    }
   }
 }
 
