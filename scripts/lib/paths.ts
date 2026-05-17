@@ -1,5 +1,6 @@
 import path from 'node:path'
 
+const dependencyPrefix = '@vendor/'
 const runtimePrefix = '@runtime/'
 
 export function normalizePath(filePath: string): string {
@@ -8,6 +9,10 @@ export function normalizePath(filePath: string): string {
 
 export function toVirtualPath(relativePath: string): string {
   return `$:/${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
+}
+
+export function toDependencyPath(relativePath: string): string {
+  return `${dependencyPrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
 }
 
 export function toRuntimePath(relativePath: string): string {

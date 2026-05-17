@@ -3,8 +3,9 @@ import path from 'node:path'
 import {assertNoDuplicateVirtualPaths} from './lib/checks.ts'
 import {buildCodeArtifacts} from './lib/code-artifacts.ts'
 import {collectModuleEntries, collectResourceFiles} from './lib/collect.ts'
+import {collectDependencyBuildPlan} from './lib/dependencies.ts'
 import {buildHtml} from './lib/html.ts'
-import {toRuntimePath} from './lib/paths.ts'
+import {toDependencyPath, toRuntimePath} from './lib/paths.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
 import type {LiteWikiComponent} from './lib/types.ts'
@@ -21,14 +22,29 @@ const resourceTypes = new Map<string, string>([
   ['.css', 'text/css'],
   ['.txt', 'text/plain']
 ])
+const moduleEntries = await collectModuleEntries(srcDir)
+const dependencyBuildPlan = await collectDependencyBuildPlan(
+  moduleEntries,
+  rootDir,
+  {jsxImportSource: 'react'},
+)
 
 const {moduleComponents, bootScript} = await buildCodeArtifacts({
   bootFile,
   chunkDirectory: '_chunks',
   distDir,
-  entries: await collectModuleEntries(srcDir),
-  external: [],
+  entries: moduleEntries,
+  external: dependencyBuildPlan.specifiers,
   plugins: [createLiteWikiBuildPlugin(srcDir)],
+  rootDir
+})
+const {moduleComponents: dependencyModules} = await buildCodeArtifacts({
+  chunkDirectory: 'vendor-chunks',
+  distDir,
+  entries: dependencyBuildPlan.entries,
+  external: [],
+  pathMapper: toDependencyPath,
+  plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
   rootDir
 })
 const {moduleComponents: runtimeModules} = await buildCodeArtifacts({
@@ -50,7 +66,13 @@ const components = [
   ...resourceComponents,
 ].sort((a, b) => a.path.localeCompare(b.path))
 const dependencyStore = {
-  modules: runtimeModules as LiteWikiComponent[],
+  modules: [
+    ...(runtimeModules as LiteWikiComponent[]),
+    ...(dependencyModules as LiteWikiComponent[]),
+  ],
+  ...(Object.keys(dependencyBuildPlan.imports).length > 0
+    ? {importMap: {imports: dependencyBuildPlan.imports}}
+    : {}),
 }
 
 assertNoDuplicateVirtualPaths([

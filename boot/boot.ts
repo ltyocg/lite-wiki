@@ -11,8 +11,13 @@ const componentsStoreSelector = 'script.lite-wiki-components-store[type="applica
 const dependenciesStoreSelector = 'script.lite-wiki-dependencies-store[type="application/json"]'
 const bootstrapScriptSelector = 'script.lite-wiki-bootstrap[type="module"]'
 
+type LiteWikiImportMapData = {
+  imports?: Record<string, string>
+}
+
 type LiteWikiDependencyStoreData = {
   modules?: LiteWikiComponent[]
+  importMap?: LiteWikiImportMapData
 }
 
 resetHtml()
@@ -56,12 +61,24 @@ async function bootstrapLiteWiki() {
   for (const [componentPath, componentUrl] of Object.entries(componentUrls))
     imports[componentPath] = componentUrl
 
+  for (const [dependencyPath, dependencyUrl] of Object.entries(dependencyUrls))
+    imports[dependencyPath] = dependencyUrl
+
   const runtimeModuleUrl = dependencyUrls[runtimeModulePath]
   if (!runtimeModuleUrl) {
     throw new Error(`未找到 LiteWiki 运行时模块 ${runtimeModulePath}`)
   }
 
   imports[runtimeVirtualPath] = runtimeModuleUrl
+
+  for (const [specifier, modulePath] of Object.entries(dependencyStore.importMap?.imports ?? {})) {
+    const targetUrl = dependencyUrls[modulePath]
+    if (!targetUrl) {
+      throw new Error(`未找到运行时依赖 ${specifier} 对应的模块 ${modulePath}`)
+    }
+
+    imports[specifier] = targetUrl
+  }
 
   const importMapElement = document.createElement('script')
   importMapElement.type = 'importmap'

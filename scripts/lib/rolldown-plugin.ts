@@ -1,7 +1,11 @@
+import {createRequire} from 'node:module'
 import path from 'node:path'
 import {type Plugin} from 'rolldown'
 import ts from 'typescript'
+import {parseVirtualDependencyId, virtualDependencyPrefix} from './dependencies.ts'
 import {normalizePath, toVirtualPath} from './paths.ts'
+
+const require = createRequire(import.meta.url)
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
@@ -10,6 +14,10 @@ export function createLiteWikiBuildPlugin(
   return {
     name: 'lite-wiki-build',
     resolveId(source, importer) {
+      if (source.startsWith(virtualDependencyPrefix)) {
+        return source
+      }
+
       if (source === '#lite-wiki') {
         return { id: source, external: true }
       }
@@ -31,6 +39,14 @@ export function createLiteWikiBuildPlugin(
       const extension = path.posix.extname(relativePath)
       if (extension === '.json' || extension === '.css') {
         return { id: source, external: true }
+      }
+
+      return null
+    },
+    load(id) {
+      const dependencyRequest = parseVirtualDependencyId(id)
+      if (dependencyRequest) {
+        return createDependencyEntryModule(dependencyRequest)
       }
 
       return null
@@ -140,4 +156,37 @@ function isAbsoluteModulePath(specifier: string): boolean {
 
 function stripRegionComments(sourceText: string): string {
   return sourceText.replace(/^[ \t]*\/\/#(?:end)?region[^\n]*(?:\r?\n)?/gm, '')
+}
+
+function createDependencyEntryModule(request: {
+  exportMode: 'reexport' | 'require'
+  exportNames: string[]
+  resolvedPath: string
+}): string {
+  const importPath = JSON.stringify(request.resolvedPath)
+  const lines = [
+    `import * as dependencyNamespace from ${importPath};`,
+    `const dependencyModule = "default" in dependencyNamespace ? dependencyNamespace.default : dependencyNamespace;`,
+    `export default dependencyModule;`,
+  ]
+
+  if (request.exportMode === 'reexport') {
+    lines.push(`export * from ${importPath};`)
+    return lines.join('\n')
+  }
+
+  const loadedModule = require(request.resolvedPath) as Record<string, unknown>
+  for (const exportName of request.exportNames) {
+    if (!(exportName in loadedModule)) {
+      continue
+    }
+
+    lines.push(
+      `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace`
+      + ` ? dependencyNamespace.${exportName}`
+      + ` : dependencyModule.${exportName};`,
+    )
+  }
+
+  return lines.join('\n')
 }
