@@ -6,6 +6,7 @@ import {collectModuleEntries, collectResourceFiles} from './lib/collect.ts'
 import {collectDependencyBuildPlan} from './lib/dependencies.ts'
 import {buildHtml} from './lib/html.ts'
 import {toDependencyPath, toRuntimePath} from './lib/paths.ts'
+import {createReactCompilerPlugin} from './lib/react-compiler-plugin.ts'
 import {buildResourceComponents} from './lib/resources.ts'
 import {createLiteWikiBuildPlugin} from './lib/rolldown-plugin.ts'
 import type {LiteWikiComponent} from './lib/types.ts'
@@ -26,7 +27,10 @@ const moduleEntries = await collectModuleEntries(srcDir)
 const dependencyBuildPlan = await collectDependencyBuildPlan(
   moduleEntries,
   rootDir,
-  {jsxImportSource: 'react'},
+  {
+    additionalSpecifiers: ['react/compiler-runtime'],
+    jsxImportSource: 'react',
+  },
 )
 
 const {moduleComponents, bootScript} = await buildCodeArtifacts({
@@ -35,7 +39,10 @@ const {moduleComponents, bootScript} = await buildCodeArtifacts({
   distDir,
   entries: moduleEntries,
   external: dependencyBuildPlan.specifiers,
-  plugins: [createLiteWikiBuildPlugin(srcDir)],
+  plugins: [
+    createReactCompilerPlugin(srcDir),
+    createLiteWikiBuildPlugin(srcDir),
+  ],
   rootDir
 })
 const {moduleComponents: dependencyModules} = await buildCodeArtifacts({

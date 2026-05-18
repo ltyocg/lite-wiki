@@ -25,6 +25,7 @@ export async function collectDependencyBuildPlan(
   moduleEntries: ModuleEntry[],
   rootDir: string,
   options?: {
+    additionalSpecifiers?: string[]
     jsxImportSource?: string
   },
 ): Promise<DependencyBuildPlan> {
@@ -39,6 +40,10 @@ export async function collectDependencyBuildPlan(
     if (path.extname(entry.absolutePath) === '.tsx' && options?.jsxImportSource) {
       specifiers.add(`${options.jsxImportSource}/jsx-runtime`)
     }
+  }
+
+  for (const specifier of options?.additionalSpecifiers ?? []) {
+    specifiers.add(specifier)
   }
 
   const resolvedSpecifiers = [...specifiers].sort((a, b) => a.localeCompare(b))
