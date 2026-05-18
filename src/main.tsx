@@ -1,27 +1,14 @@
+import LiteWiki from '#lite-wiki'
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
-import LiteWiki from '#lite-wiki'
 import {App} from './App.tsx'
+import appStyles from './core/content/app.css' with {type: 'css'}
+import site from './core/content/site.json' with {type: 'json'}
 
-type SiteConfig = {
-  title: string
-  mode: string
-}
-
-const site = readJsonComponent<SiteConfig>(
-  '$:/core/content/site.json',
-  {
-    title: 'LiteWiki',
-    mode: 'single-html-readonly',
-  },
-)
-const appCss = LiteWiki.getText('$:/core/content/app.css') ?? ''
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
-if (appCss) {
-  const styleElement = document.createElement('style')
-  styleElement.textContent = appCss
-  document.head.appendChild(styleElement)
+if (!document.adoptedStyleSheets.includes(appStyles)) {
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, appStyles]
 }
 
 document.title = site.title
@@ -42,16 +29,3 @@ createRoot(mountNode).render(
 console.info(
   `LiteWiki 启动完成。已装载 ${components.length} 个组件，并启用 React 界面。`,
 )
-
-function readJsonComponent<T>(path: string, fallback: T): T {
-  const rawText = LiteWiki.getText(path)
-  if (!rawText) {
-    return fallback
-  }
-
-  try {
-    return JSON.parse(rawText) as T
-  } catch {
-    return fallback
-  }
-}

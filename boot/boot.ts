@@ -1,15 +1,10 @@
-import {
-  type LiteWikiComponent,
-  type LiteWikiRuntimeState,
-  runtimeModulePath,
-  runtimeStateKeyDescription
-} from './runtime-common.ts'
+import {type LiteWikiComponent, type LiteWikiRuntimeState, runtimeModulePath, runtimeStateKeyDescription} from './runtime-common.ts'
 
 const entryVirtualPath = '$:/main.js'
 const runtimeVirtualPath = '#lite-wiki'
-const componentsStoreSelector = 'script.lite-wiki-components-store[type="application/json"]'
-const dependenciesStoreSelector = 'script.lite-wiki-dependencies-store[type="application/json"]'
-const bootstrapScriptSelector = 'script.lite-wiki-bootstrap[type="module"]'
+const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')
+const dependenciesStoreSelector = createScriptSelector('lite-wiki:dependencies-store', 'application/json')
+const bootstrapScriptSelector = createScriptSelector('lite-wiki:bootstrap', 'module')
 
 type LiteWikiImportMapData = {
   imports?: Record<string, string>
@@ -21,18 +16,30 @@ type LiteWikiDependencyStoreData = {
 }
 
 resetHtml()
-void bootstrapLiteWiki().catch(renderBootstrapError)
+bootstrapLiteWiki().catch(renderBootstrapError)
 
 function resetHtml() {
+  const titleElement = document.head.querySelector('title')
+  if (titleElement) {
+    let nextHeadSibling = titleElement.nextSibling
+    while (nextHeadSibling) {
+      const nodeToRemove = nextHeadSibling
+      nextHeadSibling = nextHeadSibling.nextSibling
+      titleElement.parentNode?.removeChild(nodeToRemove)
+    }
+  }
   const bootstrapScriptElement = document.body.querySelector(bootstrapScriptSelector)
   if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '') return
-
   let nextSibling = bootstrapScriptElement.nextSibling
   while (nextSibling) {
     const nodeToRemove = nextSibling
     nextSibling = nextSibling.nextSibling
     bootstrapScriptElement.parentNode?.removeChild(nodeToRemove)
   }
+}
+
+function createScriptSelector(className: string, type: string): string {
+  return `script.${CSS.escape(className)}[type="${type}"]`
 }
 
 async function bootstrapLiteWiki() {
@@ -51,11 +58,11 @@ async function bootstrapLiteWiki() {
   setRuntimeState(runtimeState)
 
   for (const component of components)
-    if (component.type === 'application/javascript' || component.type === 'application/json' || component.type === 'text/css')
+    if (isImportableComponent(component))
       componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
 
   for (const module of dependencyStore.modules ?? [])
-    if (module.type === 'application/javascript' || module.type === 'application/json' || module.type === 'text/css')
+    if (isImportableComponent(module))
       dependencyUrls[module.path] = URL.createObjectURL(new Blob([module.text], {type: module.type}))
 
   for (const [componentPath, componentUrl] of Object.entries(componentUrls))
@@ -82,9 +89,7 @@ async function bootstrapLiteWiki() {
 
   const importMapElement = document.createElement('script')
   importMapElement.type = 'importmap'
-  importMapElement.textContent = JSON.stringify({
-    imports,
-  })
+  importMapElement.textContent = JSON.stringify({imports})
   document.head.appendChild(importMapElement)
   document.head.removeChild(importMapElement)
 
@@ -102,12 +107,18 @@ async function bootstrapLiteWiki() {
 function createRuntimeState(components: LiteWikiComponent[]): LiteWikiRuntimeState {
   return {
     components,
-    componentMap: new Map(components.map(component => [component.path, component])),
+    componentMap: new Map(components.map(component => [component.path, component]))
   }
 }
 
 function setRuntimeState(runtimeState: LiteWikiRuntimeState) {
   (globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] = runtimeState
+}
+
+function isImportableComponent(component: LiteWikiComponent): boolean {
+  return component.type === 'application/javascript'
+    || component.type === 'application/json'
+    || component.type === 'text/css'
 }
 
 function renderBootstrapError(error: unknown) {

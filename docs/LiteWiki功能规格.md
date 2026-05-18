@@ -55,12 +55,12 @@ type LiteWikiDependencyStore = {
 最终 HTML 中会内嵌两个 JSON 脚本：
 
 ```html
-<script class="lite-wiki-components-store" type="application/json">[...]</script>
-<script class="lite-wiki-dependencies-store" type="application/json">{...}</script>
+<script class="lite-wiki:components-store" type="application/json">[...]</script>
+<script class="lite-wiki:dependencies-store" type="application/json">{...}</script>
 ```
 
-- `lite-wiki-components-store` 保存 `$:/...` 组件。
-- `lite-wiki-dependencies-store` 保存 `@runtime/...` 模块。
+- `lite-wiki:components-store` 保存 `$:/...` 组件。
+- `lite-wiki:dependencies-store` 保存 `@runtime/...` 模块。
 
 ## 4. 虚拟路径与命名空间
 
@@ -97,6 +97,12 @@ type LiteWikiDependencyStore = {
 
 业务代码通过 `rolldown` 编译为 ES Module，并统一重写内部相对导入，使其在最终 HTML 内部通过 `$:/...` 虚拟路径运行。
 
+其中：
+
+- `ts/tsx` 直接编译为 JS 模块组件。
+- `json` 在源码里通过 `import ... with { type: 'json' }` 导入。
+- `css` 在源码里通过 `import ... with { type: 'css' }` 导入，并由浏览器原生返回 `CSSStyleSheet`。
+
 ### 5.3 编译运行时模块
 
 LiteWiki 运行时会单独编译到 `@runtime/...` 命名空间，用于向业务代码暴露 `#lite-wiki` API。
@@ -115,8 +121,8 @@ LiteWiki 运行时会单独编译到 `@runtime/...` 命名空间，用于向业�
 
 启动脚本会执行以下步骤：
 
-1. 读取 `lite-wiki-components-store`，恢复 `$:/...` 组件数组。
-2. 读取 `lite-wiki-dependencies-store`，恢复 `@runtime/...` 模块。
+1. 读取 `lite-wiki:components-store`，恢复 `$:/...` 组件数组。
+2. 读取 `lite-wiki:dependencies-store`，恢复 `@runtime/...` 模块。
 3. 为组件和运行时模块分别创建 `blob:` URL。
 4. 组装浏览器原生 import map，并把 `#lite-wiki` 指向 `@runtime/lite-wiki.js`。
 5. 把 `$:/main.js` 作为入口模块加载。
@@ -136,7 +142,7 @@ type LiteWikiRuntime = {
 满足以下条件即可认为当前原型成立：
 
 1. 执行 `pnpm build` 可以生成 `dist/lite-wiki.html`。
-2. HTML 中存在 `lite-wiki-components-store` 与 `lite-wiki-dependencies-store` 两个脚本仓库。
+2. HTML 中存在 `lite-wiki:components-store` 与 `lite-wiki:dependencies-store` 两个脚本仓库。
 3. 组件仓库中只包含 `$:/...` 组件。
 4. 运行时模块仓库中只包含 `@runtime/...` 模块。
 5. 页面打开后可以正常加载 `$:/main.js` 并通过 `#lite-wiki` 访问运行时 API。

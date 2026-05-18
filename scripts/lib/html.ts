@@ -17,9 +17,9 @@ export function buildHtml(
   <title>LiteWiki MVP</title>
 </head>
 <body>
-  <script class="lite-wiki-components-store" type="application/json">${serializedComponents}</script>
-  <script class="lite-wiki-dependencies-store" type="application/json">${serializedDependencies}</script>
-  <script class="lite-wiki-bootstrap" type="module">${inlinedBootScript}</script>
+  <script class="lite-wiki:components-store" type="application/json">${serializedComponents}</script>
+  <script class="lite-wiki:dependencies-store" type="application/json">${serializedDependencies}</script>
+  <script class="lite-wiki:bootstrap" type="module">${inlinedBootScript}</script>
 </body>
 </html>
 `
