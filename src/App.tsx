@@ -51,6 +51,7 @@ export function App({components, seeds, site}: {
     return getInitialStoryTitles(initialDocuments)[0] ?? initialDocuments[0]?.title ?? null
   })
   const [editorState, setEditorState] = useState<EditorState | null>(null)
+  const [fullscreenStoryKey, setFullscreenStoryKey] = useState<string | null>(null)
 
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
   const knownTitles = new Set(documents.map((document) => document.title))
@@ -91,6 +92,42 @@ export function App({components, seeds, site}: {
     window.localStorage.setItem(site.storageKey, JSON.stringify(documents))
   }, [documents, site.storageKey])
 
+  useEffect(() => {
+    if (!fullscreenStoryKey) return
+
+    const previousOverflow = document.body.style.overflow
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setFullscreenStoryKey(null)
+      }
+    }
+
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [fullscreenStoryKey])
+
+  useEffect(() => {
+    if (!fullscreenStoryKey) return
+
+    if (fullscreenStoryKey === NEW_STORY_KEY) {
+      if (editorState?.mode !== 'new') {
+        setFullscreenStoryKey(null)
+      }
+      return
+    }
+
+    const documentExists = documents.some((document) => document.title === fullscreenStoryKey)
+    const editorMatches = editorState?.mode === 'edit' && editorState.originalTitle === fullscreenStoryKey
+    if (!documentExists && !editorMatches) {
+      setFullscreenStoryKey(null)
+    }
+  }, [documents, editorState, fullscreenStoryKey])
+
   const openDocument = (title: string) => {
     const targetDocument = documents.find((document) => document.title === title) ?? null
 
@@ -118,6 +155,9 @@ export function App({components, seeds, site}: {
     startTransition(() => {
       const nextTitles = storyTitles.filter((storyTitle) => storyTitle !== title)
       setStoryTitles(nextTitles)
+      if (fullscreenStoryKey === title) {
+        setFullscreenStoryKey(null)
+      }
       if (activeStoryKey === title) {
         setActiveStoryKey(nextTitles[0] ?? documents.find((document) => document.title !== title)?.title ?? null)
       }
@@ -216,6 +256,9 @@ export function App({components, seeds, site}: {
     startTransition(() => {
       setDocuments((currentDocuments) => currentDocuments.filter((entry) => entry.title !== document.title))
       setStoryTitles((currentTitles) => currentTitles.filter((storyTitle) => storyTitle !== document.title))
+      if (fullscreenStoryKey === document.title) {
+        setFullscreenStoryKey(null)
+      }
       if (activeStoryKey === document.title) {
         const fallbackTitle = storyTitles.find((storyTitle) => storyTitle !== document.title)
           ?? documents.find((entry) => entry.title !== document.title)?.title
@@ -327,10 +370,12 @@ export function App({components, seeds, site}: {
             <EditorCard
               key={NEW_STORY_KEY}
               draft={editorState}
+              isFullscreen={false}
               knownTitles={knownTitles}
               onChange={setEditorState}
               onCancel={cancelEditing}
               openDocument={openDocument}
+              onToggleFullscreen={() => setFullscreenStoryKey(NEW_STORY_KEY)}
               onSave={saveEditor}
             />
           ) : null}
@@ -340,71 +385,29 @@ export function App({components, seeds, site}: {
               <EditorCard
                 key={document.title}
                 draft={editorState}
+                isFullscreen={false}
                 knownTitles={knownTitles}
                 onChange={setEditorState}
                 onCancel={cancelEditing}
                 onDelete={() => deleteDocument(document)}
                 openDocument={openDocument}
+                onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
                 onSave={saveEditor}
               />
             ) : (
-              <article
+              <DocumentCard
                 key={document.title}
-                className="tiddler-card"
-                data-active={activeStoryKey === document.title ? 'true' : 'false'}
-                onClick={() => setActiveStoryKey(document.title)}
-              >
-                <header className="tiddler-header">
-                  <div className="tiddler-title-row">
-                    <span className="tiddler-avatar">{getMonogram(document.title)}</span>
-                    <div>
-                      <h3>{document.title}</h3>
-                      <div className="tiddler-meta">
-                        <span>{document.system ? '系统文档' : '普通文档'}</span>
-                        <span>{getContentTypeLabel(document.contentType)}</span>
-                        <span>创建于 {formatDate(document.createdAt)}</span>
-                        <span>更新于 {formatDate(document.updatedAt)}</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="tiddler-tools">
-                    <button
-                      type="button"
-                      className="toolbar-button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        startEditingDocument(document)
-                      }}
-                    >
-                      编辑
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        closeDocument(document.title)
-                      }}
-                    >
-                      关闭
-                    </button>
-                    <button
-                      type="button"
-                      className="toolbar-button toolbar-button-danger"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        deleteDocument(document)
-                      }}
-                    >
-                      删除
-                    </button>
-                  </div>
-                </header>
-
-                <div className="tiddler-body">
-                  <DocumentRenderer document={document} knownTitles={knownTitles} openDocument={openDocument}/>
-                </div>
-              </article>
+                active={activeStoryKey === document.title}
+                document={document}
+                isFullscreen={false}
+                knownTitles={knownTitles}
+                onClose={() => closeDocument(document.title)}
+                onDelete={() => deleteDocument(document)}
+                onEdit={() => startEditingDocument(document)}
+                onSelect={() => setActiveStoryKey(document.title)}
+                onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
+                openDocument={openDocument}
+              />
             )
           ))}
 
@@ -416,24 +419,82 @@ export function App({components, seeds, site}: {
           ) : null}
         </div>
       </section>
+
+      {fullscreenStoryKey ? (
+        <div className="fullscreen-shell" role="dialog" aria-modal="true">
+          <div className="fullscreen-backdrop" onClick={() => setFullscreenStoryKey(null)}/>
+          <div className="fullscreen-canvas">
+            {fullscreenStoryKey === NEW_STORY_KEY && editorState?.mode === 'new' ? (
+              <EditorCard
+                draft={editorState}
+                isFullscreen={true}
+                knownTitles={knownTitles}
+                onChange={setEditorState}
+                onCancel={cancelEditing}
+                openDocument={openDocument}
+                onToggleFullscreen={() => setFullscreenStoryKey(null)}
+                onSave={saveEditor}
+              />
+            ) : null}
+
+            {fullscreenStoryKey !== NEW_STORY_KEY ? (
+              editorState?.mode === 'edit' && editorState.originalTitle === fullscreenStoryKey ? (
+                <EditorCard
+                  draft={editorState}
+                  isFullscreen={true}
+                  knownTitles={knownTitles}
+                  onChange={setEditorState}
+                  onCancel={cancelEditing}
+                  onDelete={() => {
+                    const targetDocument = documents.find((document) => document.title === fullscreenStoryKey)
+                    if (targetDocument) deleteDocument(targetDocument)
+                  }}
+                  openDocument={openDocument}
+                  onToggleFullscreen={() => setFullscreenStoryKey(null)}
+                  onSave={saveEditor}
+                />
+              ) : (
+                (() => {
+                  const fullscreenDocument = documents.find((document) => document.title === fullscreenStoryKey)
+                  return fullscreenDocument ? (
+                    <DocumentCard
+                      active={true}
+                      document={fullscreenDocument}
+                      isFullscreen={true}
+                      knownTitles={knownTitles}
+                      onClose={() => closeDocument(fullscreenDocument.title)}
+                      onDelete={() => deleteDocument(fullscreenDocument)}
+                      onEdit={() => startEditingDocument(fullscreenDocument)}
+                      onToggleFullscreen={() => setFullscreenStoryKey(null)}
+                      openDocument={openDocument}
+                    />
+                  ) : null
+                })()
+              )
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </main>
   )
 }
 
-function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocument, onSave}: {
+function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDelete, openDocument, onToggleFullscreen, onSave}: {
   draft: EditorState
+  isFullscreen: boolean
   knownTitles: Set<string>
   onCancel: () => void
   onChange: (state: EditorState | null) => void
   onDelete?: () => void
   openDocument: (title: string) => void
+  onToggleFullscreen: () => void
   onSave: () => void
 }) {
   const deferredTitle = useDeferredValue(draft.title.trim())
   const deferredText = useDeferredValue(draft.text)
 
   return (
-    <article className="tiddler-card tiddler-card-editor" data-active="true">
+    <article className="tiddler-card tiddler-card-editor" data-active="true" data-fullscreen={isFullscreen ? 'true' : 'false'}>
       <header className="tiddler-header">
         <div className="tiddler-title-row">
           <span className="tiddler-avatar">{draft.mode === 'new' ? '+' : 'E'}</span>
@@ -443,6 +504,11 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
               <span>{draft.mode === 'new' ? '将保存到本地草稿库' : '保存后立即覆盖当前条目'}</span>
             </div>
           </div>
+        </div>
+        <div className="tiddler-tools">
+          <button type="button" className="toolbar-button" onClick={onToggleFullscreen}>
+            {isFullscreen ? '退出全屏' : '全屏'}
+          </button>
         </div>
       </header>
 
@@ -477,6 +543,7 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
             <span>{getEditorLabel(draft.contentType)}</span>
             <CodeEditor
               contentType={draft.contentType}
+              minHeight={isFullscreen ? 'calc(100vh - 340px)' : undefined}
               onChange={(value) => onChange({...draft, text: value})}
               placeholder={getEditorPlaceholder(draft.contentType)}
               value={draft.text}
@@ -519,6 +586,100 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
           </button>
         </div>
       </footer>
+    </article>
+  )
+}
+
+function DocumentCard({
+  active,
+  document,
+  isFullscreen,
+  knownTitles,
+  onClose,
+  onDelete,
+  onEdit,
+  onSelect,
+  onToggleFullscreen,
+  openDocument,
+}: {
+  active: boolean
+  document: LiteWikiDocument
+  isFullscreen: boolean
+  knownTitles: Set<string>
+  onClose: () => void
+  onDelete: () => void
+  onEdit: () => void
+  onSelect?: () => void
+  onToggleFullscreen: () => void
+  openDocument: (title: string) => void
+}) {
+  return (
+    <article
+      className="tiddler-card"
+      data-active={active ? 'true' : 'false'}
+      data-fullscreen={isFullscreen ? 'true' : 'false'}
+      onClick={onSelect}
+    >
+      <header className="tiddler-header">
+        <div className="tiddler-title-row">
+          <span className="tiddler-avatar">{getMonogram(document.title)}</span>
+          <div>
+            <h3>{document.title}</h3>
+            <div className="tiddler-meta">
+              <span>{document.system ? '系统文档' : '普通文档'}</span>
+              <span>{getContentTypeLabel(document.contentType)}</span>
+              <span>创建于 {formatDate(document.createdAt)}</span>
+              <span>更新于 {formatDate(document.updatedAt)}</span>
+            </div>
+          </div>
+        </div>
+        <div className="tiddler-tools">
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onEdit()
+            }}
+          >
+            编辑
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleFullscreen()
+            }}
+          >
+            {isFullscreen ? '退出全屏' : '全屏'}
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onClose()
+            }}
+          >
+            关闭
+          </button>
+          <button
+            type="button"
+            className="toolbar-button toolbar-button-danger"
+            onClick={(event) => {
+              event.stopPropagation()
+              onDelete()
+            }}
+          >
+            删除
+          </button>
+        </div>
+      </header>
+
+      <div className="tiddler-body">
+        <DocumentRenderer document={document} knownTitles={knownTitles} openDocument={openDocument}/>
+      </div>
     </article>
   )
 }

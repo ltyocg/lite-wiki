@@ -320,6 +320,7 @@ pre {
   padding: 20px 22px 24px;
   display: grid;
   gap: 16px;
+  align-content: start;
 }
 
 .tiddler-card[data-active="true"] {
@@ -327,6 +328,10 @@ pre {
   box-shadow:
     var(--shadow),
     inset 0 4px 0 0 color-mix(in srgb, var(--accent) 78%, white);
+}
+
+.tiddler-card[data-fullscreen="true"] {
+  min-height: calc(100vh - 56px);
 }
 
 .tiddler-card-empty {
@@ -725,6 +730,38 @@ pre {
   align-content: start;
 }
 
+.fullscreen-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: stretch;
+}
+
+.fullscreen-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(18 27 34 / 0.42);
+  backdrop-filter: blur(6px);
+}
+
+.fullscreen-canvas {
+  position: relative;
+  z-index: 1;
+  width: calc(100vw - 12px);
+  height: calc(100vh - 12px);
+  margin: 6px auto;
+  overflow: auto;
+}
+
+.fullscreen-canvas .tiddler-card {
+  min-height: 100%;
+}
+
+.fullscreen-canvas .editor-preview-body {
+  min-height: calc(100vh - 340px);
+}
+
 .empty-copy {
   color: var(--ink-soft);
   line-height: 1.6;
@@ -798,6 +835,12 @@ pre {
   .workspace-header,
   .tiddler-card {
     padding: 16px;
+  }
+
+  .fullscreen-canvas {
+    width: calc(100vw - 8px);
+    height: calc(100vh - 8px);
+    margin: 4px auto;
   }
 
   .tiddler-header,

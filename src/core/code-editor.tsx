@@ -4,15 +4,18 @@ import {defaultHighlightStyle, syntaxHighlighting} from '@codemirror/language'
 import {EditorState} from '@codemirror/state'
 import {EditorView, placeholder as cmPlaceholder} from '@codemirror/view'
 import {basicSetup} from 'codemirror'
+import type {CSSProperties} from 'react'
 import {useEffect, useRef} from 'react'
 
 export function CodeEditor({
   contentType,
+  minHeight,
   onChange,
   placeholder,
   value,
 }: {
   contentType: 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
+  minHeight?: string
   onChange: (value: string) => void
   placeholder?: string
   value: string
@@ -35,7 +38,7 @@ export function CodeEditor({
         EditorView.lineWrapping,
         EditorView.theme({
           '&': {
-            minHeight: '360px',
+            minHeight: 'var(--editor-min-height, 360px)',
             color: '#24313d',
             backgroundColor: '#fff',
             fontFamily: '"SFMono-Regular", "JetBrains Mono", "Fira Code", "Cascadia Code", "Menlo", monospace',
@@ -122,7 +125,13 @@ export function CodeEditor({
     })
   }, [value])
 
-  return <div ref={hostRef} className="code-editor-shell"/>
+  return (
+    <div
+      ref={hostRef}
+      className="code-editor-shell"
+      style={{'--editor-min-height': minHeight ?? '360px'} as CSSProperties}
+    />
+  )
 }
 
 function createLanguageExtension(contentType: 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain') {
