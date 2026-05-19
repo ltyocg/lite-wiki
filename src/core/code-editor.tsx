@@ -41,9 +41,9 @@ export function CodeEditor({
         EditorView.theme({
           '&': {
             minHeight: 'var(--editor-min-height, 360px)',
-            color: '#24313d',
-            backgroundColor: '#fff',
-            fontFamily: '"SFMono-Regular", "JetBrains Mono", "Fira Code", "Cascadia Code", "Menlo", monospace',
+            color: '#37352f',
+            backgroundColor: '#ffffff',
+            fontFamily: '"SFMono-Regular", "JetBrains Mono", "Cascadia Code", "Menlo", monospace',
             fontSize: '14px',
           },
           '.cm-scroller': {
@@ -51,40 +51,45 @@ export function CodeEditor({
             fontFamily: 'inherit',
           },
           '.cm-content': {
-            padding: '14px 0 18px',
-            caretColor: '#8d4b11',
+            padding: '16px 0 18px',
+            caretColor: '#2f76d2',
           },
           '.cm-line': {
-            padding: '0 14px',
+            padding: '0 16px',
           },
           '.cm-gutters': {
-            borderRight: '1px solid #e2e8f0',
-            backgroundColor: '#f8fafc',
-            color: '#94a3b8',
+            borderRight: '1px solid #ece8e3',
+            backgroundColor: '#faf9f7',
+            color: '#9b9994',
           },
           '.cm-activeLineGutter': {
-            backgroundColor: '#fff4e7',
-            color: '#8d4b11',
+            backgroundColor: '#f1efeb',
+            color: '#37352f',
           },
           '.cm-activeLine': {
-            backgroundColor: 'rgb(214 123 45 / 0.08)',
+            backgroundColor: 'rgb(47 118 210 / 0.05)',
           },
           '.cm-selectionBackground, ::selection': {
-            backgroundColor: 'rgb(214 123 45 / 0.22) !important',
+            backgroundColor: 'rgb(47 118 210 / 0.16) !important',
           },
           '.cm-cursor': {
-            borderLeftColor: '#8d4b11',
+            borderLeftColor: '#2f76d2',
           },
           '.cm-placeholder': {
-            color: '#94a3b8',
+            color: '#9b9994',
             fontStyle: 'italic',
           },
           '.cm-focused': {
             outline: 'none',
           },
           '.cm-panels': {
-            borderBottom: '1px solid #e2e8f0',
-            backgroundColor: '#f8fafc',
+            borderBottom: '1px solid #ece8e3',
+            backgroundColor: '#faf9f7',
+          },
+          '.cm-tooltip': {
+            border: '1px solid #e5e2dc',
+            borderRadius: '10px',
+            boxShadow: '0 12px 32px rgb(15 23 42 / 0.12)',
           },
         }),
         EditorView.updateListener.of((update) => {

@@ -39,6 +39,16 @@ type EditorState = {
   text: string
 }
 
+type StoryTabItem = {
+  key: string
+  title: string
+  subtitle: string
+  dirty: boolean
+  system: boolean
+}
+
+type WorkspaceViewMode = 'stacked' | 'tabs'
+
 export function App({components, seeds, site}: {
   components: LiteWikiComponent[]
   seeds: LiteWikiDocumentSeed[]
@@ -52,6 +62,7 @@ export function App({components, seeds, site}: {
     const initialDocuments = loadDocuments(site.storageKey, legacyStorageKeys, seeds, components)
     return getInitialStoryTitles(initialDocuments)
   })
+  const [workspaceViewMode, setWorkspaceViewMode] = useState<WorkspaceViewMode>(() => loadWorkspaceViewMode(site.storageKey))
   const [activeStoryKey, setActiveStoryKey] = useState<string | null>(() => {
     const initialDocuments = loadDocuments(site.storageKey, legacyStorageKeys, seeds, components)
     return getInitialStoryTitles(initialDocuments)[0] ?? initialDocuments[0]?.title ?? null
@@ -78,6 +89,36 @@ export function App({components, seeds, site}: {
   const activeDocument = activeStoryKey === null || activeStoryKey === NEW_STORY_KEY
     ? null
     : documents.find((document) => document.title === activeStoryKey) ?? null
+  const activeDraftTitle = editorState ? normalizeTitle(editorState.title) : ''
+  const storyTabItems: StoryTabItem[] = [
+    ...(editorState?.mode === 'new'
+      ? [{
+        key: NEW_STORY_KEY,
+        title: activeDraftTitle || t('untitledEntry'),
+        subtitle: getContentTypeLabel(t, editorState.contentType),
+        dirty: true,
+        system: false,
+      }]
+      : []),
+    ...storyDocuments.map((document) => ({
+      key: document.title,
+      title: editorState?.mode === 'edit' && editorState.originalTitle === document.title
+        ? activeDraftTitle || t('untitledEntry')
+        : document.title,
+      subtitle: getContentTypeLabel(
+        t,
+        editorState?.mode === 'edit' && editorState.originalTitle === document.title
+          ? editorState.contentType
+          : document.contentType,
+      ),
+      dirty: editorState?.mode === 'edit' && editorState.originalTitle === document.title,
+      system: document.system ?? false,
+    })),
+  ]
+  const currentWorkspaceTitle = activeStoryKey === NEW_STORY_KEY
+    ? activeDraftTitle || t('untitledEntry')
+    : activeDocument?.title ?? null
+  const isTabbedView = workspaceViewMode === 'tabs'
 
   useEffect(() => {
     const availableTitles = new Set(documents.map((document) => document.title))
@@ -98,6 +139,10 @@ export function App({components, seeds, site}: {
   useEffect(() => {
     window.localStorage.setItem(site.storageKey, JSON.stringify(documents))
   }, [documents, site.storageKey])
+
+  useEffect(() => {
+    window.localStorage.setItem(getWorkspaceViewStorageKey(site.storageKey), workspaceViewMode)
+  }, [site.storageKey, workspaceViewMode])
 
   useEffect(() => {
     if (!fullscreenStoryKey) return
@@ -166,7 +211,7 @@ export function App({components, seeds, site}: {
         setFullscreenStoryKey(null)
       }
       if (activeStoryKey === title) {
-        setActiveStoryKey(nextTitles[0] ?? documents.find((document) => document.title !== title)?.title ?? null)
+        setActiveStoryKey(nextTitles[0] ?? null)
       }
       if (editorState?.mode === 'edit' && editorState.originalTitle === title) {
         setEditorState(null)
@@ -268,7 +313,6 @@ export function App({components, seeds, site}: {
       }
       if (activeStoryKey === document.title) {
         const fallbackTitle = storyTitles.find((storyTitle) => storyTitle !== document.title)
-          ?? documents.find((entry) => entry.title !== document.title)?.title
           ?? null
         setActiveStoryKey(fallbackTitle)
       }
@@ -282,35 +326,35 @@ export function App({components, seeds, site}: {
     <main className="wiki-shell">
       <aside className="wiki-sidebar">
         <section className="brand-panel">
-          <span className="brand-mark">LW</span>
-          <div className="brand-copy">
-            <h1>{t('appTitle', {defaultValue: site.title})}</h1>
-            <p>{t('brandDescription')}</p>
-            <label className="editor-field">
-              <span>{t('languageLabel')}</span>
-              <select
-                value={language}
-                onChange={(event) => {
-                  void i18n.changeLanguage(normalizeAppLanguage(event.target.value))
-                }}
-              >
-                {SUPPORTED_LANGUAGES.map((languageOption) => (
-                  <option key={languageOption} value={languageOption}>
-                    {getLanguageLabel(t, languageOption)}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="brand-panel-head">
+            <span className="brand-mark">{getMonogram(site.title)}</span>
+            <div className="brand-copy">
+              <h1>{t('appTitle', {defaultValue: site.title})}</h1>
+              <p>{t('brandDescription')}</p>
+            </div>
           </div>
+
+          <label className="editor-field editor-field-compact">
+            <span>{t('languageLabel')}</span>
+            <select
+              value={language}
+              onChange={(event) => {
+                void i18n.changeLanguage(normalizeAppLanguage(event.target.value))
+              }}
+            >
+              {SUPPORTED_LANGUAGES.map((languageOption) => (
+                <option key={languageOption} value={languageOption}>
+                  {getLanguageLabel(t, languageOption)}
+                </option>
+              ))}
+            </select>
+          </label>
         </section>
 
-        <section className="sidebar-panel">
-          <div className="sidebar-actions">
-            <button type="button" className="toolbar-button toolbar-button-primary" onClick={startNewDocument}>
-              {t('newEntry')}
-            </button>
-            <span className="sidebar-badge">{t('documentCount', {count: documents.length})}</span>
-          </div>
+        <section className="sidebar-panel sidebar-panel-actions">
+          <button type="button" className="toolbar-button toolbar-button-primary toolbar-button-block" onClick={startNewDocument}>
+            {t('newEntry')}
+          </button>
 
           <label className="search-field">
             <span>{t('searchEntries')}</span>
@@ -325,6 +369,11 @@ export function App({components, seeds, site}: {
               placeholder={t('searchPlaceholder')}
             />
           </label>
+
+          <div className="sidebar-meta-row">
+            <span className="sidebar-badge">{t('documentCount', {count: documents.length})}</span>
+            <span className="sidebar-badge">{t('openEntryCount', {count: storyDocuments.length})}</span>
+          </div>
         </section>
 
         <section className="sidebar-panel">
@@ -341,8 +390,11 @@ export function App({components, seeds, site}: {
                 data-active={activeStoryKey === document.title ? 'true' : 'false'}
                 onClick={() => openDocument(document.title)}
               >
-                <strong>{document.title}</strong>
-                <span>{formatDate(document.updatedAt, language)}</span>
+                <span className="nav-item-icon">{getDocumentIcon(document)}</span>
+                <span className="nav-item-copy">
+                  <strong>{document.title}</strong>
+                  <span>{formatDate(document.updatedAt, language)}</span>
+                </span>
               </button>
             ))}
           </div>
@@ -365,10 +417,13 @@ export function App({components, seeds, site}: {
                   data-active={activeStoryKey === document.title ? 'true' : 'false'}
                   onClick={() => openDocument(document.title)}
                 >
-                  <strong>{document.title}</strong>
-                  <span>{document.system
-                    ? `${getContentTypeLabel(t, document.contentType)} · ${t('systemDocument')}`
-                    : `${getContentTypeLabel(t, document.contentType)} · ${t('characterCount', {count: countCharacters(document.text)})}`}</span>
+                  <span className="nav-item-icon">{getDocumentIcon(document)}</span>
+                  <span className="nav-item-copy">
+                    <strong>{document.title}</strong>
+                    <span>{document.system
+                      ? `${getContentTypeLabel(t, document.contentType)} · ${t('systemDocument')}`
+                      : `${getContentTypeLabel(t, document.contentType)} · ${t('characterCount', {count: countCharacters(document.text)})}`}</span>
+                  </span>
                 </button>
               ))
             )}
@@ -377,70 +432,177 @@ export function App({components, seeds, site}: {
       </aside>
 
       <section className="wiki-main">
-        <header className="workspace-header">
-          <div>
-            <p className="workspace-eyebrow">{t('storyRiver')}</p>
-            <h2>{activeStoryKey === NEW_STORY_KEY ? t('newEntry') : activeDocument?.title ?? t('documentSystem')}</h2>
+        <header className="workspace-header" data-view-mode={workspaceViewMode}>
+          <div className="workspace-meta workspace-meta-compact">
+            {currentWorkspaceTitle ? (
+              <span className="workspace-chip workspace-chip-title">{currentWorkspaceTitle}</span>
+            ) : null}
+            <span className="workspace-chip">{t('openEntryCount', {count: storyDocuments.length})}</span>
           </div>
-          <div className="workspace-meta">
-            <span>{t('openEntryCount', {count: storyDocuments.length})}</span>
-            <span>{getModeLabel(t, site.mode)}</span>
-            <span>{t('componentCount', {count: components.length})}</span>
+          <div className="workspace-toolbar">
+            <button type="button" className="toolbar-button" onClick={startNewDocument}>
+              {t('newEntry')}
+            </button>
+            <div className="view-switch" role="tablist" aria-label={t('workspaceViewLabel')}>
+              <button
+                type="button"
+                className="view-switch-button"
+                role="tab"
+                aria-selected={workspaceViewMode === 'stacked'}
+                data-active={workspaceViewMode === 'stacked' ? 'true' : 'false'}
+                onClick={() => setWorkspaceViewMode('stacked')}
+              >
+                {t('workspaceViewStacked')}
+              </button>
+              <button
+                type="button"
+                className="view-switch-button"
+                role="tab"
+                aria-selected={workspaceViewMode === 'tabs'}
+                data-active={workspaceViewMode === 'tabs' ? 'true' : 'false'}
+                onClick={() => setWorkspaceViewMode('tabs')}
+              >
+                {t('workspaceViewTabs')}
+              </button>
+            </div>
           </div>
         </header>
 
-        <div className="story-river">
-          {editorState?.mode === 'new' ? (
-            <EditorCard
-              key={NEW_STORY_KEY}
-              draft={editorState}
-              isFullscreen={false}
-              knownTitles={knownTitles}
-              onChange={setEditorState}
-              onCancel={cancelEditing}
-              openDocument={openDocument}
-              onToggleFullscreen={() => setFullscreenStoryKey(NEW_STORY_KEY)}
-              onSave={saveEditor}
-            />
-          ) : null}
+        {isTabbedView && storyTabItems.length > 0 ? (
+          <div className="story-tabs" role="tablist" aria-label={t('storyRiver')}>
+            {storyTabItems.map((item) => (
+              <div
+                key={item.key}
+                className="story-tab"
+                data-active={activeStoryKey === item.key ? 'true' : 'false'}
+                data-dirty={item.dirty ? 'true' : 'false'}
+              >
+                <button
+                  type="button"
+                  className="story-tab-trigger"
+                  role="tab"
+                  aria-selected={activeStoryKey === item.key}
+                  onClick={() => setActiveStoryKey(item.key)}
+                >
+                  <span className="story-tab-icon">{item.system ? 'S' : getMonogram(item.title).slice(0, 1)}</span>
+                  <span className="story-tab-copy">
+                    <strong>{item.title}</strong>
+                    <span>{item.subtitle}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="story-tab-close"
+                  aria-label={t('close')}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    if (item.key === NEW_STORY_KEY) {
+                      cancelEditing()
+                      return
+                    }
+                    closeDocument(item.key)
+                  }}
+                >
+                  x
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : null}
 
-          {storyDocuments.map((document) => (
-            editorState?.mode === 'edit' && editorState.originalTitle === document.title ? (
-              <EditorCard
-                key={document.title}
-                draft={editorState}
-                isFullscreen={false}
-                knownTitles={knownTitles}
-                onChange={setEditorState}
-                onCancel={cancelEditing}
-                onDelete={() => deleteDocument(document)}
-                openDocument={openDocument}
-                onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
-                onSave={saveEditor}
-              />
-            ) : (
-              <DocumentCard
-                key={document.title}
-                active={activeStoryKey === document.title}
-                document={document}
-                isFullscreen={false}
-                knownTitles={knownTitles}
-                onClose={() => closeDocument(document.title)}
-                onDelete={() => deleteDocument(document)}
-                onEdit={() => startEditingDocument(document)}
-                onSelect={() => setActiveStoryKey(document.title)}
-                onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
-                openDocument={openDocument}
-              />
-            )
-          ))}
+        <div className="story-river" data-view-mode={workspaceViewMode}>
+          {workspaceViewMode === 'stacked' ? (
+            <>
+              {editorState?.mode === 'new' ? (
+                <EditorCard
+                  draft={editorState}
+                  isFullscreen={false}
+                  knownTitles={knownTitles}
+                  onChange={setEditorState}
+                  onCancel={cancelEditing}
+                  openDocument={openDocument}
+                  onToggleFullscreen={() => setFullscreenStoryKey(NEW_STORY_KEY)}
+                  onSave={saveEditor}
+                />
+              ) : null}
 
-          {storyDocuments.length === 0 && editorState?.mode !== 'new' ? (
-            <article className="entry-card entry-card-empty">
-              <h3>{t('noOpenEntriesTitle')}</h3>
-              <p>{t('noOpenEntriesDescription')}</p>
-            </article>
-          ) : null}
+              {storyDocuments.map((document) => (
+                editorState?.mode === 'edit' && editorState.originalTitle === document.title ? (
+                  <EditorCard
+                    key={document.title}
+                    draft={editorState}
+                    isFullscreen={false}
+                    knownTitles={knownTitles}
+                    onChange={setEditorState}
+                    onCancel={cancelEditing}
+                    onDelete={() => deleteDocument(document)}
+                    openDocument={openDocument}
+                    onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
+                    onSave={saveEditor}
+                  />
+                ) : (
+                  <DocumentCard
+                    key={document.title}
+                    active={activeStoryKey === document.title}
+                    document={document}
+                    isFullscreen={false}
+                    knownTitles={knownTitles}
+                    onClose={() => closeDocument(document.title)}
+                    onDelete={() => deleteDocument(document)}
+                    onEdit={() => startEditingDocument(document)}
+                    onSelect={() => setActiveStoryKey(document.title)}
+                    onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
+                    openDocument={openDocument}
+                  />
+                )
+              ))}
+
+            </>
+          ) : (
+            <>
+              {activeStoryKey === NEW_STORY_KEY && editorState?.mode === 'new' ? (
+                <EditorCard
+                  draft={editorState}
+                  isFullscreen={false}
+                  knownTitles={knownTitles}
+                  onChange={setEditorState}
+                  onCancel={cancelEditing}
+                  openDocument={openDocument}
+                  onToggleFullscreen={() => setFullscreenStoryKey(NEW_STORY_KEY)}
+                  onSave={saveEditor}
+                />
+              ) : null}
+
+              {activeStoryKey !== NEW_STORY_KEY && activeDocument ? (
+                editorState?.mode === 'edit' && editorState.originalTitle === activeDocument.title ? (
+                  <EditorCard
+                    draft={editorState}
+                    isFullscreen={false}
+                    knownTitles={knownTitles}
+                    onChange={setEditorState}
+                    onCancel={cancelEditing}
+                    onDelete={() => deleteDocument(activeDocument)}
+                    openDocument={openDocument}
+                    onToggleFullscreen={() => setFullscreenStoryKey(activeDocument.title)}
+                    onSave={saveEditor}
+                  />
+                ) : (
+                  <DocumentCard
+                    active={true}
+                    document={activeDocument}
+                    isFullscreen={false}
+                    knownTitles={knownTitles}
+                    onClose={() => closeDocument(activeDocument.title)}
+                    onDelete={() => deleteDocument(activeDocument)}
+                    onEdit={() => startEditingDocument(activeDocument)}
+                    onToggleFullscreen={() => setFullscreenStoryKey(activeDocument.title)}
+                    openDocument={openDocument}
+                  />
+                )
+              ) : null}
+
+            </>
+          )}
         </div>
       </section>
 
@@ -522,11 +684,13 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
     <article className="entry-card entry-card-editor" data-active="true" data-fullscreen={isFullscreen ? 'true' : 'false'}>
       <header className="entry-header">
         <div className="entry-title-row">
-          <span className="entry-avatar">{draft.mode === 'new' ? '+' : 'E'}</span>
-          <div>
-            <h3>{draft.mode === 'new' ? t('editorNewEntry') : t('editorEditEntry')}</h3>
+          <span className="entry-avatar">{draft.mode === 'new' ? 'N' : 'E'}</span>
+          <div className="entry-heading">
+            <p className="entry-overline">{draft.mode === 'new' ? t('editorNewEntry') : t('editorEditEntry')}</p>
+            <h3>{deferredTitle || t('untitledEntry')}</h3>
             <div className="entry-meta">
               <span>{draft.mode === 'new' ? t('editorDraftSavedLocally') : t('editorOverwriteCurrentEntry')}</span>
+              <span>{getContentTypeLabel(t, draft.contentType)}</span>
             </div>
           </div>
         </div>
@@ -539,7 +703,7 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
 
       <div className="editor-grid">
         <div className="editor-fields-row">
-          <label className="editor-field">
+          <label className="editor-field editor-field-title">
             <span>{t('titleLabel')}</span>
             <input
               value={draft.title}
@@ -569,7 +733,7 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
             <CodeEditor
               ariaLabel={t('entryEditorAriaLabel')}
               contentType={draft.contentType}
-              minHeight={isFullscreen ? 'calc(100vh - 340px)' : undefined}
+              minHeight={isFullscreen ? 'calc(100vh - 352px)' : undefined}
               onChange={(value) => onChange({...draft, text: value})}
               placeholder={getEditorPlaceholder(t, draft.contentType)}
               value={draft.text}
@@ -602,7 +766,7 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
           <button type="button" className="toolbar-button toolbar-button-danger" onClick={onDelete}>
             {t('delete')}
           </button>
-        ) : <span />}
+        ) : <span className="editor-actions-spacer" />}
         <div className="editor-actions-group">
           <button type="button" className="toolbar-button" onClick={onCancel}>
             {t('cancel')}
@@ -649,11 +813,11 @@ function DocumentCard({
     >
       <header className="entry-header">
         <div className="entry-title-row">
-          <span className="entry-avatar">{getMonogram(document.title)}</span>
-          <div>
+          <span className="entry-avatar">{getDocumentIcon(document)}</span>
+          <div className="entry-heading">
+            <p className="entry-overline">{document.system ? t('systemDocument') : t('regularDocument')}</p>
             <h3>{document.title}</h3>
             <div className="entry-meta">
-              <span>{document.system ? t('systemDocument') : t('regularDocument')}</span>
               <span>{getContentTypeLabel(t, document.contentType)}</span>
               <span>{t('createdAt', {value: formatDate(document.createdAt, normalizeAppLanguage(i18n.resolvedLanguage ?? i18n.language))})}</span>
               <span>{t('updatedAt', {value: formatDate(document.updatedAt, normalizeAppLanguage(i18n.resolvedLanguage ?? i18n.language))})}</span>
@@ -767,6 +931,15 @@ function loadDocuments(
   return buildSeedDocuments(seeds, components)
 }
 
+function loadWorkspaceViewMode(storageKey: string): WorkspaceViewMode {
+  const stored = window.localStorage.getItem(getWorkspaceViewStorageKey(storageKey))
+  return stored === 'stacked' || stored === 'tabs' ? stored : 'tabs'
+}
+
+function getWorkspaceViewStorageKey(storageKey: string): string {
+  return `${storageKey}:workspace-view`
+}
+
 function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiComponent[]): LiteWikiDocument[] {
   const componentLines = components.map((component) => `- \`${component.path}\` (${component.type})`)
   return [
@@ -837,13 +1010,9 @@ function getMonogram(title: string): string {
   return [...trimmedTitle].slice(0, 2).join('').toUpperCase()
 }
 
-function isDocument(value: unknown): value is LiteWikiDocument {
-  return normalizeDocument(value) !== null
-}
-
-function areSameTitles(left: string[], right: string[]): boolean {
-  if (left.length !== right.length) return false
-  return left.every((title, index) => title === right[index])
+function getDocumentIcon(document: Pick<LiteWikiDocument, 'system' | 'title'>): string {
+  if (document.system) return 'S'
+  return getMonogram(document.title).slice(0, 1)
 }
 
 function normalizeDocument(value: unknown): LiteWikiDocument | null {
@@ -867,6 +1036,11 @@ function normalizeDocument(value: unknown): LiteWikiDocument | null {
     title: candidate.title,
     updatedAt: candidate.updatedAt,
   }
+}
+
+function areSameTitles(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false
+  return left.every((title, index) => title === right[index])
 }
 
 function normalizeContentType(value: unknown): LiteWikiContentType {
@@ -916,11 +1090,6 @@ function getLoadingLabel(
 
 function getLanguageLabel(t: TFunction, language: SupportedLanguage): string {
   return language === 'zh-CN' ? t('languageOptionZhCN') : t('languageOptionEn')
-}
-
-function getModeLabel(t: TFunction, mode: string): string {
-  if (mode === 'single-html-local-drafts') return t('modeSingleHtmlLocalDrafts')
-  return mode
 }
 
 function createInitialDraftBody(title: string, t: TFunction): string {
