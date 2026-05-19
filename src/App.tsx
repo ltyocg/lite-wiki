@@ -3,6 +3,9 @@ import {startTransition, useDeferredValue, useEffect, useState} from 'react'
 import {MdxRenderer} from './core/mdx-renderer.tsx'
 
 const NEW_STORY_KEY = '__new_tiddler__'
+const DEFAULT_CONTENT_TYPE = 'text/mdx'
+
+type LiteWikiContentType = 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
 
 type SiteConfig = {
   title: string
@@ -11,6 +14,7 @@ type SiteConfig = {
 }
 
 type LiteWikiDocumentSeed = {
+  contentType?: string
   title: string
   text: string
   createdAt: string
@@ -18,9 +22,12 @@ type LiteWikiDocumentSeed = {
   system?: boolean
 }
 
-type LiteWikiDocument = LiteWikiDocumentSeed
+type LiteWikiDocument = Omit<LiteWikiDocumentSeed, 'contentType'> & {
+  contentType: LiteWikiContentType
+}
 
 type EditorState = {
+  contentType: LiteWikiContentType
   mode: 'new' | 'edit'
   originalTitle: string | null
   title: string
@@ -89,6 +96,7 @@ export function App({components, seeds, site}: {
     if (!targetDocument) {
       startTransition(() => {
         setEditorState({
+          contentType: DEFAULT_CONTENT_TYPE,
           mode: 'new',
           originalTitle: null,
           title,
@@ -122,6 +130,7 @@ export function App({components, seeds, site}: {
     const title = suggestUntitledTitle(documents)
     startTransition(() => {
       setEditorState({
+        contentType: DEFAULT_CONTENT_TYPE,
         mode: 'new',
         originalTitle: null,
         title,
@@ -134,6 +143,7 @@ export function App({components, seeds, site}: {
   const startEditingDocument = (document: LiteWikiDocument) => {
     startTransition(() => {
       setEditorState({
+        contentType: document.contentType,
         mode: 'edit',
         originalTitle: document.title,
         title: document.title,
@@ -161,11 +171,13 @@ export function App({components, seeds, site}: {
     const nextTitle = editorState.mode === 'edit'
       ? ensureUniqueTitle(title, documents, editorState.originalTitle)
       : ensureUniqueTitle(title, documents)
+    const contentType = editorState.contentType
     const text = editorState.text.trimEnd()
 
     startTransition(() => {
       if (editorState.mode === 'new') {
         const nextDocument: LiteWikiDocument = {
+          contentType,
           title: nextTitle,
           text,
           createdAt: now,
@@ -183,6 +195,7 @@ export function App({components, seeds, site}: {
         if (document.title !== editorState.originalTitle) return document
         return {
           ...document,
+          contentType,
           title: nextTitle,
           text,
           updatedAt: now,
@@ -287,7 +300,7 @@ export function App({components, seeds, site}: {
                   onClick={() => openDocument(document.title)}
                 >
                   <strong>{document.title}</strong>
-                  <span>{document.system ? '系统文档' : `${countCharacters(document.text)} 字`}</span>
+                  <span>{document.system ? `${getContentTypeLabel(document.contentType)} · 系统文档` : `${getContentTypeLabel(document.contentType)} · ${countCharacters(document.text)} 字`}</span>
                 </button>
               ))
             )}
@@ -347,6 +360,7 @@ export function App({components, seeds, site}: {
                       <h3>{document.title}</h3>
                       <div className="tiddler-meta">
                         <span>{document.system ? '系统文档' : '普通文档'}</span>
+                        <span>{getContentTypeLabel(document.contentType)}</span>
                         <span>创建于 {formatDate(document.createdAt)}</span>
                         <span>更新于 {formatDate(document.updatedAt)}</span>
                       </div>
@@ -387,11 +401,7 @@ export function App({components, seeds, site}: {
                 </header>
 
                 <div className="tiddler-body">
-                  <MdxRenderer
-                    source={document.text}
-                    knownTitles={knownTitles}
-                    openDocument={openDocument}
-                  />
+                  <DocumentRenderer document={document} knownTitles={knownTitles} openDocument={openDocument}/>
                 </div>
               </article>
             )
@@ -436,35 +446,55 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
       </header>
 
       <div className="editor-grid">
-        <label className="editor-field">
-          <span>标题</span>
-          <input
-            value={draft.title}
-            onChange={(event) => onChange({...draft, title: event.target.value})}
-            placeholder="输入标题"
-          />
-        </label>
+        <div className="editor-fields-row">
+          <label className="editor-field">
+            <span>标题</span>
+            <input
+              value={draft.title}
+              onChange={(event) => onChange({...draft, title: event.target.value})}
+              placeholder="输入标题"
+            />
+          </label>
+
+          <label className="editor-field">
+            <span>内容类型</span>
+            <select
+              value={draft.contentType}
+              onChange={(event) => onChange({...draft, contentType: event.target.value as LiteWikiContentType})}
+            >
+              {CONTENT_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <div className="editor-workbench">
           <label className="editor-field editor-pane">
-            <span>MDX 源码</span>
+            <span>{getEditorLabel(draft.contentType)}</span>
             <textarea
               value={draft.text}
               onChange={(event) => onChange({...draft, text: event.target.value})}
-              placeholder="支持 Markdown、JSX、表达式，以及 import {Callout} from '#lite-wiki/mdx'"
+              placeholder={getEditorPlaceholder(draft.contentType)}
             />
           </label>
 
           <section className="editor-preview-pane">
             <div className="editor-preview-header">
               <span>实时预览</span>
-              <strong>{deferredTitle || '未命名条目'}</strong>
+              <strong>{deferredTitle || '未命名条目'} · {getContentTypeLabel(draft.contentType)}</strong>
             </div>
             <div className="tiddler-body editor-preview-body">
-              <MdxRenderer
-                source={deferredText}
+              <DocumentRenderer
+                document={{
+                  contentType: draft.contentType,
+                  title: deferredTitle || '未命名条目',
+                  text: deferredText,
+                }}
                 knownTitles={knownTitles}
-                loadingLabel="正在更新 MDX 预览…"
+                loadingLabel={getLoadingLabel(draft.contentType)}
                 openDocument={openDocument}
               />
             </div>
@@ -491,6 +521,35 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
   )
 }
 
+function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: {
+  document: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
+  knownTitles: Set<string>
+  loadingLabel?: string
+  openDocument: (title: string) => void
+}) {
+  if (document.text.trim() === '') {
+    return <p className="empty-copy">这篇文档还是空的。</p>
+  }
+
+  if (document.contentType === 'text/plain') {
+    return <pre className="plain-document-view">{document.text}</pre>
+  }
+
+  if (document.contentType === 'text/html') {
+    return <div className="html-document-view" dangerouslySetInnerHTML={{__html: document.text}}/>
+  }
+
+  return (
+    <MdxRenderer
+      format={document.contentType === 'text/markdown' ? 'md' : 'mdx'}
+      source={document.text}
+      knownTitles={knownTitles}
+      loadingLabel={loadingLabel ?? getLoadingLabel(document.contentType)}
+      openDocument={openDocument}
+    />
+  )
+}
+
 function loadDocuments(
   storageKey: string,
   seeds: LiteWikiDocumentSeed[],
@@ -501,7 +560,7 @@ function loadDocuments(
     try {
       const parsedValue = JSON.parse(storedValue) as unknown
       if (Array.isArray(parsedValue)) {
-        const documents = parsedValue.filter(isDocument)
+        const documents = parsedValue.map(normalizeDocument).filter((document): document is LiteWikiDocument => document !== null)
         if (documents.length > 0) return documents
       }
     } catch (error) {
@@ -515,8 +574,12 @@ function loadDocuments(
 function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiComponent[]): LiteWikiDocument[] {
   const componentLines = components.map((component) => `- \`${component.path}\` (${component.type})`)
   return [
-    ...seeds,
+    ...seeds.map((seed) => ({
+      ...seed,
+      contentType: normalizeContentType(seed.contentType),
+    })),
     {
+      contentType: 'text/markdown',
       title: '运行时索引',
       createdAt: '2026-05-19T00:00:00.000Z',
       updatedAt: '2026-05-19T00:00:00.000Z',
@@ -579,16 +642,70 @@ function getMonogram(title: string): string {
 }
 
 function isDocument(value: unknown): value is LiteWikiDocument {
-  if (!value || typeof value !== 'object') return false
-
-  const candidate = value as Record<string, unknown>
-  return typeof candidate.title === 'string'
-    && typeof candidate.text === 'string'
-    && typeof candidate.createdAt === 'string'
-    && typeof candidate.updatedAt === 'string'
+  return normalizeDocument(value) !== null
 }
 
 function areSameTitles(left: string[], right: string[]): boolean {
   if (left.length !== right.length) return false
   return left.every((title, index) => title === right[index])
 }
+
+function normalizeDocument(value: unknown): LiteWikiDocument | null {
+  if (!value || typeof value !== 'object') return null
+
+  const candidate = value as Record<string, unknown>
+  if (
+    typeof candidate.title !== 'string'
+    || typeof candidate.text !== 'string'
+    || typeof candidate.createdAt !== 'string'
+    || typeof candidate.updatedAt !== 'string'
+  ) {
+    return null
+  }
+
+  return {
+    contentType: normalizeContentType(candidate.contentType),
+    createdAt: candidate.createdAt,
+    ...(typeof candidate.system === 'boolean' ? {system: candidate.system} : {}),
+    text: candidate.text,
+    title: candidate.title,
+    updatedAt: candidate.updatedAt,
+  }
+}
+
+function normalizeContentType(value: unknown): LiteWikiContentType {
+  return CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
+    ? value as LiteWikiContentType
+    : DEFAULT_CONTENT_TYPE
+}
+
+function getContentTypeLabel(contentType: LiteWikiContentType): string {
+  return CONTENT_TYPE_OPTIONS.find((option) => option.value === contentType)?.label ?? contentType
+}
+
+function getEditorLabel(contentType: LiteWikiContentType): string {
+  if (contentType === 'text/plain') return '纯文本内容'
+  if (contentType === 'text/html') return 'HTML 源码'
+  if (contentType === 'text/markdown') return 'Markdown 源码'
+  return 'MDX 源码'
+}
+
+function getEditorPlaceholder(contentType: LiteWikiContentType): string {
+  if (contentType === 'text/plain') return '纯文本会按原样显示，不做语法解析。'
+  if (contentType === 'text/html') return '输入 HTML，右侧会按 HTML 渲染。'
+  if (contentType === 'text/markdown') return '支持标准 Markdown 与 GFM，不支持 JSX 或受控组件导入。'
+  return "支持 Markdown、JSX、表达式，以及 import {Callout} from '#lite-wiki/mdx'"
+}
+
+function getLoadingLabel(contentType: LiteWikiContentType): string {
+  if (contentType === 'text/markdown') return '正在更新 Markdown 预览…'
+  if (contentType === 'text/mdx') return '正在更新 MDX 预览…'
+  return '正在更新预览…'
+}
+
+const CONTENT_TYPE_OPTIONS: Array<{label: string, value: LiteWikiContentType}> = [
+  {label: 'MDX', value: 'text/mdx'},
+  {label: 'Markdown', value: 'text/markdown'},
+  {label: 'HTML', value: 'text/html'},
+  {label: '纯文本', value: 'text/plain'},
+]

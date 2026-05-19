@@ -1,6 +1,7 @@
 {
   "documents": [
     {
+      "contentType": "text/markdown",
       "title": "系统首页",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
@@ -8,6 +9,7 @@
       "text": "# 欢迎来到 LiteWiki\n\n这是一个参考 TiddlyWiki5 交互方式搭建的单页文档系统。\n\n- 左侧是文档索引和搜索入口\n- 右侧的 story river 会按卡片流打开多个条目\n- 编辑后的内容会保存在当前浏览器的本地草稿库\n- 正文与编辑预览现在支持 **MDX**\n\n## 从这里开始\n\n[写作说明](写作说明)\n[MDX 示例](MDX 示例)\n[运行时说明](运行时说明)\n[运行时索引](运行时索引)"
     },
     {
+      "contentType": "text/mdx",
       "title": "写作说明",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
@@ -15,6 +17,7 @@
       "text": "# 编辑器支持的写法\n\n现在正文按 **MDX** 解释，Markdown 是它的子集。\n\n- `# 标题`、`## 二级标题`、`### 三级标题`\n- `- 列表项`\n- `> 引用`\n- `**粗体**`\n- `` `行内代码` ``\n- 围栏代码块\n- `[条目链接](条目名)` 内部跳转链接\n- `[外部链接](https://example.com)` 外部链接\n- JSX 组件和 JavaScript 表达式\n\n## 受控组件导入\n\n```mdx\nimport {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\n```\n\n<Callout title=\"提示\" tone=\"info\">\n  当前只允许从 `#lite-wiki/mdx` 导入受控组件，导错模块、导错名字或语法错误，预览区都会给出带行号的提示。\n</Callout>\n\n> 这个版本不实现标签系统，只保留文档浏览、打开、编辑和删除。"
     },
     {
+      "contentType": "text/mdx",
       "title": "MDX 示例",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
@@ -22,6 +25,7 @@
       "text": "import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\n\nexport const features = ['JSX', '表达式', '受控组件导入']\n\n# MDX 示例\n\n<Callout title=\"MDX 已启用\" tone=\"success\">\n  当前文档系统会在浏览和编辑预览时实时编译 MDX。\n</Callout>\n\n## 运行时表达式\n\n当前示例共启用了 **{features.length}** 项核心能力。\n\n- {features[0]}\n- {features[1]}\n- {features[2]}\n\n## 组件\n\n<TwoColumns>\n  <Callout title=\"内部跳转\" tone=\"info\">\n    <StoryLink title=\"运行时说明\">打开运行时说明</StoryLink>\n  </Callout>\n  <Callout title=\"普通 Markdown\" tone=\"warn\">\n    MDX 依然完整支持标准 Markdown 和 GFM 语法。\n  </Callout>\n</TwoColumns>"
     },
     {
+      "contentType": "text/markdown",
       "title": "运行时说明",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",

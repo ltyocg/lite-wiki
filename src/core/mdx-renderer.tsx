@@ -16,11 +16,13 @@ type MdxRendererState
   | {status: 'error'; Content: MdxContentComponent | null; error: MdxErrorDetails}
 
 export function MdxRenderer({
+  format = 'mdx',
   source,
   knownTitles,
   loadingLabel = '正在编译 MDX…',
   openDocument,
 }: {
+  format?: 'md' | 'mdx'
   source: string
   knownTitles: Set<string>
   loadingLabel?: string
@@ -51,7 +53,7 @@ export function MdxRenderer({
       }))
     })
 
-    void compileWithControlledImports(deferredSource, components).then((module) => {
+    void compileMarkup(deferredSource, components, format).then((module) => {
       if (cancelled) return
 
       const Content = module.default as MdxContentComponent
@@ -76,7 +78,7 @@ export function MdxRenderer({
     return () => {
       cancelled = true
     }
-  }, [deferredSource])
+  }, [deferredSource, format])
 
   if (deferredSource.trim() === '') {
     return <p className="empty-copy">这篇文档还是空的。</p>
@@ -131,12 +133,16 @@ function MdxErrorCard({error, titleOverride}: {
   )
 }
 
-async function compileWithControlledImports(
+async function compileMarkup(
   source: string,
   components: Record<string, unknown>,
+  format: 'md' | 'mdx',
 ) {
-  const prepared = prepareMdxSource(source)
+  const prepared = format === 'mdx'
+    ? prepareMdxSource(source)
+    : {runtimePrelude: [], source}
   const compiled = await compile(prepared.source, {
+    format,
     outputFormat: 'function-body',
     remarkPlugins: [remarkGfm],
   })

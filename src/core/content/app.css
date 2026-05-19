@@ -40,6 +40,7 @@ body {
 
 button,
 input,
+select,
 textarea {
   font: inherit;
 }
@@ -186,6 +187,7 @@ pre {
 
 .search-field input,
 .editor-field input,
+.editor-field select,
 .editor-field textarea {
   width: 100%;
   padding: 12px 14px;
@@ -202,6 +204,7 @@ pre {
 
 .search-field input:focus,
 .editor-field input:focus,
+.editor-field select:focus,
 .editor-field textarea:focus {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
   box-shadow: 0 0 0 4px rgb(214 123 45 / 0.12);
@@ -649,6 +652,12 @@ pre {
   gap: 14px;
 }
 
+.editor-fields-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 14px;
+}
+
 .editor-workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -709,6 +718,22 @@ pre {
   line-height: 1.6;
 }
 
+.plain-document-view {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: #f6f8fb;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+
+.html-document-view {
+  display: grid;
+  gap: 12px;
+}
+
 @media (max-width: 1080px) {
   .wiki-shell {
     grid-template-columns: 1fr;
@@ -727,6 +752,10 @@ pre {
   }
 
   .editor-workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .editor-fields-row {
     grid-template-columns: 1fr;
   }
 
