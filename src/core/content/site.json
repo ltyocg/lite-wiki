@@ -1,4 +1,5 @@
 {
-  "title": "LiteWiki React 原型",
-  "mode": "single-html-readonly"
+  "title": "LiteWiki 文档系统",
+  "mode": "single-html-local-drafts",
+  "storageKey": "lite-wiki:tiddlers:v2"
 }

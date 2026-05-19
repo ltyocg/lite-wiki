@@ -4,6 +4,7 @@ import {createRoot} from 'react-dom/client'
 import {App} from './App.tsx'
 import appStyles from './core/content/app.css' with {type: 'css'}
 import site from './core/content/site.json' with {type: 'json'}
+import wiki from './core/content/wiki.json' with {type: 'json'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
@@ -21,6 +22,7 @@ createRoot(mountNode).render(
   <StrictMode>
     <App
       components={components}
+      seeds={wiki.documents}
       site={site}
     />
   </StrictMode>,

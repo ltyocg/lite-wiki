@@ -1,151 +1,659 @@
 import type {LiteWikiComponent} from '#lite-wiki'
+import type {ReactNode} from 'react'
 import {startTransition, useDeferredValue, useEffect, useState} from 'react'
-import add from './core/util/add.ts'
+import ReactMarkdown from 'react-markdown'
+import rehypeRaw from 'rehype-raw'
+import remarkGfm from 'remark-gfm'
 
-export function App({components, site}: {
+const NEW_STORY_KEY = '__new_tiddler__'
+
+type SiteConfig = {
+  title: string
+  mode: string
+  storageKey: string
+}
+
+type LiteWikiDocumentSeed = {
+  title: string
+  text: string
+  createdAt: string
+  updatedAt: string
+  system?: boolean
+}
+
+type LiteWikiDocument = LiteWikiDocumentSeed
+
+type EditorState = {
+  mode: 'new' | 'edit'
+  originalTitle: string | null
+  title: string
+  text: string
+}
+
+export function App({components, seeds, site}: {
   components: LiteWikiComponent[]
-  site: {
-    title: string
-    mode: string
-  }
+  seeds: LiteWikiDocumentSeed[]
+  site: SiteConfig
 }) {
+  const [documents, setDocuments] = useState<LiteWikiDocument[]>(() => loadDocuments(site.storageKey, seeds, components))
   const [query, setQuery] = useState('')
-  const [selectedPath, setSelectedPath] = useState<string | null>(components[0]?.path ?? null)
+  const [storyTitles, setStoryTitles] = useState<string[]>(() => {
+    const initialDocuments = loadDocuments(site.storageKey, seeds, components)
+    return getInitialStoryTitles(initialDocuments)
+  })
+  const [activeStoryKey, setActiveStoryKey] = useState<string | null>(() => {
+    const initialDocuments = loadDocuments(site.storageKey, seeds, components)
+    return getInitialStoryTitles(initialDocuments)[0] ?? initialDocuments[0]?.title ?? null
+  })
+  const [editorState, setEditorState] = useState<EditorState | null>(null)
+
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
-  const visibleComponents = deferredQuery === ''
-    ? components
-    : components.filter((component) => {
-      const haystack = `${component.path}\n${component.type}`.toLowerCase()
+  const knownTitles = new Set(documents.map((document) => document.title))
+  const filteredDocuments = [...documents]
+    .sort((left, right) => left.title.localeCompare(right.title, 'zh-Hans-CN'))
+    .filter((document) => {
+      if (deferredQuery === '') return true
+      const haystack = `${document.title}\n${document.text}`.toLowerCase()
       return haystack.includes(deferredQuery)
     })
-  const selectedComponent = visibleComponents.find((component) => component.path === selectedPath) ?? visibleComponents[0] ?? null
-  const scriptCount = components.filter((component) => component.type === 'application/javascript').length
-  const resourceCount = components.length - scriptCount
+  const recentDocuments = [...documents]
+    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+    .slice(0, 6)
+  const storyDocuments = storyTitles
+    .map((title) => documents.find((document) => document.title === title) ?? null)
+    .filter((document): document is LiteWikiDocument => document !== null)
+  const activeDocument = activeStoryKey === null || activeStoryKey === NEW_STORY_KEY
+    ? null
+    : documents.find((document) => document.title === activeStoryKey) ?? null
 
   useEffect(() => {
-    if (!selectedComponent) {
-      if (selectedPath !== null) {
-        setSelectedPath(null)
-      }
+    const availableTitles = new Set(documents.map((document) => document.title))
+
+    setStoryTitles((currentTitles) => {
+      const nextTitles = currentTitles.filter((title) => availableTitles.has(title))
+      return areSameTitles(currentTitles, nextTitles) ? currentTitles : nextTitles
+    })
+
+    setActiveStoryKey((currentKey) => {
+      if (currentKey === NEW_STORY_KEY) return currentKey
+      if (currentKey && availableTitles.has(currentKey)) return currentKey
+      const nextOpenTitle = storyTitles.find((title) => availableTitles.has(title)) ?? null
+      return nextOpenTitle
+    })
+  }, [documents, storyTitles])
+
+  useEffect(() => {
+    window.localStorage.setItem(site.storageKey, JSON.stringify(documents))
+  }, [documents, site.storageKey])
+
+  const openDocument = (title: string) => {
+    const targetDocument = documents.find((document) => document.title === title) ?? null
+
+    if (!targetDocument) {
+      startTransition(() => {
+        setEditorState({
+          mode: 'new',
+          originalTitle: null,
+          title,
+          text: `# ${title}\n\n在这里开始写作。`,
+        })
+        setActiveStoryKey(NEW_STORY_KEY)
+      })
       return
     }
 
-    if (selectedComponent.path !== selectedPath) {
-      setSelectedPath(selectedComponent.path)
-    }
-  }, [selectedComponent, selectedPath])
+    startTransition(() => {
+      setStoryTitles((currentTitles) => currentTitles.includes(title) ? currentTitles : [title, ...currentTitles])
+      setActiveStoryKey(title)
+    })
+  }
+
+  const closeDocument = (title: string) => {
+    startTransition(() => {
+      const nextTitles = storyTitles.filter((storyTitle) => storyTitle !== title)
+      setStoryTitles(nextTitles)
+      if (activeStoryKey === title) {
+        setActiveStoryKey(nextTitles[0] ?? documents.find((document) => document.title !== title)?.title ?? null)
+      }
+      if (editorState?.mode === 'edit' && editorState.originalTitle === title) {
+        setEditorState(null)
+      }
+    })
+  }
+
+  const startNewDocument = () => {
+    const title = suggestUntitledTitle(documents)
+    startTransition(() => {
+      setEditorState({
+        mode: 'new',
+        originalTitle: null,
+        title,
+        text: `# ${title}\n\n在这里开始写作。`,
+      })
+      setActiveStoryKey(NEW_STORY_KEY)
+    })
+  }
+
+  const startEditingDocument = (document: LiteWikiDocument) => {
+    startTransition(() => {
+      setEditorState({
+        mode: 'edit',
+        originalTitle: document.title,
+        title: document.title,
+        text: document.text,
+      })
+      setActiveStoryKey(document.title)
+    })
+  }
+
+  const cancelEditing = () => {
+    startTransition(() => {
+      const fallbackTitle = editorState?.mode === 'edit' ? editorState.originalTitle : storyTitles[0] ?? null
+      setEditorState(null)
+      setActiveStoryKey(fallbackTitle)
+    })
+  }
+
+  const saveEditor = () => {
+    if (!editorState) return
+
+    const title = normalizeTitle(editorState.title)
+    if (title === '') return
+
+    const now = new Date().toISOString()
+    const nextTitle = editorState.mode === 'edit'
+      ? ensureUniqueTitle(title, documents, editorState.originalTitle)
+      : ensureUniqueTitle(title, documents)
+    const text = editorState.text.trimEnd()
+
+    startTransition(() => {
+      if (editorState.mode === 'new') {
+        const nextDocument: LiteWikiDocument = {
+          title: nextTitle,
+          text,
+          createdAt: now,
+          updatedAt: now,
+        }
+
+        setDocuments((currentDocuments) => [nextDocument, ...currentDocuments])
+        setStoryTitles((currentTitles) => [nextTitle, ...currentTitles.filter((storyTitle) => storyTitle !== nextTitle)])
+        setActiveStoryKey(nextTitle)
+        setEditorState(null)
+        return
+      }
+
+      setDocuments((currentDocuments) => currentDocuments.map((document) => {
+        if (document.title !== editorState.originalTitle) return document
+        return {
+          ...document,
+          title: nextTitle,
+          text,
+          updatedAt: now,
+        }
+      }))
+      setStoryTitles((currentTitles) => currentTitles.map((storyTitle) => (
+        storyTitle === editorState.originalTitle ? nextTitle : storyTitle
+      )))
+      setActiveStoryKey(nextTitle)
+      setEditorState(null)
+    })
+  }
+
+  const deleteDocument = (document: LiteWikiDocument) => {
+    if (!window.confirm(`确认删除“${document.title}”吗？`)) return
+
+    startTransition(() => {
+      setDocuments((currentDocuments) => currentDocuments.filter((entry) => entry.title !== document.title))
+      setStoryTitles((currentTitles) => currentTitles.filter((storyTitle) => storyTitle !== document.title))
+      if (activeStoryKey === document.title) {
+        const fallbackTitle = storyTitles.find((storyTitle) => storyTitle !== document.title)
+          ?? documents.find((entry) => entry.title !== document.title)?.title
+          ?? null
+        setActiveStoryKey(fallbackTitle)
+      }
+      if (editorState?.mode === 'edit' && editorState.originalTitle === document.title) {
+        setEditorState(null)
+      }
+    })
+  }
 
   return (
-    <main className="app-shell">
-      <section className="hero-panel">
-        <p className="eyebrow">NATIVE REACT RUNTIME</p>
-        <h1>{site.title}</h1>
-        <p className="hero-copy">React 界面直接从 LiteWiki 组件仓库渲染，只依赖运行时里现有的代码与配置组件。</p>
-        <div className="metric-grid">
-          <MetricCard label="组件总数" value={String(components.length)} detail="直接来自 LiteWiki 组件仓库"/>
-          <MetricCard label="运行模式" value={site.mode} detail="React UI 由 $:/main.js 启动"/>
-          <MetricCard label="示例函数" value={String(add(14, 28))} detail="证明普通 TS 模块与 React 组件可共存"/>
-        </div>
-      </section>
-
-      <section className="content-grid">
-        <section className="panel panel-soft">
-          <div className="panel-stack">
-            <div>
-              <h2>运行时摘要</h2>
-              <p className="panel-copy">React 界面直接消费 LiteWiki 运行时，不经过插件层或额外兼容层。</p>
-            </div>
-            <ul className="fact-list">
-              <li>{scriptCount} 个 JS 模块</li>
-              <li>{resourceCount} 个文本资源</li>
-              <li>入口模块：$:/main.js</li>
-              <li>UI 渲染器：react-dom/client</li>
-            </ul>
-            <div className="callout-card">
-              <span className="callout-label">筛选状态</span>
-              <strong>{visibleComponents.length}</strong>
-              <p>当前筛选结果中的组件数量。</p>
-            </div>
+    <main className="wiki-shell">
+      <aside className="wiki-sidebar">
+        <section className="brand-panel">
+          <span className="brand-mark">LW</span>
+          <div className="brand-copy">
+            <h1>{site.title}</h1>
+            <p>基于当前 LiteWiki 组件仓库启动，文档编辑结果保存在本地浏览器草稿库。</p>
           </div>
         </section>
 
-        <section className="panel panel-strong">
-          <div className="explorer-header">
-            <div>
-              <h2>React 组件浏览器</h2>
-              <p className="panel-copy">搜索和选中状态都由 React 管理，右侧预览展示当前组件文本。</p>
-            </div>
-            <label className="search-box">
-              <span>筛选组件</span>
-              <input
-                value={query}
-                onChange={(event) => {
-                  const nextValue = event.target.value
-                  startTransition(() => {
-                    setQuery(nextValue)
-                  })
-                }}
-                placeholder="输入路径或 MIME 类型"
+        <section className="sidebar-panel">
+          <div className="sidebar-actions">
+            <button type="button" className="toolbar-button toolbar-button-primary" onClick={startNewDocument}>
+              新建条目
+            </button>
+            <span className="sidebar-badge">{documents.length} 篇文档</span>
+          </div>
+
+          <label className="search-field">
+            <span>搜索 tiddler</span>
+            <input
+              value={query}
+              onChange={(event) => {
+                const nextValue = event.target.value
+                startTransition(() => {
+                  setQuery(nextValue)
+                })
+              }}
+              placeholder="按标题或正文筛选"
+            />
+          </label>
+        </section>
+
+        <section className="sidebar-panel">
+          <div className="section-header">
+            <h2>最近更新</h2>
+            <span>{recentDocuments.length}</span>
+          </div>
+          <div className="nav-list">
+            {recentDocuments.map((document) => (
+              <button
+                key={document.title}
+                type="button"
+                className="nav-item"
+                data-active={activeStoryKey === document.title ? 'true' : 'false'}
+                onClick={() => openDocument(document.title)}
+              >
+                <strong>{document.title}</strong>
+                <span>{formatDate(document.updatedAt)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="sidebar-panel sidebar-panel-grow">
+          <div className="section-header">
+            <h2>全部条目</h2>
+            <span>{filteredDocuments.length}</span>
+          </div>
+          <div className="nav-list">
+            {filteredDocuments.length === 0 ? (
+              <p className="empty-copy">没有匹配的文档。</p>
+            ) : (
+              filteredDocuments.map((document) => (
+                <button
+                  key={document.title}
+                  type="button"
+                  className="nav-item"
+                  data-active={activeStoryKey === document.title ? 'true' : 'false'}
+                  onClick={() => openDocument(document.title)}
+                >
+                  <strong>{document.title}</strong>
+                  <span>{document.system ? '系统文档' : `${countCharacters(document.text)} 字`}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+      </aside>
+
+      <section className="wiki-main">
+        <header className="workspace-header">
+          <div>
+            <p className="workspace-eyebrow">Story River</p>
+            <h2>{activeStoryKey === NEW_STORY_KEY ? '新建条目' : activeDocument?.title ?? '文档系统'}</h2>
+          </div>
+          <div className="workspace-meta">
+            <span>{storyDocuments.length} 个打开条目</span>
+            <span>{site.mode}</span>
+            <span>{components.length} 个组件已装载</span>
+          </div>
+        </header>
+
+        <div className="story-river">
+          {editorState?.mode === 'new' ? (
+            <EditorCard
+              key={NEW_STORY_KEY}
+              draft={editorState}
+              knownTitles={knownTitles}
+              onChange={setEditorState}
+              onCancel={cancelEditing}
+              openDocument={openDocument}
+              onSave={saveEditor}
+            />
+          ) : null}
+
+          {storyDocuments.map((document) => (
+            editorState?.mode === 'edit' && editorState.originalTitle === document.title ? (
+              <EditorCard
+                key={document.title}
+                draft={editorState}
+                knownTitles={knownTitles}
+                onChange={setEditorState}
+                onCancel={cancelEditing}
+                onDelete={() => deleteDocument(document)}
+                openDocument={openDocument}
+                onSave={saveEditor}
               />
-            </label>
-          </div>
-
-          <div className="explorer-body">
-            <div className="component-list">
-              {visibleComponents.length === 0 ? (
-                <div className="empty-list">没有匹配的组件。</div>
-              ) : (
-                visibleComponents.map((component) => (
-                  <button
-                    key={component.path}
-                    type="button"
-                    className="component-item"
-                    data-active={selectedComponent?.path === component.path ? 'true' : 'false'}
-                    onClick={() => {
-                      startTransition(() => {
-                        setSelectedPath(component.path)
-                      })
-                    }}
-                  >
-                    <strong>{component.path}</strong>
-                    <span>{component.type}</span>
-                  </button>
-                ))
-              )}
-            </div>
-
-            <article className="component-preview">
-              {selectedComponent ? (
-                <>
-                  <span className="preview-badge">{selectedComponent.type}</span>
-                  <h3>{selectedComponent.path}</h3>
-                  <div className="preview-meta">
-                    <span>{selectedComponent.text.length} 个字符</span>
-                    <span>{selectedComponent.type === 'application/javascript' ? '可执行模块' : '文本资源'}</span>
+            ) : (
+              <article
+                key={document.title}
+                className="tiddler-card"
+                data-active={activeStoryKey === document.title ? 'true' : 'false'}
+                onClick={() => setActiveStoryKey(document.title)}
+              >
+                <header className="tiddler-header">
+                  <div className="tiddler-title-row">
+                    <span className="tiddler-avatar">{getMonogram(document.title)}</span>
+                    <div>
+                      <h3>{document.title}</h3>
+                      <div className="tiddler-meta">
+                        <span>{document.system ? '系统文档' : '普通文档'}</span>
+                        <span>创建于 {formatDate(document.createdAt)}</span>
+                        <span>更新于 {formatDate(document.updatedAt)}</span>
+                      </div>
+                    </div>
                   </div>
-                  <pre className="preview-code">{selectedComponent.text}</pre>
-                </>
-              ) : (
-                <p className="empty-state">当前没有可展示的组件。</p>
-              )}
+                  <div className="tiddler-tools">
+                    <button
+                      type="button"
+                      className="toolbar-button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        startEditingDocument(document)
+                      }}
+                    >
+                      编辑
+                    </button>
+                    <button
+                      type="button"
+                      className="toolbar-button"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        closeDocument(document.title)
+                      }}
+                    >
+                      关闭
+                    </button>
+                    <button
+                      type="button"
+                      className="toolbar-button toolbar-button-danger"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        deleteDocument(document)
+                      }}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </header>
+
+                <div className="tiddler-body">
+                  {renderMarkdownContent(document.text, knownTitles, openDocument)}
+                </div>
+              </article>
+            )
+          ))}
+
+          {storyDocuments.length === 0 && editorState?.mode !== 'new' ? (
+            <article className="tiddler-card tiddler-card-empty">
+              <h3>没有打开的条目</h3>
+              <p>从左侧挑一篇文档，或者直接新建一个条目开始写作。</p>
             </article>
-          </div>
-        </section>
+          ) : null}
+        </div>
       </section>
     </main>
   )
 }
 
-function MetricCard({detail, label, value}: {
-  detail: string
-  label: string
-  value: string
+function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocument, onSave}: {
+  draft: EditorState
+  knownTitles: Set<string>
+  onCancel: () => void
+  onChange: (state: EditorState | null) => void
+  onDelete?: () => void
+  openDocument: (title: string) => void
+  onSave: () => void
 }) {
+  const deferredTitle = useDeferredValue(draft.title.trim())
+  const deferredText = useDeferredValue(draft.text)
+
   return (
-    <article className="metric-card">
-      <p className="metric-label">{label}</p>
-      <strong className="metric-value">{value}</strong>
-      <span className="metric-detail">{detail}</span>
+    <article className="tiddler-card tiddler-card-editor" data-active="true">
+      <header className="tiddler-header">
+        <div className="tiddler-title-row">
+          <span className="tiddler-avatar">{draft.mode === 'new' ? '+' : 'E'}</span>
+          <div>
+            <h3>{draft.mode === 'new' ? '新建条目' : '编辑条目'}</h3>
+            <div className="tiddler-meta">
+              <span>{draft.mode === 'new' ? '将保存到本地草稿库' : '保存后立即覆盖当前条目'}</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="editor-grid">
+        <label className="editor-field">
+          <span>标题</span>
+          <input
+            value={draft.title}
+            onChange={(event) => onChange({...draft, title: event.target.value})}
+            placeholder="输入标题"
+          />
+        </label>
+
+        <div className="editor-workbench">
+          <label className="editor-field editor-pane">
+            <span>Markdown 源码</span>
+            <textarea
+              value={draft.text}
+              onChange={(event) => onChange({...draft, text: event.target.value})}
+              placeholder="支持 # 标题、- 列表、> 引用、**粗体**、``` 代码块、[条目](目标)"
+            />
+          </label>
+
+          <section className="editor-preview-pane">
+            <div className="editor-preview-header">
+              <span>实时预览</span>
+              <strong>{deferredTitle || '未命名条目'}</strong>
+            </div>
+            <div className="tiddler-body editor-preview-body">
+              {renderMarkdownContent(deferredText, knownTitles, openDocument)}
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <footer className="editor-actions">
+        {onDelete ? (
+          <button type="button" className="toolbar-button toolbar-button-danger" onClick={onDelete}>
+            删除
+          </button>
+        ) : <span />}
+        <div className="editor-actions-group">
+          <button type="button" className="toolbar-button" onClick={onCancel}>
+            取消
+          </button>
+          <button type="button" className="toolbar-button toolbar-button-primary" onClick={onSave}>
+            保存
+          </button>
+        </div>
+      </footer>
     </article>
   )
+}
+
+function renderMarkdownContent(
+  text: string,
+  knownTitles: Set<string>,
+  openDocument: (title: string) => void,
+): ReactNode {
+  if (text.trim() === '') {
+    return <p className="empty-copy">这篇文档还是空的。</p>
+  }
+
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      rehypePlugins={[rehypeRaw]}
+      components={{
+        a({children, href, ...props}) {
+          const target = decodeMarkdownTarget(href)
+          if (isInternalDocumentTarget(target)) {
+            return (
+              <button
+                type="button"
+                className="inline-link"
+                data-missing={knownTitles.has(target) ? 'false' : 'true'}
+                onClick={() => openDocument(target)}
+              >
+                {children}
+              </button>
+            )
+          }
+
+          return (
+            <a
+              {...props}
+              className="inline-link"
+              href={target}
+              target={isExternalTarget(target) ? '_blank' : undefined}
+              rel={isExternalTarget(target) ? 'noreferrer' : undefined}
+            >
+              {children}
+            </a>
+          )
+        },
+      }}
+    >
+      {text}
+    </ReactMarkdown>
+  )
+}
+
+function loadDocuments(
+  storageKey: string,
+  seeds: LiteWikiDocumentSeed[],
+  components: LiteWikiComponent[],
+): LiteWikiDocument[] {
+  const storedValue = window.localStorage.getItem(storageKey)
+  if (storedValue) {
+    try {
+      const parsedValue = JSON.parse(storedValue) as unknown
+      if (Array.isArray(parsedValue)) {
+        const documents = parsedValue.filter(isDocument)
+        if (documents.length > 0) return documents
+      }
+    } catch (error) {
+      console.warn('无法读取本地文档草稿库，将回退到初始内容。', error)
+    }
+  }
+
+  return buildSeedDocuments(seeds, components)
+}
+
+function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiComponent[]): LiteWikiDocument[] {
+  const componentLines = components.map((component) => `- \`${component.path}\` (${component.type})`)
+  return [
+    ...seeds,
+    {
+      title: '运行时索引',
+      createdAt: '2026-05-19T00:00:00.000Z',
+      updatedAt: '2026-05-19T00:00:00.000Z',
+      system: true,
+      text: [
+        '# 当前运行时概览',
+        '',
+        `LiteWiki 组件仓库当前共加载 ${components.length} 个组件。`,
+        '',
+        '## 组件清单',
+        '',
+        ...componentLines,
+      ].join('\n'),
+    },
+  ]
+}
+
+function getInitialStoryTitles(documents: LiteWikiDocument[]): string[] {
+  return documents.slice(0, 2).map((document) => document.title)
+}
+
+function suggestUntitledTitle(documents: LiteWikiDocument[]): string {
+  return ensureUniqueTitle('New Tiddler', documents)
+}
+
+function ensureUniqueTitle(title: string, documents: LiteWikiDocument[], originalTitle?: string | null): string {
+  if (title === originalTitle) return title
+
+  const knownTitles = new Set(documents.map((document) => document.title))
+  if (!knownTitles.has(title)) return title
+
+  let index = 2
+  let nextTitle = `${title} ${index}`
+  while (knownTitles.has(nextTitle) && nextTitle !== originalTitle) {
+    index += 1
+    nextTitle = `${title} ${index}`
+  }
+  return nextTitle
+}
+
+function normalizeTitle(title: string): string {
+  return title.trim()
+}
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat('zh-CN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(value))
+}
+
+function countCharacters(text: string): number {
+  return [...text].length
+}
+
+function getMonogram(title: string): string {
+  const trimmedTitle = title.trim()
+  if (trimmedTitle === '') return 'TW'
+  return [...trimmedTitle].slice(0, 2).join('').toUpperCase()
+}
+
+function isDocument(value: unknown): value is LiteWikiDocument {
+  if (!value || typeof value !== 'object') return false
+
+  const candidate = value as Record<string, unknown>
+  return typeof candidate.title === 'string'
+    && typeof candidate.text === 'string'
+    && typeof candidate.createdAt === 'string'
+    && typeof candidate.updatedAt === 'string'
+}
+
+function areSameTitles(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false
+  return left.every((title, index) => title === right[index])
+}
+
+function decodeMarkdownTarget(target: string | undefined): string {
+  if (!target) return ''
+  try {
+    return decodeURIComponent(target)
+  } catch {
+    return target
+  }
+}
+
+function isExternalTarget(target: string): boolean {
+  return /^(https?:\/\/|mailto:|tel:)/i.test(target)
+}
+
+function isInternalDocumentTarget(target: string): boolean {
+  if (target === '') return false
+  if (isExternalTarget(target)) return false
+  if (target.startsWith('#')) return false
+  if (target.startsWith('/')) return false
+  if (target.startsWith('./')) return false
+  if (target.startsWith('../')) return false
+  return true
 }
