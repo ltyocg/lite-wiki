@@ -3,12 +3,13 @@ import {startTransition, useDeferredValue, useEffect, useState} from 'react'
 import {CodeEditor} from './core/code-editor.tsx'
 import {MdxRenderer} from './core/mdx-renderer.tsx'
 
-const NEW_STORY_KEY = '__new_tiddler__'
+const NEW_STORY_KEY = '__new_entry__'
 const DEFAULT_CONTENT_TYPE = 'text/mdx'
 
 type LiteWikiContentType = 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
 
 type SiteConfig = {
+  legacyStorageKeys?: string[]
   title: string
   mode: string
   storageKey: string
@@ -40,14 +41,15 @@ export function App({components, seeds, site}: {
   seeds: LiteWikiDocumentSeed[]
   site: SiteConfig
 }) {
-  const [documents, setDocuments] = useState<LiteWikiDocument[]>(() => loadDocuments(site.storageKey, seeds, components))
+  const legacyStorageKeys = site.legacyStorageKeys ?? []
+  const [documents, setDocuments] = useState<LiteWikiDocument[]>(() => loadDocuments(site.storageKey, legacyStorageKeys, seeds, components))
   const [query, setQuery] = useState('')
   const [storyTitles, setStoryTitles] = useState<string[]>(() => {
-    const initialDocuments = loadDocuments(site.storageKey, seeds, components)
+    const initialDocuments = loadDocuments(site.storageKey, legacyStorageKeys, seeds, components)
     return getInitialStoryTitles(initialDocuments)
   })
   const [activeStoryKey, setActiveStoryKey] = useState<string | null>(() => {
-    const initialDocuments = loadDocuments(site.storageKey, seeds, components)
+    const initialDocuments = loadDocuments(site.storageKey, legacyStorageKeys, seeds, components)
     return getInitialStoryTitles(initialDocuments)[0] ?? initialDocuments[0]?.title ?? null
   })
   const [editorState, setEditorState] = useState<EditorState | null>(null)
@@ -291,7 +293,7 @@ export function App({components, seeds, site}: {
           </div>
 
           <label className="search-field">
-            <span>搜索 tiddler</span>
+            <span>搜索条目</span>
             <input
               value={query}
               onChange={(event) => {
@@ -412,7 +414,7 @@ export function App({components, seeds, site}: {
           ))}
 
           {storyDocuments.length === 0 && editorState?.mode !== 'new' ? (
-            <article className="tiddler-card tiddler-card-empty">
+            <article className="entry-card entry-card-empty">
               <h3>没有打开的条目</h3>
               <p>从左侧挑一篇文档，或者直接新建一个条目开始写作。</p>
             </article>
@@ -494,18 +496,18 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
   const deferredText = useDeferredValue(draft.text)
 
   return (
-    <article className="tiddler-card tiddler-card-editor" data-active="true" data-fullscreen={isFullscreen ? 'true' : 'false'}>
-      <header className="tiddler-header">
-        <div className="tiddler-title-row">
-          <span className="tiddler-avatar">{draft.mode === 'new' ? '+' : 'E'}</span>
+    <article className="entry-card entry-card-editor" data-active="true" data-fullscreen={isFullscreen ? 'true' : 'false'}>
+      <header className="entry-header">
+        <div className="entry-title-row">
+          <span className="entry-avatar">{draft.mode === 'new' ? '+' : 'E'}</span>
           <div>
             <h3>{draft.mode === 'new' ? '新建条目' : '编辑条目'}</h3>
-            <div className="tiddler-meta">
+            <div className="entry-meta">
               <span>{draft.mode === 'new' ? '将保存到本地草稿库' : '保存后立即覆盖当前条目'}</span>
             </div>
           </div>
         </div>
-        <div className="tiddler-tools">
+        <div className="entry-tools">
           <button type="button" className="toolbar-button" onClick={onToggleFullscreen}>
             {isFullscreen ? '退出全屏' : '全屏'}
           </button>
@@ -555,7 +557,7 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
               <span>实时预览</span>
               <strong>{deferredTitle || '未命名条目'} · {getContentTypeLabel(draft.contentType)}</strong>
             </div>
-            <div className="tiddler-body editor-preview-body">
+            <div className="entry-body editor-preview-body">
               <DocumentRenderer
                 document={{
                   contentType: draft.contentType,
@@ -615,17 +617,17 @@ function DocumentCard({
 }) {
   return (
     <article
-      className="tiddler-card"
+      className="entry-card"
       data-active={active ? 'true' : 'false'}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
       onClick={onSelect}
     >
-      <header className="tiddler-header">
-        <div className="tiddler-title-row">
-          <span className="tiddler-avatar">{getMonogram(document.title)}</span>
+      <header className="entry-header">
+        <div className="entry-title-row">
+          <span className="entry-avatar">{getMonogram(document.title)}</span>
           <div>
             <h3>{document.title}</h3>
-            <div className="tiddler-meta">
+            <div className="entry-meta">
               <span>{document.system ? '系统文档' : '普通文档'}</span>
               <span>{getContentTypeLabel(document.contentType)}</span>
               <span>创建于 {formatDate(document.createdAt)}</span>
@@ -633,7 +635,7 @@ function DocumentCard({
             </div>
           </div>
         </div>
-        <div className="tiddler-tools">
+        <div className="entry-tools">
           <button
             type="button"
             className="toolbar-button"
@@ -677,7 +679,7 @@ function DocumentCard({
         </div>
       </header>
 
-      <div className="tiddler-body">
+      <div className="entry-body">
         <DocumentRenderer document={document} knownTitles={knownTitles} openDocument={openDocument}/>
       </div>
     </article>
@@ -715,11 +717,16 @@ function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: {
 
 function loadDocuments(
   storageKey: string,
+  legacyStorageKeys: string[],
   seeds: LiteWikiDocumentSeed[],
   components: LiteWikiComponent[],
 ): LiteWikiDocument[] {
-  const storedValue = window.localStorage.getItem(storageKey)
-  if (storedValue) {
+  const storageKeys = [storageKey, ...legacyStorageKeys]
+
+  for (const candidateKey of storageKeys) {
+    const storedValue = window.localStorage.getItem(candidateKey)
+    if (!storedValue) continue
+
     try {
       const parsedValue = JSON.parse(storedValue) as unknown
       if (Array.isArray(parsedValue)) {
@@ -727,7 +734,7 @@ function loadDocuments(
         if (documents.length > 0) return documents
       }
     } catch (error) {
-      console.warn('无法读取本地文档草稿库，将回退到初始内容。', error)
+      console.warn(`无法读取本地文档草稿库（${candidateKey}），将尝试其他数据源。`, error)
     }
   }
 
@@ -765,7 +772,7 @@ function getInitialStoryTitles(documents: LiteWikiDocument[]): string[] {
 }
 
 function suggestUntitledTitle(documents: LiteWikiDocument[]): string {
-  return ensureUniqueTitle('New Tiddler', documents)
+  return ensureUniqueTitle('New Entry', documents)
 }
 
 function ensureUniqueTitle(title: string, documents: LiteWikiDocument[], originalTitle?: string | null): string {
