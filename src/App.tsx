@@ -1,9 +1,6 @@
 import type {LiteWikiComponent} from '#lite-wiki'
-import type {ReactNode} from 'react'
 import {startTransition, useDeferredValue, useEffect, useState} from 'react'
-import ReactMarkdown from 'react-markdown'
-import rehypeRaw from 'rehype-raw'
-import remarkGfm from 'remark-gfm'
+import {MdxRenderer} from './core/mdx-renderer.tsx'
 
 const NEW_STORY_KEY = '__new_tiddler__'
 
@@ -390,7 +387,11 @@ export function App({components, seeds, site}: {
                 </header>
 
                 <div className="tiddler-body">
-                  {renderMarkdownContent(document.text, knownTitles, openDocument)}
+                  <MdxRenderer
+                    source={document.text}
+                    knownTitles={knownTitles}
+                    openDocument={openDocument}
+                  />
                 </div>
               </article>
             )
@@ -446,11 +447,11 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
 
         <div className="editor-workbench">
           <label className="editor-field editor-pane">
-            <span>Markdown 源码</span>
+            <span>MDX 源码</span>
             <textarea
               value={draft.text}
               onChange={(event) => onChange({...draft, text: event.target.value})}
-              placeholder="支持 # 标题、- 列表、> 引用、**粗体**、``` 代码块、[条目](目标)"
+              placeholder="支持 Markdown、JSX、表达式，以及 import {Callout} from '@lite-wiki/mdx'"
             />
           </label>
 
@@ -460,7 +461,12 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
               <strong>{deferredTitle || '未命名条目'}</strong>
             </div>
             <div className="tiddler-body editor-preview-body">
-              {renderMarkdownContent(deferredText, knownTitles, openDocument)}
+              <MdxRenderer
+                source={deferredText}
+                knownTitles={knownTitles}
+                loadingLabel="正在更新 MDX 预览…"
+                openDocument={openDocument}
+              />
             </div>
           </section>
         </div>
@@ -482,54 +488,6 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
         </div>
       </footer>
     </article>
-  )
-}
-
-function renderMarkdownContent(
-  text: string,
-  knownTitles: Set<string>,
-  openDocument: (title: string) => void,
-): ReactNode {
-  if (text.trim() === '') {
-    return <p className="empty-copy">这篇文档还是空的。</p>
-  }
-
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[rehypeRaw]}
-      components={{
-        a({children, href, ...props}) {
-          const target = decodeMarkdownTarget(href)
-          if (isInternalDocumentTarget(target)) {
-            return (
-              <button
-                type="button"
-                className="inline-link"
-                data-missing={knownTitles.has(target) ? 'false' : 'true'}
-                onClick={() => openDocument(target)}
-              >
-                {children}
-              </button>
-            )
-          }
-
-          return (
-            <a
-              {...props}
-              className="inline-link"
-              href={target}
-              target={isExternalTarget(target) ? '_blank' : undefined}
-              rel={isExternalTarget(target) ? 'noreferrer' : undefined}
-            >
-              {children}
-            </a>
-          )
-        },
-      }}
-    >
-      {text}
-    </ReactMarkdown>
   )
 }
 
@@ -633,27 +591,4 @@ function isDocument(value: unknown): value is LiteWikiDocument {
 function areSameTitles(left: string[], right: string[]): boolean {
   if (left.length !== right.length) return false
   return left.every((title, index) => title === right[index])
-}
-
-function decodeMarkdownTarget(target: string | undefined): string {
-  if (!target) return ''
-  try {
-    return decodeURIComponent(target)
-  } catch {
-    return target
-  }
-}
-
-function isExternalTarget(target: string): boolean {
-  return /^(https?:\/\/|mailto:|tel:)/i.test(target)
-}
-
-function isInternalDocumentTarget(target: string): boolean {
-  if (target === '') return false
-  if (isExternalTarget(target)) return false
-  if (target.startsWith('#')) return false
-  if (target.startsWith('/')) return false
-  if (target.startsWith('./')) return false
-  if (target.startsWith('../')) return false
-  return true
 }

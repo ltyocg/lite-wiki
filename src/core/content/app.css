@@ -529,12 +529,119 @@ pre {
   margin-right: 8px;
 }
 
+.tiddler-body > .mdx-inline-status:first-child {
+  margin-top: -4px;
+}
+
 .tiddler-body ul.contains-task-list {
   padding-left: 0;
 }
 
 .tiddler-body ul.contains-task-list li {
   list-style: none;
+}
+
+.mdx-inline-status {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+
+.mdx-status-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #f7fafc;
+  color: var(--ink-soft);
+}
+
+.mdx-status-card strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+
+.mdx-status-card-error {
+  border-color: #efc7c7;
+  background: #fff7f7;
+  color: #8b3c3c;
+}
+
+.mdx-error-message,
+.mdx-error-meta,
+.mdx-error-hint {
+  margin-top: 8px;
+}
+
+.mdx-error-meta {
+  color: #9a5a5a;
+  font-size: 0.85rem;
+}
+
+.mdx-error-hint {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgb(200 79 79 / 0.08);
+  color: #7b3838;
+}
+
+.mdx-error-snippet {
+  margin-top: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #2c2323;
+  color: #fff1f1;
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.mdx-callout {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left-width: 5px;
+  border-radius: var(--radius-md);
+  background: #f7fafc;
+}
+
+.mdx-callout[data-tone="info"] {
+  border-left-color: #6aa4db;
+  background: #f4f9ff;
+}
+
+.mdx-callout[data-tone="success"] {
+  border-left-color: #57a46b;
+  background: #f4fcf6;
+}
+
+.mdx-callout[data-tone="warn"] {
+  border-left-color: #d69b2d;
+  background: #fff9ef;
+}
+
+.mdx-callout[data-tone="danger"] {
+  border-left-color: #c84f4f;
+  background: #fff5f5;
+}
+
+.mdx-callout-title {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+
+.mdx-callout-body > :first-child {
+  margin-top: 0;
+}
+
+.mdx-callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+.mdx-two-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .editor-grid {
@@ -620,6 +727,10 @@ pre {
   }
 
   .editor-workbench {
+    grid-template-columns: 1fr;
+  }
+
+  .mdx-two-columns {
     grid-template-columns: 1fr;
   }
 }

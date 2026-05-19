@@ -166,7 +166,9 @@ function createDependencyEntryModule(request: {
   const importPath = JSON.stringify(request.resolvedPath)
   const lines = [
     `import * as dependencyNamespace from ${importPath};`,
-    `const dependencyModule = "default" in dependencyNamespace ? dependencyNamespace.default : dependencyNamespace;`,
+    `const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespace, "default")`,
+    `  ? Reflect.get(dependencyNamespace, "default")`,
+    `  : dependencyNamespace;`,
     `export default dependencyModule;`,
   ]
 
