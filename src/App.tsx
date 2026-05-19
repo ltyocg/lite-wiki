@@ -325,59 +325,64 @@ export function App({components, seeds, site}: {
   return (
     <main className="wiki-shell">
       <aside className="wiki-sidebar">
-        <section className="brand-panel">
-          <div className="brand-panel-head">
-            <span className="brand-mark">{getMonogram(site.title)}</span>
-            <div className="brand-copy">
-              <h1>{t('appTitle', {defaultValue: site.title})}</h1>
-              <p>{t('brandDescription')}</p>
+        <section className="sidebar-topbar">
+          <div className="sidebar-workspace">
+            <span className="sidebar-workspace-mark">{getMonogram(site.title)}</span>
+            <div className="sidebar-workspace-copy">
+              <strong>{t('appTitle', {defaultValue: site.title})}</strong>
+              <span>{t('modeSingleHtmlLocalDrafts')}</span>
             </div>
+            <span className="sidebar-workspace-caret">&gt;</span>
           </div>
 
-          <label className="editor-field editor-field-compact">
-            <span>{t('languageLabel')}</span>
-            <select
-              value={language}
-              onChange={(event) => {
-                void i18n.changeLanguage(normalizeAppLanguage(event.target.value))
-              }}
-            >
-              {SUPPORTED_LANGUAGES.map((languageOption) => (
-                <option key={languageOption} value={languageOption}>
-                  {getLanguageLabel(t, languageOption)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
+          <div className="sidebar-inline-actions">
+            <button type="button" className="sidebar-action-row" onClick={startNewDocument}>
+              <span className="sidebar-action-icon">+</span>
+              <span>{t('newEntry')}</span>
+            </button>
 
-        <section className="sidebar-panel sidebar-panel-actions">
-          <button type="button" className="toolbar-button toolbar-button-primary toolbar-button-block" onClick={startNewDocument}>
-            {t('newEntry')}
-          </button>
+            <label className="sidebar-language-field">
+              <span>{t('languageLabel')}</span>
+              <select
+                value={language}
+                onChange={(event) => {
+                  void i18n.changeLanguage(normalizeAppLanguage(event.target.value))
+                }}
+              >
+                {SUPPORTED_LANGUAGES.map((languageOption) => (
+                  <option key={languageOption} value={languageOption}>
+                    {getLanguageLabel(t, languageOption)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
-          <label className="search-field">
+          <label className="sidebar-search-field">
             <span>{t('searchEntries')}</span>
-            <input
-              value={query}
-              onChange={(event) => {
-                const nextValue = event.target.value
-                startTransition(() => {
-                  setQuery(nextValue)
-                })
-              }}
-              placeholder={t('searchPlaceholder')}
-            />
+            <div className="sidebar-search-shell">
+              <span className="sidebar-search-icon">/</span>
+              <input
+                value={query}
+                onChange={(event) => {
+                  const nextValue = event.target.value
+                  startTransition(() => {
+                    setQuery(nextValue)
+                  })
+                }}
+                placeholder={t('searchPlaceholder')}
+              />
+            </div>
           </label>
 
-          <div className="sidebar-meta-row">
+          <div className="sidebar-meta-row sidebar-meta-row-notion">
             <span className="sidebar-badge">{t('documentCount', {count: documents.length})}</span>
             <span className="sidebar-badge">{t('openEntryCount', {count: storyDocuments.length})}</span>
           </div>
         </section>
 
-        <section className="sidebar-panel">
-          <div className="section-header">
+        <section className="sidebar-group">
+          <div className="section-header section-header-sidebar">
             <h2>{t('recentUpdates')}</h2>
             <span>{recentDocuments.length}</span>
           </div>
@@ -400,8 +405,8 @@ export function App({components, seeds, site}: {
           </div>
         </section>
 
-        <section className="sidebar-panel sidebar-panel-grow">
-          <div className="section-header">
+        <section className="sidebar-group sidebar-group-scroll">
+          <div className="section-header section-header-sidebar">
             <h2>{t('allEntries')}</h2>
             <span>{filteredDocuments.length}</span>
           </div>

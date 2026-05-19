@@ -91,15 +91,18 @@ a {
   position: sticky;
   top: 16px;
   max-height: calc(100vh - 32px);
-  padding: 12px;
+  padding: 10px 8px 10px 10px;
   display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
-  align-content: start;
-  border: 1px solid rgb(255 255 255 / 0.75);
-  border-radius: var(--radius-xl);
-  background: linear-gradient(180deg, rgb(247 246 243 / 0.98), rgb(243 241 236 / 0.98));
-  box-shadow: var(--shadow-lg);
-  backdrop-filter: blur(20px);
+  align-content: stretch;
+  border: 1px solid #ebe7e1;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fbfaf8 0%, #f5f3ef 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.75),
+    0 12px 36px rgb(15 23 42 / 0.06);
+  backdrop-filter: blur(14px);
 }
 
 .wiki-main {
@@ -164,6 +167,180 @@ a {
   color: var(--ink-soft);
   font-size: 0.84rem;
   line-height: 1.55;
+}
+
+.sidebar-topbar {
+  padding: 4px 6px 12px;
+  display: grid;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sidebar-workspace {
+  padding: 6px 8px;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 14px;
+  gap: 10px;
+  align-items: center;
+  border-radius: 10px;
+  color: var(--ink);
+}
+
+.sidebar-workspace:hover {
+  background: rgb(55 53 47 / 0.05);
+}
+
+.sidebar-workspace-mark {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #2f2f2d, #45433f);
+  color: white;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.sidebar-workspace-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-workspace-copy strong,
+.sidebar-workspace-copy span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-workspace-copy strong {
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.sidebar-workspace-copy span,
+.sidebar-workspace-caret {
+  color: var(--ink-soft);
+  font-size: 0.74rem;
+}
+
+.sidebar-inline-actions {
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar-action-row,
+.sidebar-language-field {
+  width: 100%;
+  padding: 7px 8px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.sidebar-action-row:hover,
+.sidebar-language-field:hover {
+  background: rgb(55 53 47 / 0.05);
+  color: var(--ink);
+}
+
+.sidebar-action-icon {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.sidebar-language-field > span,
+.sidebar-search-field > span {
+  display: none;
+}
+
+.sidebar-language-field select {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  outline: none;
+}
+
+.sidebar-search-field {
+  display: block;
+}
+
+.sidebar-search-shell {
+  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.62);
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.sidebar-search-shell:focus-within {
+  border-color: rgb(55 53 47 / 0.12);
+  background: rgb(255 255 255 / 0.92);
+  box-shadow: 0 0 0 3px rgb(55 53 47 / 0.05);
+}
+
+.sidebar-search-icon {
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.sidebar-search-shell input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+
+.sidebar-search-shell input::placeholder {
+  color: var(--ink-faint);
+}
+
+.sidebar-meta-row-notion {
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.sidebar-group {
+  padding: 0 6px;
+  display: grid;
+  gap: 8px;
+}
+
+.sidebar-group-scroll {
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: 8px;
 }
 
 .sidebar-panel-actions {
@@ -296,6 +473,10 @@ a {
   justify-content: space-between;
 }
 
+.section-header-sidebar {
+  padding: 8px 8px 2px;
+}
+
 .section-header h2 {
   font-size: 0.8rem;
   font-weight: 700;
@@ -313,6 +494,10 @@ a {
   display: grid;
   gap: 4px;
   align-content: start;
+}
+
+.wiki-sidebar .nav-list {
+  gap: 2px;
 }
 
 .nav-item {
@@ -374,6 +559,53 @@ a {
   color: var(--ink-soft);
   font-size: 0.77rem;
   line-height: 1.4;
+}
+
+.wiki-sidebar .nav-item {
+  padding: 7px 8px;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.wiki-sidebar .nav-item:hover {
+  transform: none;
+  background: rgb(55 53 47 / 0.05);
+  border-color: transparent;
+}
+
+.wiki-sidebar .nav-item[data-active="true"] {
+  background: rgb(55 53 47 / 0.09);
+  border-color: transparent;
+}
+
+.wiki-sidebar .nav-item-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 0;
+  background: transparent;
+  color: #8b8a86;
+  font-size: 0.72rem;
+}
+
+.wiki-sidebar .nav-item-copy {
+  gap: 2px;
+}
+
+.wiki-sidebar .nav-item strong {
+  font-size: 0.88rem;
+  font-weight: 520;
+}
+
+.wiki-sidebar .nav-item-copy > span {
+  font-size: 0.72rem;
+  color: #8b8a86;
+}
+
+.wiki-sidebar .empty-copy {
+  padding: 8px 10px;
+  font-size: 0.85rem;
 }
 
 .workspace-header {
@@ -556,7 +788,7 @@ a {
 
 .story-river {
   min-height: 0;
-  padding: 0 8px 8px;
+  padding: 0;
   display: grid;
   gap: 18px;
   align-content: start;
@@ -1147,6 +1379,10 @@ a {
     overflow: visible;
   }
 
+  .sidebar-group-scroll {
+    overflow: visible;
+  }
+
   .editor-fields-row,
   .mdx-two-columns {
     grid-template-columns: 1fr;
@@ -1193,10 +1429,6 @@ a {
 
   .workspace-toolbar {
     justify-content: stretch;
-  }
-
-  .story-river {
-    padding: 0;
   }
 
   .fullscreen-canvas {
