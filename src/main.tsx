@@ -5,6 +5,7 @@ import {App} from './App.tsx'
 import appStyles from './core/content/app.css' with {type: 'css'}
 import site from './core/content/site.json' with {type: 'json'}
 import wiki from './core/content/wiki.json' with {type: 'json'}
+import i18n from './core/i18n.ts'
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
@@ -12,7 +13,12 @@ if (!document.adoptedStyleSheets.includes(appStyles)) {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, appStyles]
 }
 
-document.title = site.title
+const updateDocumentTitle = () => {
+  document.title = i18n.t('appTitle', {defaultValue: site.title})
+}
+
+updateDocumentTitle()
+i18n.on('languageChanged', updateDocumentTitle)
 
 const mountNode = document.createElement('div')
 mountNode.id = 'app'
@@ -29,5 +35,8 @@ createRoot(mountNode).render(
 )
 
 console.info(
-  `LiteWiki 启动完成。已装载 ${components.length} 个组件，并启用 React 界面。`,
+  i18n.t('runtimeIndexSummary', {
+    count: components.length,
+    defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
+  }),
 )

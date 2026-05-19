@@ -1,3 +1,5 @@
+import i18n from './i18n.ts'
+
 const CONTROLLED_IMPORT_SPECIFIER = '#lite-wiki/mdx'
 const CONTROLLED_IMPORT_NAMES = ['Callout', 'StoryLink', 'TwoColumns'] as const
 
@@ -54,10 +56,10 @@ export function prepareMdxSource(source: string): PreparedMdxSource {
     if (!isCompleteImportStatement(statement)) {
       throw new MdxSourceError({
         column: 1,
-        hint: `受控组件导入请使用：import {Callout} from '${CONTROLLED_IMPORT_SPECIFIER}'`,
+        hint: i18n.t('mdxControlledImportExampleCallout', {specifier: CONTROLLED_IMPORT_SPECIFIER}),
         line: startLine + 1,
-        message: '未完成的 import 语句。',
-        title: '无法解析受控组件导入',
+        message: i18n.t('mdxErrorUnfinishedImportMessage'),
+        title: i18n.t('mdxErrorCannotParseControlledImport'),
       })
     }
 
@@ -66,10 +68,10 @@ export function prepareMdxSource(source: string): PreparedMdxSource {
       if (existingImport && existingImport !== binding.importedName) {
         throw new MdxSourceError({
           column: 1,
-          hint: '请避免把两个不同组件导入成同一个本地变量名。',
+          hint: i18n.t('mdxHintAvoidDuplicateLocalName'),
           line: startLine + 1,
-          message: `本地变量“${binding.localName}”被重复用于不同受控组件导入。`,
-          title: '受控组件导入冲突',
+          message: i18n.t('mdxErrorDuplicateLocalNameMessage', {localName: binding.localName}),
+          title: i18n.t('mdxErrorControlledImportConflict'),
         })
       }
 
@@ -125,7 +127,7 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
     hint: inferErrorHint(reason),
     line,
     message: reason,
-    title: 'MDX 编译失败',
+    title: i18n.t('mdxCompileFailed'),
     column,
   }
 }
@@ -181,10 +183,10 @@ function parseControlledImportStatement(statement: string, line: number): Contro
   if (/^\s*import\s*['"][^'"]+['"]\s*;?\s*$/.test(statement)) {
     throw new MdxSourceError({
       column: 1,
-      hint: `仅支持命名导入，例如：import {Callout} from '${CONTROLLED_IMPORT_SPECIFIER}'`,
+      hint: i18n.t('mdxOnlyNamedImport', {specifier: CONTROLLED_IMPORT_SPECIFIER}),
       line,
-      message: '不支持仅为了副作用而导入模块。',
-      title: '不支持的 MDX import 语法',
+      message: i18n.t('mdxErrorSideEffectImportMessage'),
+      title: i18n.t('mdxErrorUnsupportedImportSyntax'),
     })
   }
 
@@ -192,10 +194,10 @@ function parseControlledImportStatement(statement: string, line: number): Contro
   if (!match) {
     throw new MdxSourceError({
       column: 1,
-      hint: `仅支持命名导入，例如：import {Callout, StoryLink} from '${CONTROLLED_IMPORT_SPECIFIER}'`,
+      hint: i18n.t('mdxOnlyNamedImportMultiple', {specifier: CONTROLLED_IMPORT_SPECIFIER}),
       line,
-      message: '当前只允许受控组件的命名导入，不支持默认导入、命名空间导入或混合导入。',
-      title: '不支持的 MDX import 语法',
+      message: i18n.t('mdxErrorNamedImportOnlyMessage'),
+      title: i18n.t('mdxErrorUnsupportedImportSyntax'),
     })
   }
 
@@ -203,10 +205,10 @@ function parseControlledImportStatement(statement: string, line: number): Contro
   if (specifier !== CONTROLLED_IMPORT_SPECIFIER) {
     throw new MdxSourceError({
       column: 1,
-      hint: `只允许从 '${CONTROLLED_IMPORT_SPECIFIER}' 导入受控组件。`,
+      hint: i18n.t('mdxAllowedImportSourceHint', {specifier: CONTROLLED_IMPORT_SPECIFIER}),
       line,
-      message: `发现未授权的导入来源“${specifier}”。`,
-      title: '不允许的 MDX import 来源',
+      message: i18n.t('mdxErrorUnauthorizedImportSourceMessage', {specifier}),
+      title: i18n.t('mdxErrorUnauthorizedImportSource'),
     })
   }
 
@@ -218,10 +220,10 @@ function parseControlledImportStatement(statement: string, line: number): Contro
   if (specifiers.length === 0) {
     throw new MdxSourceError({
       column: 1,
-      hint: `可导入组件：${CONTROLLED_IMPORT_NAMES.join(', ')}`,
+      hint: i18n.t('mdxAvailableComponentsHint', {names: CONTROLLED_IMPORT_NAMES.join(', ')}),
       line,
-      message: 'import 语句中没有声明任何受控组件。',
-      title: '空的受控组件导入',
+      message: i18n.t('mdxErrorEmptyControlledImportMessage'),
+      title: i18n.t('mdxErrorEmptyControlledImport'),
     })
   }
 
@@ -230,10 +232,10 @@ function parseControlledImportStatement(statement: string, line: number): Contro
     if (!specifierMatch) {
       throw new MdxSourceError({
         column: 1,
-        hint: `仅支持命名导入，例如：import {Callout as Note} from '${CONTROLLED_IMPORT_SPECIFIER}'`,
+        hint: i18n.t('mdxNamedImportAliasExample', {specifier: CONTROLLED_IMPORT_SPECIFIER}),
         line,
-        message: `无法解析导入项“${specifierPart}”。`,
-        title: '不支持的受控组件导入格式',
+        message: i18n.t('mdxErrorCannotParseImportSpecifierMessage', {specifierPart}),
+        title: i18n.t('mdxErrorUnsupportedControlledImportFormat'),
       })
     }
 
@@ -241,10 +243,10 @@ function parseControlledImportStatement(statement: string, line: number): Contro
     if (!CONTROLLED_IMPORT_NAMES.includes(importedName as ControlledImportName)) {
       throw new MdxSourceError({
         column: 1,
-        hint: `可导入组件：${CONTROLLED_IMPORT_NAMES.join(', ')}`,
+        hint: i18n.t('mdxAvailableComponentsHint', {names: CONTROLLED_IMPORT_NAMES.join(', ')}),
         line,
-        message: `组件“${importedName}”不在允许导入的受控组件集合里。`,
-        title: '未知的受控组件',
+        message: i18n.t('mdxErrorUnknownControlledComponentMessage', {importedName}),
+        title: i18n.t('mdxErrorUnknownControlledComponent'),
       })
     }
 
@@ -290,23 +292,23 @@ function createExcerpt(source: string, line: number | null, column: number | nul
 
 function inferErrorHint(message: string): string | null {
   if (/could not parse import/i.test(message)) {
-    return `受控组件请使用：import {Callout} from '${CONTROLLED_IMPORT_SPECIFIER}'`
+    return i18n.t('mdxHintParseImport', {specifier: CONTROLLED_IMPORT_SPECIFIER})
   }
 
   if (/could not parse expression/i.test(message)) {
-    return '检查 `{}` 里的 JavaScript 表达式是否完整，括号和引号是否成对。'
+    return i18n.t('mdxHintParseExpression')
   }
 
   if (/unexpected end of file|unexpected eof/i.test(message)) {
-    return '通常是标签、代码块、括号或引号没有闭合。'
+    return i18n.t('mdxHintUnexpectedEof')
   }
 
   if (/unexpected character|unexpected token/i.test(message)) {
-    return '检查当前位置附近的 JSX、Markdown 标记或 JavaScript 语法。'
+    return i18n.t('mdxHintUnexpectedToken')
   }
 
   if (/Expected component/i.test(message)) {
-    return `确认组件已通过 '${CONTROLLED_IMPORT_SPECIFIER}' 导入，或名称拼写正确。`
+    return i18n.t('mdxHintExpectedComponent', {specifier: CONTROLLED_IMPORT_SPECIFIER})
   }
 
   return null

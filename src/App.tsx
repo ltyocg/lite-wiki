@@ -1,6 +1,9 @@
 import type {LiteWikiComponent} from '#lite-wiki/runtime'
+import type {TFunction} from 'i18next'
 import {startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {useTranslation} from 'react-i18next'
 import {CodeEditor} from './core/code-editor.tsx'
+import i18n, {normalizeLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage} from './core/i18n.ts'
 import {MdxRenderer} from './core/mdx-renderer.tsx'
 
 const NEW_STORY_KEY = '__new_entry__'
@@ -41,6 +44,7 @@ export function App({components, seeds, site}: {
   seeds: LiteWikiDocumentSeed[]
   site: SiteConfig
 }) {
+  const {t} = useTranslation()
   const legacyStorageKeys = site.legacyStorageKeys ?? []
   const [documents, setDocuments] = useState<LiteWikiDocument[]>(() => loadDocuments(site.storageKey, legacyStorageKeys, seeds, components))
   const [query, setQuery] = useState('')
@@ -55,10 +59,11 @@ export function App({components, seeds, site}: {
   const [editorState, setEditorState] = useState<EditorState | null>(null)
   const [fullscreenStoryKey, setFullscreenStoryKey] = useState<string | null>(null)
 
+  const language = normalizeAppLanguage(i18n.resolvedLanguage ?? i18n.language)
   const deferredQuery = useDeferredValue(query.trim().toLowerCase())
   const knownTitles = new Set(documents.map((document) => document.title))
   const filteredDocuments = [...documents]
-    .sort((left, right) => left.title.localeCompare(right.title, 'zh-Hans-CN'))
+    .sort((left, right) => left.title.localeCompare(right.title, getSortLocale(language)))
     .filter((document) => {
       if (deferredQuery === '') return true
       const haystack = `${document.title}\n${document.text}`.toLowerCase()
@@ -140,7 +145,7 @@ export function App({components, seeds, site}: {
           mode: 'new',
           originalTitle: null,
           title,
-          text: `# ${title}\n\n在这里开始写作。`,
+          text: createInitialDraftBody(title, t),
         })
         setActiveStoryKey(NEW_STORY_KEY)
       })
@@ -170,14 +175,14 @@ export function App({components, seeds, site}: {
   }
 
   const startNewDocument = () => {
-    const title = suggestUntitledTitle(documents)
+    const title = suggestUntitledTitle(documents, t)
     startTransition(() => {
       setEditorState({
         contentType: DEFAULT_CONTENT_TYPE,
         mode: 'new',
         originalTitle: null,
         title,
-        text: `# ${title}\n\n在这里开始写作。`,
+        text: createInitialDraftBody(title, t),
       })
       setActiveStoryKey(NEW_STORY_KEY)
     })
@@ -253,7 +258,7 @@ export function App({components, seeds, site}: {
   }
 
   const deleteDocument = (document: LiteWikiDocument) => {
-    if (!window.confirm(`确认删除“${document.title}”吗？`)) return
+    if (!window.confirm(t('confirmDeleteEntry', {title: document.title}))) return
 
     startTransition(() => {
       setDocuments((currentDocuments) => currentDocuments.filter((entry) => entry.title !== document.title))
@@ -279,21 +284,36 @@ export function App({components, seeds, site}: {
         <section className="brand-panel">
           <span className="brand-mark">LW</span>
           <div className="brand-copy">
-            <h1>{site.title}</h1>
-            <p>基于当前 LiteWiki 组件仓库启动，文档编辑结果保存在本地浏览器草稿库。</p>
+            <h1>{t('appTitle', {defaultValue: site.title})}</h1>
+            <p>{t('brandDescription')}</p>
+            <label className="editor-field">
+              <span>{t('languageLabel')}</span>
+              <select
+                value={language}
+                onChange={(event) => {
+                  void i18n.changeLanguage(normalizeAppLanguage(event.target.value))
+                }}
+              >
+                {SUPPORTED_LANGUAGES.map((languageOption) => (
+                  <option key={languageOption} value={languageOption}>
+                    {getLanguageLabel(t, languageOption)}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </section>
 
         <section className="sidebar-panel">
           <div className="sidebar-actions">
             <button type="button" className="toolbar-button toolbar-button-primary" onClick={startNewDocument}>
-              新建条目
+              {t('newEntry')}
             </button>
-            <span className="sidebar-badge">{documents.length} 篇文档</span>
+            <span className="sidebar-badge">{t('documentCount', {count: documents.length})}</span>
           </div>
 
           <label className="search-field">
-            <span>搜索条目</span>
+            <span>{t('searchEntries')}</span>
             <input
               value={query}
               onChange={(event) => {
@@ -302,14 +322,14 @@ export function App({components, seeds, site}: {
                   setQuery(nextValue)
                 })
               }}
-              placeholder="按标题或正文筛选"
+              placeholder={t('searchPlaceholder')}
             />
           </label>
         </section>
 
         <section className="sidebar-panel">
           <div className="section-header">
-            <h2>最近更新</h2>
+            <h2>{t('recentUpdates')}</h2>
             <span>{recentDocuments.length}</span>
           </div>
           <div className="nav-list">
@@ -322,7 +342,7 @@ export function App({components, seeds, site}: {
                 onClick={() => openDocument(document.title)}
               >
                 <strong>{document.title}</strong>
-                <span>{formatDate(document.updatedAt)}</span>
+                <span>{formatDate(document.updatedAt, language)}</span>
               </button>
             ))}
           </div>
@@ -330,12 +350,12 @@ export function App({components, seeds, site}: {
 
         <section className="sidebar-panel sidebar-panel-grow">
           <div className="section-header">
-            <h2>全部条目</h2>
+            <h2>{t('allEntries')}</h2>
             <span>{filteredDocuments.length}</span>
           </div>
           <div className="nav-list">
             {filteredDocuments.length === 0 ? (
-              <p className="empty-copy">没有匹配的文档。</p>
+              <p className="empty-copy">{t('noMatchedDocuments')}</p>
             ) : (
               filteredDocuments.map((document) => (
                 <button
@@ -346,7 +366,9 @@ export function App({components, seeds, site}: {
                   onClick={() => openDocument(document.title)}
                 >
                   <strong>{document.title}</strong>
-                  <span>{document.system ? `${getContentTypeLabel(document.contentType)} · 系统文档` : `${getContentTypeLabel(document.contentType)} · ${countCharacters(document.text)} 字`}</span>
+                  <span>{document.system
+                    ? `${getContentTypeLabel(t, document.contentType)} · ${t('systemDocument')}`
+                    : `${getContentTypeLabel(t, document.contentType)} · ${t('characterCount', {count: countCharacters(document.text)})}`}</span>
                 </button>
               ))
             )}
@@ -357,13 +379,13 @@ export function App({components, seeds, site}: {
       <section className="wiki-main">
         <header className="workspace-header">
           <div>
-            <p className="workspace-eyebrow">Story River</p>
-            <h2>{activeStoryKey === NEW_STORY_KEY ? '新建条目' : activeDocument?.title ?? '文档系统'}</h2>
+            <p className="workspace-eyebrow">{t('storyRiver')}</p>
+            <h2>{activeStoryKey === NEW_STORY_KEY ? t('newEntry') : activeDocument?.title ?? t('documentSystem')}</h2>
           </div>
           <div className="workspace-meta">
-            <span>{storyDocuments.length} 个打开条目</span>
-            <span>{site.mode}</span>
-            <span>{components.length} 个组件已装载</span>
+            <span>{t('openEntryCount', {count: storyDocuments.length})}</span>
+            <span>{getModeLabel(t, site.mode)}</span>
+            <span>{t('componentCount', {count: components.length})}</span>
           </div>
         </header>
 
@@ -415,8 +437,8 @@ export function App({components, seeds, site}: {
 
           {storyDocuments.length === 0 && editorState?.mode !== 'new' ? (
             <article className="entry-card entry-card-empty">
-              <h3>没有打开的条目</h3>
-              <p>从左侧挑一篇文档，或者直接新建一个条目开始写作。</p>
+              <h3>{t('noOpenEntriesTitle')}</h3>
+              <p>{t('noOpenEntriesDescription')}</p>
             </article>
           ) : null}
         </div>
@@ -492,6 +514,7 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
   onToggleFullscreen: () => void
   onSave: () => void
 }) {
+  const {t} = useTranslation()
   const deferredTitle = useDeferredValue(draft.title.trim())
   const deferredText = useDeferredValue(draft.text)
 
@@ -501,15 +524,15 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
         <div className="entry-title-row">
           <span className="entry-avatar">{draft.mode === 'new' ? '+' : 'E'}</span>
           <div>
-            <h3>{draft.mode === 'new' ? '新建条目' : '编辑条目'}</h3>
+            <h3>{draft.mode === 'new' ? t('editorNewEntry') : t('editorEditEntry')}</h3>
             <div className="entry-meta">
-              <span>{draft.mode === 'new' ? '将保存到本地草稿库' : '保存后立即覆盖当前条目'}</span>
+              <span>{draft.mode === 'new' ? t('editorDraftSavedLocally') : t('editorOverwriteCurrentEntry')}</span>
             </div>
           </div>
         </div>
         <div className="entry-tools">
           <button type="button" className="toolbar-button" onClick={onToggleFullscreen}>
-            {isFullscreen ? '退出全屏' : '全屏'}
+            {isFullscreen ? t('exitFullscreen') : t('fullscreen')}
           </button>
         </div>
       </header>
@@ -517,23 +540,23 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
       <div className="editor-grid">
         <div className="editor-fields-row">
           <label className="editor-field">
-            <span>标题</span>
+            <span>{t('titleLabel')}</span>
             <input
               value={draft.title}
               onChange={(event) => onChange({...draft, title: event.target.value})}
-              placeholder="输入标题"
+              placeholder={t('titlePlaceholder')}
             />
           </label>
 
           <label className="editor-field">
-            <span>内容类型</span>
+            <span>{t('contentTypeLabel')}</span>
             <select
               value={draft.contentType}
               onChange={(event) => onChange({...draft, contentType: event.target.value as LiteWikiContentType})}
             >
               {CONTENT_TYPE_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {getContentTypeLabel(t, option.value)}
                 </option>
               ))}
             </select>
@@ -542,30 +565,31 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
 
         <div className="editor-workbench">
           <div className="editor-field editor-pane">
-            <span>{getEditorLabel(draft.contentType)}</span>
+            <span>{getEditorLabel(t, draft.contentType)}</span>
             <CodeEditor
+              ariaLabel={t('entryEditorAriaLabel')}
               contentType={draft.contentType}
               minHeight={isFullscreen ? 'calc(100vh - 340px)' : undefined}
               onChange={(value) => onChange({...draft, text: value})}
-              placeholder={getEditorPlaceholder(draft.contentType)}
+              placeholder={getEditorPlaceholder(t, draft.contentType)}
               value={draft.text}
             />
           </div>
 
           <section className="editor-preview-pane">
             <div className="editor-preview-header">
-              <span>实时预览</span>
-              <strong>{deferredTitle || '未命名条目'} · {getContentTypeLabel(draft.contentType)}</strong>
+              <span>{t('livePreview')}</span>
+              <strong>{deferredTitle || t('untitledEntry')} · {getContentTypeLabel(t, draft.contentType)}</strong>
             </div>
             <div className="entry-body editor-preview-body">
               <DocumentRenderer
                 document={{
                   contentType: draft.contentType,
-                  title: deferredTitle || '未命名条目',
+                  title: deferredTitle || t('untitledEntry'),
                   text: deferredText,
                 }}
                 knownTitles={knownTitles}
-                loadingLabel={getLoadingLabel(draft.contentType)}
+                loadingLabel={getLoadingLabel(t, draft.contentType)}
                 openDocument={openDocument}
               />
             </div>
@@ -576,15 +600,15 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
       <footer className="editor-actions">
         {onDelete ? (
           <button type="button" className="toolbar-button toolbar-button-danger" onClick={onDelete}>
-            删除
+            {t('delete')}
           </button>
         ) : <span />}
         <div className="editor-actions-group">
           <button type="button" className="toolbar-button" onClick={onCancel}>
-            取消
+            {t('cancel')}
           </button>
           <button type="button" className="toolbar-button toolbar-button-primary" onClick={onSave}>
-            保存
+            {t('save')}
           </button>
         </div>
       </footer>
@@ -615,6 +639,7 @@ function DocumentCard({
   onToggleFullscreen: () => void
   openDocument: (title: string) => void
 }) {
+  const {t} = useTranslation()
   return (
     <article
       className="entry-card"
@@ -628,10 +653,10 @@ function DocumentCard({
           <div>
             <h3>{document.title}</h3>
             <div className="entry-meta">
-              <span>{document.system ? '系统文档' : '普通文档'}</span>
-              <span>{getContentTypeLabel(document.contentType)}</span>
-              <span>创建于 {formatDate(document.createdAt)}</span>
-              <span>更新于 {formatDate(document.updatedAt)}</span>
+              <span>{document.system ? t('systemDocument') : t('regularDocument')}</span>
+              <span>{getContentTypeLabel(t, document.contentType)}</span>
+              <span>{t('createdAt', {value: formatDate(document.createdAt, normalizeAppLanguage(i18n.resolvedLanguage ?? i18n.language))})}</span>
+              <span>{t('updatedAt', {value: formatDate(document.updatedAt, normalizeAppLanguage(i18n.resolvedLanguage ?? i18n.language))})}</span>
             </div>
           </div>
         </div>
@@ -644,7 +669,7 @@ function DocumentCard({
               onEdit()
             }}
           >
-            编辑
+            {t('edit')}
           </button>
           <button
             type="button"
@@ -654,7 +679,7 @@ function DocumentCard({
               onToggleFullscreen()
             }}
           >
-            {isFullscreen ? '退出全屏' : '全屏'}
+            {isFullscreen ? t('exitFullscreen') : t('fullscreen')}
           </button>
           <button
             type="button"
@@ -664,7 +689,7 @@ function DocumentCard({
               onClose()
             }}
           >
-            关闭
+            {t('close')}
           </button>
           <button
             type="button"
@@ -674,7 +699,7 @@ function DocumentCard({
               onDelete()
             }}
           >
-            删除
+            {t('delete')}
           </button>
         </div>
       </header>
@@ -692,8 +717,9 @@ function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: {
   loadingLabel?: string
   openDocument: (title: string) => void
 }) {
+  const {t} = useTranslation()
   if (document.text.trim() === '') {
-    return <p className="empty-copy">这篇文档还是空的。</p>
+    return <p className="empty-copy">{t('emptyEntry')}</p>
   }
 
   if (document.contentType === 'text/plain') {
@@ -709,7 +735,7 @@ function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: {
       format={document.contentType === 'text/markdown' ? 'md' : 'mdx'}
       source={document.text}
       knownTitles={knownTitles}
-      loadingLabel={loadingLabel ?? getLoadingLabel(document.contentType)}
+      loadingLabel={loadingLabel ?? getLoadingLabel(t, document.contentType)}
       openDocument={openDocument}
     />
   )
@@ -734,7 +760,7 @@ function loadDocuments(
         if (documents.length > 0) return documents
       }
     } catch (error) {
-      console.warn(`无法读取本地文档草稿库（${candidateKey}），将尝试其他数据源。`, error)
+      console.warn(i18n.t('readLocalDraftsFailed', {key: candidateKey}), error)
     }
   }
 
@@ -750,16 +776,16 @@ function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiC
     })),
     {
       contentType: 'text/markdown',
-      title: '运行时索引',
+      title: i18n.t('runtimeIndexTitle'),
       createdAt: '2026-05-19T00:00:00.000Z',
       updatedAt: '2026-05-19T00:00:00.000Z',
       system: true,
       text: [
-        '# 当前运行时概览',
+        i18n.t('runtimeIndexHeading'),
         '',
-        `LiteWiki 组件仓库当前共加载 ${components.length} 个组件。`,
+        i18n.t('runtimeIndexSummary', {count: components.length}),
         '',
-        '## 组件清单',
+        i18n.t('runtimeIndexComponentList'),
         '',
         ...componentLines,
       ].join('\n'),
@@ -771,8 +797,8 @@ function getInitialStoryTitles(documents: LiteWikiDocument[]): string[] {
   return documents.slice(0, 2).map((document) => document.title)
 }
 
-function suggestUntitledTitle(documents: LiteWikiDocument[]): string {
-  return ensureUniqueTitle('New Entry', documents)
+function suggestUntitledTitle(documents: LiteWikiDocument[], t: TFunction): string {
+  return ensureUniqueTitle(t('newEntryTitleBase'), documents)
 }
 
 function ensureUniqueTitle(title: string, documents: LiteWikiDocument[], originalTitle?: string | null): string {
@@ -794,8 +820,8 @@ function normalizeTitle(title: string): string {
   return title.trim()
 }
 
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', {
+function formatDate(value: string, language: SupportedLanguage): string {
+  return new Intl.DateTimeFormat(getDateLocale(language), {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(value))
@@ -849,33 +875,73 @@ function normalizeContentType(value: unknown): LiteWikiContentType {
     : DEFAULT_CONTENT_TYPE
 }
 
-function getContentTypeLabel(contentType: LiteWikiContentType): string {
-  return CONTENT_TYPE_OPTIONS.find((option) => option.value === contentType)?.label ?? contentType
+function getContentTypeLabel(
+  t: TFunction,
+  contentType: LiteWikiContentType,
+): string {
+  if (contentType === 'text/plain') return t('contentTypePlain')
+  if (contentType === 'text/html') return t('contentTypeHtml')
+  if (contentType === 'text/markdown') return t('contentTypeMarkdown')
+  return t('contentTypeMdx')
 }
 
-function getEditorLabel(contentType: LiteWikiContentType): string {
-  if (contentType === 'text/plain') return '纯文本内容'
-  if (contentType === 'text/html') return 'HTML 源码'
-  if (contentType === 'text/markdown') return 'Markdown 源码'
-  return 'MDX 源码'
+function getEditorLabel(
+  t: TFunction,
+  contentType: LiteWikiContentType,
+): string {
+  if (contentType === 'text/plain') return t('editorSourceLabelPlain')
+  if (contentType === 'text/html') return t('editorSourceLabelHtml')
+  if (contentType === 'text/markdown') return t('editorSourceLabelMarkdown')
+  return t('editorSourceLabelMdx')
 }
 
-function getEditorPlaceholder(contentType: LiteWikiContentType): string {
-  if (contentType === 'text/plain') return '纯文本会按原样显示，不做语法解析。'
-  if (contentType === 'text/html') return '输入 HTML，右侧会按 HTML 渲染。'
-  if (contentType === 'text/markdown') return '支持标准 Markdown 与 GFM，不支持 JSX 或受控组件导入。'
-  return "支持 Markdown、JSX、表达式，以及 import {Callout} from '#lite-wiki/mdx'"
+function getEditorPlaceholder(
+  t: TFunction,
+  contentType: LiteWikiContentType,
+): string {
+  if (contentType === 'text/plain') return t('editorPlaceholderPlain')
+  if (contentType === 'text/html') return t('editorPlaceholderHtml')
+  if (contentType === 'text/markdown') return t('editorPlaceholderMarkdown')
+  return t('editorPlaceholderMdx')
 }
 
-function getLoadingLabel(contentType: LiteWikiContentType): string {
-  if (contentType === 'text/markdown') return '正在更新 Markdown 预览…'
-  if (contentType === 'text/mdx') return '正在更新 MDX 预览…'
-  return '正在更新预览…'
+function getLoadingLabel(
+  t: TFunction,
+  contentType: LiteWikiContentType,
+): string {
+  if (contentType === 'text/markdown') return t('loadingMarkdownPreview')
+  if (contentType === 'text/mdx') return t('loadingMdxPreview')
+  return t('loadingPreview')
 }
 
-const CONTENT_TYPE_OPTIONS: Array<{label: string, value: LiteWikiContentType}> = [
-  {label: 'MDX', value: 'text/mdx'},
-  {label: 'Markdown', value: 'text/markdown'},
-  {label: 'HTML', value: 'text/html'},
-  {label: '纯文本', value: 'text/plain'},
+function getLanguageLabel(t: TFunction, language: SupportedLanguage): string {
+  return language === 'zh-CN' ? t('languageOptionZhCN') : t('languageOptionEn')
+}
+
+function getModeLabel(t: TFunction, mode: string): string {
+  if (mode === 'single-html-local-drafts') return t('modeSingleHtmlLocalDrafts')
+  return mode
+}
+
+function createInitialDraftBody(title: string, t: TFunction): string {
+  return t('initialDraftBody', {title})
+}
+
+function normalizeAppLanguage(language: string): SupportedLanguage {
+  return normalizeLanguage(language)
+}
+
+function getSortLocale(language: SupportedLanguage): string {
+  return language === 'zh-CN' ? 'zh-Hans-CN' : 'en'
+}
+
+function getDateLocale(language: SupportedLanguage): string {
+  return language === 'zh-CN' ? 'zh-CN' : 'en-US'
+}
+
+const CONTENT_TYPE_OPTIONS: Array<{value: LiteWikiContentType}> = [
+  {value: 'text/mdx'},
+  {value: 'text/markdown'},
+  {value: 'text/html'},
+  {value: 'text/plain'},
 ]

@@ -1,6 +1,7 @@
 import {compile, run} from '@mdx-js/mdx'
 import type {ReactNode} from 'react'
 import {startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {useTranslation} from 'react-i18next'
 import * as jsxRuntime from 'react/jsx-runtime'
 import remarkGfm from 'remark-gfm'
 import {createMdxComponents} from './mdx-components.tsx'
@@ -19,7 +20,7 @@ export function MdxRenderer({
   format = 'mdx',
   source,
   knownTitles,
-  loadingLabel = '正在编译 MDX…',
+  loadingLabel,
   openDocument,
 }: {
   format?: 'md' | 'mdx'
@@ -28,12 +29,14 @@ export function MdxRenderer({
   loadingLabel?: string
   openDocument: (title: string) => void
 }) {
+  const {t} = useTranslation()
   const deferredSource = useDeferredValue(source)
   const [state, setState] = useState<MdxRendererState>({
     status: 'idle',
     Content: null,
   })
   const components = createMdxComponents({knownTitles, openDocument})
+  const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
 
   useEffect(() => {
     if (deferredSource.trim() === '') {
@@ -81,7 +84,7 @@ export function MdxRenderer({
   }, [deferredSource, format])
 
   if (deferredSource.trim() === '') {
-    return <p className="empty-copy">这篇文档还是空的。</p>
+    return <p className="empty-copy">{t('emptyEntry')}</p>
   }
 
   if (state.status === 'error' && !state.Content) {
@@ -91,7 +94,7 @@ export function MdxRenderer({
   }
 
   if (!state.Content) {
-    return <div className="mdx-status-card">{loadingLabel}</div>
+    return <div className="mdx-status-card">{effectiveLoadingLabel}</div>
   }
 
   const Content = state.Content
@@ -99,10 +102,10 @@ export function MdxRenderer({
   return (
     <>
       {state.status === 'loading' ? (
-        <div className="mdx-inline-status">{loadingLabel}</div>
+        <div className="mdx-inline-status">{effectiveLoadingLabel}</div>
       ) : null}
       {state.status === 'error' ? (
-        <MdxErrorCard error={state.error} titleOverride="MDX 编译失败，已保留上一次可用结果"/>
+        <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')}/>
       ) : null}
       <Content components={components}/>
     </>
@@ -113,14 +116,15 @@ function MdxErrorCard({error, titleOverride}: {
   error: MdxErrorDetails
   titleOverride?: string
 }) {
+  const {t} = useTranslation()
   return (
     <div className="mdx-status-card mdx-status-card-error">
       <strong>{titleOverride ?? error.title}</strong>
       <p className="mdx-error-message">{error.message}</p>
       {error.line ? (
         <p className="mdx-error-meta">
-          第 {error.line} 行
-          {error.column ? `，第 ${error.column} 列` : ''}
+          {t('mdxErrorLine', {line: error.line})}
+          {error.column ? t('mdxErrorColumn', {column: error.column}) : ''}
         </p>
       ) : null}
       {error.excerpt ? (

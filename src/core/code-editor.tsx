@@ -8,12 +8,14 @@ import type {CSSProperties} from 'react'
 import {useEffect, useRef} from 'react'
 
 export function CodeEditor({
+  ariaLabel,
   contentType,
   minHeight,
   onChange,
   placeholder,
   value,
 }: {
+  ariaLabel: string
   contentType: 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
   minHeight?: string
   onChange: (value: string) => void
@@ -90,7 +92,7 @@ export function CodeEditor({
           onChangeRef.current(update.state.doc.toString())
         }),
         EditorView.contentAttributes.of({
-          'aria-label': '条目内容编辑器',
+          'aria-label': ariaLabel,
         }),
         createLanguageExtension(contentType),
         ...(placeholder ? [cmPlaceholder(placeholder)] : []),
@@ -108,7 +110,7 @@ export function CodeEditor({
       editorRef.current = null
       view.destroy()
     }
-  }, [contentType, placeholder])
+  }, [ariaLabel, contentType, placeholder])
 
   useEffect(() => {
     const view = editorRef.current
