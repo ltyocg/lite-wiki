@@ -175,14 +175,12 @@ pre {
   gap: 8px;
 }
 
-.search-field span,
-.editor-field span,
+.search-field > span,
+.editor-field > span,
 .workspace-eyebrow {
   color: var(--ink-soft);
   font-size: 0.8rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .search-field input,
@@ -214,6 +212,22 @@ pre {
   min-height: 360px;
   resize: vertical;
   line-height: 1.65;
+}
+
+.code-editor-shell {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    background 160ms ease;
+}
+
+.code-editor-shell:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  box-shadow: 0 0 0 4px rgb(214 123 45 / 0.12);
 }
 
 .section-header {
@@ -698,8 +712,6 @@ pre {
   color: var(--ink-soft);
   font-size: 0.8rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .editor-preview-header strong {

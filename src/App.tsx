@@ -1,5 +1,6 @@
 import type {LiteWikiComponent} from '#lite-wiki/runtime'
 import {startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {CodeEditor} from './core/code-editor.tsx'
 import {MdxRenderer} from './core/mdx-renderer.tsx'
 
 const NEW_STORY_KEY = '__new_tiddler__'
@@ -472,14 +473,15 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
         </div>
 
         <div className="editor-workbench">
-          <label className="editor-field editor-pane">
+          <div className="editor-field editor-pane">
             <span>{getEditorLabel(draft.contentType)}</span>
-            <textarea
-              value={draft.text}
-              onChange={(event) => onChange({...draft, text: event.target.value})}
+            <CodeEditor
+              contentType={draft.contentType}
+              onChange={(value) => onChange({...draft, text: value})}
               placeholder={getEditorPlaceholder(draft.contentType)}
+              value={draft.text}
             />
-          </label>
+          </div>
 
           <section className="editor-preview-pane">
             <div className="editor-preview-header">
