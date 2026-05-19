@@ -1,10 +1,11 @@
 import type {LiteWikiComponent} from '#lite-wiki/runtime'
 import type {TFunction} from 'i18next'
-import {startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {startTransition, useDeferredValue, useEffect, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {CodeEditor} from './core/code-editor.tsx'
 import i18n, {normalizeLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage} from './core/i18n.ts'
 import {MdxRenderer} from './core/mdx-renderer.tsx'
+import {applyThemeMode, loadStoredThemeMode, type ResolvedTheme, resolveThemeMode, THEME_MEDIA_QUERY, THEME_MODES, THEME_STORAGE_KEY, type ThemeMode} from './core/theme.ts'
 
 const NEW_STORY_KEY = '__new_entry__'
 const DEFAULT_CONTENT_TYPE = 'text/mdx'
@@ -14,7 +15,6 @@ type LiteWikiContentType = 'text/html' | 'text/markdown' | 'text/mdx' | 'text/pl
 type SiteConfig = {
   legacyStorageKeys?: string[]
   title: string
-  mode: string
   storageKey: string
 }
 
@@ -49,6 +49,12 @@ type StoryTabItem = {
 
 type WorkspaceViewMode = 'stacked' | 'tabs'
 
+type InitialWorkspaceState = {
+  activeStoryKey: string | null
+  documents: LiteWikiDocument[]
+  storyTitles: string[]
+}
+
 export function App({components, seeds, site}: {
   components: LiteWikiComponent[]
   seeds: LiteWikiDocumentSeed[]
@@ -56,17 +62,19 @@ export function App({components, seeds, site}: {
 }) {
   const {t} = useTranslation()
   const legacyStorageKeys = site.legacyStorageKeys ?? []
-  const [documents, setDocuments] = useState<LiteWikiDocument[]>(() => loadDocuments(site.storageKey, legacyStorageKeys, seeds, components))
+  const initialWorkspaceRef = useRef<InitialWorkspaceState | null>(null)
+  if (initialWorkspaceRef.current === null) {
+    initialWorkspaceRef.current = createInitialWorkspace(site.storageKey, legacyStorageKeys, seeds, components)
+  }
+
+  const initialWorkspace = initialWorkspaceRef.current
+  const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
   const [query, setQuery] = useState('')
-  const [storyTitles, setStoryTitles] = useState<string[]>(() => {
-    const initialDocuments = loadDocuments(site.storageKey, legacyStorageKeys, seeds, components)
-    return getInitialStoryTitles(initialDocuments)
-  })
+  const [storyTitles, setStoryTitles] = useState<string[]>(initialWorkspace.storyTitles)
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => loadStoredThemeMode())
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveThemeMode(loadStoredThemeMode()))
   const [workspaceViewMode, setWorkspaceViewMode] = useState<WorkspaceViewMode>(() => loadWorkspaceViewMode(site.storageKey))
-  const [activeStoryKey, setActiveStoryKey] = useState<string | null>(() => {
-    const initialDocuments = loadDocuments(site.storageKey, legacyStorageKeys, seeds, components)
-    return getInitialStoryTitles(initialDocuments)[0] ?? initialDocuments[0]?.title ?? null
-  })
+  const [activeStoryKey, setActiveStoryKey] = useState<string | null>(initialWorkspace.activeStoryKey)
   const [editorState, setEditorState] = useState<EditorState | null>(null)
   const [fullscreenStoryKey, setFullscreenStoryKey] = useState<string | null>(null)
 
@@ -135,6 +143,26 @@ export function App({components, seeds, site}: {
       return nextOpenTitle
     })
   }, [documents, storyTitles])
+
+  useEffect(() => {
+    const syncTheme = () => {
+      setResolvedTheme(applyThemeMode(themeMode))
+      window.localStorage.setItem(THEME_STORAGE_KEY, themeMode)
+    }
+
+    syncTheme()
+    if (themeMode !== 'system') return
+
+    const mediaQuery = window.matchMedia(THEME_MEDIA_QUERY)
+    const handleChange = () => {
+      setResolvedTheme(applyThemeMode('system'))
+    }
+
+    mediaQuery.addEventListener('change', handleChange)
+    return () => {
+      mediaQuery.removeEventListener('change', handleChange)
+    }
+  }, [themeMode])
 
   useEffect(() => {
     window.localStorage.setItem(site.storageKey, JSON.stringify(documents))
@@ -356,6 +384,22 @@ export function App({components, seeds, site}: {
                 ))}
               </select>
             </label>
+
+            <label className="sidebar-theme-field">
+              <span>{t('themeLabel')}</span>
+              <select
+                value={themeMode}
+                onChange={(event) => {
+                  setThemeMode(event.target.value as ThemeMode)
+                }}
+              >
+                {THEME_MODES.map((themeModeOption) => (
+                  <option key={themeModeOption} value={themeModeOption}>
+                    {getThemeModeLabel(t, themeModeOption)}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <label className="sidebar-search-field">
@@ -527,6 +571,7 @@ export function App({components, seeds, site}: {
                   onCancel={cancelEditing}
                   openDocument={openDocument}
                   onToggleFullscreen={() => setFullscreenStoryKey(NEW_STORY_KEY)}
+                  resolvedTheme={resolvedTheme}
                   onSave={saveEditor}
                 />
               ) : null}
@@ -543,6 +588,7 @@ export function App({components, seeds, site}: {
                     onDelete={() => deleteDocument(document)}
                     openDocument={openDocument}
                     onToggleFullscreen={() => setFullscreenStoryKey(document.title)}
+                    resolvedTheme={resolvedTheme}
                     onSave={saveEditor}
                   />
                 ) : (
@@ -574,6 +620,7 @@ export function App({components, seeds, site}: {
                   onCancel={cancelEditing}
                   openDocument={openDocument}
                   onToggleFullscreen={() => setFullscreenStoryKey(NEW_STORY_KEY)}
+                  resolvedTheme={resolvedTheme}
                   onSave={saveEditor}
                 />
               ) : null}
@@ -589,6 +636,7 @@ export function App({components, seeds, site}: {
                     onDelete={() => deleteDocument(activeDocument)}
                     openDocument={openDocument}
                     onToggleFullscreen={() => setFullscreenStoryKey(activeDocument.title)}
+                    resolvedTheme={resolvedTheme}
                     onSave={saveEditor}
                   />
                 ) : (
@@ -624,6 +672,7 @@ export function App({components, seeds, site}: {
                 onCancel={cancelEditing}
                 openDocument={openDocument}
                 onToggleFullscreen={() => setFullscreenStoryKey(null)}
+                resolvedTheme={resolvedTheme}
                 onSave={saveEditor}
               />
             ) : null}
@@ -642,6 +691,7 @@ export function App({components, seeds, site}: {
                   }}
                   openDocument={openDocument}
                   onToggleFullscreen={() => setFullscreenStoryKey(null)}
+                  resolvedTheme={resolvedTheme}
                   onSave={saveEditor}
                 />
               ) : (
@@ -670,7 +720,7 @@ export function App({components, seeds, site}: {
   )
 }
 
-function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDelete, openDocument, onToggleFullscreen, onSave}: {
+function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDelete, openDocument, onToggleFullscreen, onSave, resolvedTheme}: {
   draft: EditorState
   isFullscreen: boolean
   knownTitles: Set<string>
@@ -680,6 +730,7 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
   openDocument: (title: string) => void
   onToggleFullscreen: () => void
   onSave: () => void
+  resolvedTheme: ResolvedTheme
 }) {
   const {t} = useTranslation()
   const deferredTitle = useDeferredValue(draft.title.trim())
@@ -692,7 +743,13 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
           <span className="entry-avatar">{draft.mode === 'new' ? 'N' : 'E'}</span>
           <div className="entry-heading">
             <p className="entry-overline">{draft.mode === 'new' ? t('editorNewEntry') : t('editorEditEntry')}</p>
-            <h3>{deferredTitle || t('untitledEntry')}</h3>
+            <input
+              className="entry-title-input"
+              value={draft.title}
+              onChange={(event) => onChange({...draft, title: event.target.value})}
+              aria-label={t('titleLabel')}
+              placeholder={t('titlePlaceholder')}
+            />
             <div className="entry-meta">
               <span>{draft.mode === 'new' ? t('editorDraftSavedLocally') : t('editorOverwriteCurrentEntry')}</span>
               <span>{getContentTypeLabel(t, draft.contentType)}</span>
@@ -708,15 +765,6 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
 
       <div className="editor-grid">
         <div className="editor-fields-row">
-          <label className="editor-field editor-field-title">
-            <span>{t('titleLabel')}</span>
-            <input
-              value={draft.title}
-              onChange={(event) => onChange({...draft, title: event.target.value})}
-              placeholder={t('titlePlaceholder')}
-            />
-          </label>
-
           <label className="editor-field">
             <span>{t('contentTypeLabel')}</span>
             <select
@@ -734,13 +782,13 @@ function EditorCard({draft, isFullscreen, knownTitles, onCancel, onChange, onDel
 
         <div className="editor-workbench">
           <div className="editor-field editor-pane">
-            <span>{getEditorLabel(t, draft.contentType)}</span>
             <CodeEditor
               ariaLabel={t('entryEditorAriaLabel')}
               contentType={draft.contentType}
-              minHeight={isFullscreen ? 'calc(100vh - 352px)' : undefined}
+              minHeight={isFullscreen ? '100%' : undefined}
               onChange={(value) => onChange({...draft, text: value})}
               placeholder={getEditorPlaceholder(t, draft.contentType)}
+              resolvedTheme={resolvedTheme}
               value={draft.text}
             />
           </div>
@@ -926,7 +974,7 @@ function loadDocuments(
       const parsedValue = JSON.parse(storedValue) as unknown
       if (Array.isArray(parsedValue)) {
         const documents = parsedValue.map(normalizeDocument).filter((document): document is LiteWikiDocument => document !== null)
-        if (documents.length > 0) return documents
+        if (parsedValue.length === 0 || documents.length > 0) return documents
       }
     } catch (error) {
       console.warn(i18n.t('readLocalDraftsFailed', {key: candidateKey}), error)
@@ -969,6 +1017,22 @@ function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiC
       ].join('\n'),
     },
   ]
+}
+
+function createInitialWorkspace(
+  storageKey: string,
+  legacyStorageKeys: string[],
+  seeds: LiteWikiDocumentSeed[],
+  components: LiteWikiComponent[],
+): InitialWorkspaceState {
+  const documents = loadDocuments(storageKey, legacyStorageKeys, seeds, components)
+  const storyTitles = getInitialStoryTitles(documents)
+
+  return {
+    activeStoryKey: storyTitles[0] ?? documents[0]?.title ?? null,
+    documents,
+    storyTitles,
+  }
 }
 
 function getInitialStoryTitles(documents: LiteWikiDocument[]): string[] {
@@ -1064,16 +1128,6 @@ function getContentTypeLabel(
   return t('contentTypeMdx')
 }
 
-function getEditorLabel(
-  t: TFunction,
-  contentType: LiteWikiContentType,
-): string {
-  if (contentType === 'text/plain') return t('editorSourceLabelPlain')
-  if (contentType === 'text/html') return t('editorSourceLabelHtml')
-  if (contentType === 'text/markdown') return t('editorSourceLabelMarkdown')
-  return t('editorSourceLabelMdx')
-}
-
 function getEditorPlaceholder(
   t: TFunction,
   contentType: LiteWikiContentType,
@@ -1095,6 +1149,12 @@ function getLoadingLabel(
 
 function getLanguageLabel(t: TFunction, language: SupportedLanguage): string {
   return language === 'zh-CN' ? t('languageOptionZhCN') : t('languageOptionEn')
+}
+
+function getThemeModeLabel(t: TFunction, themeMode: ThemeMode): string {
+  if (themeMode === 'light') return t('themeOptionLight')
+  if (themeMode === 'dark') return t('themeOptionDark')
+  return t('themeOptionSystem')
 }
 
 function createInitialDraftBody(title: string, t: TFunction): string {

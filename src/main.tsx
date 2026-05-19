@@ -4,10 +4,13 @@ import {createRoot} from 'react-dom/client'
 import {App} from './App.tsx'
 import site from './config/site.json' with {type: 'json'}
 import i18n from './core/i18n.ts'
+import {applyThemeMode, loadStoredThemeMode} from './core/theme.ts'
 import wiki from './data/wiki.json' with {type: 'json'}
 import appStyles from './styles/app.css' with {type: 'css'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
+
+applyThemeMode(loadStoredThemeMode())
 
 if (!document.adoptedStyleSheets.includes(appStyles)) {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, appStyles]

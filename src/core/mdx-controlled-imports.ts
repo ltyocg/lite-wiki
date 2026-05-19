@@ -19,14 +19,6 @@ export type PreparedMdxSource = {
   source: string
 }
 
-export function getControlledImportSpecifier(): string {
-  return CONTROLLED_IMPORT_SPECIFIER
-}
-
-export function getControlledImportNames(): readonly ControlledImportName[] {
-  return CONTROLLED_IMPORT_NAMES
-}
-
 export function prepareMdxSource(source: string): PreparedMdxSource {
   const normalizedSource = source.replace(/\r\n/g, '\n')
   const lines = normalizedSource.split('\n')

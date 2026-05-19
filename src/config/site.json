@@ -1,6 +1,5 @@
 {
   "legacyStorageKeys": ["lite-wiki:tiddlers:v2"],
   "title": "LiteWiki 文档系统",
-  "mode": "single-html-local-drafts",
   "storageKey": "lite-wiki:entries:v2"
 }
