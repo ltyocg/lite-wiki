@@ -2,10 +2,10 @@ import LiteWiki from '#lite-wiki/runtime'
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {App} from './App.tsx'
-import appStyles from './core/content/app.css' with {type: 'css'}
-import site from './core/content/site.json' with {type: 'json'}
-import wiki from './core/content/wiki.json' with {type: 'json'}
+import site from './config/site.json' with {type: 'json'}
 import i18n from './core/i18n.ts'
+import wiki from './data/wiki.json' with {type: 'json'}
+import appStyles from './styles/app.css' with {type: 'css'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
