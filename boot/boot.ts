@@ -1,7 +1,6 @@
-import {type LiteWikiComponent, type LiteWikiRuntimeState, runtimeModulePath, runtimeStateKeyDescription} from './runtime-common.ts'
+import {type LiteWikiComponent, type LiteWikiRuntimeState, runtimeModulePath, runtimePackageSpecifier, runtimeStateKeyDescription} from './runtime-common.ts'
 
 const entryVirtualPath = '$:/main.js'
-const runtimeVirtualPath = '#lite-wiki'
 const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')
 const dependenciesStoreSelector = createScriptSelector('lite-wiki:dependencies-store', 'application/json')
 const bootstrapScriptSelector = createScriptSelector('lite-wiki:bootstrap', 'module')
@@ -76,7 +75,7 @@ async function bootstrapLiteWiki() {
     throw new Error(`未找到 LiteWiki 运行时模块 ${runtimeModulePath}`)
   }
 
-  imports[runtimeVirtualPath] = runtimeModuleUrl
+  imports[runtimePackageSpecifier] = runtimeModuleUrl
 
   for (const [specifier, modulePath] of Object.entries(dependencyStore.importMap?.imports ?? {})) {
     const targetUrl = dependencyUrls[modulePath]

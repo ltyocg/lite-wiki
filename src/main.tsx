@@ -1,4 +1,4 @@
-import LiteWiki from '#lite-wiki'
+import LiteWiki from '#lite-wiki/runtime'
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {App} from './App.tsx'

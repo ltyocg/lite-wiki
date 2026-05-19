@@ -6,6 +6,7 @@ import {parseVirtualDependencyId, virtualDependencyPrefix} from './dependencies.
 import {normalizePath, toVirtualPath} from './paths.ts'
 
 const require = createRequire(import.meta.url)
+const runtimePackageSpecifier = '#lite-wiki/runtime'
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
@@ -18,7 +19,7 @@ export function createLiteWikiBuildPlugin(
         return source
       }
 
-      if (source === '#lite-wiki') {
+      if (source === runtimePackageSpecifier) {
         return { id: source, external: true }
       }
 

@@ -1,4 +1,4 @@
-const CONTROLLED_IMPORT_SPECIFIER = '@lite-wiki/mdx'
+const CONTROLLED_IMPORT_SPECIFIER = '#lite-wiki/mdx'
 const CONTROLLED_IMPORT_NAMES = ['Callout', 'StoryLink', 'TwoColumns'] as const
 
 type ControlledImportName = (typeof CONTROLLED_IMPORT_NAMES)[number]

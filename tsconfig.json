@@ -7,7 +7,7 @@
     "jsxImportSource": "react",
     "baseUrl": ".",
     "paths": {
-      "#lite-wiki": [
+      "#lite-wiki/runtime": [
         "boot/runtime-module.ts"
       ],
       "$:/*": [

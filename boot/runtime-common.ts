@@ -1,4 +1,5 @@
 export const runtimeModulePath = '@runtime/lite-wiki.js'
+export const runtimePackageSpecifier = '#lite-wiki/runtime'
 export const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 
 export interface LiteWikiComponent {

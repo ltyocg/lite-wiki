@@ -105,7 +105,7 @@ type LiteWikiDependencyStore = {
 
 ### 5.3 编译运行时模块
 
-LiteWiki 运行时会单独编译到 `@runtime/...` 命名空间，用于向业务代码暴露 `#lite-wiki` API。
+LiteWiki 运行时会单独编译到 `@runtime/...` 命名空间，用于向业务代码暴露 `#lite-wiki/runtime` API。
 
 ### 5.4 组装 HTML
 
@@ -124,7 +124,7 @@ LiteWiki 运行时会单独编译到 `@runtime/...` 命名空间，用于向业�
 1. 读取 `lite-wiki:components-store`，恢复 `$:/...` 组件数组。
 2. 读取 `lite-wiki:dependencies-store`，恢复 `@runtime/...` 模块。
 3. 为组件和运行时模块分别创建 `blob:` URL。
-4. 组装浏览器原生 import map，并把 `#lite-wiki` 指向 `@runtime/lite-wiki.js`。
+4. 组装浏览器原生 import map，并把 `#lite-wiki/runtime` 指向 `@runtime/lite-wiki.js`。
 5. 把 `$:/main.js` 作为入口模块加载。
 
 运行时暴露给业务代码的 LiteWiki API 只面向组件仓库：
@@ -145,4 +145,4 @@ type LiteWikiRuntime = {
 2. HTML 中存在 `lite-wiki:components-store` 与 `lite-wiki:dependencies-store` 两个脚本仓库。
 3. 组件仓库中只包含 `$:/...` 组件。
 4. 运行时模块仓库中只包含 `@runtime/...` 模块。
-5. 页面打开后可以正常加载 `$:/main.js` 并通过 `#lite-wiki` 访问运行时 API。
+5. 页面打开后可以正常加载 `$:/main.js` 并通过 `#lite-wiki/runtime` 访问运行时 API。

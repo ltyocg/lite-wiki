@@ -1,4 +1,4 @@
-import type {LiteWikiComponent} from '#lite-wiki'
+import type {LiteWikiComponent} from '#lite-wiki/runtime'
 import {startTransition, useDeferredValue, useEffect, useState} from 'react'
 import {MdxRenderer} from './core/mdx-renderer.tsx'
 
@@ -451,7 +451,7 @@ function EditorCard({draft, knownTitles, onCancel, onChange, onDelete, openDocum
             <textarea
               value={draft.text}
               onChange={(event) => onChange({...draft, text: event.target.value})}
-              placeholder="支持 Markdown、JSX、表达式，以及 import {Callout} from '@lite-wiki/mdx'"
+              placeholder="支持 Markdown、JSX、表达式，以及 import {Callout} from '#lite-wiki/mdx'"
             />
           </label>
 
