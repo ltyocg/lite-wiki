@@ -37,11 +37,11 @@ void i18n
     fallbackLng: 'zh-CN',
     initAsync: false,
     interpolation: {
-      escapeValue: false,
+      escapeValue: false
     },
     lng: detectInitialLanguage(),
     resources,
-    supportedLngs: [...SUPPORTED_LANGUAGES],
+    supportedLngs: [...SUPPORTED_LANGUAGES]
   })
 
 if (typeof window !== 'undefined') {

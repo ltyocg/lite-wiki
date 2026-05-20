@@ -1,11 +1,9 @@
 import type {ComponentPropsWithoutRef, ReactNode} from 'react'
 
-export function createMdxComponents(options: {
+export function createMdxComponents({knownTitles, openDocument}: {
   knownTitles: Set<string>
   openDocument: (title: string) => void
 }) {
-  const {knownTitles, openDocument} = options
-
   return {
     a({children, href, ...props}: ComponentPropsWithoutRef<'a'>) {
       const target = decodeMdxTarget(href)
@@ -86,6 +84,5 @@ function isInternalDocumentTarget(target: string): boolean {
   if (target.startsWith('#')) return false
   if (target.startsWith('/')) return false
   if (target.startsWith('./')) return false
-  if (target.startsWith('../')) return false
-  return true
+  return !target.startsWith('../');
 }

@@ -4,18 +4,9 @@ import {EditorState} from '@codemirror/state'
 import {oneDark} from '@codemirror/theme-one-dark'
 import {EditorView, placeholder as cmPlaceholder} from '@codemirror/view'
 import {basicSetup} from 'codemirror'
-import type {CSSProperties} from 'react'
-import {useEffect, useRef} from 'react'
+import {type CSSProperties, useEffect, useRef} from 'react'
 
-export function CodeEditor({
-                             ariaLabel,
-                             contentType,
-                             minHeight,
-                             onChange,
-                             placeholder,
-                             resolvedTheme,
-                             value
-                           }: {
+export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeholder, resolvedTheme, value}: {
   ariaLabel: string
   contentType: 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
   minHeight?: string
@@ -43,9 +34,7 @@ export function CodeEditor({
           if (!update.docChanged) return
           onChangeRef.current(update.state.doc.toString())
         }),
-        EditorView.contentAttributes.of({
-          'aria-label': ariaLabel
-        }),
+        EditorView.contentAttributes.of({'aria-label': ariaLabel}),
         createLanguageExtension(contentType),
         ...(placeholder ? [cmPlaceholder(placeholder)] : [])
       ]
