@@ -124,6 +124,16 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
   }
 }
 
+export function formatMdxRuntimeError(source: string, error: unknown): MdxErrorDetails {
+  const formattedError = formatMdxError(source, error)
+
+  return {
+    ...formattedError,
+    hint: i18n.t('mdxHintRuntimeGeneric'),
+    title: i18n.t('mdxRuntimeFailed'),
+  }
+}
+
 export function injectRuntimePrelude(compiledCode: string, runtimePrelude: string[]): string {
   if (runtimePrelude.length === 0) return compiledCode
 

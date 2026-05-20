@@ -27,7 +27,15 @@ const mountNode = document.createElement('div')
 mountNode.id = 'app'
 document.body.appendChild(mountNode)
 
-createRoot(mountNode).render(
+createRoot(mountNode, {
+  onCaughtError(error, errorInfo) {
+    if (isMdxPreviewCaughtError(errorInfo.componentStack)) {
+      return
+    }
+
+    console.error(error)
+  },
+}).render(
   <StrictMode>
     <App
       components={components}
@@ -43,3 +51,11 @@ console.info(
     defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
   }),
 )
+
+function isMdxPreviewCaughtError(componentStack: string | undefined) {
+  if (!componentStack) return false
+
+  return componentStack.includes('\n    at MdxRenderer')
+    || componentStack.includes('\n    at DocumentRenderer')
+    || componentStack.includes('\n    at EntryCard')
+}

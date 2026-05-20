@@ -1,28 +1,28 @@
 import {compile, run} from '@mdx-js/mdx'
-import type {ReactNode} from 'react'
-import {startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import * as jsxRuntime from 'react/jsx-runtime'
 import remarkGfm from 'remark-gfm'
 import {createMdxComponents} from './mdx-components.tsx'
-import {formatMdxError, injectRuntimePrelude, type MdxErrorDetails, prepareMdxSource} from './mdx-controlled-imports.ts'
+import {formatMdxError, formatMdxRuntimeError, injectRuntimePrelude, type MdxErrorDetails, prepareMdxSource} from './mdx-controlled-imports.ts'
 
 type MdxContentComponent = (props: {
   components?: Record<string, unknown>
 }) => ReactNode
 
 type MdxRendererState
-  = {status: 'idle' | 'loading'; Content: MdxContentComponent | null}
-  | {status: 'ready'; Content: MdxContentComponent}
-  | {status: 'error'; Content: MdxContentComponent | null; error: MdxErrorDetails}
+  = { status: 'idle' | 'loading'; Content: MdxContentComponent | null }
+  | { status: 'ready'; Content: MdxContentComponent }
+  | { status: 'error'; Content: MdxContentComponent | null; error: MdxErrorDetails }
 
 export function MdxRenderer({
-  format = 'mdx',
-  source,
-  knownTitles,
-  loadingLabel,
-  openDocument,
-}: {
+                              format = 'mdx',
+                              source,
+                              knownTitles,
+                              loadingLabel,
+                              openDocument
+                            }: {
   format?: 'md' | 'mdx'
   source: string
   knownTitles: Set<string>
@@ -33,8 +33,9 @@ export function MdxRenderer({
   const deferredSource = useDeferredValue(source)
   const [state, setState] = useState<MdxRendererState>({
     status: 'idle',
-    Content: null,
+    Content: null
   })
+  const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const components = createMdxComponents({knownTitles, openDocument})
   const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
 
@@ -42,7 +43,7 @@ export function MdxRenderer({
     if (deferredSource.trim() === '') {
       setState({
         status: 'idle',
-        Content: null,
+        Content: null
       })
       return
     }
@@ -52,7 +53,7 @@ export function MdxRenderer({
     startTransition(() => {
       setState((currentState) => ({
         status: 'loading',
-        Content: currentState.Content,
+        Content: currentState.Content
       }))
     })
 
@@ -63,7 +64,7 @@ export function MdxRenderer({
       startTransition(() => {
         setState({
           status: 'ready',
-          Content,
+          Content
         })
       })
     }).catch((error: unknown) => {
@@ -73,7 +74,7 @@ export function MdxRenderer({
         setState((currentState) => ({
           status: 'error',
           Content: currentState.Content,
-          error: formatMdxError(deferredSource, error),
+          error: formatMdxError(deferredSource, error)
         }))
       })
     })
@@ -98,6 +99,7 @@ export function MdxRenderer({
   }
 
   const Content = state.Content
+  const StableContent = stableContent
 
   return (
     <>
@@ -107,7 +109,27 @@ export function MdxRenderer({
       {state.status === 'error' ? (
         <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')}/>
       ) : null}
-      <Content components={components}/>
+      <ErrorBoundary
+        resetKeys={[deferredSource]}
+        fallbackRender={({error}: FallbackProps) => (
+          <>
+            <MdxErrorCard
+              error={formatMdxRuntimeError(deferredSource, error)}
+              titleOverride={StableContent ? t('mdxRuntimeFailedKeepPrevious') : undefined}
+            />
+            {StableContent ? <StableContent components={components}/> : null}
+          </>
+        )}
+      >
+        <Content components={components}/>
+        <MdxRenderSuccessReporter
+          onRender={() => {
+            setStableContent((currentContent: MdxContentComponent | null) => (
+              currentContent === Content ? currentContent : Content
+            ))
+          }}
+        />
+      </ErrorBoundary>
     </>
   )
 }
@@ -140,7 +162,7 @@ function MdxErrorCard({error, titleOverride}: {
 async function compileMarkup(
   source: string,
   components: Record<string, unknown>,
-  format: 'md' | 'mdx',
+  format: 'md' | 'mdx'
 ) {
   const prepared = format === 'mdx'
     ? prepareMdxSource(source)
@@ -148,16 +170,26 @@ async function compileMarkup(
   const compiled = await compile(prepared.source, {
     format,
     outputFormat: 'function-body',
-    remarkPlugins: [remarkGfm],
+    remarkPlugins: [remarkGfm]
   })
   const runtimeCode = injectRuntimePrelude(String(compiled), prepared.runtimePrelude)
 
   return run(runtimeCode, {
     ...jsxRuntime,
     _mdxControlled: components,
-    baseUrl: import.meta.url,
+    baseUrl: import.meta.url
   } as typeof jsxRuntime & {
     _mdxControlled: Record<string, unknown>
     baseUrl: string
   })
+}
+
+function MdxRenderSuccessReporter({onRender}: {
+  onRender: () => void
+}) {
+  useEffect(() => {
+    onRender()
+  }, [onRender])
+
+  return null
 }

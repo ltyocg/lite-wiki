@@ -101,6 +101,7 @@
   --editor-tooltip-border: #e5e2dc;
   --editor-tooltip-bg: #fff;
   --editor-tooltip-shadow: 0 12px 32px rgb(15 23 42 / 0.12);
+  --editor-completion-space: 11rem;
 }
 
 :root[data-theme-resolved="dark"] {
@@ -199,6 +200,7 @@
   --editor-tooltip-border: #21252b;
   --editor-tooltip-bg: #353a42;
   --editor-tooltip-shadow: 0 18px 42px rgb(0 0 0 / 0.38);
+  --editor-completion-space: 11rem;
 }
 
 * {
@@ -572,7 +574,8 @@ a {
 }
 
 .code-editor-shell {
-  overflow: hidden;
+  overflow: visible;
+  position: relative;
   border: 1px solid var(--editor-shell-border);
   border-radius: var(--radius-md);
   background: var(--editor-bg);
@@ -584,6 +587,18 @@ a {
 .code-editor-shell:focus-within {
   border-color: var(--focus-border);
   box-shadow: var(--focus-ring);
+}
+
+.code-editor-shell > .cm-editor {
+  border-radius: inherit;
+}
+
+.code-editor-shell .cm-content {
+  padding-bottom: var(--editor-completion-space);
+}
+
+.code-editor-shell .cm-tooltip {
+  z-index: 20;
 }
 
 .section-header {
