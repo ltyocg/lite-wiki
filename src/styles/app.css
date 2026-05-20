@@ -4,7 +4,7 @@
   --bg-sidebar: rgb(247 246 243);
   --bg-soft: rgb(241 239 235);
   --bg-hover: rgb(239 238 234);
-  --surface: rgb(255 255 255 / 0.84);
+  --surface: rgb(255 255 255 / 0.96);
   --surface-strong: white;
   --surface-muted: rgb(250 249 247);
   --ink: rgb(55 53 47);
@@ -18,9 +18,9 @@
   --danger: #c4554d;
   --danger-soft: #fff1ef;
   --shadow-sm: 0 1px 2px rgb(15 23 42 / 0.05);
-  --shadow-lg: 0 18px 48px rgb(15 23 42 / 0.08);
-  --radius-xl: 22px;
-  --radius-lg: 16px;
+  --shadow-lg: 0 12px 32px rgb(15 23 42 / 0.08);
+  --card-gap: 18px;
+  --radius-card: 16px;
   --radius-md: 12px;
   --radius-sm: 10px;
   --font-ui: "Avenir Next", "Segoe UI Variable", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
@@ -40,7 +40,7 @@
   --workspace-mark-end: #45433f;
   --workspace-mark-ink: #fff;
   --field-bg: rgb(255 255 255 / 0.92);
-  --field-bg-subtle: rgb(255 255 255 / 0.62);
+  --field-bg-subtle: rgb(255 255 255 / 0.9);
   --field-focus-border-soft: rgb(55 53 47 / 0.12);
   --field-focus-ring-soft: 0 0 0 3px rgb(55 53 47 / 0.05);
   --focus-border: rgb(47 118 210 / 0.45);
@@ -109,7 +109,7 @@
   --bg-sidebar: #161a1d;
   --bg-soft: #20262b;
   --bg-hover: #262d33;
-  --surface: rgb(25 30 35 / 0.86);
+  --surface: rgb(25 30 35 / 0.96);
   --surface-strong: #1b2025;
   --surface-muted: #20262b;
   --ink: #ebe8e2;
@@ -123,7 +123,7 @@
   --danger: #ff988c;
   --danger-soft: rgb(255 152 140 / 0.12);
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.28);
-  --shadow-lg: 0 18px 48px rgb(0 0 0 / 0.32);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.32);
   --page-glow-accent: rgb(122 178 249 / 0.12);
   --page-glow-shadow: rgb(255 255 255 / 0.03);
   --page-gradient-start: #15191d;
@@ -138,7 +138,7 @@
   --workspace-mark-end: #4c7dc6;
   --workspace-mark-ink: #0a1523;
   --field-bg: rgb(21 26 31 / 0.92);
-  --field-bg-subtle: rgb(21 26 31 / 0.78);
+  --field-bg-subtle: rgb(21 26 31 / 0.9);
   --field-focus-border-soft: rgb(122 178 249 / 0.24);
   --field-focus-ring-soft: 0 0 0 3px rgb(122 178 249 / 0.1);
   --focus-border: rgb(122 178 249 / 0.45);
@@ -216,10 +216,9 @@ body {
   min-height: 100vh;
   color: var(--ink);
   font-family: var(--font-ui);
-  background: radial-gradient(circle at top left, var(--page-glow-accent), transparent 24%),
-  radial-gradient(circle at right bottom, var(--page-glow-shadow), transparent 28%),
-  linear-gradient(180deg, var(--page-gradient-start) 0%, var(--page-gradient-end) 100%);
-  transition: background 160ms ease,
+  background-color: var(--bg);
+  background-image: linear-gradient(180deg, var(--page-gradient-start) 0%, var(--page-gradient-end) 100%);
+  transition: background-color 160ms ease,
   color 160ms ease;
 }
 
@@ -255,33 +254,32 @@ a {
 
 .wiki-shell {
   min-height: 100vh;
-  padding: 16px;
+  padding: var(--card-gap);
   display: grid;
   grid-template-columns: 288px minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--card-gap);
 }
 
 .wiki-sidebar {
   position: sticky;
-  top: 16px;
-  max-height: calc(100vh - 32px);
+  top: var(--card-gap);
+  max-height: calc(100vh - (var(--card-gap) * 2));
   padding: 10px 8px 10px 10px;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 10px;
   align-content: stretch;
   border: 1px solid var(--sidebar-border);
-  border-radius: 18px;
+  border-radius: var(--radius-card);
   background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-end) 100%);
   box-shadow: inset 0 1px 0 var(--sidebar-inset-line),
   var(--sidebar-shadow);
-  backdrop-filter: blur(14px);
 }
 
 .wiki-main {
   min-width: 0;
   display: grid;
-  gap: 14px;
+  gap: var(--card-gap);
   align-content: start;
 }
 
@@ -289,10 +287,9 @@ a {
 .story-tabs,
 .entry-card {
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-  backdrop-filter: blur(12px);
 }
 
 .sidebar-topbar {
@@ -372,7 +369,7 @@ a {
   border-radius: 8px;
   background: transparent;
   color: var(--ink-soft);
-  transition: background 140ms ease,
+  transition: background-color 140ms ease,
   color 140ms ease,
   border-color 140ms ease;
 }
@@ -442,7 +439,7 @@ a {
   border-radius: 10px;
   background: var(--field-bg-subtle);
   transition: border-color 160ms ease,
-  background 160ms ease,
+  background-color 160ms ease,
   box-shadow 160ms ease;
 }
 
@@ -546,7 +543,7 @@ a {
   outline: none;
   transition: border-color 160ms ease,
   box-shadow 160ms ease,
-  background 160ms ease;
+  background-color 160ms ease;
 }
 
 .editor-field input::placeholder,
@@ -581,7 +578,7 @@ a {
   background: var(--editor-bg);
   transition: border-color 160ms ease,
   box-shadow 160ms ease,
-  background 160ms ease;
+  background-color 160ms ease;
 }
 
 .code-editor-shell:focus-within {
@@ -632,15 +629,14 @@ a {
   border: 1px solid transparent;
   border-radius: 10px;
   background: transparent;
-  transition: background 140ms ease,
+  transition: background-color 140ms ease,
   border-color 140ms ease,
-  transform 140ms ease;
+  color 140ms ease;
 }
 
 .nav-item:hover {
   background: var(--bg-hover);
   border-color: var(--nav-hover-border);
-  transform: translateX(1px);
 }
 
 .nav-item[data-active="true"] {
@@ -737,7 +733,7 @@ a {
 
 .workspace-header[data-view-mode="stacked"] {
   position: sticky;
-  top: 16px;
+  top: var(--card-gap);
   z-index: 20;
 }
 
@@ -782,7 +778,7 @@ a {
   color: var(--ink-soft);
   font-size: 0.84rem;
   font-weight: 600;
-  transition: background 140ms ease,
+  transition: background-color 140ms ease,
   border-color 140ms ease,
   color 140ms ease;
 }
@@ -812,7 +808,7 @@ a {
   border-radius: 12px;
   background: transparent;
   transition: border-color 140ms ease,
-  background 140ms ease;
+  background-color 140ms ease;
 }
 
 .story-tab:hover {
@@ -907,7 +903,7 @@ a {
   min-height: 0;
   padding: 0;
   display: grid;
-  gap: 18px;
+  gap: var(--card-gap);
   align-content: start;
 }
 
@@ -922,6 +918,11 @@ a {
   display: grid;
   gap: 24px;
   align-content: start;
+}
+
+.story-river[data-view-mode="stacked"] > .entry-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 900px;
 }
 
 .entry-card[data-fullscreen="true"] {
@@ -993,7 +994,7 @@ a {
   outline: none;
   transition: border-color 160ms ease,
   box-shadow 160ms ease,
-  background 160ms ease;
+  background-color 160ms ease;
 }
 
 .entry-title-input::placeholder {
@@ -1027,7 +1028,7 @@ a {
   color: var(--ink);
   box-shadow: none;
   transition: border-color 140ms ease,
-  background 140ms ease,
+  background-color 140ms ease,
   color 140ms ease;
 }
 
@@ -1410,15 +1411,14 @@ a {
   position: absolute;
   inset: 0;
   background: var(--fullscreen-backdrop);
-  backdrop-filter: blur(10px);
 }
 
 .fullscreen-canvas {
   position: relative;
   z-index: 1;
-  width: calc(100vw - 32px);
-  height: calc(100vh - 32px);
-  margin: 16px auto;
+  width: calc(100vw - (var(--card-gap) * 2));
+  height: calc(100vh - (var(--card-gap) * 2));
+  margin: var(--card-gap) auto;
   overflow: hidden;
 }
 
@@ -1504,6 +1504,22 @@ a {
   gap: 14px;
 }
 
+.sidebar-group-scroll .nav-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 52px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @media (max-width: 1180px) {
   .wiki-shell {
     grid-template-columns: 248px minmax(0, 1fr);
@@ -1538,19 +1554,12 @@ a {
 }
 
 @media (max-width: 720px) {
+  :root {
+    --card-gap: 10px;
+  }
+
   .wiki-shell {
-    padding: 10px;
-    gap: 10px;
-  }
-
-  .workspace-header {
-    padding: 10px 12px;
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .workspace-header[data-view-mode="stacked"] {
-    top: 10px;
+    grid-template-columns: 1fr;
   }
 
   .entry-card {
@@ -1583,9 +1592,9 @@ a {
     justify-content: stretch;
   }
 
-  .fullscreen-canvas {
-    width: calc(100vw - 12px);
-    height: calc(100vh - 12px);
-    margin: 6px auto;
+  .workspace-header {
+    padding: 10px 12px;
+    align-items: stretch;
+    flex-direction: column;
   }
 }
