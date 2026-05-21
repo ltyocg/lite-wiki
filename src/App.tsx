@@ -56,6 +56,32 @@ type InitialWorkspaceState = {
   storyTitles: string[]
 }
 
+type WorkspaceHeaderProps = {
+  currentWorkspaceTitle: string | null
+  documentCount: number
+  filteredDocumentCount: number
+  language: SupportedLanguage
+  query: string
+  siteTitle: string
+  themeMode: ThemeMode
+  t: TFunction
+  workspaceViewMode: WorkspaceViewMode
+  onCreateDocument: () => void
+  onLanguageChange: (language: SupportedLanguage) => void
+  onQueryClear: () => void
+  onQueryChange: (value: string) => void
+  onThemeModeChange: (themeMode: ThemeMode) => void
+  onWorkspaceViewModeChange: (mode: WorkspaceViewMode) => void
+}
+
+type HeaderSelectFieldProps = {
+  className: string
+  label: string
+  options: Array<{label: string, value: string}>
+  value: string
+  onChange: (value: string) => void
+}
+
 export function App({components, seeds, site}: {
   components: LiteWikiComponent[]
   seeds: LiteWikiDocumentSeed[]
@@ -351,80 +377,37 @@ export function App({components, seeds, site}: {
     })
   }
 
+  const handleLanguageChange = (nextLanguage: SupportedLanguage) => {
+    void i18n.changeLanguage(normalizeAppLanguage(nextLanguage))
+  }
+
+  const handleQueryChange = (nextValue: string) => {
+    startTransition(() => {
+      setQuery(nextValue)
+    })
+  }
+
   return (
     <main className="wiki-shell">
+      <WorkspaceHeader
+        currentWorkspaceTitle={currentWorkspaceTitle}
+        documentCount={documents.length}
+        filteredDocumentCount={filteredDocuments.length}
+        language={language}
+        query={query}
+        siteTitle={site.title}
+        themeMode={themeMode}
+        t={t}
+        workspaceViewMode={workspaceViewMode}
+        onCreateDocument={startNewDocument}
+        onLanguageChange={handleLanguageChange}
+        onQueryClear={() => handleQueryChange('')}
+        onQueryChange={handleQueryChange}
+        onThemeModeChange={setThemeMode}
+        onWorkspaceViewModeChange={setWorkspaceViewMode}
+      />
+
       <aside className="wiki-sidebar">
-        <section className="sidebar-topbar">
-          <div className="sidebar-workspace">
-            <span className="sidebar-workspace-mark">{getMonogram(site.title)}</span>
-            <div className="sidebar-workspace-copy">
-              <strong>{t('appTitle', {defaultValue: site.title})}</strong>
-              <span>{t('modeSingleHtmlLocalDrafts')}</span>
-            </div>
-            <span className="sidebar-workspace-caret">&gt;</span>
-          </div>
-
-          <div className="sidebar-inline-actions">
-            <button type="button" className="sidebar-action-row" onClick={startNewDocument}>
-              <span className="sidebar-action-icon">+</span>
-              <span>{t('newEntry')}</span>
-            </button>
-
-            <label className="sidebar-language-field">
-              <span>{t('languageLabel')}</span>
-              <select
-                value={language}
-                onChange={(event) => {
-                  void i18n.changeLanguage(normalizeAppLanguage(event.target.value))
-                }}
-              >
-                {SUPPORTED_LANGUAGES.map((languageOption) => (
-                  <option key={languageOption} value={languageOption}>
-                    {getLanguageLabel(t, languageOption)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="sidebar-theme-field">
-              <span>{t('themeLabel')}</span>
-              <select
-                value={themeMode}
-                onChange={(event) => {
-                  setThemeMode(event.target.value as ThemeMode)
-                }}
-              >
-                {THEME_MODES.map((themeModeOption) => (
-                  <option key={themeModeOption} value={themeModeOption}>
-                    {getThemeModeLabel(t, themeModeOption)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          <label className="sidebar-search-field">
-            <span>{t('searchEntries')}</span>
-            <div className="sidebar-search-shell">
-              <span className="sidebar-search-icon">/</span>
-              <input
-                value={query}
-                onChange={(event) => {
-                  const nextValue = event.target.value
-                  startTransition(() => {
-                    setQuery(nextValue)
-                  })
-                }}
-                placeholder={t('searchPlaceholder')}
-              />
-            </div>
-          </label>
-
-          <div className="sidebar-meta-row sidebar-meta-row-notion">
-            <span className="sidebar-badge">{t('documentCount', {count: documents.length})}</span>
-            <span className="sidebar-badge">{t('openEntryCount', {count: storyDocuments.length})}</span>
-          </div>
-        </section>
 
         <section className="sidebar-group">
           <div className="section-header section-header-sidebar">
@@ -482,42 +465,6 @@ export function App({components, seeds, site}: {
       </aside>
 
       <section className="wiki-main">
-        <header className="workspace-header" data-view-mode={workspaceViewMode}>
-          <div className="workspace-meta workspace-meta-compact">
-            {currentWorkspaceTitle ? (
-              <span className="workspace-chip workspace-chip-title">{currentWorkspaceTitle}</span>
-            ) : null}
-            <span className="workspace-chip">{t('openEntryCount', {count: storyDocuments.length})}</span>
-          </div>
-          <div className="workspace-toolbar">
-            <button type="button" className="toolbar-button" onClick={startNewDocument}>
-              {t('newEntry')}
-            </button>
-            <div className="view-switch" role="tablist" aria-label={t('workspaceViewLabel')}>
-              <button
-                type="button"
-                className="view-switch-button"
-                role="tab"
-                aria-selected={workspaceViewMode === 'stacked'}
-                data-active={workspaceViewMode === 'stacked' ? 'true' : 'false'}
-                onClick={() => setWorkspaceViewMode('stacked')}
-              >
-                {t('workspaceViewStacked')}
-              </button>
-              <button
-                type="button"
-                className="view-switch-button"
-                role="tab"
-                aria-selected={workspaceViewMode === 'tabs'}
-                data-active={workspaceViewMode === 'tabs' ? 'true' : 'false'}
-                onClick={() => setWorkspaceViewMode('tabs')}
-              >
-                {t('workspaceViewTabs')}
-              </button>
-            </div>
-          </div>
-        </header>
-
         {isTabbedView && storyTabItems.length > 0 ? (
           <div className="story-tabs" role="tablist" aria-label={t('storyRiver')}>
             {storyTabItems.map((item) => (
@@ -718,6 +665,141 @@ export function App({components, seeds, site}: {
         </div>
       ) : null}
     </main>
+  )
+}
+
+function WorkspaceHeader({
+  currentWorkspaceTitle,
+  documentCount,
+  filteredDocumentCount,
+  language,
+  query,
+  siteTitle,
+  themeMode,
+  t,
+  workspaceViewMode,
+  onCreateDocument,
+  onLanguageChange,
+  onQueryClear,
+  onQueryChange,
+  onThemeModeChange,
+  onWorkspaceViewModeChange,
+}: WorkspaceHeaderProps) {
+  const languageOptions = SUPPORTED_LANGUAGES.map((languageOption) => ({
+    value: languageOption,
+    label: getLanguageLabel(t, languageOption),
+  }))
+  const themeModeOptions = THEME_MODES.map((themeModeOption) => ({
+    value: themeModeOption,
+    label: getThemeModeLabel(t, themeModeOption),
+  }))
+  const hasQuery = query.trim() !== ''
+  const statusLabel = hasQuery
+    ? `${filteredDocumentCount}/${documentCount}`
+    : currentWorkspaceTitle ?? t('documentCount', {count: documentCount})
+
+  return (
+    <header className="workspace-header" data-view-mode={workspaceViewMode}>
+      <div className="workspace-brand">
+        <span className="workspace-brand-mark">{getMonogram(siteTitle)}</span>
+        <div className="workspace-brand-copy">
+          <strong>{t('appTitle', {defaultValue: siteTitle})}</strong>
+        </div>
+      </div>
+
+      <div className="workspace-toolbar-search">
+        <div className="workspace-search-shell">
+          <span className="workspace-search-icon">/</span>
+          <input
+            value={query}
+            onChange={(event) => {
+              onQueryChange(event.target.value)
+            }}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchEntries')}
+          />
+          {hasQuery ? (
+            <button
+              type="button"
+              className="workspace-search-clear"
+              aria-label={t('clearSearch')}
+              onClick={onQueryClear}
+            >
+              ×
+            </button>
+          ) : null}
+        </div>
+
+      </div>
+
+      <div className="workspace-toolbar-actions">
+        <span className="workspace-summary-chip workspace-summary-chip-title">{statusLabel}</span>
+        <button type="button" className="toolbar-button toolbar-button-primary workspace-create-button" onClick={onCreateDocument}>
+          + {t('newEntry')}
+        </button>
+        <div className="view-switch" role="tablist" aria-label={t('workspaceViewLabel')}>
+          <button
+            type="button"
+            className="view-switch-button"
+            role="tab"
+            aria-selected={workspaceViewMode === 'stacked'}
+            data-active={workspaceViewMode === 'stacked' ? 'true' : 'false'}
+            onClick={() => onWorkspaceViewModeChange('stacked')}
+          >
+            {t('workspaceViewStacked')}
+          </button>
+          <button
+            type="button"
+            className="view-switch-button"
+            role="tab"
+            aria-selected={workspaceViewMode === 'tabs'}
+            data-active={workspaceViewMode === 'tabs' ? 'true' : 'false'}
+            onClick={() => onWorkspaceViewModeChange('tabs')}
+          >
+            {t('workspaceViewTabs')}
+          </button>
+        </div>
+        <details className="workspace-settings">
+          <summary className="toolbar-button workspace-settings-trigger" aria-label={t('settingsLabel')}>···</summary>
+          <div className="workspace-settings-panel">
+            <HeaderSelectField
+              className="workspace-select-field workspace-settings-field"
+              label={t('languageLabel')}
+              options={languageOptions}
+              value={language}
+              onChange={(value) => onLanguageChange(value as SupportedLanguage)}
+            />
+            <HeaderSelectField
+              className="workspace-select-field workspace-settings-field"
+              label={t('themeLabel')}
+              options={themeModeOptions}
+              value={themeMode}
+              onChange={(value) => onThemeModeChange(value as ThemeMode)}
+            />
+          </div>
+        </details>
+      </div>
+    </header>
+  )
+}
+
+function HeaderSelectField({className, label, options, value, onChange}: HeaderSelectFieldProps) {
+  return (
+    <label className={className}>
+      <span>{label}</span>
+      <select
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value)
+        }}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
@@ -983,7 +1065,6 @@ function buildHtmlPreviewDocument(html: string, title: string) {
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escapedTitle}</title>
     <base target="_blank">
     <style>

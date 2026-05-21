@@ -11,6 +11,8 @@ export const zhCN = {
     newEntry: '新建条目',
     searchEntries: '搜索条目',
     searchPlaceholder: '按标题或正文筛选',
+    clearSearch: '清空搜索',
+    settingsLabel: '设置',
     recentUpdates: '最近更新',
     allEntries: '全部条目',
     noMatchedDocuments: '没有匹配的文档。',

@@ -11,6 +11,8 @@ export const en = {
     newEntry: 'New Entry',
     searchEntries: 'Search Entries',
     searchPlaceholder: 'Filter by title or body',
+    clearSearch: 'Clear search',
+    settingsLabel: 'Settings',
     recentUpdates: 'Recently Updated',
     allEntries: 'All Entries',
     noMatchedDocuments: 'No matching documents.',
