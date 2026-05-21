@@ -1,9 +1,10 @@
 import {compile, run} from '@mdx-js/mdx'
-import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {type ReactNode, startTransition, useDeferredValue, useEffect, useRef, useState} from 'react'
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import * as jsxRuntime from 'react/jsx-runtime'
 import remarkGfm from 'remark-gfm'
+import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from './caught-error-registry.ts'
 import {createMdxComponents} from './mdx-components.tsx'
 import {formatMdxError, formatMdxRuntimeError, injectRuntimePrelude, type MdxErrorDetails, prepareMdxSource} from './mdx-controlled-imports.ts'
 
@@ -109,7 +110,7 @@ export function MdxRenderer({
       {state.status === 'error' ? (
         <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')}/>
       ) : null}
-      <ErrorBoundary
+      <MdxPreviewErrorBoundary
         resetKeys={[deferredSource]}
         fallbackRender={({error}: FallbackProps) => (
           <>
@@ -129,7 +130,7 @@ export function MdxRenderer({
             ))
           }}
         />
-      </ErrorBoundary>
+      </MdxPreviewErrorBoundary>
     </>
   )
 }
@@ -139,15 +140,19 @@ function MdxErrorCard({error, titleOverride}: {
   titleOverride?: string
 }) {
   const {t} = useTranslation()
+  const meta = [
+    error.line
+      ? `${t('mdxErrorLine', {line: error.line})}${error.column ? t('mdxErrorColumn', {column: error.column}) : ''}`
+      : null,
+    error.origin,
+  ].filter((value): value is string => Boolean(value))
+
   return (
     <div className="mdx-status-card mdx-status-card-error">
       <strong>{titleOverride ?? error.title}</strong>
       <p className="mdx-error-message">{error.message}</p>
-      {error.line ? (
-        <p className="mdx-error-meta">
-          {t('mdxErrorLine', {line: error.line})}
-          {error.column ? t('mdxErrorColumn', {column: error.column}) : ''}
-        </p>
+      {meta.length > 0 ? (
+        <p className="mdx-error-meta">{meta.join(' · ')}</p>
       ) : null}
       {error.excerpt ? (
         <pre className="mdx-error-snippet">{error.excerpt}</pre>
@@ -192,4 +197,30 @@ function MdxRenderSuccessReporter({onRender}: {
   }, [onRender])
 
   return null
+}
+
+type MdxPreviewErrorBoundaryProps = {
+  children: ReactNode
+  fallbackRender: (props: FallbackProps) => ReactNode
+  resetKeys?: unknown[]
+}
+
+function MdxPreviewErrorBoundary({children, fallbackRender, resetKeys}: MdxPreviewErrorBoundaryProps) {
+  const registeredBoundaryRef = useRef<InstanceType<typeof ErrorBoundary> | null>(null)
+
+  return (
+    <ErrorBoundary
+      fallbackRender={fallbackRender}
+      resetKeys={resetKeys}
+      ref={(instance) => {
+        if (registeredBoundaryRef.current === instance) return
+
+        unregisterMdxPreviewErrorBoundary(registeredBoundaryRef.current)
+        registeredBoundaryRef.current = instance
+        registerMdxPreviewErrorBoundary(instance)
+      }}
+    >
+      {children}
+    </ErrorBoundary>
+  )
 }

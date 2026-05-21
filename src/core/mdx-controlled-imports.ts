@@ -10,6 +10,7 @@ export type MdxErrorDetails = {
   hint: string | null
   line: number | null
   message: string
+  origin: string | null
   title: string
   column: number | null
 }
@@ -96,6 +97,7 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
       hint: error.hint,
       line: error.line,
       message: error.message,
+      origin: error.origin,
       title: error.title,
       column: error.column,
     }
@@ -116,9 +118,10 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
 
   return {
     excerpt: createExcerpt(source, line, column),
-    hint: inferErrorHint(reason),
+    hint: null,
     line,
     message: reason,
+    origin: getMessageOrigin(record),
     title: i18n.t('mdxCompileFailed'),
     column,
   }
@@ -158,6 +161,7 @@ class MdxSourceError extends Error {
   column: number | null
   hint: string | null
   line: number | null
+  origin: string | null
   title: string
 
   constructor(options: {
@@ -165,6 +169,7 @@ class MdxSourceError extends Error {
     hint?: string | null
     line?: number | null
     message: string
+    origin?: string | null
     title: string
   }) {
     super(options.message)
@@ -172,6 +177,7 @@ class MdxSourceError extends Error {
     this.column = options.column ?? null
     this.hint = options.hint ?? null
     this.line = options.line ?? null
+    this.origin = options.origin ?? 'lite-wiki:controlled-import'
     this.title = options.title
   }
 }
@@ -273,6 +279,22 @@ function getNestedNumber(record: Record<string, unknown> | null, path: string[])
   return typeof current === 'number' ? current : null
 }
 
+function getDirectString(record: Record<string, unknown> | null, key: string): string | null {
+  const value = record?.[key]
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
+function getMessageOrigin(record: Record<string, unknown> | null): string | null {
+  const origin = getDirectString(record, 'origin')
+  if (origin) return origin
+
+  const source = getDirectString(record, 'source')
+  const ruleId = getDirectString(record, 'ruleId')
+  if (source && ruleId) return `${source}:${ruleId}`
+
+  return source ?? ruleId
+}
+
 function createExcerpt(source: string, line: number | null, column: number | null): string | null {
   if (!line) return null
 
@@ -290,28 +312,4 @@ function createExcerpt(source: string, line: number | null, column: number | nul
   }
 
   return excerptLines.join('\n')
-}
-
-function inferErrorHint(message: string): string | null {
-  if (/could not parse import/i.test(message)) {
-    return i18n.t('mdxHintParseImport', {specifier: CONTROLLED_IMPORT_SPECIFIER})
-  }
-
-  if (/could not parse expression/i.test(message)) {
-    return i18n.t('mdxHintParseExpression')
-  }
-
-  if (/unexpected end of file|unexpected eof/i.test(message)) {
-    return i18n.t('mdxHintUnexpectedEof')
-  }
-
-  if (/unexpected character|unexpected token/i.test(message)) {
-    return i18n.t('mdxHintUnexpectedToken')
-  }
-
-  if (/Expected component/i.test(message)) {
-    return i18n.t('mdxHintExpectedComponent', {specifier: CONTROLLED_IMPORT_SPECIFIER})
-  }
-
-  return null
 }

@@ -1514,9 +1514,13 @@ a {
   color: var(--ink);
 }
 
-.html-document-view {
-  display: grid;
-  gap: 14px;
+.html-document-frame {
+  display: block;
+  width: 100%;
+  min-height: 360px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--plain-view-bg);
 }
 
 .sidebar-group-scroll .nav-item {

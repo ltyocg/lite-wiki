@@ -3,6 +3,7 @@ import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {App} from './App.tsx'
 import site from './config/site.json' with {type: 'json'}
+import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import i18n from './core/i18n.ts'
 import {applyThemeMode, loadStoredThemeMode} from './core/theme.ts'
 import wiki from './data/wiki.json' with {type: 'json'}
@@ -29,7 +30,7 @@ document.body.appendChild(mountNode)
 
 createRoot(mountNode, {
   onCaughtError(error, errorInfo) {
-    if (isMdxPreviewCaughtError(errorInfo.componentStack)) {
+    if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) {
       return
     }
 
@@ -51,11 +52,3 @@ console.info(
     defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
   }),
 )
-
-function isMdxPreviewCaughtError(componentStack: string | undefined) {
-  if (!componentStack) return false
-
-  return componentStack.includes('\n    at MdxRenderer')
-    || componentStack.includes('\n    at DocumentRenderer')
-    || componentStack.includes('\n    at EntryCard')
-}

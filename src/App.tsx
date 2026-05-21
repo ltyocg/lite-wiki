@@ -1,6 +1,7 @@
 import type {LiteWikiComponent} from '#lite-wiki/runtime'
+import escapeHtml from 'escape-html'
 import type {TFunction} from 'i18next'
-import {startTransition, useDeferredValue, useEffect, useRef, useState} from 'react'
+import {startTransition, useDeferredValue, useEffect, useId, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {CodeEditor} from './core/code-editor.tsx'
 import i18n, {normalizeLanguage, SUPPORTED_LANGUAGES, type SupportedLanguage} from './core/i18n.ts'
@@ -944,7 +945,7 @@ function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: {
   }
 
   if (document.contentType === 'text/html') {
-    return <div className="html-document-view" dangerouslySetInnerHTML={{__html: document.text}}/>
+    return <HtmlDocumentRenderer html={document.text} title={document.title}/>
   }
 
   return (
@@ -956,6 +957,73 @@ function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: {
       openDocument={openDocument}
     />
   )
+}
+
+function HtmlDocumentRenderer({html, title}: {
+  html: string
+  title: string
+}) {
+  const titleId = useId()
+
+  return (
+    <iframe
+      title={title || titleId}
+      className="html-document-frame"
+      sandbox=""
+      referrerPolicy="no-referrer"
+      srcDoc={buildHtmlPreviewDocument(html, title)}
+    />
+  )
+}
+
+function buildHtmlPreviewDocument(html: string, title: string) {
+  const escapedTitle = escapeHtml(title)
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapedTitle}</title>
+    <base target="_blank">
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        padding: 16px 18px;
+        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+      }
+
+      img,
+      svg,
+      video,
+      canvas,
+      iframe,
+      table {
+        max-width: 100%;
+      }
+
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>${html}</body>
+</html>`
 }
 
 function loadDocuments(
