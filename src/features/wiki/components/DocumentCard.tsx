@@ -1,8 +1,12 @@
 import {useTranslation} from 'react-i18next'
+import {adoptStyleSheet} from '../../../core/style-registry.ts'
 import {getContentTypeLabel, getDocumentIcon} from '../lib/wiki-content.ts'
 import {formatDate, normalizeAppLanguage} from '../lib/wiki-format.ts'
 import type {LiteWikiDocument} from '../types.ts'
 import {DocumentRenderer} from './DocumentRenderer.tsx'
+import entryCardStyles from './EntryCard.css' with {type: 'css'}
+
+adoptStyleSheet(entryCardStyles)
 
 type DocumentCardProps = {
   active: boolean

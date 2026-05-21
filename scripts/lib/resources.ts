@@ -1,4 +1,4 @@
-import {transform} from 'lightningcss'
+import {bundleAsync} from 'lightningcss'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {normalizePath, toVirtualPath} from './paths.ts'
@@ -20,26 +20,59 @@ export async function buildResourceComponents(
       throw new Error(`不支持的资源类型: ${relativePath}`)
     }
 
-    const sourceText = await fs.readFile(absolutePath, 'utf8')
+    const text = extension === '.css'
+      ? await bundleCssResource(absolutePath, srcDir)
+      : await fs.readFile(absolutePath, 'utf8')
 
     components.push({
       path: toVirtualPath(relativePath),
       type,
-      text: minifyResourceText(sourceText, extension),
+      text,
     })
   }
 
   return components
 }
 
-function minifyResourceText(sourceText: string, extension: string): string {
-  if (extension === '.css') {
-    return Buffer.from(transform({
-      filename: 'inline.css',
-      code: Buffer.from(sourceText),
-      minify: true,
-    }).code).toString('utf8')
+async function bundleCssResource(absolutePath: string, srcDir: string): Promise<string> {
+  const result = await bundleAsync({
+    filename: absolutePath,
+    minify: true,
+    resolver: {
+      read(file) {
+        return fs.readFile(file, 'utf8')
+      },
+      resolve(specifier, originatingFile) {
+        return resolveCssImportPath(specifier, originatingFile, srcDir)
+      },
+    },
+  })
+
+  return Buffer.from(result.code).toString('utf8')
+}
+
+function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {
+  if (isExternalCssImport(specifier)) {
+    throw new Error(`暂不支持外部 CSS @import: ${specifier}`)
   }
 
-  return sourceText
+  const resolvedPath = specifier.startsWith('$:/')
+    ? path.resolve(srcDir, specifier.slice(3))
+    : path.resolve(path.dirname(originatingFile), specifier)
+
+  assertPathInSourceTree(resolvedPath, srcDir, specifier)
+  return resolvedPath
+}
+
+function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier: string) {
+  const relativePath = normalizePath(path.relative(srcDir, resolvedPath))
+  if (relativePath === '' || relativePath === '.' || (!relativePath.startsWith('../') && relativePath !== '..')) {
+    return
+  }
+
+  throw new Error(`CSS @import 超出 src 目录范围: ${specifier}`)
+}
+
+function isExternalCssImport(specifier: string): boolean {
+  return /^[a-z]+:/i.test(specifier) || specifier.startsWith('//')
 }

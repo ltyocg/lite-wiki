@@ -1,10 +1,15 @@
+import {CodeEditor} from '$:/core/code-editor.tsx'
+import {adoptStyleSheets} from '$:/core/style-registry.ts'
+import type {ResolvedTheme} from '$:/core/theme.ts'
 import {useDeferredValue} from 'react'
 import {useTranslation} from 'react-i18next'
-import {CodeEditor} from '../../../core/code-editor.tsx'
-import type {ResolvedTheme} from '../../../core/theme.ts'
 import {CONTENT_TYPE_OPTIONS, getContentTypeLabel, getEditorPlaceholder, getLoadingLabel} from '../lib/wiki-content.ts'
 import type {EditorState, LiteWikiContentType} from '../types.ts'
 import {DocumentRenderer} from './DocumentRenderer.tsx'
+import editorCardStyles from './EditorCard.css' with {type: 'css'}
+import entryCardStyles from './EntryCard.css' with {type: 'css'}
+
+adoptStyleSheets([entryCardStyles, editorCardStyles])
 
 type EditorCardProps = {
   draft: EditorState
@@ -20,17 +25,17 @@ type EditorCardProps = {
 }
 
 export function EditorCard({
-  draft,
-  isFullscreen,
-  knownTitles,
-  onCancel,
-  onChange,
-  onDelete,
-  openDocument,
-  onToggleFullscreen,
-  onSave,
-  resolvedTheme,
-}: EditorCardProps) {
+                             draft,
+                             isFullscreen,
+                             knownTitles,
+                             onCancel,
+                             onChange,
+                             onDelete,
+                             openDocument,
+                             onToggleFullscreen,
+                             onSave,
+                             resolvedTheme
+                           }: EditorCardProps) {
   const {t} = useTranslation()
   const deferredTitle = useDeferredValue(draft.title.trim())
   const deferredText = useDeferredValue(draft.text)
@@ -102,7 +107,7 @@ export function EditorCard({
                 document={{
                   contentType: draft.contentType,
                   title: deferredTitle || t('untitledEntry'),
-                  text: deferredText,
+                  text: deferredText
                 }}
                 knownTitles={knownTitles}
                 loadingLabel={getLoadingLabel(t, draft.contentType)}
@@ -118,7 +123,7 @@ export function EditorCard({
           <button type="button" className="toolbar-button toolbar-button-danger" onClick={onDelete}>
             {t('delete')}
           </button>
-        ) : <span className="editor-actions-spacer" />}
+        ) : <span className="editor-actions-spacer"/>}
         <div className="editor-actions-group">
           <button type="button" className="toolbar-button" onClick={onCancel}>
             {t('cancel')}

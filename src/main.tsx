@@ -1,21 +1,19 @@
 import LiteWiki from '#lite-wiki/runtime'
+import stylesheet from '$:/styles/main.css' with {type: 'css'}
 import {StrictMode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {App} from './App.tsx'
 import site from './config/site.json' with {type: 'json'}
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import i18n from './core/i18n.ts'
+import {adoptStyleSheet} from './core/style-registry.ts'
 import {applyThemeMode, loadStoredThemeMode} from './core/theme.ts'
 import wiki from './data/wiki.json' with {type: 'json'}
-import appStyles from './styles/app.css' with {type: 'css'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
 applyThemeMode(loadStoredThemeMode())
-
-if (!document.adoptedStyleSheets.includes(appStyles)) {
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, appStyles]
-}
+adoptStyleSheet(stylesheet)
 
 const updateDocumentTitle = () => {
   document.title = i18n.t('appTitle', {defaultValue: site.title})
@@ -35,7 +33,7 @@ createRoot(mountNode, {
     }
 
     console.error(error)
-  },
+  }
 }).render(
   <StrictMode>
     <App
@@ -43,12 +41,12 @@ createRoot(mountNode, {
       seeds={wiki.documents}
       site={site}
     />
-  </StrictMode>,
+  </StrictMode>
 )
 
 console.info(
   i18n.t('runtimeIndexSummary', {
     count: components.length,
-    defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
-  }),
+    defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`
+  })
 )

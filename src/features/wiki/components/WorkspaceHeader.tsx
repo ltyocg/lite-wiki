@@ -1,9 +1,14 @@
 import {useTranslation} from 'react-i18next'
 import {SUPPORTED_LANGUAGES, type SupportedLanguage} from '../../../core/i18n.ts'
+import {adoptStyleSheets} from '../../../core/style-registry.ts'
 import {THEME_MODES, type ThemeMode} from '../../../core/theme.ts'
 import {getMonogram} from '../lib/wiki-content.ts'
 import {getLanguageLabel, getThemeModeLabel} from '../lib/wiki-format.ts'
 import type {WorkspaceViewMode} from '../types.ts'
+import entryCardStyles from './EntryCard.css' with {type: 'css'}
+import workspaceHeaderStyles from './WorkspaceHeader.css' with {type: 'css'}
+
+adoptStyleSheets([entryCardStyles, workspaceHeaderStyles])
 
 type WorkspaceHeaderProps = {
   currentWorkspaceTitle: string | null

@@ -1,5 +1,6 @@
 import {startTransition, useDeferredValue, useEffect, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
+import {adoptStyleSheet} from '../../core/style-registry.ts'
 import {applyThemeMode, loadStoredThemeMode, type ResolvedTheme, resolveThemeMode, THEME_MEDIA_QUERY, THEME_STORAGE_KEY, type ThemeMode} from '../../core/theme.ts'
 import {DocumentCard} from './components/DocumentCard.tsx'
 import {EditorCard} from './components/EditorCard.tsx'
@@ -8,8 +9,10 @@ import {countCharacters, createInitialDraftBody, DEFAULT_CONTENT_TYPE, getConten
 import {formatDate, getSortLocale, normalizeAppLanguage} from './lib/wiki-format.ts'
 import {areSameTitles, createInitialWorkspace, ensureUniqueTitle, getWorkspaceViewStorageKey, loadWorkspaceViewMode, suggestUntitledTitle} from './lib/wiki-storage.ts'
 import type {EditorState, InitialWorkspaceState, LiteWikiDocument, StoryTabItem, WikiAppProps, WorkspaceViewMode} from './types.ts'
+import wikiAppStyles from './WikiApp.css' with {type: 'css'}
 
 const NEW_STORY_KEY = '__new_entry__'
+adoptStyleSheet(wikiAppStyles)
 
 export function WikiApp({components, seeds, site}: WikiAppProps) {
   const {t, i18n} = useTranslation()

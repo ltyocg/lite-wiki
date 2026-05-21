@@ -2,8 +2,12 @@ import escapeHtml from 'escape-html'
 import {useId} from 'react'
 import {useTranslation} from 'react-i18next'
 import {MdxRenderer} from '../../../core/mdx-renderer.tsx'
+import {adoptStyleSheet} from '../../../core/style-registry.ts'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
 import type {LiteWikiDocument} from '../types.ts'
+import documentRendererStyles from './DocumentRenderer.css' with {type: 'css'}
+
+adoptStyleSheet(documentRendererStyles)
 
 type DocumentRendererProps = {
   document: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
