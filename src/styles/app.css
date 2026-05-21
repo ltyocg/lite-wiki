@@ -21,7 +21,7 @@
   --shadow-lg: 0 12px 32px rgb(15 23 42 / 0.08);
   --card-gap: 18px;
   --workspace-toolbar-height: 64px;
-  --radius-card: 16px;
+  --radius-card: 0;
   --radius-md: 12px;
   --radius-sm: 10px;
   --font-ui: "Avenir Next", "Segoe UI Variable", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
@@ -257,7 +257,12 @@ a {
 
 .wiki-shell {
   min-height: 100vh;
-  padding: calc(var(--workspace-toolbar-height) + var(--card-gap)) var(--card-gap) var(--card-gap);
+  display: grid;
+  gap: var(--card-gap);
+}
+
+.wiki-layout {
+  padding: 0 var(--card-gap) var(--card-gap);
   display: grid;
   grid-template-columns: 288px minmax(0, 1fr);
   align-content: start;
@@ -545,10 +550,8 @@ a {
 }
 
 .workspace-header {
-  position: fixed;
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
   z-index: 40;
   height: var(--workspace-toolbar-height);
   padding: 8px var(--card-gap);
@@ -962,6 +965,22 @@ a {
   gap: 16px;
   align-items: flex-start;
   justify-content: space-between;
+}
+
+.entry-header {
+  position: sticky;
+  top: var(--workspace-toolbar-height);
+  z-index: 10;
+  margin: -40px -48px 0;
+  padding: 40px 48px 20px;
+  border-bottom: 1px solid rgb(233 231 227 / 0.82);
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.96) 0%, rgb(255 255 255 / 0.9) 78%, rgb(255 255 255 / 0) 100%);
+  backdrop-filter: blur(10px);
+}
+
+:root[data-theme-resolved="dark"] .entry-header {
+  border-bottom-color: rgb(49 57 64 / 0.88);
+  background: linear-gradient(180deg, rgb(25 30 35 / 0.96) 0%, rgb(25 30 35 / 0.9) 78%, rgb(25 30 35 / 0) 100%);
 }
 
 .entry-title-row {
@@ -1448,6 +1467,15 @@ a {
   min-height: 100%;
   width: 100%;
   overflow: hidden;
+}
+
+.fullscreen-canvas .entry-header {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .fullscreen-canvas > .entry-card:not(.entry-card-editor) {
