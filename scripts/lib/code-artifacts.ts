@@ -1,4 +1,5 @@
 import {build, type Plugin} from 'rolldown'
+import type {LiteWikiBuildMode} from './build-lite-wiki.ts'
 import {sourceUrlForChunk, toVirtualPath} from './paths.ts'
 import type {LiteWikiComponent, ModuleEntry} from './types.ts'
 
@@ -8,6 +9,7 @@ export async function buildCodeArtifacts(options: {
   distDir: string
   entries: ModuleEntry[]
   external: string[]
+  mode?: LiteWikiBuildMode
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
   rootDir: string
@@ -22,6 +24,7 @@ export async function buildCodeArtifacts(options: {
     distDir,
     entries,
     external,
+    mode = 'production',
     pathMapper = toVirtualPath,
     plugins,
     rootDir,
@@ -41,7 +44,7 @@ export async function buildCodeArtifacts(options: {
     plugins,
     transform: {
       define: {
-        'process.env.NODE_ENV': "'production'",
+        'process.env.NODE_ENV': JSON.stringify(mode),
       },
     },
     output: {
@@ -49,7 +52,7 @@ export async function buildCodeArtifacts(options: {
       dir: distDir,
       entryFileNames: '[name].js',
       chunkFileNames: `${chunkDirectory}/[name]-[hash].js`,
-      minify: true,
+      minify: mode === 'production',
       sourcemap: false,
       postFooter: (chunk) => `\n//# sourceURL=${sourceUrlMapper(chunk.fileName)}\n`,
     },

@@ -8,8 +8,12 @@ export async function buildResourceComponents(
   absolutePaths: string[],
   srcDir: string,
   resourceTypes: ReadonlyMap<string, string>,
+  options?: {
+    minify?: boolean
+  },
 ): Promise<LiteWikiComponent[]> {
   const components: LiteWikiComponent[] = []
+  const minify = options?.minify ?? true
 
   for (const absolutePath of absolutePaths) {
     const relativePath = normalizePath(path.relative(srcDir, absolutePath))
@@ -21,7 +25,7 @@ export async function buildResourceComponents(
     }
 
     const text = extension === '.css'
-      ? await bundleCssResource(absolutePath, srcDir)
+      ? await bundleCssResource(absolutePath, srcDir, minify)
       : await fs.readFile(absolutePath, 'utf8')
 
     components.push({
@@ -34,10 +38,10 @@ export async function buildResourceComponents(
   return components
 }
 
-async function bundleCssResource(absolutePath: string, srcDir: string): Promise<string> {
+async function bundleCssResource(absolutePath: string, srcDir: string, minify: boolean): Promise<string> {
   const result = await bundleAsync({
     filename: absolutePath,
-    minify: true,
+    minify,
     resolver: {
       read(file) {
         return fs.readFile(file, 'utf8')
