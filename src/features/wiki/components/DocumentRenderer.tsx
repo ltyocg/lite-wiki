@@ -7,7 +7,7 @@ import {getLoadingLabel} from '../lib/wiki-content.ts'
 import type {LiteWikiDocument} from '../types.ts'
 import documentRendererStyles from './DocumentRenderer.css' with {type: 'css'}
 
-adoptStyleSheet(documentRendererStyles)
+adoptStyleSheet(documentRendererStyles, 'components')
 
 type DocumentRendererProps = {
   document: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>

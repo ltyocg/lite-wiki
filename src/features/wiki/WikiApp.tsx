@@ -12,7 +12,7 @@ import type {EditorState, InitialWorkspaceState, LiteWikiDocument, StoryTabItem,
 import wikiAppStyles from './WikiApp.css' with {type: 'css'}
 
 const NEW_STORY_KEY = '__new_entry__'
-adoptStyleSheet(wikiAppStyles)
+adoptStyleSheet(wikiAppStyles, 'components')
 
 export function WikiApp({components, seeds, site}: WikiAppProps) {
   const {t, i18n} = useTranslation()

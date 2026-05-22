@@ -8,7 +8,7 @@ import type {WorkspaceViewMode} from '../types.ts'
 import entryCardStyles from './EntryCard.css' with {type: 'css'}
 import workspaceHeaderStyles from './WorkspaceHeader.css' with {type: 'css'}
 
-adoptStyleSheets([entryCardStyles, workspaceHeaderStyles])
+adoptStyleSheets([entryCardStyles, workspaceHeaderStyles], 'components')
 
 type WorkspaceHeaderProps = {
   currentWorkspaceTitle: string | null

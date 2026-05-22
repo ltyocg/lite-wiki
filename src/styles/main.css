@@ -1,2 +1,3 @@
+@layer reset, base, components;
 @import "$:/styles/normalize.css" layer(reset);
 @import "$:/styles/app.css" layer(base);

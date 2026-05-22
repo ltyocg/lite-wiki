@@ -1,0 +1,5 @@
+@scope (.lw-layout) {
+  :scope {
+    display: grid;
+  }
+}

@@ -1,14 +1,14 @@
 import LiteWiki from '#lite-wiki/runtime'
+import RootLayout from '$:/core/ui/layout.tsx'
 import stylesheet from '$:/styles/main.css' with {type: 'css'}
 import {StrictMode} from 'react'
+import {createPortal} from 'react-dom'
 import {createRoot} from 'react-dom/client'
-import {App} from './App.tsx'
 import site from './config/site.json' with {type: 'json'}
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import i18n from './core/i18n.ts'
 import {adoptStyleSheet} from './core/style-registry.ts'
 import {applyThemeMode, loadStoredThemeMode} from './core/theme.ts'
-import wiki from './data/wiki.json' with {type: 'json'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
@@ -22,11 +22,7 @@ const updateDocumentTitle = () => {
 updateDocumentTitle()
 i18n.on('languageChanged', updateDocumentTitle)
 
-const mountNode = document.createElement('div')
-mountNode.id = 'app'
-document.body.appendChild(mountNode)
-
-createRoot(mountNode, {
+createRoot(document.createElement('div'), {
   onCaughtError(error, errorInfo) {
     if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) {
       return
@@ -36,11 +32,7 @@ createRoot(mountNode, {
   }
 }).render(
   <StrictMode>
-    <App
-      components={components}
-      seeds={wiki.documents}
-      site={site}
-    />
+    {createPortal(<RootLayout/>, document.body)}
   </StrictMode>
 )
 

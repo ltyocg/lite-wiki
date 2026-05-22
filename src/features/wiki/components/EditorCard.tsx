@@ -9,7 +9,7 @@ import {DocumentRenderer} from './DocumentRenderer.tsx'
 import editorCardStyles from './EditorCard.css' with {type: 'css'}
 import entryCardStyles from './EntryCard.css' with {type: 'css'}
 
-adoptStyleSheets([entryCardStyles, editorCardStyles])
+adoptStyleSheets([entryCardStyles, editorCardStyles], 'components')
 
 type EditorCardProps = {
   draft: EditorState

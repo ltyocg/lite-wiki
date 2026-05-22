@@ -6,7 +6,7 @@ import type {LiteWikiDocument} from '../types.ts'
 import {DocumentRenderer} from './DocumentRenderer.tsx'
 import entryCardStyles from './EntryCard.css' with {type: 'css'}
 
-adoptStyleSheet(entryCardStyles)
+adoptStyleSheet(entryCardStyles, 'components')
 
 type DocumentCardProps = {
   active: boolean
