@@ -1,9 +1,8 @@
 import type {LiteWikiComponent} from '#lite-wiki/runtime'
 
-export type LiteWikiContentType = 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
+export type LiteWikiContentType = 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain'
 
 export type SiteConfig = {
-  legacyStorageKeys?: string[]
   title: string
   storageKey: string
 }
@@ -29,23 +28,13 @@ export type EditorState = {
   text: string
 }
 
-export type StoryTabItem = {
-  key: string
-  title: string
-  subtitle: string
-  dirty: boolean
-  system: boolean
-}
-
-export type WorkspaceViewMode = 'stacked' | 'tabs'
-
 export type InitialWorkspaceState = {
   activeStoryKey: string | null
   documents: LiteWikiDocument[]
   storyTitles: string[]
 }
 
-export type WikiAppProps = {
+export type WorkspaceAppProps = {
   components: LiteWikiComponent[]
   seeds: LiteWikiDocumentSeed[]
   site: SiteConfig

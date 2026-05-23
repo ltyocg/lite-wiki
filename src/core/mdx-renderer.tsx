@@ -1,12 +1,11 @@
-import {compile, run} from '@mdx-js/mdx'
-import {type ReactNode, startTransition, useDeferredValue, useEffect, useRef, useState} from 'react'
+import {type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState} from 'react'
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
-import * as jsxRuntime from 'react/jsx-runtime'
-import remarkGfm from 'remark-gfm'
+import type {LiteWikiDocument} from '../features/wiki/types.ts'
 import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from './caught-error-registry.ts'
+import {compileDocumentForPreview} from './document-module-runtime.tsx'
 import {createMdxComponents} from './mdx-components.tsx'
-import {formatMdxError, formatMdxRuntimeError, injectRuntimePrelude, type MdxErrorDetails, prepareMdxSource} from './mdx-controlled-imports.ts'
+import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from './mdx-controlled-imports.ts'
 
 type MdxContentComponent = (props: {
   components?: Record<string, unknown>
@@ -22,13 +21,17 @@ export function MdxRenderer({
                               source,
                               knownTitles,
                               loadingLabel,
-                              openDocument
+                              openDocument,
+                              documents,
+                              title,
                             }: {
-  format?: 'md' | 'mdx'
+  format?: 'jsx' | 'md' | 'mdx'
   source: string
   knownTitles: Set<string>
   loadingLabel?: string
   openDocument: (title: string) => void
+  documents: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>[]
+  title: string
 }) {
   const {t} = useTranslation()
   const deferredSource = useDeferredValue(source)
@@ -37,7 +40,10 @@ export function MdxRenderer({
     Content: null
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
-  const components = createMdxComponents({knownTitles, openDocument})
+  const components = useMemo(
+    () => createMdxComponents({knownTitles, openDocument}),
+    [knownTitles, openDocument],
+  )
   const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
 
   useEffect(() => {
@@ -58,7 +64,19 @@ export function MdxRenderer({
       }))
     })
 
-    void compileMarkup(deferredSource, components, format).then((module) => {
+    void compileMarkup({
+      components,
+      currentDocument: {
+        contentType: format === 'jsx'
+          ? 'text/jsx'
+          : format === 'md'
+            ? 'text/markdown'
+            : 'text/mdx',
+        text: deferredSource,
+        title,
+      },
+      documents,
+    }).then((module) => {
       if (cancelled) return
 
       const Content = module.default as MdxContentComponent
@@ -83,7 +101,7 @@ export function MdxRenderer({
     return () => {
       cancelled = true
     }
-  }, [deferredSource, format])
+  }, [components, deferredSource, documents, format, title])
 
   if (deferredSource.trim() === '') {
     return <p className="empty-copy">{t('emptyEntry')}</p>
@@ -164,28 +182,15 @@ function MdxErrorCard({error, titleOverride}: {
   )
 }
 
-async function compileMarkup(
-  source: string,
-  components: Record<string, unknown>,
-  format: 'md' | 'mdx'
-) {
-  const prepared = format === 'mdx'
-    ? prepareMdxSource(source)
-    : {runtimePrelude: [], source}
-  const compiled = await compile(prepared.source, {
-    format,
-    outputFormat: 'function-body',
-    remarkPlugins: [remarkGfm]
-  })
-  const runtimeCode = injectRuntimePrelude(String(compiled), prepared.runtimePrelude)
-
-  return run(runtimeCode, {
-    ...jsxRuntime,
-    _mdxControlled: components,
-    baseUrl: import.meta.url
-  } as typeof jsxRuntime & {
-    _mdxControlled: Record<string, unknown>
-    baseUrl: string
+async function compileMarkup(options: {
+  components: Record<string, unknown>
+  currentDocument: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
+  documents: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>[]
+}) {
+  return compileDocumentForPreview({
+    controlledComponents: options.components,
+    currentDocument: options.currentDocument,
+    documents: options.documents,
   })
 }
 

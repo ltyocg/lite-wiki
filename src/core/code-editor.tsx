@@ -8,7 +8,7 @@ import {type CSSProperties, useEffect, useRef} from 'react'
 
 export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeholder, resolvedTheme, value}: {
   ariaLabel: string
-  contentType: 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain'
+  contentType: 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain'
   minHeight?: string
   onChange: (value: string) => void
   placeholder?: string
@@ -18,20 +18,23 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
   const hostRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
+  const applyingExternalValueRef = useRef(false)
+  const valueRef = useRef(value)
 
   onChangeRef.current = onChange
+  valueRef.current = value
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
     const state = EditorState.create({
-      doc: value,
+      doc: valueRef.current,
       extensions: [
         basicSetup,
         EditorView.lineWrapping,
         ...(resolvedTheme === 'dark' ? [oneDark] : []),
         EditorView.updateListener.of((update) => {
-          if (!update.docChanged) return
+          if (!update.docChanged || applyingExternalValueRef.current) return
           onChangeRef.current(update.state.doc.toString())
         }),
         EditorView.contentAttributes.of({'aria-label': ariaLabel}),
@@ -55,6 +58,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
     const currentValue = view.state.doc.toString()
     if (currentValue === value) return
 
+    applyingExternalValueRef.current = true
     view.dispatch({
       changes: {
         from: 0,
@@ -62,6 +66,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
         insert: value
       }
     })
+    applyingExternalValueRef.current = false
   }, [value])
 
   return (
@@ -73,7 +78,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
   )
 }
 
-function createLanguageExtension(contentType: 'text/html' | 'text/markdown' | 'text/mdx' | 'text/plain') {
+function createLanguageExtension(contentType: 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain') {
   if (contentType === 'text/html') {
     return [html({autoCloseTags: true}), autoCloseTags]
   }

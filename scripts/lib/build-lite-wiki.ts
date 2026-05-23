@@ -33,6 +33,7 @@ export async function buildLiteWiki(options?: {
   const mode = options?.mode ?? 'production'
   const rootDir = options?.rootDir ?? process.cwd()
   const srcDir = path.join(rootDir, 'src')
+  const siteConfigFile = path.join(srcDir, 'config', 'site.json')
   const bootFile = path.join(rootDir, 'boot', 'boot.ts')
   const runtimeModuleFile = path.join(rootDir, 'boot', 'runtime-module.ts')
   const distDir = path.join(rootDir, 'dist')
@@ -87,6 +88,7 @@ export async function buildLiteWiki(options?: {
     resourceTypes,
     {minify},
   )
+  const htmlTitle = await readHtmlTitle(siteConfigFile)
 
   if (!bootScript) {
     throw new Error('无法生成 boot 脚本。')
@@ -112,13 +114,29 @@ export async function buildLiteWiki(options?: {
   ])
 
   await fs.mkdir(distDir, {recursive: true})
-  await fs.writeFile(outputFile, buildHtml(components, dependencyStore, bootScript), 'utf8')
+  await fs.writeFile(outputFile, buildHtml(components, dependencyStore, bootScript, htmlTitle), 'utf8')
 
   return {
     componentCount: components.length,
     durationMs: performance.now() - startedAt,
     outputFile,
   }
+}
+
+async function readHtmlTitle(siteConfigFile: string): Promise<string> {
+  try {
+    const siteConfig = JSON.parse(await fs.readFile(siteConfigFile, 'utf8')) as {
+      title?: unknown
+    }
+
+    if (typeof siteConfig.title === 'string' && siteConfig.title.trim() !== '') {
+      return siteConfig.title
+    }
+  } catch {
+    // Fall back to the default title when site config is absent or invalid.
+  }
+
+  return 'LiteWiki MVP'
 }
 
 export function formatBuildError(error: unknown): string {

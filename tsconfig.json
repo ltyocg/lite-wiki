@@ -8,7 +8,7 @@
     "baseUrl": ".",
     "paths": {
       "#lite-wiki/runtime": [
-        "boot/runtime-module.ts"
+        "src/dev-runtime.ts"
       ],
       "$:/*": [
         "src/*"
@@ -21,7 +21,8 @@
     "noEmit": true,
     "ignoreDeprecations": "6.0",
     "types": [
-      "node"
+      "node",
+      "vite/client"
     ],
     "allowSyntheticDefaultImports": true,
     "allowImportingTsExtensions": true,
@@ -33,6 +34,7 @@
     "scripts/**/*.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    "src/**/*.d.ts"
+    "src/**/*.d.ts",
+    "vite.config.ts"
   ]
 }

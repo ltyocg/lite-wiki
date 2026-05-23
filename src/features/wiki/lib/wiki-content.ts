@@ -5,6 +5,7 @@ export const DEFAULT_CONTENT_TYPE: LiteWikiContentType = 'text/mdx'
 
 export const CONTENT_TYPE_OPTIONS: Array<{value: LiteWikiContentType}> = [
   {value: 'text/mdx'},
+  {value: 'text/jsx'},
   {value: 'text/markdown'},
   {value: 'text/html'},
   {value: 'text/plain'},
@@ -22,6 +23,7 @@ export function getContentTypeLabel(
 ): string {
   if (contentType === 'text/plain') return t('contentTypePlain')
   if (contentType === 'text/html') return t('contentTypeHtml')
+  if (contentType === 'text/jsx') return t('contentTypeJsx')
   if (contentType === 'text/markdown') return t('contentTypeMarkdown')
   return t('contentTypeMdx')
 }
@@ -32,6 +34,7 @@ export function getEditorPlaceholder(
 ): string {
   if (contentType === 'text/plain') return t('editorPlaceholderPlain')
   if (contentType === 'text/html') return t('editorPlaceholderHtml')
+  if (contentType === 'text/jsx') return t('editorPlaceholderJsx')
   if (contentType === 'text/markdown') return t('editorPlaceholderMarkdown')
   return t('editorPlaceholderMdx')
 }
@@ -40,6 +43,7 @@ export function getLoadingLabel(
   t: TFunction,
   contentType: LiteWikiContentType,
 ): string {
+  if (contentType === 'text/jsx') return t('loadingJsxPreview')
   if (contentType === 'text/markdown') return t('loadingMarkdownPreview')
   if (contentType === 'text/mdx') return t('loadingMdxPreview')
   return t('loadingPreview')

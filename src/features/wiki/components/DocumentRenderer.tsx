@@ -11,12 +11,13 @@ adoptStyleSheet(documentRendererStyles, 'components')
 
 type DocumentRendererProps = {
   document: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
+  documents: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>[]
   knownTitles: Set<string>
   loadingLabel?: string
   openDocument: (title: string) => void
 }
 
-export function DocumentRenderer({document, knownTitles, loadingLabel, openDocument}: DocumentRendererProps) {
+export function DocumentRenderer({document, documents, knownTitles, loadingLabel, openDocument}: DocumentRendererProps) {
   const {t} = useTranslation()
   if (document.text.trim() === '') {
     return <p className="empty-copy">{t('emptyEntry')}</p>
@@ -32,11 +33,17 @@ export function DocumentRenderer({document, knownTitles, loadingLabel, openDocum
 
   return (
     <MdxRenderer
-      format={document.contentType === 'text/markdown' ? 'md' : 'mdx'}
+      format={document.contentType === 'text/markdown'
+        ? 'md'
+        : document.contentType === 'text/jsx'
+          ? 'jsx'
+          : 'mdx'}
+      documents={documents}
       source={document.text}
       knownTitles={knownTitles}
       loadingLabel={loadingLabel ?? getLoadingLabel(t, document.contentType)}
       openDocument={openDocument}
+      title={document.title}
     />
   )
 }

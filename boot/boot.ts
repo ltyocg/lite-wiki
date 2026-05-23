@@ -1,4 +1,17 @@
-import {type LiteWikiComponent, type LiteWikiRuntimeState, runtimeModulePath, runtimePackageSpecifier, runtimeStateKeyDescription} from './runtime-common.ts'
+type LiteWikiComponent = {
+  path: string
+  type: string
+  text: string
+}
+
+type LiteWikiRuntimeState = {
+  components: LiteWikiComponent[]
+  componentMap: Map<string, LiteWikiComponent>
+}
+
+const runtimeModulePath = '@runtime/lite-wiki.js'
+const runtimePackageSpecifier = '#lite-wiki/runtime'
+const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 
 const entryVirtualPath = '$:/main.js'
 const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')

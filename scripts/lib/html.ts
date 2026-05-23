@@ -4,17 +4,21 @@ export function buildHtml(
   components: LiteWikiComponent[],
   dependencyStore: LiteWikiDependencyStore,
   bootScript: string,
+  title = 'LiteWiki MVP',
 ): string {
   const serializedComponents = JSON.stringify(components).replace(/</g, '\\u003C')
   const serializedDependencies = JSON.stringify(dependencyStore).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
-<html lang="zh">
+<html lang="zh" data-theme="light dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>LiteWiki MVP</title>
+  <style>
+  @layer reset, base, components;
+  </style>
+  <title>${title}</title>
 </head>
 <body>
   <script class="lite-wiki:components-store" type="application/json">${serializedComponents}</script>

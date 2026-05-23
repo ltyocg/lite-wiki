@@ -8,11 +8,10 @@ import site from './config/site.json' with {type: 'json'}
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import i18n from './core/i18n.ts'
 import {adoptStyleSheet} from './core/style-registry.ts'
-import {applyThemeMode, loadStoredThemeMode} from './core/theme.ts'
+import wikiData from './data/wiki.json' with {type: 'json'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
-applyThemeMode(loadStoredThemeMode())
 adoptStyleSheet(stylesheet)
 
 const updateDocumentTitle = () => {
@@ -32,7 +31,7 @@ createRoot(document.createElement('div'), {
   }
 }).render(
   <StrictMode>
-    {createPortal(<RootLayout/>, document.body)}
+    {createPortal(<RootLayout components={components} seeds={wikiData.documents} site={site}/>, document.body)}
   </StrictMode>
 )
 

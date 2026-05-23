@@ -1,31 +1,21 @@
 import type {LiteWikiComponent} from '#lite-wiki/runtime'
 import type {TFunction} from 'i18next'
 import i18n from '../../../core/i18n.ts'
-import type {InitialWorkspaceState, LiteWikiDocument, LiteWikiDocumentSeed, WorkspaceViewMode} from '../types.ts'
+import type {InitialWorkspaceState, LiteWikiDocument, LiteWikiDocumentSeed} from '../types.ts'
 import {normalizeContentType} from './wiki-content.ts'
-
-export function loadWorkspaceViewMode(storageKey: string): WorkspaceViewMode {
-  const stored = window.localStorage.getItem(getWorkspaceViewStorageKey(storageKey))
-  return stored === 'stacked' || stored === 'tabs' ? stored : 'tabs'
-}
-
-export function getWorkspaceViewStorageKey(storageKey: string): string {
-  return `${storageKey}:workspace-view`
-}
 
 export function createInitialWorkspace(
   storageKey: string,
-  legacyStorageKeys: string[],
   seeds: LiteWikiDocumentSeed[],
-  components: LiteWikiComponent[],
+  components: LiteWikiComponent[]
 ): InitialWorkspaceState {
-  const documents = loadDocuments(storageKey, legacyStorageKeys, seeds, components)
+  const documents = loadDocuments(storageKey, seeds, components)
   const storyTitles = getInitialStoryTitles(documents)
 
   return {
     activeStoryKey: storyTitles[0] ?? documents[0]?.title ?? null,
     documents,
-    storyTitles,
+    storyTitles
   }
 }
 
@@ -55,28 +45,25 @@ export function areSameTitles(left: string[], right: string[]): boolean {
 
 function loadDocuments(
   storageKey: string,
-  legacyStorageKeys: string[],
   seeds: LiteWikiDocumentSeed[],
-  components: LiteWikiComponent[],
+  components: LiteWikiComponent[]
 ): LiteWikiDocument[] {
-  const storageKeys = [storageKey, ...legacyStorageKeys]
-
-  for (const candidateKey of storageKeys) {
-    const storedValue = window.localStorage.getItem(candidateKey)
-    if (!storedValue) continue
-
+  const storedValue = window.localStorage.getItem(storageKey)
+  if (storedValue) {
     try {
       const parsedValue = JSON.parse(storedValue) as unknown
       if (Array.isArray(parsedValue)) {
         const documents = parsedValue.map(normalizeDocument).filter((document): document is LiteWikiDocument => document !== null)
-        if (parsedValue.length === 0 || documents.length > 0) return documents
+        if (parsedValue.length === 0 || documents.length > 0) {
+          return mergeMissingSeedDocuments(documents, seeds, components)
+        }
       }
     } catch (error) {
-      console.warn(i18n.t('readLocalDraftsFailed', {key: candidateKey}), error)
+      console.warn(i18n.t('readLocalDraftsFailed', {key: storageKey}), error)
     }
   }
 
-  return buildSeedDocuments(seeds, components)
+  return mergeMissingSeedDocuments([], seeds, components)
 }
 
 function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiComponent[]): LiteWikiDocument[] {
@@ -84,7 +71,7 @@ function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiC
   return [
     ...seeds.map((seed) => ({
       ...seed,
-      contentType: normalizeContentType(seed.contentType),
+      contentType: normalizeContentType(seed.contentType)
     })),
     {
       contentType: 'text/markdown',
@@ -99,10 +86,22 @@ function buildSeedDocuments(seeds: LiteWikiDocumentSeed[], components: LiteWikiC
         '',
         i18n.t('runtimeIndexComponentList'),
         '',
-        ...componentLines,
-      ].join('\n'),
-    },
+        ...componentLines
+      ].join('\n')
+    }
   ]
+}
+
+function mergeMissingSeedDocuments(
+  documents: LiteWikiDocument[],
+  seeds: LiteWikiDocumentSeed[],
+  components: LiteWikiComponent[]
+): LiteWikiDocument[] {
+  const knownTitles = new Set(documents.map((document) => document.title))
+  const missingSeedDocuments = buildSeedDocuments(seeds, components)
+    .filter((document) => !knownTitles.has(document.title))
+
+  return [...documents, ...missingSeedDocuments]
 }
 
 function getInitialStoryTitles(documents: LiteWikiDocument[]): string[] {
@@ -128,6 +127,6 @@ function normalizeDocument(value: unknown): LiteWikiDocument | null {
     ...(typeof candidate.system === 'boolean' ? {system: candidate.system} : {}),
     text: candidate.text,
     title: candidate.title,
-    updatedAt: candidate.updatedAt,
+    updatedAt: candidate.updatedAt
   }
 }

@@ -1,4 +1,5 @@
-import {createRuntimeApi, runtimeStateKeyDescription, type LiteWikiRuntimeState} from './runtime-common.ts'
+import {createRuntimeApi, type LiteWikiRuntimeState, runtimeStateKeyDescription} from './runtime-common.ts'
+
 export type {
   LiteWikiComponent,
   LiteWikiRuntime,
