@@ -1,5 +1,5 @@
 import {readFile, stat} from 'node:fs/promises'
-import {createServer} from 'node:http'
+import {createServer, type IncomingMessage, type ServerResponse} from 'node:http'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 
@@ -7,7 +7,7 @@ const distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../d
 const host = '127.0.0.1'
 const port = 4173
 
-const mimeTypes = new Map([
+const mimeTypes = new Map<string, string>([
   ['.css', 'text/css; charset=utf-8'],
   ['.html', 'text/html; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'],
@@ -19,7 +19,7 @@ const mimeTypes = new Map([
   ['.woff2', 'font/woff2'],
 ])
 
-createServer(async (request, response) => {
+createServer(async (request: IncomingMessage, response: ServerResponse) => {
   try {
     if (!request.url) {
       respondNotFound(response)
@@ -63,7 +63,7 @@ createServer(async (request, response) => {
   console.log(`Preview available at http://${host}:${port}/lite-wiki.html`)
 })
 
-function respondNotFound(response) {
+function respondNotFound(response: ServerResponse): void {
   response.writeHead(404, {'Content-Type': 'text/plain; charset=utf-8'})
   response.end('Not found')
 }

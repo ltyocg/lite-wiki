@@ -4,12 +4,12 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "sync:tailwind-browser": "node ./scripts/sync-tailwind-browser.mjs",
+    "sync:tailwind-browser": "node ./scripts/sync-tailwind-browser.ts",
     "dev": "pnpm sync:tailwind-browser && vite",
     "typecheck": "tsc -p tsconfig.json",
     "build": "pnpm sync:tailwind-browser && pnpm typecheck && node ./scripts/build.ts",
     "lint": "eslint .",
-    "preview": "node ./scripts/preview.mjs"
+    "preview": "node ./scripts/preview.ts"
   },
   "dependencies": {
     "@codemirror/lang-html": "^6.4.11",

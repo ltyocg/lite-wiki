@@ -2,7 +2,6 @@ import {resources} from '$:/languages'
 import i18n from 'i18next'
 import {initReactI18next} from 'react-i18next'
 
-export const LANGUAGE_STORAGE_KEY = 'lite-wiki:language'
 export const SUPPORTED_LANGUAGES = ['zh-CN', 'en'] as const
 
 export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number]
@@ -15,11 +14,6 @@ export function normalizeLanguage(language: string | null | undefined): Supporte
 
 function detectInitialLanguage(): SupportedLanguage {
   if (typeof window === 'undefined') return 'zh-CN'
-
-  const storedLanguage = window.localStorage.getItem(LANGUAGE_STORAGE_KEY)
-  if (storedLanguage) {
-    return normalizeLanguage(storedLanguage)
-  }
 
   for (const language of window.navigator.languages) {
     const normalizedLanguage = normalizeLanguage(language)
@@ -46,7 +40,6 @@ void i18n
 
 if (typeof window !== 'undefined') {
   i18n.on('languageChanged', (language) => {
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, normalizeLanguage(language))
     document.documentElement.lang = normalizeLanguage(language)
   })
 

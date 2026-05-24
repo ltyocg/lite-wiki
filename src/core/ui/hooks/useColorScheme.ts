@@ -1,13 +1,12 @@
 import {useEffect, useState} from 'react'
 
 export type ColorScheme = 'light' | 'dark'
-export const COLOR_SCHEME_STORAGE_KEY = 'lite-wiki.color-scheme'
 export const SYSTEM_COLOR_SCHEME = 'light dark'
 const DARK_MEDIA_QUERY = '(prefers-color-scheme: dark)'
 
-export function readColorScheme(theme = typeof document === 'undefined'
-  ? undefined
-  : window.localStorage.getItem(COLOR_SCHEME_STORAGE_KEY)): ColorScheme | undefined {
+export function readColorScheme(): ColorScheme | undefined {
+  if (typeof document === 'undefined') return undefined
+  const theme = document.documentElement.dataset['theme']
   return theme === 'light' || theme === 'dark' ? theme : undefined
 }
 
@@ -21,9 +20,7 @@ export function readResolvedColorScheme(
 }
 
 export function applyColorScheme(
-  colorScheme = typeof document === 'undefined'
-    ? undefined
-    : readColorScheme(),
+  colorScheme?: ColorScheme,
   targetDocument: Document = document,
 ): string {
   const nextTheme = colorScheme ?? SYSTEM_COLOR_SCHEME
@@ -43,22 +40,14 @@ export function useResolvedColorScheme() {
     const updateResolvedColorScheme = () => {
       setResolvedColorScheme(readResolvedColorScheme(document.documentElement.dataset['theme'], mediaQuery.matches))
     }
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== null && event.key !== COLOR_SCHEME_STORAGE_KEY) return
-      applyColorScheme(readColorScheme())
-      updateResolvedColorScheme()
-    }
     const observer = new MutationObserver(updateResolvedColorScheme)
 
-    applyColorScheme(readColorScheme())
     updateResolvedColorScheme()
     mediaQuery.addEventListener('change', updateResolvedColorScheme)
-    window.addEventListener('storage', handleStorage)
     observer.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']})
 
     return () => {
       mediaQuery.removeEventListener('change', updateResolvedColorScheme)
-      window.removeEventListener('storage', handleStorage)
       observer.disconnect()
     }
   }, [])
@@ -71,13 +60,6 @@ export default function useColorScheme() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-
-    if (colorScheme) {
-      window.localStorage.setItem(COLOR_SCHEME_STORAGE_KEY, colorScheme)
-    } else {
-      window.localStorage.removeItem(COLOR_SCHEME_STORAGE_KEY)
-    }
-
     applyColorScheme(colorScheme)
   }, [colorScheme])
 
