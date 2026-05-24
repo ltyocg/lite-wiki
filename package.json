@@ -4,10 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "sync:tailwind-browser": "node ./scripts/sync-tailwind-browser.ts",
-    "dev": "pnpm sync:tailwind-browser && vite",
+    "sync:tailwind-assets": "node ./scripts/sync-tailwind-assets.ts",
+    "dev": "pnpm sync:tailwind-assets && vite",
     "typecheck": "tsc -p tsconfig.json",
-    "build": "pnpm sync:tailwind-browser && pnpm typecheck && node ./scripts/build.ts",
+    "build": "pnpm sync:tailwind-assets && pnpm typecheck && node ./scripts/build.ts",
     "lint": "eslint .",
     "preview": "node ./scripts/preview.ts"
   },
@@ -29,7 +29,8 @@
     "react-error-boundary": "^6.1.1",
     "react-i18next": "^17.0.8",
     "remark-gfm": "^4.0.1",
-    "sucrase": "^3.35.1"
+    "sucrase": "^3.35.1",
+    "tailwindcss": "^4.3.0"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",

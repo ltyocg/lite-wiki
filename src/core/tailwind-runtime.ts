@@ -1,46 +1,120 @@
 import LiteWiki from '#lite-wiki/runtime'
+import {compile} from 'tailwindcss'
 
-const tailwindBrowserBundlePath = '$:/vendor/tailwind-browser.js.txt'
 const tailwindRuntimeCssPath = '$:/styles/tailwind.css'
 const tailwindSourceStyleType = 'text/tailwindcss'
 const tailwindMarkerAttribute = 'data-lite-wiki-tailwind'
 
-let cachedBrowserBundle: string | null | undefined
+const stylesheetMapping: Record<string, string> = {
+  'tailwindcss': '$:/vendor/tailwindcss/index.css',
+  'tailwindcss/preflight': '$:/vendor/tailwindcss/preflight.css',
+  'tailwindcss/theme': '$:/vendor/tailwindcss/theme.css',
+  'tailwindcss/utilities': '$:/vendor/tailwindcss/utilities.css',
+}
+
 let cachedTailwindCss: string | null | undefined
 
-export function ensureTailwindRuntime(targetDocument: Document = document) {
+export function getTailwindRuntimeCss(): string | null {
+  if (cachedTailwindCss !== undefined) {
+    return cachedTailwindCss
+  }
+
+  const text = LiteWiki.getText(tailwindRuntimeCssPath)
+  cachedTailwindCss = typeof text === 'string' && text.trim() !== '' ? text : null
+  return cachedTailwindCss
+}
+
+export async function ensureTailwindRuntime(targetDocument: Document = document) {
   const tailwindCss = getTailwindRuntimeCss()
-  if (tailwindCss) {
-    let sourceStyle = findTaggedElement(targetDocument, 'style', 'source')
-    if (!(sourceStyle instanceof HTMLStyleElement)) {
-      sourceStyle = targetDocument.createElement('style')
-      sourceStyle.type = tailwindSourceStyleType
-      sourceStyle.setAttribute(tailwindMarkerAttribute, 'source')
-      getDocumentHead(targetDocument).append(sourceStyle)
+  if (!tailwindCss) return
+
+  const sourceStyle = ensureSourceStyle(targetDocument, tailwindCss)
+
+  const compiler = await compile(tailwindCss, {
+    base: '/',
+    loadStylesheet(id: string) {
+      const componentPath = stylesheetMapping[id]
+      if (componentPath) {
+        const content = LiteWiki.getText(componentPath)
+        if (content) return Promise.resolve({base: '/', content, path: id})
+      }
+      throw new Error(`The browser build does not support @import for "${id}".`)
+    },
+    loadModule() {
+      throw new Error('The browser build does not support plugins or config files.')
+    },
+  })
+
+  const outputStyle = targetDocument.createElement('style')
+
+  const seenClasses = new Set<string>()
+  let lastCss = ''
+
+  function build(incremental: boolean) {
+    const candidates: string[] = []
+
+    for (const element of targetDocument.querySelectorAll('[class]')) {
+      for (const className of element.classList) {
+        candidates.push(className)
+      }
     }
 
-    if (sourceStyle.type !== tailwindSourceStyleType) {
-      sourceStyle.type = tailwindSourceStyleType
+    const newCandidates = candidates.filter(c => !seenClasses.has(c))
+    if (incremental && newCandidates.length === 0) return
+
+    for (const c of newCandidates) seenClasses.add(c)
+
+    const css = compiler.build(Array.from(seenClasses))
+    if (css === lastCss) return
+    lastCss = css
+    outputStyle.textContent = css
+  }
+
+  outputStyle.setAttribute(tailwindMarkerAttribute, 'output')
+
+  sourceStyle.parentNode?.insertBefore(outputStyle, sourceStyle.nextSibling)
+
+  const documentObserver = new MutationObserver((mutations) => {
+    let incremental = true
+
+    for (const mutation of mutations) {
+      if (mutation.type === 'childList') {
+        for (const node of mutation.addedNodes) {
+          if (node instanceof Element && node.tagName === 'STYLE' && node.getAttribute('type') === tailwindSourceStyleType) {
+            incremental = false
+            break
+          }
+          if (node instanceof Element) {
+            incremental = true
+          }
+        }
+      } else if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
+        incremental = true
+      }
     }
 
-    if (sourceStyle.textContent !== tailwindCss) {
-      sourceStyle.textContent = tailwindCss
+    if (incremental) {
+      build(true)
     }
-  }
+  })
 
-  const browserBundle = getTailwindBrowserBundle()
-  if (!browserBundle) {
-    return
-  }
+  documentObserver.observe(targetDocument.documentElement, {
+    attributes: true,
+    attributeFilter: ['class'],
+    childList: true,
+    subtree: true,
+  })
 
-  if (findTaggedElement(targetDocument, 'script', 'browser')) {
-    return
-  }
+  const sourceStyleObserver = new MutationObserver(() => {
+    build(false)
+  })
 
-  const runtimeScript = targetDocument.createElement('script')
-  runtimeScript.setAttribute(tailwindMarkerAttribute, 'browser')
-  runtimeScript.textContent = browserBundle
-  getDocumentHead(targetDocument).append(runtimeScript)
+  sourceStyleObserver.observe(sourceStyle, {
+    characterData: true,
+    childList: true,
+  })
+
+  build(false)
 }
 
 export function buildTailwindRuntimeHeadMarkup(): string {
@@ -48,45 +122,54 @@ export function buildTailwindRuntimeHeadMarkup(): string {
   const tailwindCss = getTailwindRuntimeCss()
   if (tailwindCss) {
     parts.push(
-      `<style ${tailwindMarkerAttribute}="source" type="${tailwindSourceStyleType}">`
-      + `${escapeStyleText(tailwindCss)}`
-      + '</style>',
+      `<style ${tailwindMarkerAttribute}="source" type="${tailwindSourceStyleType}">${escapeStyleText(tailwindCss)}</style>`,
     )
   }
 
-  const browserBundle = getTailwindBrowserBundle()
-  if (browserBundle) {
+  const iframeRuntime = getIframeRuntime()
+  if (iframeRuntime) {
     parts.push(
-      `<script ${tailwindMarkerAttribute}="browser">`
-      + `${escapeScriptText(browserBundle)}`
-      + '</script>',
+      `<script ${tailwindMarkerAttribute}="browser">${escapeScriptText(iframeRuntime)}</script>`,
     )
   }
 
   return parts.join('\n    ')
 }
 
-function getTailwindBrowserBundle(): string | null {
-  if (cachedBrowserBundle !== undefined) {
-    return cachedBrowserBundle
+let cachedIframeRuntime: string | null | undefined
+
+function getIframeRuntime(): string | null {
+  if (cachedIframeRuntime !== undefined) {
+    return cachedIframeRuntime
   }
 
-  cachedBrowserBundle = readRuntimeText(tailwindBrowserBundlePath)
-  return cachedBrowserBundle
+  const text = LiteWiki.getText('$:/vendor/tailwind-iframe-runtime.js.txt')
+  cachedIframeRuntime = typeof text === 'string' && text.trim() !== '' ? text : null
+  return cachedIframeRuntime
 }
 
-function getTailwindRuntimeCss(): string | null {
-  if (cachedTailwindCss !== undefined) {
-    return cachedTailwindCss
+function escapeScriptText(source: string): string {
+  return source.replace(/<\/script/gi, '<\\/script')
+}
+
+function ensureSourceStyle(targetDocument: Document, css: string): HTMLStyleElement {
+  let sourceStyle = findTaggedElement(targetDocument, 'style', 'source')
+  if (!(sourceStyle instanceof HTMLStyleElement)) {
+    sourceStyle = targetDocument.createElement('style')
+    sourceStyle.type = tailwindSourceStyleType
+    sourceStyle.setAttribute(tailwindMarkerAttribute, 'source')
+    getDocumentHead(targetDocument).append(sourceStyle)
   }
 
-  cachedTailwindCss = readRuntimeText(tailwindRuntimeCssPath)
-  return cachedTailwindCss
-}
+  if (sourceStyle.type !== tailwindSourceStyleType) {
+    sourceStyle.type = tailwindSourceStyleType
+  }
 
-function readRuntimeText(componentPath: string): string | null {
-  const text = LiteWiki.getText(componentPath)
-  return typeof text === 'string' && text.trim() !== '' ? text : null
+  if (sourceStyle.textContent !== css) {
+    sourceStyle.textContent = css
+  }
+
+  return sourceStyle
 }
 
 function findTaggedElement<K extends keyof HTMLElementTagNameMap>(
@@ -107,10 +190,6 @@ function getDocumentHead(targetDocument: Document): HTMLHeadElement {
   const head = targetDocument.createElement('head')
   targetDocument.documentElement.prepend(head)
   return head
-}
-
-function escapeScriptText(source: string): string {
-  return source.replace(/<\/script/gi, '<\\/script')
 }
 
 function escapeStyleText(source: string): string {

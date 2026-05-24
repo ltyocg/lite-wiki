@@ -13,7 +13,6 @@ import wikiData from './data/wiki.json' with {type: 'json'}
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
 applyColorScheme()
-ensureTailwindRuntime()
 
 const updateDocumentTitle = () => {
   document.title = i18n.t('appTitle', {defaultValue: site.title})
@@ -21,6 +20,8 @@ const updateDocumentTitle = () => {
 
 updateDocumentTitle()
 i18n.on('languageChanged', updateDocumentTitle)
+
+await ensureTailwindRuntime()
 
 createRoot(document.createElement('div'), {
   onCaughtError(error, errorInfo) {
