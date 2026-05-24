@@ -2,12 +2,11 @@ import escapeHtml from 'escape-html'
 import {useId} from 'react'
 import {useTranslation} from 'react-i18next'
 import {MdxRenderer} from '../../../core/mdx-renderer.tsx'
-import {adoptStyleSheet} from '../../../core/style-registry.ts'
+import {buildTailwindRuntimeHeadMarkup} from '../../../core/tailwind-runtime.ts'
+import {SYSTEM_COLOR_SCHEME} from '../../../core/ui/hooks/useColorScheme.ts'
+import {emptyMutedTextClassName, htmlDocumentBodyClassName, htmlDocumentFrameClassName, plainDocumentClassName, richTextContentClassName} from '../../../core/ui/tailwind-classes.ts'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
 import type {LiteWikiDocument} from '../types.ts'
-import documentRendererStyles from './DocumentRenderer.css' with {type: 'css'}
-
-adoptStyleSheet(documentRendererStyles, 'components')
 
 type DocumentRendererProps = {
   document: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
@@ -20,11 +19,19 @@ type DocumentRendererProps = {
 export function DocumentRenderer({document, documents, knownTitles, loadingLabel, openDocument}: DocumentRendererProps) {
   const {t} = useTranslation()
   if (document.text.trim() === '') {
-    return <p className="empty-copy">{t('emptyEntry')}</p>
+    return (
+      <div className={richTextContentClassName}>
+        <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
+      </div>
+    )
   }
 
   if (document.contentType === 'text/plain') {
-    return <pre className="plain-document-view">{document.text}</pre>
+    return (
+      <div className={richTextContentClassName}>
+        <pre className={plainDocumentClassName}>{document.text}</pre>
+      </div>
+    )
   }
 
   if (document.contentType === 'text/html') {
@@ -32,19 +39,21 @@ export function DocumentRenderer({document, documents, knownTitles, loadingLabel
   }
 
   return (
-    <MdxRenderer
-      format={document.contentType === 'text/markdown'
-        ? 'md'
-        : document.contentType === 'text/jsx'
-          ? 'jsx'
-          : 'mdx'}
-      documents={documents}
-      source={document.text}
-      knownTitles={knownTitles}
-      loadingLabel={loadingLabel ?? getLoadingLabel(t, document.contentType)}
-      openDocument={openDocument}
-      title={document.title}
-    />
+    <div className={richTextContentClassName}>
+      <MdxRenderer
+        format={document.contentType === 'text/markdown'
+          ? 'md'
+          : document.contentType === 'text/jsx'
+            ? 'jsx'
+            : 'mdx'}
+        documents={documents}
+        source={document.text}
+        knownTitles={knownTitles}
+        loadingLabel={loadingLabel ?? getLoadingLabel(t, document.contentType)}
+        openDocument={openDocument}
+        title={document.title}
+      />
+    </div>
   )
 }
 
@@ -57,7 +66,7 @@ function HtmlDocumentRenderer({html, title}: {
   return (
     <iframe
       title={title || titleId}
-      className="html-document-frame"
+      className={htmlDocumentFrameClassName}
       sandbox=""
       referrerPolicy="no-referrer"
       srcDoc={buildHtmlPreviewDocument(html, title)}
@@ -67,49 +76,17 @@ function HtmlDocumentRenderer({html, title}: {
 
 function buildHtmlPreviewDocument(html: string, title: string) {
   const escapedTitle = escapeHtml(title)
+  const tailwindRuntimeHeadMarkup = buildTailwindRuntimeHeadMarkup()
+  const theme = document.documentElement.dataset.theme ?? SYSTEM_COLOR_SCHEME
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="${theme}">
   <head>
     <meta charset="utf-8">
     <title>${escapedTitle}</title>
     <base target="_blank">
-    <style>
-      :root {
-        color-scheme: light dark;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      html,
-      body {
-        margin: 0;
-        padding: 0;
-      }
-
-      body {
-        padding: 16px 18px;
-        font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        line-height: 1.6;
-        overflow-wrap: anywhere;
-      }
-
-      img,
-      svg,
-      video,
-      canvas,
-      iframe,
-      table {
-        max-width: 100%;
-      }
-
-      pre {
-        white-space: pre-wrap;
-      }
-    </style>
+    ${tailwindRuntimeHeadMarkup}
   </head>
-  <body>${html}</body>
+  <body class="${htmlDocumentBodyClassName}">${html}</body>
 </html>`
 }

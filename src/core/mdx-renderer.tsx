@@ -6,6 +6,16 @@ import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from
 import {compileDocumentForPreview} from './document-module-runtime.tsx'
 import {createMdxComponents} from './mdx-components.tsx'
 import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from './mdx-controlled-imports.ts'
+import {
+  emptyMutedTextClassName,
+  errorHintClassName,
+  errorMetaClassName,
+  errorSnippetClassName,
+  errorStatusCardClassName,
+  inlineStatusClassName,
+  statusCardClassName,
+  statusCardTitleClassName
+} from './ui/tailwind-classes.ts'
 
 type MdxContentComponent = (props: {
   components?: Record<string, unknown>
@@ -104,7 +114,7 @@ export function MdxRenderer({
   }, [components, deferredSource, documents, format, title])
 
   if (deferredSource.trim() === '') {
-    return <p className="empty-copy">{t('emptyEntry')}</p>
+    return <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
   }
 
   if (state.status === 'error' && !state.Content) {
@@ -114,7 +124,7 @@ export function MdxRenderer({
   }
 
   if (!state.Content) {
-    return <div className="mdx-status-card">{effectiveLoadingLabel}</div>
+    return <div className={statusCardClassName}>{effectiveLoadingLabel}</div>
   }
 
   const Content = state.Content
@@ -123,7 +133,7 @@ export function MdxRenderer({
   return (
     <>
       {state.status === 'loading' ? (
-        <div className="mdx-inline-status">{effectiveLoadingLabel}</div>
+        <div className={inlineStatusClassName}>{effectiveLoadingLabel}</div>
       ) : null}
       {state.status === 'error' ? (
         <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')}/>
@@ -166,17 +176,17 @@ function MdxErrorCard({error, titleOverride}: {
   ].filter((value): value is string => Boolean(value))
 
   return (
-    <div className="mdx-status-card mdx-status-card-error">
-      <strong>{titleOverride ?? error.title}</strong>
-      <p className="mdx-error-message">{error.message}</p>
+    <div className={errorStatusCardClassName}>
+      <strong className={statusCardTitleClassName}>{titleOverride ?? error.title}</strong>
+      <p className="mt-2">{error.message}</p>
       {meta.length > 0 ? (
-        <p className="mdx-error-meta">{meta.join(' · ')}</p>
+        <p className={errorMetaClassName}>{meta.join(' · ')}</p>
       ) : null}
       {error.excerpt ? (
-        <pre className="mdx-error-snippet">{error.excerpt}</pre>
+        <pre className={errorSnippetClassName}>{error.excerpt}</pre>
       ) : null}
       {error.hint ? (
-        <p className="mdx-error-hint">{error.hint}</p>
+        <p className={errorHintClassName}>{error.hint}</p>
       ) : null}
     </div>
   )

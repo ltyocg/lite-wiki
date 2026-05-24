@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import type {LiteWikiDocument} from '../features/wiki/types.ts'
 import i18n from './i18n.ts'
 import {transpileJsxModule} from './runtime-jsx.ts'
+import {plainDocumentClassName} from './ui/tailwind-classes.ts'
 
 const CONTROLLED_IMPORT_SPECIFIER = '#lite-wiki/mdx'
 const DOCUMENT_IMPORT_PREFIX = '#lite-wiki/docs/'
@@ -85,7 +86,7 @@ export async function compileDocumentForPreview(options: {
           return null
         }
 
-        return React.createElement('pre', {className: 'plain-document-view'}, String(defaultExport))
+        return React.createElement('pre', {className: plainDocumentClassName}, String(defaultExport))
       },
     }
   } finally {

@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="light dark"], [data-theme="light dark"] *) {
+      @slot;
+    }
+  }
+}
+
+@theme {
+  --font-sans: "Geist", "IBM Plex Sans", "Segoe UI Variable", "SF Pro Text", "PingFang SC", sans-serif;
+  --font-serif: "Instrument Serif", "Source Serif 4", "Noto Serif SC", serif;
+  --font-mono: "JetBrains Mono", "Berkeley Mono", "SFMono-Regular", "Cascadia Code", monospace;
+  --color-wiki-brand-500: #2563eb;
+  --color-wiki-brand-600: #1d4ed8;
+}

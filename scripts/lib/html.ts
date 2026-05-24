@@ -15,8 +15,17 @@ export function buildHtml(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+  (() => {
+    const storageKey = 'lite-wiki.color-scheme'
+    const storedTheme = window.localStorage.getItem(storageKey)
+    document.documentElement.dataset.theme = storedTheme === 'light' || storedTheme === 'dark'
+      ? storedTheme
+      : 'light dark'
+  })()
+  </script>
   <style>
-  @layer reset, base, components;
+  @layer theme, base, components, utilities;
   </style>
   <title>${title}</title>
 </head>
