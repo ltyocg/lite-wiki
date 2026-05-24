@@ -1,132 +1,87 @@
 import LiteWiki from '#lite-wiki/runtime'
-import {compile} from 'tailwindcss'
-import {tailwindBuiltinStylesheets} from '../vendor/tailwind-builtins.ts'
 
-const tailwindCompiledCssPath = '$:/styles/tailwind.css'
-const tailwindSourceCssPath = '$:/styles/tailwind.css.txt'
+const tailwindBrowserBundlePath = '$:/vendor/tailwind-browser.js.txt'
+const tailwindRuntimeCssPath = '$:/styles/tailwind.css'
+const tailwindSourceStyleType = 'text/tailwindcss'
 const tailwindMarkerAttribute = 'data-lite-wiki-tailwind'
-const tailwindBuiltinBasePath = 'virtual:tailwindcss/'
 
-type DocumentTailwindState = {
-  baseStyle: HTMLStyleElement | null
-  liveStyle: HTMLStyleElement
-  observer: MutationObserver
-  rebuildQueued: boolean
-}
-
-const documentStates = new WeakMap<Document, DocumentTailwindState>()
-let incrementalCompilerPromise: Promise<Awaited<ReturnType<typeof compile>> | null> | null = null
-let incrementalCompilerSource: string | null = null
+let cachedBrowserBundle: string | null | undefined
+let cachedTailwindCss: string | null | undefined
 
 export function ensureTailwindRuntime(targetDocument: Document = document) {
-  if (documentStates.has(targetDocument)) {
-    return
-  }
-
-  const baseStyle = ensureStyleElement(
-    targetDocument,
-    'base',
-    getTailwindCompiledCss(),
-    'text/css',
-  )
-  const liveStyle = ensureStyleElement(targetDocument, 'live', null, 'text/css')
-  const observer = new MutationObserver(() => {
-    scheduleDocumentRebuild(targetDocument)
-  })
-
-  observer.observe(targetDocument.documentElement, {
-    attributeFilter: ['class'],
-    attributes: true,
-    childList: true,
-    subtree: true,
-  })
-
-  documentStates.set(targetDocument, {
-    baseStyle,
-    liveStyle,
-    observer,
-    rebuildQueued: false,
-  })
-
-  scheduleDocumentRebuild(targetDocument)
-}
-
-export function getTailwindCompiledCss(): string | null {
-  return readRuntimeText(tailwindCompiledCssPath)
-}
-
-export async function buildTailwindPreviewCss(html: string): Promise<string> {
-  const sourceCss = getTailwindSourceCss()
-  if (!sourceCss) {
-    return getTailwindCompiledCss() ?? ''
-  }
-
-  const compiler = await createTailwindCompiler(sourceCss)
-  return compiler.build(extractClassCandidatesFromHtml(html))
-}
-
-function scheduleDocumentRebuild(targetDocument: Document) {
-  const state = documentStates.get(targetDocument)
-  if (!state || state.rebuildQueued) {
-    return
-  }
-
-  state.rebuildQueued = true
-
-  queueMicrotask(() => {
-    state.rebuildQueued = false
-    void rebuildDocumentStyles(targetDocument)
-  })
-}
-
-async function rebuildDocumentStyles(targetDocument: Document) {
-  const state = documentStates.get(targetDocument)
-  if (!state) {
-    return
-  }
-
-  try {
-    const css = await buildIncrementalDocumentCss(targetDocument)
-    if (state.liveStyle.textContent !== css) {
-      state.liveStyle.textContent = css
+  const tailwindCss = getTailwindRuntimeCss()
+  if (tailwindCss) {
+    let sourceStyle = findTaggedElement(targetDocument, 'style', 'source')
+    if (!(sourceStyle instanceof HTMLStyleElement)) {
+      sourceStyle = targetDocument.createElement('style')
+      sourceStyle.type = tailwindSourceStyleType
+      sourceStyle.setAttribute(tailwindMarkerAttribute, 'source')
+      getDocumentHead(targetDocument).append(sourceStyle)
     }
 
-    if (css !== '' && state.baseStyle) {
-      state.baseStyle.remove()
-      state.baseStyle = null
+    if (sourceStyle.type !== tailwindSourceStyleType) {
+      sourceStyle.type = tailwindSourceStyleType
     }
-  } catch (error) {
-    console.error('Failed to rebuild Tailwind runtime styles.', error)
+
+    if (sourceStyle.textContent !== tailwindCss) {
+      sourceStyle.textContent = tailwindCss
+    }
   }
+
+  const browserBundle = getTailwindBrowserBundle()
+  if (!browserBundle) {
+    return
+  }
+
+  if (findTaggedElement(targetDocument, 'script', 'browser')) {
+    return
+  }
+
+  const runtimeScript = targetDocument.createElement('script')
+  runtimeScript.setAttribute(tailwindMarkerAttribute, 'browser')
+  runtimeScript.textContent = browserBundle
+  getDocumentHead(targetDocument).append(runtimeScript)
 }
 
-async function buildIncrementalDocumentCss(targetDocument: Document): Promise<string> {
-  const compiler = await getIncrementalCompiler()
-  if (!compiler) {
-    return getTailwindCompiledCss() ?? ''
+export function buildTailwindRuntimeHeadMarkup(): string {
+  const parts: string[] = []
+  const tailwindCss = getTailwindRuntimeCss()
+  if (tailwindCss) {
+    parts.push(
+      `<style ${tailwindMarkerAttribute}="source" type="${tailwindSourceStyleType}">`
+      + `${escapeStyleText(tailwindCss)}`
+      + '</style>',
+    )
   }
 
-  return compiler.build(collectClassCandidates(targetDocument))
+  const browserBundle = getTailwindBrowserBundle()
+  if (browserBundle) {
+    parts.push(
+      `<script ${tailwindMarkerAttribute}="browser">`
+      + `${escapeScriptText(browserBundle)}`
+      + '</script>',
+    )
+  }
+
+  return parts.join('\n    ')
 }
 
-async function getIncrementalCompiler() {
-  const sourceCss = getTailwindSourceCss()
-  if (!sourceCss) {
-    incrementalCompilerPromise = null
-    incrementalCompilerSource = null
-    return null
+function getTailwindBrowserBundle(): string | null {
+  if (cachedBrowserBundle !== undefined) {
+    return cachedBrowserBundle
   }
 
-  if (!incrementalCompilerPromise || incrementalCompilerSource !== sourceCss) {
-    incrementalCompilerSource = sourceCss
-    incrementalCompilerPromise = createTailwindCompiler(sourceCss)
-  }
-
-  return incrementalCompilerPromise
+  cachedBrowserBundle = readRuntimeText(tailwindBrowserBundlePath)
+  return cachedBrowserBundle
 }
 
-function getTailwindSourceCss(): string | null {
-  return readRuntimeText(tailwindSourceCssPath)
+function getTailwindRuntimeCss(): string | null {
+  if (cachedTailwindCss !== undefined) {
+    return cachedTailwindCss
+  }
+
+  cachedTailwindCss = readRuntimeText(tailwindRuntimeCssPath)
+  return cachedTailwindCss
 }
 
 function readRuntimeText(componentPath: string): string | null {
@@ -134,140 +89,14 @@ function readRuntimeText(componentPath: string): string | null {
   return typeof text === 'string' && text.trim() !== '' ? text : null
 }
 
-async function createTailwindCompiler(sourceCss: string) {
-  return compile(sourceCss, {
-    base: getVirtualDirectoryPath(tailwindSourceCssPath),
-    loadModule(id, base, resourceHint) {
-      throw new Error(
-        `Tailwind ${resourceHint} modules are not supported in the browser runtime yet: ${id} from ${base}`,
-      )
-    },
-    loadStylesheet(id, base) {
-      const builtinStylesheet = resolveBuiltinStylesheet(id, base)
-      if (builtinStylesheet) {
-        return Promise.resolve(builtinStylesheet)
-      }
-
-      const resolvedPath = resolveLiteWikiStylesheetPath(id, base)
-      const content = readRuntimeText(resolvedPath)
-      if (!content) {
-        throw new Error(`Unable to resolve Tailwind stylesheet ${id} from ${base}.`)
-      }
-
-      return Promise.resolve({
-        base: getVirtualDirectoryPath(resolvedPath),
-        content,
-        path: resolvedPath,
-      })
-    },
-  })
-}
-
-function resolveBuiltinStylesheet(id: string, base: string) {
-  if (id === 'tailwindcss') {
-    return createBuiltinStylesheet('index.css')
-  }
-
-  const normalizedBuiltinId = normalizeBuiltinStylesheetId(id, base)
-  if (!normalizedBuiltinId) {
-    return null
-  }
-
-  if (!(normalizedBuiltinId in tailwindBuiltinStylesheets)) {
-    throw new Error(`Unsupported Tailwind builtin stylesheet: ${id}`)
-  }
-
-  return createBuiltinStylesheet(normalizedBuiltinId as keyof typeof tailwindBuiltinStylesheets)
-}
-
-function normalizeBuiltinStylesheetId(id: string, base: string): string | null {
-  if (
-    id === 'tailwindcss/preflight'
-    || id === 'tailwindcss/preflight.css'
-    || id === 'tailwindcss/theme'
-    || id === 'tailwindcss/theme.css'
-    || id === 'tailwindcss/utilities'
-    || id === 'tailwindcss/utilities.css'
-  ) {
-    return id.replace(/^tailwindcss\//, '').replace(/^(preflight|theme|utilities)$/, '$1.css')
-  }
-
-  if (!base.startsWith(tailwindBuiltinBasePath)) {
-    return null
-  }
-
-  if (id === './preflight.css' || id === './theme.css' || id === './utilities.css') {
-    return id.slice(2)
-  }
-
-  return null
-}
-
-function createBuiltinStylesheet(fileName: keyof typeof tailwindBuiltinStylesheets) {
-  return {
-    base: tailwindBuiltinBasePath,
-    content: tailwindBuiltinStylesheets[fileName],
-    path: `${tailwindBuiltinBasePath}${fileName}`,
-  }
-}
-
-function resolveLiteWikiStylesheetPath(id: string, base: string): string {
-  if (id.startsWith('$:/')) {
-    return id
-  }
-
-  if (id.startsWith('/')) {
-    return `$:/${id.replace(/^\/+/, '')}`
-  }
-
-  if (!base.startsWith('$:/')) {
-    throw new Error(`Unsupported Tailwind stylesheet base path: ${base}`)
-  }
-
-  const resolvedUrl = new URL(id, toLiteWikiUrl(base))
-  return `$:/${decodeURIComponent(resolvedUrl.pathname).replace(/^\/+/, '')}`
-}
-
-function toLiteWikiUrl(virtualDirectoryPath: string): string {
-  return new URL(virtualDirectoryPath.slice(3), 'lite-wiki:///').toString()
-}
-
-function getVirtualDirectoryPath(componentPath: string): string {
-  const lastSlashIndex = componentPath.lastIndexOf('/')
-  return componentPath.slice(0, lastSlashIndex + 1)
-}
-
-function ensureStyleElement(
+function findTaggedElement<K extends keyof HTMLElementTagNameMap>(
   targetDocument: Document,
-  marker: 'base' | 'live',
-  textContent: string | null,
-  type: string,
-): HTMLStyleElement {
-  const existingStyle = findTaggedElement(targetDocument, marker)
-  if (existingStyle) {
-    if (existingStyle.type !== type) {
-      existingStyle.type = type
-    }
-
-    if (existingStyle.textContent !== (textContent ?? '')) {
-      existingStyle.textContent = textContent ?? ''
-    }
-
-    return existingStyle
-  }
-
-  const style = targetDocument.createElement('style')
-  style.type = type
-  style.setAttribute(tailwindMarkerAttribute, marker)
-  style.textContent = textContent ?? ''
-  getDocumentHead(targetDocument).append(style)
-  return style
-}
-
-function findTaggedElement(targetDocument: Document, marker: string): HTMLStyleElement | null {
+  tagName: K,
+  marker: string,
+): HTMLElementTagNameMap[K] | null {
   return targetDocument.querySelector(
-    `style[${tailwindMarkerAttribute}="${marker}"]`,
-  ) as HTMLStyleElement | null
+    `${tagName}[${tailwindMarkerAttribute}="${marker}"]`,
+  ) as HTMLElementTagNameMap[K] | null
 }
 
 function getDocumentHead(targetDocument: Document): HTMLHeadElement {
@@ -280,33 +109,10 @@ function getDocumentHead(targetDocument: Document): HTMLHeadElement {
   return head
 }
 
-function extractClassCandidatesFromHtml(html: string): string[] {
-  const parser = new DOMParser()
-  const previewDocument = parser.parseFromString(html, 'text/html')
-  return collectClassCandidates(previewDocument)
+function escapeScriptText(source: string): string {
+  return source.replace(/<\/script/gi, '<\\/script')
 }
 
-function collectClassCandidates(targetDocument: Document): string[] {
-  const candidates = new Set<string>()
-
-  addClassCandidates(candidates, targetDocument.documentElement)
-  addClassCandidates(candidates, targetDocument.body)
-
-  for (const element of targetDocument.querySelectorAll('[class]')) {
-    addClassCandidates(candidates, element)
-  }
-
-  return [...candidates]
-}
-
-function addClassCandidates(candidates: Set<string>, element: Element | null) {
-  if (!element) {
-    return
-  }
-
-  for (const className of element.classList) {
-    if (className !== '') {
-      candidates.add(className)
-    }
-  }
+function escapeStyleText(source: string): string {
+  return source.replace(/<\/style/gi, '<\\/style')
 }
