@@ -14,7 +14,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "text": "# 编辑器支持的写法\n\n现在正文按 **MDX / JSX** 解释，并且可以在运行时直接使用 **Tailwind CSS**。\n\n- `# 标题`、`## 二级标题`、`### 三级标题`\n- `- 列表项`\n- `> 引用`\n- `**粗体**`\n- `` `行内代码` ``\n- 围栏代码块\n- `[条目链接](条目名)` 内部跳转链接\n- `[外部链接](https://example.com)` 外部链接\n- JSX 组件和 JavaScript 表达式\n- `className=\"rounded-2xl bg-slate-950 text-white\"` 这样的 Tailwind utility\n- `export default function Button(){}` 这样的 JSX 模块\n- `import Button from '#lite-wiki/docs/Button'` 这样的跨文档导入\n\n## 受控组件导入\n\n```mdx\nimport {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\n```\n\n## 文档模块导入\n\n```jsx\nimport Button from '#lite-wiki/docs/Button'\n```\n\n## Tailwind 运行时样式\n\n```mdx\n<div className=\"rounded-2xl bg-slate-950 px-4 py-3 text-white shadow-xl\">\n  这段样式会在运行时编译\n</div>\n```\n\n## 共享样式入口\n\n```css\n/* src/styles/tailwind.css */\n@theme {\n  --color-wiki-brand-500: #2563eb;\n}\n```\n\n<Callout title=\"提示\" tone=\"info\">\n  当前项目里的界面和示例都直接使用 Tailwind utility，不再依赖自定义 class 名称。\n</Callout>\n\n> 这个版本不实现标签系统，只保留文档浏览、打开、编辑和删除。"
+      "text": "# 编辑器支持的写法\n\n现在正文按 **MDX / JSX** 解释，并且可以在运行时直接使用 **Tailwind CSS**。\n\n- `# 标题`、`## 二级标题`、`### 三级标题`\n- `- 列表项`\n- `> 引用`\n- `**粗体**`\n- `` `行内代码` ``\n- 围栏代码块\n- `[条目链接](条目名)` 内部跳转链接\n- `[外部链接](https://example.com)` 外部链接\n- JSX 组件和 JavaScript 表达式\n- `className=\"rounded-2xl bg-slate-950 text-white\"` 这样的 Tailwind utility\n- `export default function Button(){}` 这样的 JSX 模块\n- `import Button from '#lite-wiki/docs/Button'` 这样的跨文档导入\n\n## 受控组件导入\n\n```mdx\nimport {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\n```\n\n## 文档模块导入\n\n```jsx\nimport Button from '#lite-wiki/docs/Button'\n```\n\n## Tailwind 运行时样式\n\n```mdx\n<div className=\"rounded-2xl bg-slate-950 px-4 py-3 text-white shadow-xl\">\n  这段样式会在运行时编译\n</div>\n```\n\n## 共享样式入口\n\n```css\n/* src/styles/tailwind.css.txt */\n@theme {\n  --color-wiki-brand-500: #2563eb;\n}\n```\n\n<Callout title=\"提示\" tone=\"info\">\n  当前项目里的界面和示例都直接使用 Tailwind utility，不再依赖自定义 class 名称。\n</Callout>\n\n> 这个版本不实现标签系统，只保留文档浏览、打开、编辑和删除。"
     },
     {
       "contentType": "text/mdx",
@@ -54,7 +54,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "text": "# 当前实现方式\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。\n\n- 启动时从组件仓库恢复 React 应用\n- 初始文档来自 `wiki.json`\n- 用户编辑后的条目写入 `localStorage`\n- 正文与编辑预览都会在浏览器内实时编译 MDX / JSX\n- Tailwind 浏览器运行时会随产物一起注入页面\n- `src/styles/tailwind.css` 现在主要用于共享主题变量和基础全局规则\n- 不直接改写构建产物里的 HTML 文件\n\n这样能保留当前项目的构建边界，同时提供接近 TiddlyWiki5 的交互体验。"
+      "text": "# 当前实现方式\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。\n\n- 启动时从组件仓库恢复 React 应用\n- 初始文档来自 `wiki.json`\n- 用户编辑后的条目写入 `localStorage`\n- 正文与编辑预览都会在浏览器内实时编译 MDX / JSX\n- Tailwind 源文件 `src/styles/tailwind.css.txt` 会先经 CLI 生成基础 CSS\n- 浏览器内的 Tailwind 运行时会继续补齐动态 class\n- 不直接改写构建产物里的 HTML 文件\n\n这样能保留当前项目的构建边界，同时提供接近 TiddlyWiki5 的交互体验。"
     }
   ]
 }

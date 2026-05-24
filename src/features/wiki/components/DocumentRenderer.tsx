@@ -1,8 +1,8 @@
 import escapeHtml from 'escape-html'
-import {useId} from 'react'
+import {startTransition, useEffect, useId, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {MdxRenderer} from '../../../core/mdx-renderer.tsx'
-import {buildTailwindRuntimeHeadMarkup} from '../../../core/tailwind-runtime.ts'
+import {buildTailwindPreviewCss, getTailwindCompiledCss} from '../../../core/tailwind-runtime.ts'
 import {SYSTEM_COLOR_SCHEME} from '../../../core/ui/hooks/useColorScheme.ts'
 import {emptyMutedTextClassName, htmlDocumentBodyClassName, htmlDocumentFrameClassName, plainDocumentClassName, richTextContentClassName} from '../../../core/ui/tailwind-classes.ts'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
@@ -62,22 +62,52 @@ function HtmlDocumentRenderer({html, title}: {
   title: string
 }) {
   const titleId = useId()
+  const resolvedTitle = title || titleId
+  const [srcDoc, setSrcDoc] = useState(() => buildHtmlPreviewDocument(html, resolvedTitle, getTailwindCompiledCss()))
+
+  useEffect(() => {
+    const baselineDocument = buildHtmlPreviewDocument(html, resolvedTitle, getTailwindCompiledCss())
+    setSrcDoc((currentDocument) => currentDocument === baselineDocument ? currentDocument : baselineDocument)
+
+    let cancelled = false
+
+    void buildTailwindPreviewCss(html)
+      .then((tailwindCss) => {
+        if (cancelled) {
+          return
+        }
+
+        const nextDocument = buildHtmlPreviewDocument(html, resolvedTitle, tailwindCss)
+        startTransition(() => {
+          setSrcDoc((currentDocument) => currentDocument === nextDocument ? currentDocument : nextDocument)
+        })
+      })
+      .catch((error) => {
+        console.error('Failed to build Tailwind preview CSS.', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [html, resolvedTitle])
 
   return (
     <iframe
-      title={title || titleId}
+      title={resolvedTitle}
       className={htmlDocumentFrameClassName}
       sandbox=""
       referrerPolicy="no-referrer"
-      srcDoc={buildHtmlPreviewDocument(html, title)}
+      srcDoc={srcDoc}
     />
   )
 }
 
-function buildHtmlPreviewDocument(html: string, title: string) {
+function buildHtmlPreviewDocument(html: string, title: string, tailwindCss: string | null) {
   const escapedTitle = escapeHtml(title)
-  const tailwindRuntimeHeadMarkup = buildTailwindRuntimeHeadMarkup()
   const theme = document.documentElement.dataset.theme ?? SYSTEM_COLOR_SCHEME
+  const tailwindStyleMarkup = tailwindCss && tailwindCss.trim() !== ''
+    ? `<style data-lite-wiki-tailwind="preview">${escapeStyleText(tailwindCss)}</style>`
+    : ''
 
   return `<!doctype html>
 <html lang="en" data-theme="${theme}">
@@ -85,8 +115,12 @@ function buildHtmlPreviewDocument(html: string, title: string) {
     <meta charset="utf-8">
     <title>${escapedTitle}</title>
     <base target="_blank">
-    ${tailwindRuntimeHeadMarkup}
+    ${tailwindStyleMarkup}
   </head>
   <body class="${htmlDocumentBodyClassName}">${html}</body>
 </html>`
+}
+
+function escapeStyleText(source: string) {
+  return source.replace(/<\/style/gi, '<\\/style')
 }
