@@ -117,7 +117,7 @@ async function inlineCssImports(
   }
 
   seen.add(normalizedTargetId)
-  const dependencies = new Set<string>([normalizedTargetId])
+  const dependencies = new Set([normalizedTargetId])
   const cssText = await fs.readFile(normalizedTargetId, 'utf8')
   const cssAtImportPattern = new RegExp(cssAtImportPatternSource, 'g')
   let result = ''

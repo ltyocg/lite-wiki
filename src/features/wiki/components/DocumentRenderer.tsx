@@ -87,7 +87,7 @@ function buildHtmlPreviewDocument(html: string, title: string) {
     : `<style data-lite-wiki-style="app">${escapeStyleText(stylesText)}</style>`
   const theme = document.documentElement.dataset.theme ?? SYSTEM_COLOR_SCHEME
 
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en" data-theme="${theme}">
   <head>
     <meta charset="utf-8">
