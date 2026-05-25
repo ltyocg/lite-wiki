@@ -1,6 +1,12 @@
 import {clsx} from 'clsx'
 import type {ComponentPropsWithoutRef, ReactNode} from 'react'
-import {contentLinkClassName} from './ui/tailwind-classes.ts'
+
+const contentLinkClassName = clsx(
+  'inline-flex items-center gap-1 break-words rounded-md border border-transparent px-1 py-0.5 font-medium transition',
+  'text-sky-700 hover:bg-sky-100/70 hover:text-sky-900',
+  'dark:text-sky-300 dark:hover:bg-sky-500/10 dark:hover:text-sky-100',
+  'data-[missing=true]:text-rose-600 dark:data-[missing=true]:text-rose-300',
+)
 
 export function createMdxComponents({knownTitles, openDocument}: {
   knownTitles: Set<string>

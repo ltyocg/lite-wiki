@@ -15,9 +15,6 @@ export function buildHtml(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-  @layer theme, base, components, utilities;
-  </style>
   <title>${title}</title>
 </head>
 <body>

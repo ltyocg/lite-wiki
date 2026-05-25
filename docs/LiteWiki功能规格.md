@@ -97,7 +97,7 @@ LiteWiki 是一个**单文件 Wiki/文档系统**，灵感源自 TiddlyWiki5。�
 
 ### 2.10 Tailwind CSS 运行时
 
-- 将 `@tailwindcss/browser` 打包至产物
+- 在项目内置浏览器运行时代码，不依赖 `@tailwindcss/browser`
 - 在浏览器内实时编译 Tailwind utility class
 - 支持 `@custom-variant dark` 暗色模式变体
 - 自定义品牌色、字体族等主题变量
@@ -144,7 +144,6 @@ lite-wiki/
 │
 ├── scripts/                       # 构建与开发脚本
 │   ├── build.ts                   # 生产构建入口
-│   ├── dev.ts                     # 自定义开发服务器
 │   ├── preview.mjs                # 静态预览服务器
 │   └── lib/
 │       ├── build-lite-wiki.ts     # 构建编排

@@ -38,11 +38,6 @@ export function ensureUniqueTitle(title: string, documents: LiteWikiDocument[], 
   return nextTitle
 }
 
-export function areSameTitles(left: string[], right: string[]): boolean {
-  if (left.length !== right.length) return false
-  return left.every((title, index) => title === right[index])
-}
-
 function loadDocuments(
   storageKey: string,
   seeds: LiteWikiDocumentSeed[],

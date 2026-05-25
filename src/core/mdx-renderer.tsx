@@ -6,16 +6,25 @@ import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from
 import {compileDocumentForPreview} from './document-module-runtime.tsx'
 import {createMdxComponents} from './mdx-components.tsx'
 import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from './mdx-controlled-imports.ts'
-import {
-  emptyMutedTextClassName,
-  errorHintClassName,
-  errorMetaClassName,
-  errorSnippetClassName,
-  errorStatusCardClassName,
-  inlineStatusClassName,
+
+const emptyMutedTextClassName = 'text-sm text-slate-500 dark:text-slate-400'
+const statusCardClassName = [
+  'rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-slate-600',
+  'dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300',
+].join(' ')
+const errorStatusCardClassName = [
   statusCardClassName,
-  statusCardTitleClassName
-} from './ui/tailwind-classes.ts'
+  'border-rose-200 bg-rose-50/90 text-rose-700',
+  'dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200',
+].join(' ')
+const statusCardTitleClassName = 'mb-2 block text-slate-950 dark:text-slate-50'
+const inlineStatusClassName = '-mt-1.5 text-sm text-slate-500 dark:text-slate-400'
+const errorMetaClassName = 'mt-2 text-sm text-rose-600 dark:text-rose-300'
+const errorHintClassName = [
+  'mt-2 rounded-xl bg-rose-100/80 px-3 py-2 text-rose-800',
+  'dark:bg-rose-950/50 dark:text-rose-100',
+].join(' ')
+const errorSnippetClassName = 'mt-2.5 whitespace-pre-wrap break-words rounded-xl bg-slate-950 px-3.5 py-3 text-[0.84rem] leading-6 text-slate-100'
 
 type MdxContentComponent = (props: {
   components?: Record<string, unknown>

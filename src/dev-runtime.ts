@@ -13,6 +13,7 @@ const sourceModules = import.meta.glob(
     './**/*.{css,json,ts,tsx,txt}',
     '!./dev-runtime.ts',
     '!./env.d.ts',
+    '!./styles/tailwind.css',
   ],
   {
     eager: true,
@@ -21,7 +22,8 @@ const sourceModules = import.meta.glob(
   },
 ) as Record<string, string>
 
-const components: LiteWikiComponent[] = Object.entries(sourceModules)
+const components: LiteWikiComponent[] = [
+  ...Object.entries(sourceModules)
   .map(([relativePath, text]) => {
     const normalizedPath = relativePath.slice(2)
     const extension = normalizedPath.slice(normalizedPath.lastIndexOf('.'))
@@ -36,7 +38,8 @@ const components: LiteWikiComponent[] = Object.entries(sourceModules)
       text,
       type,
     }
-  })
+  }),
+]
   .sort((left, right) => left.path.localeCompare(right.path))
 
 const LiteWiki = createRuntimeApi({

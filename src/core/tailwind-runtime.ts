@@ -1,27 +1,11 @@
-import LiteWiki from '#lite-wiki/runtime'
+import {tailwindIframeRuntime, tailwindRuntimeCss, tailwindStylesheets} from '#lite-wiki/tailwind-assets'
 import {compile} from 'tailwindcss'
 
-const tailwindRuntimeCssPath = '$:/styles/tailwind.css'
 const tailwindSourceStyleType = 'text/tailwindcss'
 const tailwindMarkerAttribute = 'data-lite-wiki-tailwind'
 
-const stylesheetMapping: Record<string, string> = {
-  'tailwindcss': '$:/vendor/tailwindcss/index.css',
-  'tailwindcss/preflight': '$:/vendor/tailwindcss/preflight.css',
-  'tailwindcss/theme': '$:/vendor/tailwindcss/theme.css',
-  'tailwindcss/utilities': '$:/vendor/tailwindcss/utilities.css',
-}
-
-let cachedTailwindCss: string | null | undefined
-
 export function getTailwindRuntimeCss(): string | null {
-  if (cachedTailwindCss !== undefined) {
-    return cachedTailwindCss
-  }
-
-  const text = LiteWiki.getText(tailwindRuntimeCssPath)
-  cachedTailwindCss = typeof text === 'string' && text.trim() !== '' ? text : null
-  return cachedTailwindCss
+  return tailwindRuntimeCss.trim() === '' ? null : tailwindRuntimeCss
 }
 
 export async function ensureTailwindRuntime(targetDocument: Document = document) {
@@ -33,10 +17,9 @@ export async function ensureTailwindRuntime(targetDocument: Document = document)
   const compiler = await compile(tailwindCss, {
     base: '/',
     loadStylesheet(id: string) {
-      const componentPath = stylesheetMapping[id]
-      if (componentPath) {
-        const content = LiteWiki.getText(componentPath)
-        if (content) return Promise.resolve({base: '/', content, path: id})
+      const content = tailwindStylesheets[id]
+      if (content) {
+        return Promise.resolve({base: '/', content, path: id})
       }
       throw new Error(`The browser build does not support @import for "${id}".`)
     },
@@ -126,26 +109,13 @@ export function buildTailwindRuntimeHeadMarkup(): string {
     )
   }
 
-  const iframeRuntime = getIframeRuntime()
-  if (iframeRuntime) {
+  if (tailwindIframeRuntime.trim() !== '') {
     parts.push(
-      `<script ${tailwindMarkerAttribute}="browser">${escapeScriptText(iframeRuntime)}</script>`,
+      `<script ${tailwindMarkerAttribute}="browser">${escapeScriptText(tailwindIframeRuntime)}</script>`,
     )
   }
 
   return parts.join('\n    ')
-}
-
-let cachedIframeRuntime: string | null | undefined
-
-function getIframeRuntime(): string | null {
-  if (cachedIframeRuntime !== undefined) {
-    return cachedIframeRuntime
-  }
-
-  const text = LiteWiki.getText('$:/vendor/tailwind-iframe-runtime.js.txt')
-  cachedIframeRuntime = typeof text === 'string' && text.trim() !== '' ? text : null
-  return cachedIframeRuntime
 }
 
 function escapeScriptText(source: string): string {

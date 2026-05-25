@@ -3,5 +3,3 @@
 
 node_modules
 dist
-src/vendor/tailwindcss
-src/vendor/tailwind-iframe-runtime.js.txt

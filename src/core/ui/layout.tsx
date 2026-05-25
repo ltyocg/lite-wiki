@@ -1,16 +1,7 @@
 import {CodeEditor} from '$:/core/code-editor.tsx'
 import {useResolvedColorScheme} from '$:/core/ui/hooks/useColorScheme.ts'
 import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
-import {
-  CONTENT_TYPE_OPTIONS,
-  countCharacters,
-  createInitialDraftBody,
-  DEFAULT_CONTENT_TYPE,
-  getContentTypeLabel,
-  getEditorPlaceholder,
-  getMonogram,
-  normalizeTitle
-} from '$:/features/wiki/lib/wiki-content.ts'
+import {CONTENT_TYPE_OPTIONS, countCharacters, createInitialDraftBody, DEFAULT_CONTENT_TYPE, getContentTypeLabel, getEditorPlaceholder, getMonogram, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
 import {createInitialWorkspace, ensureUniqueTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
 import type {EditorState, LiteWikiDocument, WorkspaceAppProps} from '$:/features/wiki/types.ts'
 import {clsx} from 'clsx'
@@ -22,11 +13,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   const initialWorkspaceRef = useRef<ReturnType<typeof createInitialWorkspace> | null>(null)
 
   if (initialWorkspaceRef.current === null) {
-    initialWorkspaceRef.current = createInitialWorkspace(
-      site.storageKey,
-      seeds,
-      components,
-    )
+    initialWorkspaceRef.current = createInitialWorkspace(site.storageKey, seeds, components)
   }
 
   const initialWorkspace = initialWorkspaceRef.current
@@ -56,11 +43,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     })
   }, [deferredQuery, documents])
   const dirty = editorState.mode === 'new'
-    ? normalizeTitle(editorState.title) !== ''
-      || editorState.text.trim() !== ''
+    ? normalizeTitle(editorState.title) !== '' || editorState.text.trim() !== ''
     : normalizeTitle(editorState.title) !== normalizeTitle(baseDocument?.title ?? '')
-      || editorState.contentType !== (baseDocument?.contentType ?? DEFAULT_CONTENT_TYPE)
-      || editorState.text !== (baseDocument?.text ?? '')
+    || editorState.contentType !== (baseDocument?.contentType ?? DEFAULT_CONTENT_TYPE)
+    || editorState.text !== (baseDocument?.text ?? '')
 
   useEffect(() => {
     window.localStorage.setItem(site.storageKey, JSON.stringify(documents))
@@ -76,40 +62,29 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   const previewDocument = {
     contentType: editorState.contentType,
     title: normalizeTitle(editorState.title) || t('untitledEntry'),
-    text: editorState.text,
+    text: editorState.text
   }
   const panelClassName = clsx(
     'rounded-3xl border border-slate-200/70 bg-white/72 p-4 backdrop-blur-xl',
     'shadow-[0_24px_64px_rgb(29_57_102_/_0.12)]',
-    'dark:border-slate-700/60 dark:bg-slate-900/72 dark:shadow-[0_28px_68px_rgb(0_0_0_/_0.32)]',
+    'dark:border-slate-700/60 dark:bg-slate-900/72 dark:shadow-[0_28px_68px_rgb(0_0_0_/_0.32)]'
   )
   const eyebrowClassName = 'text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400'
   const buttonBaseClassName = 'rounded-xl border border-transparent px-3.5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50'
   const primaryButtonClassName = clsx(
     buttonBaseClassName,
     'border-sky-200/70 bg-linear-to-br from-white/95 to-sky-100/90 text-sky-800 hover:from-white hover:to-sky-50',
-    'dark:border-sky-300/20 dark:text-sky-100',
+    'dark:border-sky-300/20 dark:text-sky-100'
   )
   const secondaryButtonClassName = clsx(
     buttonBaseClassName,
     'border-slate-200/80 bg-white/80 text-slate-700 hover:border-slate-300 hover:bg-white',
-    'dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:border-slate-600',
-  )
-  const dangerButtonClassName = clsx(
-    buttonBaseClassName,
-    'border-rose-200/70 bg-rose-50/85 text-rose-700 hover:bg-rose-50',
-    'dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200',
+    'dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:border-slate-600'
   )
   const inputClassName = clsx(
     'w-full min-w-0 rounded-2xl border border-slate-200/80 bg-white/85 px-3.5 py-3 text-slate-900 shadow-sm transition',
-    'focus:border-sky-400 focus:ring-4 focus:ring-sky-200/60 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-50 dark:focus:border-sky-300 dark:focus:ring-sky-500/20',
+    'focus:border-sky-400 focus:ring-4 focus:ring-sky-200/60 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-50 dark:focus:border-sky-300 dark:focus:ring-sky-500/20'
   )
-  const documentItemClassName = (isActive: boolean) => clsx(
-    'flex w-full items-center gap-3 rounded-2xl border border-slate-200/70 bg-white/90 p-3 text-left transition hover:border-slate-300/80 hover:bg-white',
-    'dark:border-slate-700/70 dark:bg-slate-900/90 dark:hover:border-slate-600/80',
-    isActive && 'border-sky-400/40 ring-4 ring-sky-200/60 dark:border-sky-400/30 dark:ring-sky-500/12',
-  )
-
   const openDocument = (title: string) => {
     const targetDocument = documents.find((document) => document.title === title) ?? null
     if (!targetDocument) return
@@ -142,7 +117,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       text: editorState.text.trimEnd(),
       createdAt: baseDocument?.createdAt ?? now,
       updatedAt: now,
-      ...(baseDocument?.system ? {system: true} : {}),
+      ...(baseDocument?.system ? {system: true} : {})
     }
 
     startTransition(() => {
@@ -171,7 +146,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   }
 
   return (
-    <main className="grid min-h-screen gap-4 p-4 [grid-template-columns:minmax(240px,300px)_minmax(0,1fr)] max-[1100px]:[grid-template-columns:260px_minmax(0,1fr)] max-[780px]:grid-cols-1">
+    <main className="grid min-h-screen gap-4 p-4 grid-cols-[minmax(240px,300px)_minmax(0,1fr)] max-[1100px]:grid-cols-[260px_minmax(0,1fr)] max-[780px]:grid-cols-1">
       <aside className="grid min-w-0 content-start gap-4">
         <header className={clsx(panelClassName, 'flex items-center justify-between gap-3')}>
           <div>
@@ -197,8 +172,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         <nav
           className={clsx(
             'min-h-0 overflow-auto rounded-3xl border border-slate-200/70 bg-white/72 p-2.5 backdrop-blur-xl',
-            'grid gap-2.5 shadow-[0_24px_64px_rgb(29_57_102_/_0.12)]',
-            'dark:border-slate-700/60 dark:bg-slate-900/72 dark:shadow-[0_28px_68px_rgb(0_0_0_/_0.32)]',
+            'grid gap-2.5 shadow-[0_24px_64px_rgb(29_57_102/0.12)]',
+            'dark:border-slate-700/60 dark:bg-slate-900/72 dark:shadow-[0_28px_68px_rgb(0_0_0/0.32)]'
           )}
           aria-label={t('allEntries')}
         >
@@ -211,8 +186,12 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                 <button
                   key={document.title}
                   type="button"
-                  className={documentItemClassName(isActive)}
-                  data-active={isActive ? 'true' : 'false'}
+                  className={clsx(
+                    'flex w-full items-center gap-3 rounded-2xl border border-slate-200/70 bg-white/90 p-3 text-left transition hover:border-slate-300/80 hover:bg-white',
+                    'dark:border-slate-700/70 dark:bg-slate-900/90 dark:hover:border-slate-600/80',
+                    isActive && 'border-sky-400/40 ring-4 ring-sky-200/60 dark:border-sky-400/30 dark:ring-sky-500/12'
+                  )}
+                  data-active={String(isActive)}
                   onClick={() => openDocument(document.title)}
                 >
                   <span className="inline-grid size-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-sky-100 to-slate-200 text-sm font-bold text-slate-900 dark:from-sky-900 dark:to-slate-800 dark:text-slate-50">
@@ -231,7 +210,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         </nav>
       </aside>
 
-      <section className="grid min-w-0 gap-4 [grid-template-rows:auto_auto_minmax(0,1fr)]">
+      <section className="grid min-w-0 gap-4 grid-rows-[auto_auto_minmax(0,1fr)]">
         <header className={clsx(panelClassName, 'flex flex-wrap items-center justify-between gap-3 max-[780px]:flex-col max-[780px]:items-stretch')}>
           <div className="flex flex-wrap items-center gap-3">
             <p className={eyebrowClassName}>{t('editorEditEntry')}</p>
@@ -240,9 +219,15 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           </div>
           <div className="flex items-center gap-3 max-[780px]:flex-col max-[780px]:items-stretch">
             {baseDocument && !baseDocument.system ? (
-              <button type="button" className={dangerButtonClassName} onClick={deleteCurrentDocument}>
-                {t('delete')}
-              </button>
+              <button
+                type="button"
+                className={clsx(
+                  buttonBaseClassName,
+                  'border-rose-200/70 bg-rose-50/85 text-rose-700 hover:bg-rose-50',
+                  'dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200'
+                )}
+                onClick={deleteCurrentDocument}
+              >{t('delete')}</button>
             ) : null}
             <button
               type="button"
@@ -274,7 +259,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               onChange={(event) => setEditorState({...editorState, title: event.target.value})}
             />
           </label>
-          <label className="grid min-w-0 flex-1 gap-2 max-w-[220px] max-[780px]:max-w-none">
+          <label className="grid min-w-0 flex-1 gap-2 max-w-55 max-[780px]:max-w-none">
             <span className={eyebrowClassName}>{t('contentTypeLabel')}</span>
             <select
               className={inputClassName}
@@ -290,8 +275,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           </label>
         </div>
 
-        <div className="grid min-h-0 gap-4 [grid-template-columns:minmax(0,1fr)_minmax(0,1fr)] max-[1100px]:grid-cols-1">
-          <section className={clsx(panelClassName, 'grid min-h-0 gap-4 [grid-template-rows:auto_minmax(0,1fr)]')}>
+        <div className="grid min-h-0 gap-4 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-[1100px]:grid-cols-1">
+          <section className={clsx(panelClassName, 'grid min-h-0 gap-4 grid-rows-[auto_minmax(0,1fr)]')}>
             <header className="flex items-center justify-between gap-3">
               <h2 className="text-base tracking-[-0.02em]">{t('editorEditEntry')}</h2>
               <span className="text-sm text-slate-500 dark:text-slate-400">{dirty ? t('workspaceDirty') : t('workspaceReady')}</span>
@@ -307,12 +292,12 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             />
           </section>
 
-          <section className={clsx(panelClassName, 'grid min-h-0 gap-4 [grid-template-rows:auto_minmax(0,1fr)]')}>
+          <section className={clsx(panelClassName, 'grid min-h-0 gap-4 grid-rows-[auto_minmax(0,1fr)]')}>
             <header className="flex items-center justify-between gap-3">
               <h2 className="text-base tracking-[-0.02em]">{t('livePreview')}</h2>
               <span className="text-sm text-slate-500 dark:text-slate-400">{getContentTypeLabel(t, previewDocument.contentType)}</span>
             </header>
-            <div className="min-h-0 overflow-auto rounded-[1.25rem] border border-slate-200/70 bg-white/85 p-[18px] dark:border-slate-700/60 dark:bg-slate-950/75 max-[1100px]:min-h-[420px]">
+            <div className="min-h-0 overflow-auto rounded-[1.25rem] border border-slate-200/70 bg-white/85 p-4.5 dark:border-slate-700/60 dark:bg-slate-950/75 max-[1100px]:min-h-105">
               <DocumentRenderer
                 document={previewDocument}
                 documents={documents}
@@ -333,7 +318,7 @@ function toEditorState(document: LiteWikiDocument): EditorState {
     mode: 'edit',
     originalTitle: document.title,
     title: document.title,
-    text: document.text,
+    text: document.text
   }
 }
 
@@ -343,7 +328,7 @@ function createNewEditorState(title: string, t: ReturnType<typeof useTranslation
     mode: 'new',
     originalTitle: null,
     title,
-    text: createInitialDraftBody(title, t),
+    text: createInitialDraftBody(title, t)
   }
 }
 

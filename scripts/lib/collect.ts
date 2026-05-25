@@ -5,14 +5,17 @@ import type {ModuleEntry} from './types.ts'
 
 export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[]> {
   const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']))
-  return absolutePaths.map((absolutePath) => ({
-    absolutePath,
-    name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),
-  }))
+  return absolutePaths
+    .filter((absolutePath) => normalizePath(path.relative(srcDir, absolutePath)) !== 'dev-runtime.ts')
+    .map((absolutePath) => ({
+      absolutePath,
+      name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),
+    }))
 }
 
 export async function collectResourceFiles(srcDir: string, resourceTypes: ReadonlyMap<string, string>): Promise<string[]> {
-  return collectSourceFiles(srcDir, new Set(resourceTypes.keys()))
+  return (await collectSourceFiles(srcDir, new Set(resourceTypes.keys())))
+    .filter((absolutePath) => normalizePath(path.relative(srcDir, absolutePath)) !== 'styles/tailwind.css')
 }
 
 async function collectSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
