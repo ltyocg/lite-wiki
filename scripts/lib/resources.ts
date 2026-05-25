@@ -25,7 +25,7 @@ export async function buildResourceComponents(
     }
 
     const text = extension === '.css'
-      ? await readCssResource(absolutePath, srcDir, minify)
+      ? await bundleCssResource(absolutePath, srcDir, minify)
       : await fs.readFile(absolutePath, 'utf8')
 
     components.push({
@@ -36,17 +36,6 @@ export async function buildResourceComponents(
   }
 
   return components
-}
-
-async function readCssResource(absolutePath: string, srcDir: string, minify: boolean): Promise<string> {
-  const sourceText = await fs.readFile(absolutePath, 'utf8')
-
-  // Tailwind runtime source should stay unbundled so the browser runtime can compile it.
-  if (sourceText.includes('@import "tailwindcss"') || sourceText.includes("@import 'tailwindcss'")) {
-    return sourceText
-  }
-
-  return bundleCssResource(absolutePath, srcDir, minify)
 }
 
 async function bundleCssResource(absolutePath: string, srcDir: string, minify: boolean): Promise<string> {

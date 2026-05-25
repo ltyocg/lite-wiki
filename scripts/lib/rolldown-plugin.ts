@@ -4,7 +4,6 @@ import {type Plugin} from 'rolldown'
 import ts from 'typescript'
 import {parseVirtualDependencyId, virtualDependencyPrefix} from './dependencies.ts'
 import {normalizePath, toVirtualPath} from './paths.ts'
-import {buildTailwindAssetsModuleSource, tailwindAssetsModuleSpecifier, tailwindAssetsVirtualId} from './tailwind-assets-module.ts'
 
 const require = createRequire(import.meta.url)
 const runtimePackageSpecifier = '#lite-wiki/runtime'
@@ -22,10 +21,6 @@ export function createLiteWikiBuildPlugin(
 
       if (source === runtimePackageSpecifier) {
         return { id: source, external: true }
-      }
-
-      if (source === tailwindAssetsModuleSpecifier) {
-        return tailwindAssetsVirtualId
       }
 
       if (importer && (source.startsWith('./') || source.startsWith('../'))) {
@@ -50,10 +45,6 @@ export function createLiteWikiBuildPlugin(
       return null
     },
     load(id) {
-      if (id === tailwindAssetsVirtualId) {
-        return buildTailwindAssetsModuleSource(srcDir).then((result) => result.code)
-      }
-
       const dependencyRequest = parseVirtualDependencyId(id)
       if (dependencyRequest) {
         return createDependencyEntryModule(dependencyRequest)

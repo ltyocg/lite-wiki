@@ -64,27 +64,13 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     title: normalizeTitle(editorState.title) || t('untitledEntry'),
     text: editorState.text
   }
-  const panelClassName = clsx(
-    'rounded-3xl border border-slate-200/70 bg-white/72 p-4 backdrop-blur-xl',
-    'shadow-[0_24px_64px_rgb(29_57_102_/_0.12)]',
-    'dark:border-slate-700/60 dark:bg-slate-900/72 dark:shadow-[0_28px_68px_rgb(0_0_0_/_0.32)]'
-  )
-  const eyebrowClassName = 'text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400'
-  const buttonBaseClassName = 'rounded-xl border border-transparent px-3.5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50'
-  const primaryButtonClassName = clsx(
-    buttonBaseClassName,
-    'border-sky-200/70 bg-linear-to-br from-white/95 to-sky-100/90 text-sky-800 hover:from-white hover:to-sky-50',
-    'dark:border-sky-300/20 dark:text-sky-100'
-  )
-  const secondaryButtonClassName = clsx(
-    buttonBaseClassName,
-    'border-slate-200/80 bg-white/80 text-slate-700 hover:border-slate-300 hover:bg-white',
-    'dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:border-slate-600'
-  )
-  const inputClassName = clsx(
-    'w-full min-w-0 rounded-2xl border border-slate-200/80 bg-white/85 px-3.5 py-3 text-slate-900 shadow-sm transition',
-    'focus:border-sky-400 focus:ring-4 focus:ring-sky-200/60 dark:border-slate-700/80 dark:bg-slate-950/80 dark:text-slate-50 dark:focus:border-sky-300 dark:focus:ring-sky-500/20'
-  )
+  const panelClassName = 'lw-panel'
+  const eyebrowClassName = 'lw-eyebrow'
+  const buttonBaseClassName = 'lw-button'
+  const primaryButtonClassName = clsx(buttonBaseClassName, 'lw-button--primary')
+  const secondaryButtonClassName = clsx(buttonBaseClassName, 'lw-button--secondary')
+  const dangerButtonClassName = clsx(buttonBaseClassName, 'lw-button--danger')
+  const inputClassName = 'lw-input'
   const openDocument = (title: string) => {
     const targetDocument = documents.find((document) => document.title === title) ?? null
     if (!targetDocument) return
@@ -146,19 +132,19 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   }
 
   return (
-    <main className="grid min-h-screen gap-4 p-4 grid-cols-[minmax(240px,300px)_minmax(0,1fr)] max-[1100px]:grid-cols-[260px_minmax(0,1fr)] max-[780px]:grid-cols-1">
-      <aside className="grid min-w-0 content-start gap-4">
-        <header className={clsx(panelClassName, 'flex items-center justify-between gap-3')}>
+    <main className="lw-workspace">
+      <aside className="lw-sidebar">
+        <header className={clsx(panelClassName, 'lw-brand-panel')}>
           <div>
             <p className={eyebrowClassName}>{t('workspaceProjectLabel')}</p>
-            <h1 className="text-[1.45rem] tracking-[-0.03em]">{site.title}</h1>
+            <h1 className="lw-brand-title">{site.title}</h1>
           </div>
           <button type="button" className={primaryButtonClassName} onClick={startNewDocument}>
             {t('newEntry')}
           </button>
         </header>
 
-        <label className={clsx(panelClassName, 'grid gap-2.5')}>
+        <label className={clsx(panelClassName, 'lw-search-panel')}>
           <span className={eyebrowClassName}>{t('searchEntries')}</span>
           <input
             type="search"
@@ -170,15 +156,11 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         </label>
 
         <nav
-          className={clsx(
-            'min-h-0 overflow-auto rounded-3xl border border-slate-200/70 bg-white/72 p-2.5 backdrop-blur-xl',
-            'grid gap-2.5 shadow-[0_24px_64px_rgb(29_57_102/0.12)]',
-            'dark:border-slate-700/60 dark:bg-slate-900/72 dark:shadow-[0_28px_68px_rgb(0_0_0/0.32)]'
-          )}
+          className="lw-document-list"
           aria-label={t('allEntries')}
         >
           {filteredDocuments.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400">{t('noMatchedDocuments')}</p>
+            <p className="lw-empty-state">{t('noMatchedDocuments')}</p>
           ) : (
             filteredDocuments.map((document) => {
               const isActive = editorState.mode === 'edit' && editorState.originalTitle === document.title
@@ -187,21 +169,20 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                   key={document.title}
                   type="button"
                   className={clsx(
-                    'flex w-full items-center gap-3 rounded-2xl border border-slate-200/70 bg-white/90 p-3 text-left transition hover:border-slate-300/80 hover:bg-white',
-                    'dark:border-slate-700/70 dark:bg-slate-900/90 dark:hover:border-slate-600/80',
-                    isActive && 'border-sky-400/40 ring-4 ring-sky-200/60 dark:border-sky-400/30 dark:ring-sky-500/12'
+                    'lw-document-list__item',
+                    isActive && 'is-active'
                   )}
                   data-active={String(isActive)}
                   onClick={() => openDocument(document.title)}
                 >
-                  <span className="inline-grid size-9 shrink-0 place-items-center rounded-xl bg-linear-to-br from-sky-100 to-slate-200 text-sm font-bold text-slate-900 dark:from-sky-900 dark:to-slate-800 dark:text-slate-50">
+                  <span className="lw-document-list__badge">
                     {document.system ? 'S' : getMonogram(document.title).slice(0, 1)}
                   </span>
-                  <span className="grid min-w-0 gap-1">
-                    <strong className="block truncate text-[0.95rem] font-semibold text-slate-950 dark:text-slate-50">
+                  <span className="lw-document-list__meta">
+                    <strong className="lw-document-list__title">
                       {document.title}
                     </strong>
-                    <span className="text-sm text-slate-500 dark:text-slate-400">{getContentTypeLabel(t, document.contentType)}</span>
+                    <span className="lw-document-list__type">{getContentTypeLabel(t, document.contentType)}</span>
                   </span>
                 </button>
               )
@@ -210,22 +191,18 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         </nav>
       </aside>
 
-      <section className="grid min-w-0 gap-4 grid-rows-[auto_auto_minmax(0,1fr)]">
-        <header className={clsx(panelClassName, 'flex flex-wrap items-center justify-between gap-3 max-[780px]:flex-col max-[780px]:items-stretch')}>
-          <div className="flex flex-wrap items-center gap-3">
+      <section className="lw-editor-shell">
+        <header className={clsx(panelClassName, 'lw-toolbar-panel')}>
+          <div className="lw-toolbar__title-group">
             <p className={eyebrowClassName}>{t('editorEditEntry')}</p>
-            <strong>{normalizeTitle(editorState.title) || t('untitledEntry')}</strong>
-            <span className="text-sm text-slate-500 dark:text-slate-400">{t('characterCount', {count: countCharacters(editorState.text)})}</span>
+            <strong className="lw-current-title">{normalizeTitle(editorState.title) || t('untitledEntry')}</strong>
+            <span className="lw-meta-text">{t('characterCount', {count: countCharacters(editorState.text)})}</span>
           </div>
-          <div className="flex items-center gap-3 max-[780px]:flex-col max-[780px]:items-stretch">
+          <div className="lw-toolbar__actions">
             {baseDocument && !baseDocument.system ? (
               <button
                 type="button"
-                className={clsx(
-                  buttonBaseClassName,
-                  'border-rose-200/70 bg-rose-50/85 text-rose-700 hover:bg-rose-50',
-                  'dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-200'
-                )}
+                className={dangerButtonClassName}
                 onClick={deleteCurrentDocument}
               >{t('delete')}</button>
             ) : null}
@@ -248,8 +225,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           </div>
         </header>
 
-        <div className="flex items-center gap-3 max-[780px]:flex-col max-[780px]:items-stretch">
-          <label className="grid min-w-0 flex-1 gap-2">
+        <div className="lw-form-row">
+          <label className="lw-field">
             <span className={eyebrowClassName}>{t('titleLabel')}</span>
             <input
               type="text"
@@ -259,7 +236,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               onChange={(event) => setEditorState({...editorState, title: event.target.value})}
             />
           </label>
-          <label className="grid min-w-0 flex-1 gap-2 max-w-55 max-[780px]:max-w-none">
+          <label className="lw-field lw-field--compact">
             <span className={eyebrowClassName}>{t('contentTypeLabel')}</span>
             <select
               className={inputClassName}
@@ -275,11 +252,11 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           </label>
         </div>
 
-        <div className="grid min-h-0 gap-4 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] max-[1100px]:grid-cols-1">
-          <section className={clsx(panelClassName, 'grid min-h-0 gap-4 grid-rows-[auto_minmax(0,1fr)]')}>
-            <header className="flex items-center justify-between gap-3">
-              <h2 className="text-base tracking-[-0.02em]">{t('editorEditEntry')}</h2>
-              <span className="text-sm text-slate-500 dark:text-slate-400">{dirty ? t('workspaceDirty') : t('workspaceReady')}</span>
+        <div className="lw-editor-grid">
+          <section className={clsx(panelClassName, 'lw-editor-panel')}>
+            <header className="lw-subpanel-header">
+              <h2 className="lw-panel-title">{t('editorEditEntry')}</h2>
+              <span className="lw-meta-text">{dirty ? t('workspaceDirty') : t('workspaceReady')}</span>
             </header>
             <CodeEditor
               ariaLabel={t('entryEditorAriaLabel')}
@@ -292,12 +269,12 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             />
           </section>
 
-          <section className={clsx(panelClassName, 'grid min-h-0 gap-4 grid-rows-[auto_minmax(0,1fr)]')}>
-            <header className="flex items-center justify-between gap-3">
-              <h2 className="text-base tracking-[-0.02em]">{t('livePreview')}</h2>
-              <span className="text-sm text-slate-500 dark:text-slate-400">{getContentTypeLabel(t, previewDocument.contentType)}</span>
+          <section className={clsx(panelClassName, 'lw-editor-panel')}>
+            <header className="lw-subpanel-header">
+              <h2 className="lw-panel-title">{t('livePreview')}</h2>
+              <span className="lw-meta-text">{getContentTypeLabel(t, previewDocument.contentType)}</span>
             </header>
-            <div className="min-h-0 overflow-auto rounded-[1.25rem] border border-slate-200/70 bg-white/85 p-4.5 dark:border-slate-700/60 dark:bg-slate-950/75 max-[1100px]:min-h-105">
+            <div className="lw-preview-surface">
               <DocumentRenderer
                 document={previewDocument}
                 documents={documents}

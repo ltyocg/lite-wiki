@@ -13,7 +13,6 @@ const sourceModules = import.meta.glob(
     './**/*.{css,json,ts,tsx,txt}',
     '!./dev-runtime.ts',
     '!./env.d.ts',
-    '!./styles/tailwind.css',
   ],
   {
     eager: true,

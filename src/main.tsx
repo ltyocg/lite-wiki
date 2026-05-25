@@ -5,8 +5,8 @@ import {createPortal} from 'react-dom'
 import {createRoot} from 'react-dom/client'
 import site from './config/site.json' with {type: 'json'}
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
+import {ensureDocumentStyles} from './core/document-styles.ts'
 import i18n from './core/i18n.ts'
-import {ensureTailwindRuntime} from './core/tailwind-runtime.ts'
 import {applyColorScheme} from './core/ui/hooks/useColorScheme.ts'
 import wikiData from './data/wiki.json' with {type: 'json'}
 
@@ -21,7 +21,7 @@ const updateDocumentTitle = () => {
 updateDocumentTitle()
 i18n.on('languageChanged', updateDocumentTitle)
 
-await ensureTailwindRuntime()
+ensureDocumentStyles()
 
 createRoot(document.createElement('div'), {
   onCaughtError(error, errorInfo) {

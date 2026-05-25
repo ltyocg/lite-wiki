@@ -6,22 +6,7 @@ import {EditorView, placeholder as cmPlaceholder} from '@codemirror/view'
 import {basicSetup} from 'codemirror'
 import {type CSSProperties, useEffect, useRef} from 'react'
 
-const codeEditorShellClassName = [
-  'min-h-0 overflow-hidden rounded-[1.25rem] border border-slate-200/70 bg-white/80',
-  'dark:border-slate-700/60 dark:bg-slate-950/70',
-  '[&_.cm-editor]:h-full [&_.cm-editor]:min-h-[var(--editor-min-height)] [&_.cm-editor]:bg-transparent',
-  '[&_.cm-editor]:text-[15px] [&_.cm-editor]:text-slate-900 dark:[&_.cm-editor]:text-slate-100',
-  '[&_.cm-scroller]:font-mono',
-  '[&_.cm-gutters]:border-r [&_.cm-gutters]:border-slate-200/70 [&_.cm-gutters]:bg-slate-50/80 [&_.cm-gutters]:text-slate-400',
-  'dark:[&_.cm-gutters]:border-slate-800 dark:[&_.cm-gutters]:bg-slate-950/70 dark:[&_.cm-gutters]:text-slate-500',
-  '[&_.cm-activeLine]:bg-sky-100/60 [&_.cm-activeLineGutter]:bg-sky-100/60',
-  'dark:[&_.cm-activeLine]:bg-sky-500/10 dark:[&_.cm-activeLineGutter]:bg-sky-500/10',
-  '[&_.cm-selectionBackground]:bg-sky-500/18 [&_.cm-content_::selection]:bg-sky-500/18',
-  '[&_.cm-tooltip]:rounded-xl [&_.cm-tooltip]:border [&_.cm-tooltip]:border-slate-200/80 [&_.cm-tooltip]:bg-white/95 [&_.cm-tooltip]:text-slate-900 [&_.cm-tooltip]:shadow-2xl',
-  'dark:[&_.cm-tooltip]:border-slate-700 dark:[&_.cm-tooltip]:bg-slate-900/95 dark:[&_.cm-tooltip]:text-slate-100',
-  '[&_.cm-placeholder]:text-slate-400 dark:[&_.cm-placeholder]:text-slate-500',
-  'max-[1100px]:[&_.cm-editor]:min-h-[420px]',
-].join(' ')
+const codeEditorShellClassName = 'lw-code-editor'
 
 export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeholder, resolvedTheme, value}: {
   ariaLabel: string

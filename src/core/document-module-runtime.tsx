@@ -10,11 +10,7 @@ import {transpileJsxModule} from './runtime-jsx.ts'
 const CONTROLLED_IMPORT_SPECIFIER = '#lite-wiki/mdx'
 const DOCUMENT_IMPORT_PREFIX = '#lite-wiki/docs/'
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
-const plainDocumentClassName = [
-  'whitespace-pre-wrap break-words rounded-2xl border border-slate-200 bg-slate-50/80',
-  'p-4 font-mono text-sm leading-7 text-slate-800',
-  'dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-100',
-].join(' ')
+const plainDocumentClassName = 'lw-document-plain'
 
 type PreviewDocument = Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
 

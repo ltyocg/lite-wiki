@@ -14,8 +14,7 @@ export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[
 }
 
 export async function collectResourceFiles(srcDir: string, resourceTypes: ReadonlyMap<string, string>): Promise<string[]> {
-  return (await collectSourceFiles(srcDir, new Set(resourceTypes.keys())))
-    .filter((absolutePath) => normalizePath(path.relative(srcDir, absolutePath)) !== 'styles/tailwind.css')
+  return collectSourceFiles(srcDir, new Set(resourceTypes.keys()))
 }
 
 async function collectSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {

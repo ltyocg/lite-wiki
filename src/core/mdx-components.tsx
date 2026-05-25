@@ -1,22 +1,17 @@
 import {clsx} from 'clsx'
 import type {ComponentPropsWithoutRef, ReactNode} from 'react'
 
-const contentLinkClassName = clsx(
-  'inline-flex items-center gap-1 break-words rounded-md border border-transparent px-1 py-0.5 font-medium transition',
-  'text-sky-700 hover:bg-sky-100/70 hover:text-sky-900',
-  'dark:text-sky-300 dark:hover:bg-sky-500/10 dark:hover:text-sky-100',
-  'data-[missing=true]:text-rose-600 dark:data-[missing=true]:text-rose-300',
-)
+const contentLinkClassName = 'lw-content-link'
 
 export function createMdxComponents({knownTitles, openDocument}: {
   knownTitles: Set<string>
   openDocument: (title: string) => void
 }) {
   const calloutToneClassNames = {
-    info: 'border-sky-200 bg-sky-50/90 dark:border-sky-900/60 dark:bg-sky-950/30',
-    success: 'border-emerald-200 bg-emerald-50/90 dark:border-emerald-900/60 dark:bg-emerald-950/30',
-    warn: 'border-amber-200 bg-amber-50/90 dark:border-amber-900/60 dark:bg-amber-950/30',
-    danger: 'border-rose-200 bg-rose-50/90 dark:border-rose-900/60 dark:bg-rose-950/30',
+    info: 'lw-callout--info',
+    success: 'lw-callout--success',
+    warn: 'lw-callout--warn',
+    danger: 'lw-callout--danger',
   } satisfies Record<'info' | 'success' | 'warn' | 'danger', string>
 
   return {
@@ -55,12 +50,12 @@ export function createMdxComponents({knownTitles, openDocument}: {
       return (
         <aside
           className={clsx(
-            'rounded-2xl border p-4',
+            'lw-callout',
             calloutToneClassNames[tone],
           )}
         >
-          {title ? <strong className="mb-1.5 block font-semibold text-slate-950 dark:text-slate-50">{title}</strong> : null}
-          <div className="[&>:first-child]:mt-0 [&>:last-child]:mb-0">{children}</div>
+          {title ? <strong className="lw-callout__title">{title}</strong> : null}
+          <div className="lw-callout__body">{children}</div>
         </aside>
       )
     },
@@ -80,7 +75,7 @@ export function createMdxComponents({knownTitles, openDocument}: {
       )
     },
     TwoColumns({children}: {children?: ReactNode}) {
-      return <section className="grid gap-4 md:grid-cols-2">{children}</section>
+      return <section className="lw-two-columns">{children}</section>
     },
   }
 }

@@ -2,7 +2,6 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import type {HmrContext, ModuleNode, Plugin} from 'vite'
 import {normalizePath} from './paths.ts'
-import {buildTailwindAssetsModuleSource, tailwindAssetsModuleSpecifier, tailwindAssetsVirtualId} from './tailwind-assets-module.ts'
 
 const cssModulePrefix = 'lite-wiki-css-module:'
 const cssVirtualPrefix = '\0lite-wiki-css-module:'
@@ -26,17 +25,11 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
   const normalizedSrcDir = normalizePath(srcDir)
   const cssDependenciesByVirtualId = new Map<string, Set<string>>()
   const cssVirtualIdsByDependency = new Map<string, Set<string>>()
-  const tailwindDependenciesByVirtualId = new Map<string, Set<string>>()
-  const tailwindVirtualIdsByDependency = new Map<string, Set<string>>()
 
   return {
     name: 'lite-wiki-dev-compat',
     enforce: 'pre',
     async resolveId(source, importer) {
-      if (source === tailwindAssetsModuleSpecifier) {
-        return tailwindAssetsVirtualId
-      }
-
       if (!source.startsWith(cssModulePrefix)) {
         return null
       }
@@ -54,23 +47,6 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
       return createVirtualCssId(resolved.id)
     },
     async load(id) {
-      if (id === tailwindAssetsVirtualId) {
-        const {code, dependencies} = await buildTailwindAssetsModuleSource(srcDir)
-
-        for (const dependency of dependencies) {
-          this.addWatchFile(dependency)
-        }
-
-        registerVirtualCssDependencies(
-          tailwindDependenciesByVirtualId,
-          tailwindVirtualIdsByDependency,
-          id,
-          new Set(dependencies.map((dependency) => normalizePath(dependency))),
-        )
-
-        return code
-      }
-
       if (!id.startsWith(cssVirtualPrefix)) {
         return null
       }
@@ -118,15 +94,10 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
       }
     },
     handleHotUpdate(context) {
-      const cssModules = handleCssHotUpdate(
+      return handleCssHotUpdate(
         context,
         cssVirtualIdsByDependency,
       )
-      const tailwindModules = handleCssHotUpdate(
-        context,
-        tailwindVirtualIdsByDependency,
-      )
-      return [...new Set([...cssModules, ...tailwindModules])]
     },
   }
 }

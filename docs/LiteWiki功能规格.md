@@ -2,7 +2,7 @@
 
 ## 1. 项目概述
 
-LiteWiki 是一个**单文件 Wiki/文档系统**，灵感源自 TiddlyWiki5。所有应用代码、文档数据、编辑器、预览引擎以及 Tailwind CSS 运行时均打包至一个独立的 `lite-wiki.html` 文件中，无需服务器即可在浏览器中直接运行。用户编辑的文档内容通过
+LiteWiki 是一个**单文件 Wiki/文档系统**，灵感源自 TiddlyWiki5。所有应用代码、文档数据、编辑器、预览引擎以及共享样式资源均打包至一个独立的 `lite-wiki.html` 文件中，无需服务器即可在浏览器中直接运行。用户编辑的文档内容通过
 `localStorage` 在本地持久化。
 
 ### 1.1 核心理念
@@ -95,12 +95,12 @@ LiteWiki 是一个**单文件 Wiki/文档系统**，灵感源自 TiddlyWiki5。�
 - 自动检测顺序：localStorage 偏好 → 浏览器语言 → 默认 fallback
 - 语言通过 `<html lang="">` 属性控制，不依赖 localStorage
 
-### 2.10 Tailwind CSS 运行时
+### 2.10 样式系统
 
-- 在项目内置浏览器运行时代码，不依赖 `@tailwindcss/browser`
-- 在浏览器内实时编译 Tailwind utility class
-- 支持 `@custom-variant dark` 暗色模式变体
-- 自定义品牌色、字体族等主题变量
+- 使用项目内置的共享 CSS 资源，不依赖外部样式框架
+- 主应用通过 Constructable Stylesheet 挂载共享样式
+- HTML 预览会把同一份样式同步注入 iframe
+- 亮色、暗色与跟随系统模式共用同一套 CSS 变量
 
 ### 2.11 预置文档
 
@@ -126,7 +126,7 @@ LiteWiki 是一个**单文件 Wiki/文档系统**，灵感源自 TiddlyWiki5。�
 | 类型系统    | TypeScript 6.0（严格模式）            |
 | 开发服务器   | Vite 8.0                        |
 | 生产构建    | Rolldown 1.0                    |
-| 样式引擎    | Tailwind CSS v4（浏览器运行时编译）       |
+| 样式引擎    | 原生 CSS + Constructable Stylesheets      |
 | 编辑器     | CodeMirror 6                    |
 | MDX 编译器 | `@mdx-js/mdx` v3 + `remark-gfm` |
 | JSX 转译  | `sucrase`                       |
@@ -167,7 +167,7 @@ lite-wiki/
 │   │   ├── mdx-components.tsx     # 内联受控组件
 │   │   ├── document-module-runtime.tsx  # 浏览器内编译
 │   │   ├── runtime-jsx.ts         # sucrase 封装
-│   │   ├── tailwind-runtime.ts    # Tailwind 运行时注入
+│   │   ├── document-styles.ts     # 共享样式挂载与注入
 │   │   └── ui/
 │   │       ├── layout.tsx         # 主布局
 │   │       └── hooks/
@@ -183,7 +183,7 @@ lite-wiki/
 │   │   ├── zh-CN.ts
 │   │   └── en.ts
 │   └── styles/
-│       └── tailwind.css           # Tailwind 主题配置
+│       └── app.css                # 共享 UI 与内容样式
 │
 ├── public/                        # 静态资源
 ├── index.html                     # Vite 开发入口
@@ -270,15 +270,15 @@ interface WikiDocument {
 }
 ```
 
-### 4.4 Tailwind 主题变量（`src/styles/tailwind.css`）
+### 4.4 共享样式入口（`src/styles/app.css`）
 
-| 变量                       | 说明        |
-|--------------------------|-----------|
-| `--font-sans`            | 系统 UI 字体栈 |
-| `--font-serif`           | 正文衬线字体栈   |
-| `--font-mono`            | 等宽字体栈     |
-| `--color-wiki-brand-500` | 品牌主色（默认）  |
-| `--color-wiki-brand-600` | 品牌主色（深度）  |
+| 资源 / 变量 | 说明 |
+|-----------|------|
+| `--lw-font-sans` | UI 字体栈 |
+| `--lw-font-serif` | 正文衬线字体栈 |
+| `--lw-font-mono` | 等宽字体栈 |
+| `--lw-*` 主题变量 | 主应用、预览区和示例文档共用的配色与阴影 |
+| `.lw-*` 类名 | 主界面、MDX/JSX 示例与共享组件的样式约定 |
 
 ---
 
@@ -325,7 +325,7 @@ pnpm preview
 - 依赖 `Blob`、`URL.createObjectURL`、`import()` 动态导入（ES Modules）
 - 依赖 `localStorage` 进行数据持久化
 - 需支持 WebAssembly（`@mdx-js/mdx` 编译）
-- 需支持 Constructable Stylesheets 或 fallback
+- 需支持 Constructable Stylesheets，旧环境回退到 `<style>` 注入
 
 ---
 

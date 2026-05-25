@@ -27,8 +27,7 @@
     "react-error-boundary": "^6.1.1",
     "react-i18next": "^17.0.8",
     "remark-gfm": "^4.0.1",
-    "sucrase": "^3.35.1",
-    "tailwindcss": "^4.3.0"
+    "sucrase": "^3.35.1"
   },
   "devDependencies": {
     "@babel/core": "^7.29.0",
