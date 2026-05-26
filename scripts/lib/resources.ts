@@ -1,5 +1,6 @@
 import {bundleAsync} from 'lightningcss'
 import fs from 'node:fs/promises'
+import {createRequire} from 'node:module'
 import path from 'node:path'
 import {normalizePath, toVirtualPath} from './paths.ts'
 import type {LiteWikiComponent} from './types.ts'
@@ -60,12 +61,28 @@ function resolveCssImportPath(specifier: string, originatingFile: string, srcDir
     throw new Error(`暂不支持外部 CSS @import: ${specifier}`)
   }
 
+  if (isBareCssImport(specifier)) {
+    return resolvePackageCssImport(specifier, originatingFile)
+  }
+
   const resolvedPath = specifier.startsWith('$:/')
     ? path.resolve(srcDir, specifier.slice(3))
     : path.resolve(path.dirname(originatingFile), specifier)
 
   assertPathInSourceTree(resolvedPath, srcDir, specifier)
   return resolvedPath
+}
+
+function resolvePackageCssImport(specifier: string, originatingFile: string): string {
+  const require = createRequire(originatingFile)
+
+  try {
+    return require.resolve(specifier)
+  } catch (error) {
+    throw new Error(
+      `无法解析 CSS 包导入: ${specifier}\n${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
 }
 
 function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier: string) {
@@ -79,4 +96,10 @@ function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier:
 
 function isExternalCssImport(specifier: string): boolean {
   return /^[a-z]+:/i.test(specifier) || specifier.startsWith('//')
+}
+
+function isBareCssImport(specifier: string): boolean {
+  return !specifier.startsWith('.')
+    && !specifier.startsWith('/')
+    && !specifier.startsWith('$:/')
 }

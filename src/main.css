@@ -1,0 +1,7 @@
+@layer reset, base, components;
+@import "modern-normalize/modern-normalize.css" layer(reset);
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+}

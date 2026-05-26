@@ -13,7 +13,6 @@ const runtimeModulePath = '@runtime/lite-wiki.js'
 const runtimePackageSpecifier = '#lite-wiki/runtime'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 
-const entryVirtualPath = '$:/main.js'
 const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')
 const dependenciesStoreSelector = createScriptSelector('lite-wiki:dependencies-store', 'application/json')
 const bootstrapScriptSelector = createScriptSelector('lite-wiki:bootstrap', 'module')
@@ -104,16 +103,8 @@ async function bootstrapLiteWiki() {
   importMapElement.textContent = JSON.stringify({imports})
   document.head.appendChild(importMapElement)
   document.head.removeChild(importMapElement)
-
-  const entryUrl = componentUrls[entryVirtualPath]
-  if (!entryUrl) {
-    throw new Error(`未找到入口模块 ${entryVirtualPath}`)
-  }
-
-  const entryScript = document.createElement('script')
-  entryScript.type = 'module'
-  entryScript.src = entryUrl
-  document.body.appendChild(entryScript)
+  mainStyle(componentUrls)
+  main(componentUrls)
 }
 
 function createRuntimeState(components: LiteWikiComponent[]): LiteWikiRuntimeState {
@@ -144,4 +135,22 @@ function renderBootstrapError(error: unknown) {
 
 function formatError(error: unknown): string {
   return String(error instanceof Error ? error.stack ?? error.message : error)
+}
+
+function mainStyle(componentUrls: Record<string, string>) {
+  const entryUrl = componentUrls['$:/main.css']
+  if (!entryUrl) return
+  const style = document.createElement('style')
+  style.textContent = entryUrl
+  document.head.appendChild(style)
+}
+
+function main(componentUrls: Record<string, string>) {
+  const entryVirtualPath = '$:/main.js'
+  const entryUrl = componentUrls[entryVirtualPath]
+  if (!entryUrl) throw new Error(`未找到入口模块 ${entryVirtualPath}`)
+  const entryScript = document.createElement('script')
+  entryScript.type = 'module'
+  entryScript.src = entryUrl
+  document.body.appendChild(entryScript)
 }
