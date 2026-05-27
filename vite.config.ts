@@ -10,19 +10,17 @@ export default defineConfig(({command}) => ({
     alias: [
       {
         find: '#lite-wiki/runtime',
-        replacement: path.resolve(__dirname, 'src/dev-runtime.ts'),
+        replacement: path.resolve(__dirname, 'src/dev-runtime.ts')
       },
       {
         find: /^\$:\//,
-        replacement: `${path.resolve(__dirname, 'src').replace(/\\/g, '/')}/`,
-      },
-    ],
+        replacement: `${path.resolve(__dirname, 'src').replace(/\\/g, '/')}/`
+      }
+    ]
   },
   plugins: [
     liteWikiDevCompatPlugin(path.resolve(__dirname, 'src')),
     react(),
-    ...(command === 'serve'
-      ? []
-      : [babel({presets: [reactCompilerPreset()]})]),
-  ],
+    babel({presets: [reactCompilerPreset()]})
+  ]
 }))

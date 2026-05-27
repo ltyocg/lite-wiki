@@ -1,6 +1,5 @@
 import {getDocumentStylesText} from '$:/core/document-styles.ts'
 import {MdxRenderer} from '$:/core/mdx-renderer.tsx'
-import {SYSTEM_COLOR_SCHEME} from '$:/core/ui/hooks/useColorScheme.ts'
 import escapeHtml from 'escape-html'
 import {useId} from 'react'
 import {useTranslation} from 'react-i18next'
@@ -85,10 +84,8 @@ function buildHtmlPreviewDocument(html: string, title: string) {
   const stylesMarkup = stylesText.trim() === ''
     ? ''
     : `<style data-lite-wiki-style="app">${escapeStyleText(stylesText)}</style>`
-  const theme = document.documentElement.dataset.theme ?? SYSTEM_COLOR_SCHEME
-
   return `<!DOCTYPE html>
-<html lang="en" data-theme="${theme}">
+<html lang="en" data-theme="${document.documentElement.dataset.theme}">
   <head>
     <meta charset="utf-8">
     <title>${escapedTitle}</title>

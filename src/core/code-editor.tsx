@@ -1,3 +1,4 @@
+import useColorScheme from '$:/core/ui/hooks/useColorScheme.ts'
 import {autoCloseTags, html} from '@codemirror/lang-html'
 import {markdown} from '@codemirror/lang-markdown'
 import {EditorState} from '@codemirror/state'
@@ -8,13 +9,12 @@ import {type CSSProperties, useEffect, useRef} from 'react'
 
 const codeEditorShellClassName = 'lw-code-editor'
 
-export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeholder, resolvedTheme, value}: {
+export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeholder, value}: {
   ariaLabel: string
   contentType: 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain'
   minHeight?: string
   onChange: (value: string) => void
   placeholder?: string
-  resolvedTheme: 'light' | 'dark'
   value: string
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null)
@@ -22,7 +22,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
   const onChangeRef = useRef(onChange)
   const applyingExternalValueRef = useRef(false)
   const valueRef = useRef(value)
-
+  const [colorScheme] = useColorScheme()
   onChangeRef.current = onChange
   valueRef.current = value
 
@@ -34,7 +34,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
       extensions: [
         basicSetup,
         EditorView.lineWrapping,
-        ...(resolvedTheme === 'dark' ? [oneDark] : []),
+        ...(colorScheme === 'dark' ? [oneDark] : []),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged || applyingExternalValueRef.current) return
           onChangeRef.current(update.state.doc.toString())
@@ -52,7 +52,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
       editorRef.current = null
       view.destroy()
     }
-  }, [ariaLabel, contentType, placeholder, resolvedTheme])
+  }, [ariaLabel, contentType, placeholder])
 
   useEffect(() => {
     const view = editorRef.current

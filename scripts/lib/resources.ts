@@ -11,11 +11,9 @@ export async function buildResourceComponents(
   resourceTypes: ReadonlyMap<string, string>,
   options?: {
     minify?: boolean
-  },
+  }
 ): Promise<LiteWikiComponent[]> {
   const components: LiteWikiComponent[] = []
-  const minify = options?.minify ?? true
-
   for (const absolutePath of absolutePaths) {
     const relativePath = normalizePath(path.relative(srcDir, absolutePath))
     const extension = path.extname(relativePath)
@@ -26,14 +24,9 @@ export async function buildResourceComponents(
     }
 
     const text = extension === '.css'
-      ? await bundleCssResource(absolutePath, srcDir, minify)
+      ? await bundleCssResource(absolutePath, srcDir, options?.minify ?? true)
       : await fs.readFile(absolutePath, 'utf8')
-
-    components.push({
-      path: toVirtualPath(relativePath),
-      type,
-      text,
-    })
+    components.push({path: toVirtualPath(relativePath), type, text})
   }
 
   return components
@@ -49,22 +42,15 @@ async function bundleCssResource(absolutePath: string, srcDir: string, minify: b
       },
       resolve(specifier, originatingFile) {
         return resolveCssImportPath(specifier, originatingFile, srcDir)
-      },
-    },
+      }
+    }
   })
-
   return Buffer.from(result.code).toString('utf8')
 }
 
 function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {
-  if (isExternalCssImport(specifier)) {
-    throw new Error(`暂不支持外部 CSS @import: ${specifier}`)
-  }
-
-  if (isBareCssImport(specifier)) {
-    return resolvePackageCssImport(specifier, originatingFile)
-  }
-
+  if (isExternalCssImport(specifier)) throw new Error(`暂不支持外部 CSS @import: ${specifier}`)
+  if (isBareCssImport(specifier)) return resolvePackageCssImport(specifier, originatingFile)
   const resolvedPath = specifier.startsWith('$:/')
     ? path.resolve(srcDir, specifier.slice(3))
     : path.resolve(path.dirname(originatingFile), specifier)
@@ -74,23 +60,16 @@ function resolveCssImportPath(specifier: string, originatingFile: string, srcDir
 }
 
 function resolvePackageCssImport(specifier: string, originatingFile: string): string {
-  const require = createRequire(originatingFile)
-
   try {
-    return require.resolve(specifier)
-  } catch (error) {
-    throw new Error(
-      `无法解析 CSS 包导入: ${specifier}\n${error instanceof Error ? error.message : String(error)}`,
-    )
+    return createRequire(originatingFile).resolve(specifier)
+  } catch (e) {
+    throw new Error(`无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`)
   }
 }
 
 function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier: string) {
   const relativePath = normalizePath(path.relative(srcDir, resolvedPath))
-  if (relativePath === '' || relativePath === '.' || (!relativePath.startsWith('../') && relativePath !== '..')) {
-    return
-  }
-
+  if (relativePath === '' || relativePath === '.' || (!relativePath.startsWith('../') && relativePath !== '..')) return
   throw new Error(`CSS @import 超出 src 目录范围: ${specifier}`)
 }
 

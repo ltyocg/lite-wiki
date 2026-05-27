@@ -27,7 +27,7 @@ export async function collectDependencyBuildPlan(
   options?: {
     additionalSpecifiers?: string[]
     jsxImportSource?: string
-  },
+  }
 ): Promise<DependencyBuildPlan> {
   const specifiers = new Set<string>()
 
@@ -51,7 +51,7 @@ export async function collectDependencyBuildPlan(
     return {
       entries: [],
       imports: {},
-      specifiers: [],
+      specifiers: []
     }
   }
 
@@ -74,9 +74,9 @@ export async function collectDependencyBuildPlan(
         absolutePath: createVirtualDependencyId({
           resolvedPath,
           exportNames: exportMetadata.exportNames,
-          exportMode: exportMetadata.exportMode,
+          exportMode: exportMetadata.exportMode
         }),
-        name: outputName,
+        name: outputName
       })
     }
 
@@ -86,7 +86,7 @@ export async function collectDependencyBuildPlan(
   return {
     entries,
     imports,
-    specifiers: resolvedSpecifiers,
+    specifiers: resolvedSpecifiers
   }
 }
 
@@ -143,7 +143,7 @@ function isBareModuleSpecifier(specifier: string): boolean {
     && !path.isAbsolute(specifier)
 }
 
-function resolveDependency(resolveFromRoot: NodeRequire, specifier: string): string {
+function resolveDependency(resolveFromRoot: NodeJS.Require, specifier: string): string {
   try {
     return resolveFromRoot.resolve(specifier)
   } catch (error) {
@@ -152,8 +152,8 @@ function resolveDependency(resolveFromRoot: NodeRequire, specifier: string): str
 }
 
 function inspectDependencyExports(
-  requireFromRoot: NodeRequire,
-  resolvedPath: string,
+  requireFromRoot: NodeJS.Require,
+  resolvedPath: string
 ): {
   exportMode: VirtualDependencyRequest['exportMode']
   exportNames: string[]
@@ -163,12 +163,12 @@ function inspectDependencyExports(
     const exportNames = Object.keys(loadedModule).filter(isSafeExportName)
     return {
       exportMode: 'require',
-      exportNames,
+      exportNames
     }
   } catch {
     return {
       exportMode: 'reexport',
-      exportNames: [],
+      exportNames: []
     }
   }
 }

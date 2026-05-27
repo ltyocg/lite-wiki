@@ -1,7 +1,3 @@
-import LiteWiki from '#lite-wiki/runtime'
-import appStylesheet from '$:/styles/app.css' with {type: 'css'}
-
-const appStylesPath = '$:/styles/app.css'
 const styleMarkerAttribute = 'data-lite-wiki-style'
 const globalStyleRefresh = globalThis as typeof globalThis & {
   __liteWikiRefreshAdoptedStyleSheet?: (stylesheet: CSSStyleSheet) => void
@@ -13,10 +9,6 @@ export function ensureDocumentStyles(targetDocument: Document = document) {
     && Array.isArray(targetDocument.adoptedStyleSheets)
 
   if (canAdoptStyleSheet) {
-    if (!targetDocument.adoptedStyleSheets.includes(appStylesheet)) {
-      targetDocument.adoptedStyleSheets = [...targetDocument.adoptedStyleSheets, appStylesheet]
-    }
-
     globalStyleRefresh.__liteWikiRefreshAdoptedStyleSheet ??= (stylesheet: CSSStyleSheet) => {
       if (!document.adoptedStyleSheets.includes(stylesheet)) {
         return
@@ -42,7 +34,7 @@ export function ensureDocumentStyles(targetDocument: Document = document) {
 }
 
 export function getDocumentStylesText(): string {
-  return LiteWiki.getText(appStylesPath) ?? ''
+  return ''
 }
 
 function getDocumentHead(targetDocument: Document): HTMLHeadElement {

@@ -1,0 +1,15 @@
+@layer components {
+  @scope (.lw-layout) {
+    :scope {
+      width: 100vw;
+      height: 100%;
+      display: flex;
+    }
+    .lw-sidebar-container {
+      min-width: 270px;
+    }
+    .lw-content {
+      flex: 1;
+    }
+  }
+}

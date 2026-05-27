@@ -1,7 +1,16 @@
 @layer reset, base, components;
-@import "modern-normalize/modern-normalize.css" layer(reset);
+@import "open-props/normalize" layer(reset);
+@import "open-props/style" layer(base);
 @layer base {
   :root {
     color-scheme: light dark;
+  }
+
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
   }
 }

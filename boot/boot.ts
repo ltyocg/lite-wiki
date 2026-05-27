@@ -131,10 +131,10 @@ function renderBootstrapError(error: unknown) {
   pre.style.fontFamily = 'ui-monospace, SFMono-Regular, Consolas, monospace'
   pre.textContent = formatError(error)
   document.body.appendChild(pre)
-}
 
-function formatError(error: unknown): string {
-  return String(error instanceof Error ? error.stack ?? error.message : error)
+  function formatError(error: unknown): string {
+    return String(error instanceof Error ? error.stack ?? error.message : error)
+  }
 }
 
 function mainStyle(componentUrls: Record<string, string>) {
