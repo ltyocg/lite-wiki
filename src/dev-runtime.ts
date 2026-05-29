@@ -11,6 +11,7 @@ const componentTypes = new Map<string, string>([
 const sourceModules = import.meta.glob(
   [
     './**/*.{css,json,ts,tsx,txt}',
+    '!./**/*.module.css',
     '!./dev-runtime.ts',
     '!./env.d.ts',
   ],

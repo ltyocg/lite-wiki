@@ -1,10 +1,20 @@
 import {CodeEditor} from '$:/core/code-editor.tsx'
+import {addAdoptStyleSheet} from '$:/core/style-registry.ts'
 import useColorScheme, {type ColorScheme} from '$:/core/ui/hooks/useColorScheme.ts'
 import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
 import {countCharacters, createInitialDraftBody, getContentTypeLabel, getContentTypeOptions, getEditorPlaceholder, getEntityIcon, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
 import {createComponentPath, createDocumentPath, type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
 import {createDraftDocumentId, createInitialWorkspace, persistWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
-import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentContentType, LiteWikiUserComponentEntity, WorkspaceAppProps} from '$:/features/wiki/types.ts'
+import type {
+  EditorState,
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiEntity,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity,
+  WorkspaceAppProps
+} from '$:/features/wiki/types.ts'
 import {Collapsible} from '@ark-ui/react/collapsible'
 import {Field} from '@ark-ui/react/field'
 import {ScrollArea} from '@ark-ui/react/scroll-area'
@@ -12,9 +22,10 @@ import {Tabs} from '@ark-ui/react/tabs'
 import {clsx} from 'clsx'
 import {type ChangeEvent, type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState} from 'react'
 import {useTranslation} from 'react-i18next'
-import stylesheet from './layout.css' with {type: 'css'}
+import sharedStylesheet from './layout-shared.css' with {type: 'css'}
+import styles from './layout.module.css'
 
-document.adoptedStyleSheets.push(stylesheet)
+addAdoptStyleSheet(sharedStylesheet)
 
 export default function RootLayout({components, seeds, site}: WorkspaceAppProps) {
   const {t, i18n} = useTranslation()
@@ -29,7 +40,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     const initialEntity = findEntityByPath(
       initialWorkspace.activeEntityPath,
       initialWorkspace.documents,
-      initialWorkspace.userComponents,
+      initialWorkspace.userComponents
     ) ?? initialWorkspace.documents[0] ?? initialWorkspace.userComponents[0] ?? null
 
     return initialEntity
@@ -37,7 +48,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       : createNewEditorState({
         id: createDraftDocumentId(initialWorkspace.documents, initialWorkspace.userComponents),
         kind: 'document',
-        t,
+        t
       })
   })
   const deferredSearchQuery = useDeferredValue(searchQuery)
@@ -55,11 +66,11 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   const isDirty = isEditorDirty(editorState, activeEntity)
   const previewWorkspace = useMemo(
     () => buildPreviewWorkspace(documents, userComponents, editorState, t),
-    [documents, editorState, t, userComponents],
+    [documents, editorState, t, userComponents]
   )
   const knownDocumentPaths = useMemo(
     () => new Set<LiteWikiDocumentPath>(previewWorkspace.documents.map((document) => document.path)),
-    [previewWorkspace.documents],
+    [previewWorkspace.documents]
   )
   const openEntities = useMemo(
     () => openEntityPaths
@@ -69,7 +80,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           : entityMap.get(path) ?? null
       ))
       .filter((entity): entity is LiteWikiEntity => entity !== null),
-    [editorState, entityMap, openEntityPaths, t],
+    [editorState, entityMap, openEntityPaths, t]
   )
 
   const documentCountLabel = t('documentCount', {count: documents.length})
@@ -78,7 +89,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   const characterCountLabel = t('characterCount', {count: countCharacters(editorState.source)})
   const dateFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
     dateStyle: 'medium',
-    timeStyle: 'short',
+    timeStyle: 'short'
   })
   const currentTitle = normalizeTitle(editorState.title) || t('untitledEntry')
   const currentEntityKindLabel = editorState.kind === 'component' ? t('entityKindComponent') : t('entityKindDocument')
@@ -89,14 +100,14 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   const pageIcon = getEntityIcon(activeEntity ?? {
     kind: editorState.kind,
     system: false,
-    title: currentTitle,
+    title: currentTitle
   })
   const pageMetaItems = [
     currentEntityKindLabel,
     getContentTypeLabel(t, editorState.contentType),
     editorState.path,
     currentEntitySourceLabel,
-    characterCountLabel,
+    characterCountLabel
   ]
 
   useEffect(() => {
@@ -112,7 +123,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         const nextDraft = createNewEditorState({
           id: createDraftDocumentId(documents, userComponents),
           kind: 'document',
-          t,
+          t
         })
         setEditorState(nextDraft)
         setActiveEntityPath(nextDraft.path)
@@ -133,7 +144,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     ))
   }, [activeEntityPath, documents, editorState.mode, editorState.originalPath, editorState.path, entityMap, t, userComponents])
 
-  const createDocument = (options?: {id?: string; title?: string}) => {
+  const createDocument = (options?: { id?: string; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
     const id = options?.id ?? createDraftDocumentId(documents, userComponents)
@@ -141,7 +152,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       id,
       kind: 'document',
       title: options?.title,
-      t,
+      t
     })
     setEditorState(nextEditorState)
     setActiveEntityPath(nextEditorState.path)
@@ -154,7 +165,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     const nextEditorState = createNewEditorState({
       id: createDraftDocumentId(documents, userComponents),
       kind: 'component',
-      t,
+      t
     })
     setEditorState(nextEditorState)
     setActiveEntityPath(nextEditorState.path)
@@ -175,7 +186,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     if (missingDocumentReference) {
       createDocument({
         id: missingDocumentReference.id,
-        title: missingDocumentReference.id,
+        title: missingDocumentReference.id
       })
     }
   }
@@ -195,7 +206,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         source: editorState.source,
         ...(activeEntity?.system ? {system: true} : {}),
         title,
-        updatedAt: now,
+        updatedAt: now
       }
       const nextDocuments = editorState.mode === 'new'
         ? [nextDocument, ...documents]
@@ -203,7 +214,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
 
       persistWorkspace(site.storageKey, {
         documents: nextDocuments,
-        userComponents,
+        userComponents
       })
       setDocuments(nextDocuments)
       setActiveEntityPath(nextDocument.path)
@@ -222,7 +233,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       source: editorState.source,
       ...(activeEntity?.system ? {system: true} : {}),
       title,
-      updatedAt: now,
+      updatedAt: now
     }
     const nextUserComponents = editorState.mode === 'new'
       ? [nextComponent, ...userComponents]
@@ -230,7 +241,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
 
     persistWorkspace(site.storageKey, {
       documents,
-      userComponents: nextUserComponents,
+      userComponents: nextUserComponents
     })
     setUserComponents(nextUserComponents)
     setActiveEntityPath(nextComponent.path)
@@ -274,7 +285,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
 
     persistWorkspace(site.storageKey, {
       documents: nextDocuments,
-      userComponents: nextUserComponents,
+      userComponents: nextUserComponents
     })
     setDocuments(nextDocuments)
     setUserComponents(nextUserComponents)
@@ -283,34 +294,34 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   }
 
   return (
-    <main className="lw-shell">
-      <aside className="lw-sidebar">
-        <div className="lw-sidebar__header">
-          <div className="lw-sidebar__brand">
-            <span className="lw-sidebar__brand-mark">L</span>
-            <div className="lw-sidebar__brand-copy">
-              <p className="lw-eyebrow">{t('workspaceProjectLabel')}</p>
-              <h1 className="lw-sidebar__title">{site.title}</h1>
+    <main className={styles.shell}>
+      <aside className={styles.sidebar}>
+        <div className={styles.sidebarHeader}>
+          <div className={styles.sidebarBrand}>
+            <span className={styles.sidebarBrandMark}>L</span>
+            <div className={styles.sidebarBrandCopy}>
+              <p className={styles.eyebrow}>{t('workspaceProjectLabel')}</p>
+              <h1 className={styles.sidebarTitle}>{site.title}</h1>
             </div>
           </div>
-          <button type="button" className="lw-primary-button" onClick={() => createDocument()}>
+          <button type="button" className={styles.primaryButton} onClick={() => createDocument()}>
             {t('newEntry')}
           </button>
-          <button type="button" className="lw-ghost-button" onClick={createComponent}>
+          <button type="button" className={styles.ghostButton} onClick={createComponent}>
             {t('newComponent')}
           </button>
         </div>
 
-        <div className="lw-sidebar__summary">
+        <div className={styles.sidebarSummary}>
           <span>{documentCountLabel}</span>
           <span>{componentCountLabel}</span>
         </div>
 
-        <Field.Root className="lw-field lw-sidebar__search">
-          <Field.Label className="lw-field__label">{t('searchEntries')}</Field.Label>
-          <div className="lw-search-shell">
+        <Field.Root className={clsx(styles.field, styles.sidebarSearch)}>
+          <Field.Label className={styles.fieldLabel}>{t('searchEntries')}</Field.Label>
+          <div className={styles.searchShell}>
             <Field.Input
-              className="lw-input"
+              className={styles.input}
               value={searchQuery}
               placeholder={t('searchPlaceholder')}
               onChange={(event) => {
@@ -320,7 +331,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             />
             {searchQuery
               ? (
-                <button type="button" className="lw-ghost-button" onClick={() => setSearchQuery('')}>
+                <button type="button" className={styles.ghostButton} onClick={() => setSearchQuery('')}>
                   {t('clearSearch')}
                 </button>
               )
@@ -328,9 +339,9 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           </div>
         </Field.Root>
 
-        <ScrollArea.Root className="lw-scroll-area">
-          <ScrollArea.Viewport className="lw-scroll-area__viewport">
-            <ScrollArea.Content className="lw-scroll-area__content">
+        <ScrollArea.Root className={styles.scrollArea}>
+          <ScrollArea.Viewport className={styles.scrollAreaViewport}>
+            <ScrollArea.Content className={styles.scrollAreaContent}>
               <SidebarSection
                 count={filteredDocuments.length}
                 defaultOpen={true}
@@ -360,50 +371,50 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               </SidebarSection>
             </ScrollArea.Content>
           </ScrollArea.Viewport>
-          <ScrollArea.Scrollbar className="lw-scrollbar" orientation="vertical">
-            <ScrollArea.Thumb className="lw-scrollbar__thumb"/>
+          <ScrollArea.Scrollbar className={styles.scrollbar} orientation="vertical">
+            <ScrollArea.Thumb className={styles.scrollbarThumb}/>
           </ScrollArea.Scrollbar>
         </ScrollArea.Root>
 
-        <div className="lw-sidebar__footer">
+        <div className={styles.sidebarFooter}>
           <span>{openEntryCountLabel}</span>
           <span>{t('modeSingleHtmlLocalDrafts')}</span>
         </div>
       </aside>
 
-      <section className="lw-workspace">
-        <header className="lw-topbar">
-          <div className="lw-breadcrumbs">
-            <span className="lw-breadcrumb">{site.title}</span>
-            <span className="lw-breadcrumbs__separator">/</span>
-            <span className="lw-breadcrumb">{currentEntityKindLabel}</span>
-            <span className="lw-breadcrumbs__separator">/</span>
-            <span className="lw-breadcrumb lw-breadcrumb--current">{currentTitle}</span>
+      <section className={styles.workspace}>
+        <header className={styles.topbar}>
+          <div className={styles.breadcrumbs}>
+            <span className={styles.breadcrumb}>{site.title}</span>
+            <span className={styles.breadcrumbSeparator}>/</span>
+            <span className={styles.breadcrumb}>{currentEntityKindLabel}</span>
+            <span className={styles.breadcrumbSeparator}>/</span>
+            <span className={clsx(styles.breadcrumb, styles.breadcrumbCurrent)}>{currentTitle}</span>
           </div>
 
-          <div className="lw-topbar__actions">
-            <span className={clsx('lw-status-pill', isDirty ? 'is-dirty' : 'is-clean')}>
+          <div className={styles.topbarActions}>
+            <span className={clsx(styles.statusPill, isDirty ? styles.isDirty : styles.isClean)}>
               {isDirty ? t('workspaceDirty') : t('workspaceReady')}
             </span>
-            <button type="button" className="lw-ghost-button" onClick={cancelEditing}>
+            <button type="button" className={styles.ghostButton} onClick={cancelEditing}>
               {t('cancel')}
             </button>
-            <button type="button" className="lw-ghost-button lw-ghost-button--danger" onClick={deleteEntity}>
+            <button type="button" className={clsx(styles.ghostButton, styles.ghostButtonDanger)} onClick={deleteEntity}>
               {t('delete')}
             </button>
-            <button type="button" className="lw-primary-button" onClick={saveEntity}>
+            <button type="button" className={styles.primaryButton} onClick={saveEntity}>
               {t('save')}
             </button>
           </div>
         </header>
 
-        <div className="lw-workspace__body">
-          <div className="lw-page-column">
-            <div className="lw-page-canvas">
-              <div className="lw-page-hero">
-                <div className="lw-page-icon">{pageIcon}</div>
-                <div className="lw-page-hero__copy">
-                  <p className="lw-eyebrow">
+        <div className={styles.workspaceBody}>
+          <div className={styles.pageColumn}>
+            <div className={styles.pageCanvas}>
+              <div className={styles.pageHero}>
+                <div className={styles.pageIcon}>{pageIcon}</div>
+                <div className={styles.pageHeroCopy}>
+                  <p className={styles.eyebrow}>
                     {editorState.mode === 'new'
                       ? editorState.kind === 'component'
                         ? t('editorNewComponent')
@@ -412,40 +423,40 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         ? t('editorEditComponent')
                         : t('editorEditEntry')}
                   </p>
-                  <Field.Root className="lw-title-field">
-                    <Field.Label className="lw-visually-hidden">{t('titleLabel')}</Field.Label>
+                  <Field.Root className={styles.titleField}>
+                    <Field.Label className={styles.visuallyHidden}>{t('titleLabel')}</Field.Label>
                     <Field.Input
-                      className="lw-page-title-input"
+                      className={styles.pageTitleInput}
                       value={editorState.title}
                       placeholder={t('titlePlaceholder')}
                       onChange={(event) => setEditorState({
                         ...editorState,
-                        title: event.currentTarget.value,
+                        title: event.currentTarget.value
                       })}
                     />
                   </Field.Root>
                 </div>
               </div>
 
-              <div className="lw-meta-pills">
+              <div className={styles.metaPills}>
                 {pageMetaItems.map((item) => (
-                  <span key={item} className="lw-meta-pill">{item}</span>
+                  <span key={item} className={styles.metaPill}>{item}</span>
                 ))}
-                <span className={clsx('lw-meta-pill', isDirty ? 'is-dirty' : 'is-clean')}>
+                <span className={clsx(styles.metaPill, isDirty ? styles.isDirty : styles.isClean)}>
                   {isDirty ? t('workspaceDirty') : t('workspaceReady')}
                 </span>
               </div>
 
-              <div className="lw-editor-shell">
-                <div className="lw-editor-shell__header">
+              <div className={styles.editorShell}>
+                <div className={styles.editorShellHeader}>
                   <div>
-                    <p className="lw-eyebrow">{t('pageContent')}</p>
-                    <h2 className="lw-section-title">{currentTitle}</h2>
+                    <p className={styles.eyebrow}>{t('pageContent')}</p>
+                    <h2 className={styles.sectionTitle}>{currentTitle}</h2>
                   </div>
-                  <span className="lw-editor-shell__meta">{currentMetaLabel}</span>
+                  <span className={styles.editorShellMeta}>{currentMetaLabel}</span>
                 </div>
 
-                <div className="lw-editor-frame">
+                <div className={styles.editorFrame}>
                   <CodeEditor
                     ariaLabel={t('entryEditorAriaLabel')}
                     contentType={editorState.contentType}
@@ -454,7 +465,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                     value={editorState.source}
                     onChange={(value) => setEditorState({
                       ...editorState,
-                      source: value,
+                      source: value
                     })}
                   />
                 </div>
@@ -462,33 +473,33 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             </div>
           </div>
 
-          <aside className="lw-side-panel">
-            <Tabs.Root className="lw-side-tabs" defaultValue="info">
-              <Tabs.List className="lw-side-tabs__list">
-                <Tabs.Trigger className="lw-side-tabs__trigger" value="info">
+          <aside className={styles.sidePanel}>
+            <Tabs.Root className={styles.sideTabs} defaultValue="info">
+              <Tabs.List className={styles.sideTabsList}>
+                <Tabs.Trigger className={styles.sideTabsTrigger} value="info">
                   {t('pageInfo')}
                 </Tabs.Trigger>
-                <Tabs.Trigger className="lw-side-tabs__trigger" value="preview">
+                <Tabs.Trigger className={styles.sideTabsTrigger} value="preview">
                   {t('pagePreview')}
                 </Tabs.Trigger>
-                <Tabs.Indicator className="lw-side-tabs__indicator"/>
+                <Tabs.Indicator className={styles.sideTabsIndicator}/>
               </Tabs.List>
 
-              <Tabs.Content className="lw-side-tabs__content" value="info">
-                <ScrollArea.Root className="lw-side-scroll">
-                  <ScrollArea.Viewport className="lw-side-scroll__viewport">
-                    <ScrollArea.Content className="lw-side-scroll__content">
-                      <section className="lw-side-section">
-                        <p className="lw-side-section__label">{t('pageSettings')}</p>
-                        <div className="lw-side-stack">
-                          <Field.Root className="lw-field">
-                            <Field.Label className="lw-field__label">{t('contentTypeLabel')}</Field.Label>
+              <Tabs.Content className={styles.sideTabsContent} value="info">
+                <ScrollArea.Root className={styles.sideScroll}>
+                  <ScrollArea.Viewport className={styles.sideScrollViewport}>
+                    <ScrollArea.Content className={styles.sideScrollContent}>
+                      <section className={styles.sideSection}>
+                        <p className={styles.sideSectionLabel}>{t('pageSettings')}</p>
+                        <div className={styles.sideStack}>
+                          <Field.Root className={styles.field}>
+                            <Field.Label className={styles.fieldLabel}>{t('contentTypeLabel')}</Field.Label>
                             <Field.Select
-                              className="lw-select"
+                              className={styles.select}
                               value={editorState.contentType}
                               onChange={(event: ChangeEvent<HTMLSelectElement>) => setEditorState({
                                 ...editorState,
-                                contentType: event.currentTarget.value as EditorState['contentType'],
+                                contentType: event.currentTarget.value as EditorState['contentType']
                               })}
                             >
                               {getContentTypeOptions(editorState).map((option) => (
@@ -501,16 +512,16 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         </div>
                       </section>
 
-                      <section className="lw-side-section">
-                        <p className="lw-side-section__label">{t('workspacePreferences')}</p>
-                        <div className="lw-side-stack">
-                          <Field.Root className="lw-field">
-                            <Field.Label className="lw-field__label">{t('themeLabel')}</Field.Label>
+                      <section className={styles.sideSection}>
+                        <p className={styles.sideSectionLabel}>{t('workspacePreferences')}</p>
+                        <div className={styles.sideStack}>
+                          <Field.Root className={styles.field}>
+                            <Field.Label className={styles.fieldLabel}>{t('themeLabel')}</Field.Label>
                             <Field.Select
-                              className="lw-select"
+                              className={styles.select}
                               value={userColorScheme.value ?? 'system'}
                               onChange={({currentTarget}) => userColorScheme.set(
-                                currentTarget.value === 'system' ? undefined : currentTarget.value as ColorScheme,
+                                currentTarget.value === 'system' ? undefined : currentTarget.value as ColorScheme
                               )}
                             >
                               <option value="system">{t('themeOptionSystem')}</option>
@@ -519,10 +530,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                             </Field.Select>
                           </Field.Root>
 
-                          <Field.Root className="lw-field">
-                            <Field.Label className="lw-field__label">{t('languageLabel')}</Field.Label>
+                          <Field.Root className={styles.field}>
+                            <Field.Label className={styles.fieldLabel}>{t('languageLabel')}</Field.Label>
                             <Field.Select
-                              className="lw-select"
+                              className={styles.select}
                               value={i18n.resolvedLanguage ?? i18n.language}
                               onChange={(event: ChangeEvent<HTMLSelectElement>) => void i18n.changeLanguage(event.currentTarget.value)}
                             >
@@ -533,8 +544,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         </div>
                       </section>
 
-                      <section className="lw-side-section">
-                        <p className="lw-side-section__label">{t('openPages')}</p>
+                      <section className={styles.sideSection}>
+                        <p className={styles.sideSectionLabel}>{t('openPages')}</p>
                         <OpenPageList
                           activeEntityPath={activeEntityPath}
                           entities={openEntities}
@@ -543,35 +554,35 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         />
                       </section>
 
-                      <section className="lw-side-section">
-                        <p className="lw-side-section__label">{t('pageInfo')}</p>
-                        <div className="lw-side-note">{editorState.path}</div>
-                        <div className="lw-side-note">{currentEntityKindLabel}</div>
-                        <div className="lw-side-note">{currentEntitySourceLabel}</div>
-                        <div className="lw-side-note">
+                      <section className={styles.sideSection}>
+                        <p className={styles.sideSectionLabel}>{t('pageInfo')}</p>
+                        <div className={styles.sideNote}>{editorState.path}</div>
+                        <div className={styles.sideNote}>{currentEntityKindLabel}</div>
+                        <div className={styles.sideNote}>{currentEntitySourceLabel}</div>
+                        <div className={styles.sideNote}>
                           {activeEntity
                             ? t('createdAt', {value: dateFormatter.format(new Date(activeEntity.createdAt))})
                             : t('editorDraftSavedLocally')}
                         </div>
-                        <div className="lw-side-note">{currentMetaLabel}</div>
-                        <div className="lw-side-note">{characterCountLabel}</div>
+                        <div className={styles.sideNote}>{currentMetaLabel}</div>
+                        <div className={styles.sideNote}>{characterCountLabel}</div>
                       </section>
                     </ScrollArea.Content>
                   </ScrollArea.Viewport>
-                  <ScrollArea.Scrollbar className="lw-scrollbar" orientation="vertical">
-                    <ScrollArea.Thumb className="lw-scrollbar__thumb"/>
+                  <ScrollArea.Scrollbar className={styles.scrollbar} orientation="vertical">
+                    <ScrollArea.Thumb className={styles.scrollbarThumb}/>
                   </ScrollArea.Scrollbar>
                 </ScrollArea.Root>
               </Tabs.Content>
 
-              <Tabs.Content className="lw-side-tabs__content" value="preview">
-                <ScrollArea.Root className="lw-side-scroll">
-                  <ScrollArea.Viewport className="lw-side-scroll__viewport">
-                    <ScrollArea.Content className="lw-side-scroll__content">
-                      <div className="lw-side-section">
-                        <p className="lw-side-section__label">{t('artifactPreview')}</p>
+              <Tabs.Content className={styles.sideTabsContent} value="preview">
+                <ScrollArea.Root className={styles.sideScroll}>
+                  <ScrollArea.Viewport className={styles.sideScrollViewport}>
+                    <ScrollArea.Content className={styles.sideScrollContent}>
+                      <div className={styles.sideSection}>
+                        <p className={styles.sideSectionLabel}>{t('artifactPreview')}</p>
                       </div>
-                      <div className="lw-preview-surface">
+                      <div className={styles.previewSurface} data-lite-wiki-preview-surface="">
                         <DocumentRenderer
                           entity={previewWorkspace.activeEntity}
                           knownDocumentPaths={knownDocumentPaths}
@@ -581,8 +592,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                       </div>
                     </ScrollArea.Content>
                   </ScrollArea.Viewport>
-                  <ScrollArea.Scrollbar className="lw-scrollbar" orientation="vertical">
-                    <ScrollArea.Thumb className="lw-scrollbar__thumb"/>
+                  <ScrollArea.Scrollbar className={styles.scrollbar} orientation="vertical">
+                    <ScrollArea.Thumb className={styles.scrollbarThumb}/>
                   </ScrollArea.Scrollbar>
                 </ScrollArea.Root>
               </Tabs.Content>
@@ -601,17 +612,17 @@ function SidebarSection({children, count, defaultOpen, title}: {
   title: string
 }) {
   return (
-    <Collapsible.Root className="lw-sidebar-section" defaultOpen={defaultOpen}>
-      <Collapsible.Trigger className="lw-sidebar-section__trigger">
+    <Collapsible.Root className={styles.sidebarSection} defaultOpen={defaultOpen}>
+      <Collapsible.Trigger className={styles.sidebarSectionTrigger}>
         <div>
           <h3>{title}</h3>
           <p>{count}</p>
         </div>
-        <Collapsible.Indicator className="lw-sidebar-section__indicator">
+        <Collapsible.Indicator className={styles.sidebarSectionIndicator}>
           ▾
         </Collapsible.Indicator>
       </Collapsible.Trigger>
-      <Collapsible.Content className="lw-sidebar-section__content">
+      <Collapsible.Content className={styles.sidebarSectionContent}>
         {children}
       </Collapsible.Content>
     </Collapsible.Root>
@@ -626,20 +637,20 @@ function EntityList({activeEntityPath, emptyLabel, entities, onOpenEntity, t}: {
   t: ReturnType<typeof useTranslation>['t']
 }) {
   if (entities.length === 0) {
-    return <p className="lw-empty-copy">{emptyLabel}</p>
+    return <p className={styles.emptyCopy}>{emptyLabel}</p>
   }
 
   return (
-    <div className="lw-document-list">
+    <div className={styles.documentList}>
       {entities.map((entity) => (
         <button
           key={entity.path}
           type="button"
-          className={clsx('lw-document-list__item', activeEntityPath === entity.path && 'is-active')}
+          className={clsx(styles.documentListItem, activeEntityPath === entity.path && styles.isActive)}
           onClick={() => onOpenEntity(entity.path)}
         >
-          <span className="lw-document-list__icon">{getEntityIcon(entity)}</span>
-          <span className="lw-document-list__body">
+          <span className={styles.documentListIcon}>{getEntityIcon(entity)}</span>
+          <span className={styles.documentListBody}>
             <strong>{entity.title}</strong>
             <small>{entity.system ? t('seedEntity') : entity.path}</small>
           </span>
@@ -656,20 +667,20 @@ function OpenPageList({activeEntityPath, entities, onOpenEntity, t}: {
   t: ReturnType<typeof useTranslation>['t']
 }) {
   if (entities.length === 0) {
-    return <p className="lw-empty-copy">{t('noOpenPages')}</p>
+    return <p className={styles.emptyCopy}>{t('noOpenPages')}</p>
   }
 
   return (
-    <div className="lw-open-pages">
+    <div className={styles.openPages}>
       {entities.map((entity) => (
         <button
           key={entity.path}
           type="button"
-          className={clsx('lw-open-pages__item', activeEntityPath === entity.path && 'is-active')}
+          className={clsx(styles.openPagesItem, activeEntityPath === entity.path && styles.isActive)}
           onClick={() => onOpenEntity(entity.path)}
         >
-          <span className="lw-open-pages__icon">{getEntityIcon(entity)}</span>
-          <span className="lw-open-pages__label">{entity.title}</span>
+          <span className={styles.openPagesIcon}>{getEntityIcon(entity)}</span>
+          <span className={styles.openPagesLabel}>{entity.title}</span>
         </button>
       ))}
     </div>
@@ -686,7 +697,7 @@ function buildEditorState(entity: LiteWikiEntity): EditorState {
     parent: entity.parent,
     path: entity.path,
     source: entity.source,
-    title: entity.title,
+    title: entity.title
   }
 }
 
@@ -700,7 +711,7 @@ function createNewEditorState(options: {
     options.title
     ?? (options.kind === 'component'
       ? suggestUntitledComponentTitle(options.t)
-      : suggestUntitledTitle(options.t)),
+      : suggestUntitledTitle(options.t))
   ) || options.t('untitledEntry')
 
   return {
@@ -714,7 +725,7 @@ function createNewEditorState(options: {
     source: options.kind === 'component'
       ? createInitialComponentSource(title)
       : createInitialDraftBody(title, options.t),
-    title,
+    title
   }
 }
 
@@ -722,7 +733,7 @@ function buildPreviewWorkspace(
   documents: LiteWikiDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   editorState: EditorState,
-  t: ReturnType<typeof useTranslation>['t'],
+  t: ReturnType<typeof useTranslation>['t']
 ): {
   activeEntity: LiteWikiEntity
   documents: LiteWikiDocument[]
@@ -734,14 +745,14 @@ function buildPreviewWorkspace(
     return {
       activeEntity,
       documents: upsertEntity(documents, activeEntity),
-      userComponents,
+      userComponents
     }
   }
 
   return {
     activeEntity,
     documents,
-    userComponents: upsertEntity(userComponents, activeEntity),
+    userComponents: upsertEntity(userComponents, activeEntity)
   }
 }
 
@@ -759,7 +770,7 @@ function buildEditorPreviewEntity(editorState: EditorState, t: ReturnType<typeof
       path: editorState.path as LiteWikiDocumentPath,
       source: editorState.source,
       title,
-      updatedAt: now,
+      updatedAt: now
     }
   }
 
@@ -772,7 +783,7 @@ function buildEditorPreviewEntity(editorState: EditorState, t: ReturnType<typeof
     path: editorState.path as LiteWikiUserComponentEntity['path'],
     source: editorState.source,
     title,
-    updatedAt: now,
+    updatedAt: now
   }
 }
 
@@ -789,7 +800,7 @@ function createInitialComponentSource(title: string): string {
     '      <span className="lw-demo-button__arrow">→</span>',
     '    </button>',
     '  )',
-    '}',
+    '}'
   ].join('\n')
 }
 
@@ -843,7 +854,7 @@ function prependUniquePath(paths: LiteWikiEntityPath[], path: LiteWikiEntityPath
 function findEntityByPath(
   path: LiteWikiEntityPath | null,
   documents: LiteWikiDocument[],
-  userComponents: LiteWikiUserComponentEntity[],
+  userComponents: LiteWikiUserComponentEntity[]
 ): LiteWikiEntity | null {
   if (!path) return null
   return documents.find((document) => document.path === path)
