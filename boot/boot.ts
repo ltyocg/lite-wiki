@@ -140,9 +140,10 @@ function renderBootstrapError(error: unknown) {
 function mainStyle(componentUrls: Record<string, string>) {
   const entryUrl = componentUrls['$:/main.css']
   if (!entryUrl) return
-  const style = document.createElement('style')
-  style.textContent = entryUrl
-  document.head.appendChild(style)
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = entryUrl
+  document.head.appendChild(link)
 }
 
 function main(componentUrls: Record<string, string>) {

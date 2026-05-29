@@ -1,240 +1,295 @@
 # LiteWiki 功能规格文档
 
-## 1. 项目概述
+## 1. 文档目的
 
-LiteWiki 是一个**单文件 Wiki/文档系统**，灵感源自 TiddlyWiki5。所有应用代码、文档数据、编辑器、预览引擎以及共享样式资源均打包至一个独立的 `lite-wiki.html` 文件中，无需服务器即可在浏览器中直接运行。用户编辑的文档内容通过
-`localStorage` 在本地持久化。
+本文档基于当前仓库实现更新，用于描述 LiteWiki 现阶段已经落地的功能、运行边界和技术结构。文档以 `src/`、`boot/`、`scripts/` 下的实际代码为准，不再保留未实现的目标态描述。
 
-### 1.1 核心理念
+## 2. 项目概述
 
-- **自包含**：单个 HTML 文件即完整的 Wiki 系统
-- **离线可用**：所有编译与渲染均在浏览器内完成
-- **实时预览**：编辑内容即时编译并呈现
-- **多格式支持**：Markdown、MDX、JSX、HTML、纯文本
+LiteWiki 是一个面向浏览器本地运行的单文件 Wiki/文档系统。生产构建会把应用代码、运行时模块、依赖模块和静态资源打包进一个 `dist/lite-wiki.html`，用户可直接打开该 HTML 使用。文档内容保存在浏览器 `localStorage`，不依赖服务端。
 
-### 1.2 运行形态
+### 2.1 核心特性
 
-| 形态   | 入口           | 说明                                 |
-|------|--------------|------------------------------------|
-| 开发模式 | `pnpm dev`   | Vite 开发服务器，支持 HMR、自动重载、错误覆盖层       |
-| 生产构建 | `pnpm build` | 输出 `dist/lite-wiki.html`，可直接用浏览器打开 |
+- 单 HTML 交付，构建产物可离线打开。
+- 以文档工作区的方式组织内容，支持创建、编辑、删除、搜索和打开多个页面。
+- Markdown、MDX、JSX、HTML、纯文本都在浏览器内预览。
+- 预置文档来自 `src/data/wiki.json`，并在启动时额外生成一篇“运行时索引”文档。
+- UI 文案支持简体中文和英文。
 
----
+### 2.2 运行形态
 
-## 2. 功能列表
+| 形态 | 入口 | 当前行为 |
+|------|------|----------|
+| 开发模式 | `pnpm dev` | 启动 Vite 开发服务器，`#lite-wiki/runtime` 指向 `src/dev-runtime.ts` |
+| 生产构建 | `pnpm build` | 先执行 `pnpm typecheck`，再生成 `dist/lite-wiki.html` |
+| 本地预览 | `pnpm preview` | 启动 Node 静态服务器，默认地址为 `http://127.0.0.1:4173/lite-wiki.html` |
 
-### 2.1 文档管理（CRUD）
+## 3. 当前功能规格
 
-| 功能    | 说明                         |
-|-------|----------------------------|
-| 创建文档  | 点击"新建条目"按钮，填写标题和内容         |
-| 阅读文档  | 左侧边栏展示文档列表，点击即可查看          |
-| 编辑文档  | 在 CodeMirror 编辑器中修改内容，实时预览 |
-| 删除文档  | 点击"删除"按钮确认后移除文档            |
-| 搜索文档  | 顶部搜索框支持按标题实时过滤             |
-| 标题唯一性 | 重名时自动追加数字后缀                |
+### 3.1 文档工作区
 
-### 2.2 多内容类型
+当前界面由三部分组成：
 
-| 内容类型     | Content-Type    | 说明                             |
-|----------|-----------------|--------------------------------|
-| Markdown | `text/markdown` | 支持 GFM 扩展语法（表格、任务列表、删除线等）      |
-| MDX      | `text/mdx`      | JSX + Markdown 混写，可使用表达式和组件    |
-| JSX      | `text/jsx`      | 完整 React 组件，需 `export default` |
-| HTML     | `text/html`     | 在沙盒 iframe 中独立渲染               |
-| 纯文本      | `text/plain`    | 无格式纯文本显示                       |
+- 左侧侧栏：项目标题、新建按钮、搜索框、最近更新列表、全部条目列表。
+- 中央工作区：当前页面标题、元信息、内容编辑器。
+- 右侧侧栏：`页面信息` 与 `页面预览` 两个标签页。
 
-### 2.3 浏览器内实时编译
+页面不是“编辑器与预览并排双栏”，而是“中央编辑 + 右侧标签页切换”的结构。
 
-- **Markdown/MDX**：通过 `@mdx-js/mdx`（WebAssembly）编译为 ESM 模块
-- **JSX**：通过 `sucrase` 在浏览器内转译为 JavaScript
-- **HTML**：在沙盒 `<iframe>` 中渲染，隔离样式与脚本
-- **纯文本**：直接展示，无需编译
+### 3.2 文档管理
 
-### 2.4 内置编辑器
+| 功能 | 当前行为 |
+|------|----------|
+| 新建文档 | 点击“新建条目”后进入草稿模式，默认内容类型为 `text/mdx` |
+| 打开文档 | 可从左侧列表或正文内部链接打开文档 |
+| 保存文档 | 显式点击“保存”后写入 `localStorage` |
+| 取消编辑 | 编辑已有文档时恢复到最近一次保存内容；新建草稿时返回上一个已打开页面 |
+| 删除文档 | 仅对已存在文档生效，删除前弹出确认框 |
+| 搜索文档 | 按标题和正文做不区分大小写的即时过滤 |
+| 标题去重 | 保存时如果标题重复，会自动追加 ` 2`、` 3` 等后缀 |
 
-- 基于 **CodeMirror 6**，支持：
-    - 根据内容类型自动切换语法高亮（Markdown / JSX / HTML）
-    - 代码补全与提示
-    - 暗色 / 亮色主题跟随系统或手动切换
-    - 按内容类型变化的 placeholder 提示文本
+补充说明：
 
-### 2.5 实时预览
+- 系统启动时会把本地草稿和系统预置文档合并，缺失的系统文档会补回。
+- “打开的页面”列表会维护当前工作区已打开的条目集合，新建草稿会以临时项显示。
+- 如果正文中的内部链接指向一个不存在的标题，点击后会直接创建同名草稿。
 
-- 编辑器与预览窗并排显示
-- 内容变更后增量编译并即时刷新预览
-- 编译错误在预览区展示友好提示
-- 编译失败时保留上一次有效渲染内容
+### 3.3 编辑与预览
 
-### 2.6 内联组件（MDX/JSX 可用）
+| 能力 | 当前行为 |
+|------|----------|
+| 编辑器 | 基于 CodeMirror 6，支持自动换行、占位提示和按主题切换暗色样式 |
+| 内容类型切换 | 右侧“页面信息”面板中可切换文档的 `contentType` |
+| 实时预览 | 右侧“页面预览”标签页渲染当前编辑态，不必先保存 |
+| 状态提示 | 顶部和页面元信息都显示“就绪 / 未保存”状态 |
+| 元信息 | 展示内容类型、系统/普通文档、更新时间、创建时间、字符数 |
 
-| 组件           | 说明                                           |
-|--------------|----------------------------------------------|
-| `Callout`    | 彩色告示框，支持 info / success / warn / danger 四种色调 |
-| `StoryLink`  | 显式的文档内部链接按钮                                  |
-| `TwoColumns` | 双列网格布局容器                                     |
+编辑器当前的语言支持是增量实现：
 
-### 2.7 跨文档引用
+- `text/html` 使用 HTML 语言扩展和自动闭合标签。
+- `text/markdown` 与 `text/mdx` 使用 Markdown 扩展。
+- `text/jsx` 与 `text/plain` 当前没有额外语法扩展，只保留基础编辑能力。
 
-- MDX/JSX 文档可通过 `#lite-wiki/docs/<标题>` 路径导入其他文档
-- 导入链路递归解析，自动处理循环依赖
+### 3.4 内容类型与渲染规则
 
-### 2.8 主题系统
+| 内容类型 | 值 | 当前预览方式 |
+|----------|----|--------------|
+| Markdown | `text/markdown` | 通过 `@mdx-js/mdx` 以 `md` 模式编译，并启用 `remark-gfm` |
+| MDX | `text/mdx` | 通过 `@mdx-js/mdx` 编译为程序模块 |
+| JSX | `text/jsx` | 先经过 `sucrase` 转译，再作为 ESM 模块执行 |
+| HTML | `text/html` | 放入带 `sandbox=""` 的 `iframe[srcdoc]` 中独立渲染 |
+| 纯文本 | `text/plain` | 直接以 `<pre>` 展示 |
 
-- 支持**亮色**、**暗色**、**跟随系统**三种模式
-- 通过 `<html data-theme="">` 属性控制，不依赖 localStorage
+JSX 文档还有额外限制：
 
-### 2.9 国际化（i18n）
+- 必须显式包含 `export default`。
+- 当前不支持除 `export default` 之外的其他 `export`。
+- `text/html` 和 `text/plain` 不能作为可导入模块被其他文档引用。
 
-| 语言          | 说明            |
-|-------------|---------------|
-| 简体中文（zh-CN） | 默认语言，fallback |
-| 英文（en）      | 切换后所有 UI 文案变更 |
+### 3.5 文档内链接与模块导入
 
-- 基于 `i18next` + `react-i18next`
-- 自动检测顺序：localStorage 偏好 → 浏览器语言 → 默认 fallback
-- 语言通过 `<html lang="">` 属性控制，不依赖 localStorage
+#### 3.5.1 正文内部链接
 
-### 2.10 样式系统
+- Markdown / MDX / JSX 渲染阶段会替换 `<a>`。
+- 相对链接如 `[运行时说明](运行时说明)` 会被视为内部文档跳转。
+- `https://`、`mailto:`、`tel:` 等链接按外链处理，在新标签页打开。
 
-- 使用项目内置的共享 CSS 资源，不依赖外部样式框架
-- 主应用通过 Constructable Stylesheet 挂载共享样式
-- HTML 预览会把同一份样式同步注入 iframe
-- 亮色、暗色与跟随系统模式共用同一套 CSS 变量
+#### 3.5.2 受控组件导入
 
-### 2.11 预置文档
+MDX / JSX 可导入内置受控组件：
 
-系统内置 7 篇预置文档，作为功能演示和写作指南：
+```mdx
+import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'
+```
+
+当前内置组件如下：
+
+| 组件 | 作用 |
+|------|------|
+| `Callout` | 信息提示块，支持 `info` / `success` / `warn` / `danger` |
+| `StoryLink` | 显式打开指定标题的内部链接按钮 |
+| `TwoColumns` | 双列内容容器 |
+
+#### 3.5.3 跨文档导入
+
+MDX / JSX 可导入其他文档的默认导出：
+
+```jsx
+import Button from '#lite-wiki/docs/Button'
+```
+
+当前规则：
+
+- 导入目标按文档标题解析。
+- 导入链会递归编译。
+- 检测到循环导入时直接报错，不做自动解环。
+- 找不到目标文档时直接报错。
+
+### 3.6 错误处理
+
+Markdown / MDX / JSX 预览有统一的错误反馈能力：
+
+- 编译失败时展示错误标题、错误信息、行列号、片段摘录和提示。
+- 如果之前有一次成功渲染结果，新的编译错误会保留上一版可用预览。
+- 运行时异常同样会显示错误卡片，并尽量保留上一版可用结果。
+
+HTML 和纯文本类型不经过同一套模块编译错误边界。
+
+### 3.7 主题与语言
+
+#### 3.7.1 主题
+
+- 支持 `light`、`dark`、`system` 三种选项。
+- 当前实现通过 `<html data-theme>` 控制页面主题。
+- 用户手动选择主题后只保存在当前页面会话内，刷新后不会恢复。
+- HTML 预览会继承当前页面的 `data-theme` 值，但不会注入应用自己的内容样式文本。
+
+#### 3.7.2 语言
+
+- 支持 `zh-CN` 和 `en`。
+- 启动时根据 `navigator.languages` / `navigator.language` 检测初始语言。
+- 切换语言后会同步更新 `<html lang>`。
+- 当前没有把语言偏好持久化到 `localStorage`。
+
+### 3.8 预置文档
+
+首次启动时，系统文档来自两部分：
+
+1. `src/data/wiki.json` 中的 7 篇种子文档。
+2. 启动时根据当前运行时组件清单生成的 1 篇“运行时索引”文档。
+
+因此，默认情况下会看到 8 篇系统文档：
 
 - 系统首页
 - 写作说明
 - MDX 示例
-- Button 组件
+- Button
 - JSX 示例
 - JSX 导入示例
 - 运行时说明
+- 运行时索引
 
----
+## 4. 系统架构
 
-## 3. 系统架构
+### 4.1 技术栈
 
-### 3.1 技术栈
+| 类别 | 技术 |
+|------|------|
+| 运行时框架 | React 19 |
+| 类型系统 | TypeScript 6 |
+| 开发服务器 | Vite 8 |
+| 生产打包 | Rolldown 1 |
+| UI 基础组件 | `@ark-ui/react` |
+| 编辑器 | CodeMirror 6 |
+| MDX 编译 | `@mdx-js/mdx` + `remark-gfm` |
+| JSX 转译 | `sucrase` |
+| 国际化 | `i18next` + `react-i18next` |
+| CSS 处理 | `lightningcss` |
 
-| 类别      | 技术                              |
-|---------|---------------------------------|
-| 运行时框架   | React 19（React Compiler 启用）     |
-| 类型系统    | TypeScript 6.0（严格模式）            |
-| 开发服务器   | Vite 8.0                        |
-| 生产构建    | Rolldown 1.0                    |
-| 样式引擎    | 原生 CSS + Constructable Stylesheets      |
-| 编辑器     | CodeMirror 6                    |
-| MDX 编译器 | `@mdx-js/mdx` v3 + `remark-gfm` |
-| JSX 转译  | `sucrase`                       |
-| 国际化     | `i18next` + `react-i18next`     |
-| CSS 打包  | `lightningcss`                  |
+### 4.2 目录结构
 
-### 3.2 目录结构
-
-```
+```text
 lite-wiki/
-├── boot/                          # 自举层（bootstrap）
-│   ├── boot.ts                    # 产物中的入口脚本
-│   ├── runtime-common.ts          # 共享运行时类型
-│   └── runtime-module.ts          # 自举后加载的运行时模块
-│
-├── scripts/                       # 构建与开发脚本
-│   ├── build.ts                   # 生产构建入口
-│   ├── preview.mjs                # 静态预览服务器
+├── boot/                          # 单 HTML 自举层
+│   ├── boot.ts
+│   ├── runtime-common.ts
+│   └── runtime-module.ts
+├── docs/
+│   └── LiteWiki功能规格.md
+├── scripts/
+│   ├── build.ts
+│   ├── preview.ts
 │   └── lib/
-│       ├── build-lite-wiki.ts     # 构建编排
-│       ├── code-artifacts.ts      # JS 产物打包
-│       ├── collect.ts             # 资源收集
-│       ├── dependencies.ts        # 第三方依赖分析
-│       ├── html.ts                # 最终 HTML 生成
-│       ├── resources.ts           # CSS/JSON 资源处理
-│       └── rolldown-plugin.ts     # Rolldown 自定义插件
-│
-├── src/                           # 应用源码
-│   ├── main.tsx                   # React 应用入口
+│       ├── build-lite-wiki.ts
+│       ├── code-artifacts.ts
+│       ├── collect.ts
+│       ├── dependencies.ts
+│       ├── html.ts
+│       ├── react-compiler-plugin.ts
+│       ├── resources.ts
+│       ├── rolldown-plugin.ts
+│       └── vite-dev-plugin.ts
+├── src/
+│   ├── main.tsx
+│   ├── main.css
+│   ├── dev-runtime.ts
 │   ├── config/
-│   │   └── site.json              # 站点配置
+│   │   └── site.json
 │   ├── data/
-│   │   └── wiki.json              # 预置文档种子数据
-│   ├── core/                      # 核心基础设施
-│   │   ├── i18n.ts                # i18next 初始化
-│   │   ├── code-editor.tsx        # CodeMirror 封装
-│   │   ├── mdx-renderer.tsx       # 实时预览组件
-│   │   ├── mdx-components.tsx     # 内联受控组件
-│   │   ├── document-module-runtime.tsx  # 浏览器内编译
-│   │   ├── runtime-jsx.ts         # sucrase 封装
-│   │   ├── document-styles.ts     # 共享样式挂载与注入
+│   │   └── wiki.json
+│   ├── core/
+│   │   ├── code-editor.tsx
+│   │   ├── document-module-runtime.tsx
+│   │   ├── document-styles.ts
+│   │   ├── i18n.ts
+│   │   ├── mdx-components.tsx
+│   │   ├── mdx-renderer.tsx
 │   │   └── ui/
-│   │       ├── layout.tsx         # 主布局
-│   │       └── hooks/
-│   │           └── useColorScheme.ts  # 主题管理
-│   ├── features/wiki/             # Wiki 功能模块
-│   │   ├── types.ts
-│   │   ├── lib/
-│   │   │   ├── wiki-content.ts    # 内容类型映射
-│   │   │   └── wiki-storage.ts    # 存储与初始化
-│   │   └── components/
-│   │       └── DocumentRenderer.tsx
-│   ├── languages/                 # i18n 资源
-│   │   ├── zh-CN.ts
-│   │   └── en.ts
-│   └── styles/
-│       └── app.css                # 共享 UI 与内容样式
-│
-├── public/                        # 静态资源
-├── index.html                     # Vite 开发入口
+│   │       ├── hooks/useColorScheme.ts
+│   │       ├── layout.css
+│   │       └── layout.tsx
+│   ├── features/wiki/
+│   │   ├── components/DocumentRenderer.tsx
+│   │   ├── lib/wiki-content.ts
+│   │   ├── lib/wiki-storage.ts
+│   │   └── types.ts
+│   └── languages/
+│       ├── en.ts
+│       └── zh-CN.ts
+├── public/
+├── index.html
 └── dist/
-    └── lite-wiki.html             # 最终单文件产物
+    └── lite-wiki.html
 ```
 
-### 3.3 路径别名
+### 4.3 运行时路径与装载方式
 
-| 别名                   | 解析目标                                                      |
-|----------------------|-----------------------------------------------------------|
-| `#lite-wiki/runtime` | 开发环境 → `src/dev-runtime.ts`；构建 → `boot/runtime-module.ts` |
-| `$:/*`               | `src/*`                                                   |
+| 场景 | `#lite-wiki/runtime` 指向 |
+|------|---------------------------|
+| 开发模式 | `src/dev-runtime.ts` |
+| 生产构建 | `boot/runtime-module.ts` 生成的运行时模块 |
 
-### 3.4 页面布局
+生产构建中的核心装载方式：
 
-```
-┌──────────────────────────────────────────────────────┐
-│  Header: 项目标题                                     │
-├────────────┬─────────────────────────────────────────┤
-│ 左侧边栏    │  中央编辑区                              │
-│            │                                          │
-│ [新建条目] │  标题输入框                               │
-│            │  内容类型选择器                           │
-│  搜索框    │  [保存] [取消] [删除]                     │
-│            │                                          │
-│  文档列表  ├──────────────┬──────────────────────────┤
-│            │  CodeMirror  │  实时预览                 │
-│            │  编辑器      │  (编译后的文档渲染)        │
-│            │              │                          │
-│            │              │                          │
-└────────────┴──────────────┴──────────────────────────┘
-```
+- 构建阶段把源码模块、依赖模块和资源文件收集为运行时组件仓库。
+- `boot/boot.ts` 在浏览器中读取组件仓库。
+- 可导入模块会被转成 `Blob URL`，再通过动态 `import()` 启动应用。
+- 页面入口固定为 `$:/main.js`，全局样式入口固定为 `$:/main.css`。
 
-### 3.5 数据流
+### 4.4 页面布局
 
-```
-用户操作 → React State 变更 → 编辑器/预览更新
-                              │
-                              ▼
-                     localStorage 持久化
-                              
-pre-wiki.json（预置文档） ────→ workspace ────→ 合并文档列表
-用户文档（localStorage）  ────→
+```text
+┌─────────────────────────────────────────────────────────────────┐
+│ 左侧侧栏              │ 中央编辑区                 │ 右侧信息/预览 │
+├───────────────────────┼────────────────────────────┼───────────────┤
+│ 项目标题              │ 顶部面包屑与保存操作       │ 页面信息      │
+│ 新建条目按钮          │ 页面标题输入               │ 页面预览      │
+│ 搜索框                │ 页面元信息                 │               │
+│ 最近更新              │ CodeMirror 编辑器          │               │
+│ 全部条目              │                            │               │
+│ 底部状态摘要          │                            │               │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
----
+### 4.5 数据流
 
-## 4. 配置
+```text
+wiki.json 种子文档 ─┐
+                    ├─> createInitialWorkspace ─> React 状态
+localStorage 草稿 ──┘                                │
+                                                     ├─> 左侧列表 / 打开的页面
+                                                     ├─> 中央编辑器
+                                                     └─> 右侧预览
 
-### 4.1 站点配置（`src/config/site.json`）
+保存操作 ───────────────────────────────────────────> localStorage
+文档预览 ─────────────────────> 浏览器内编译模块 / iframe 渲染
+```
+
+## 5. 配置与数据模型
+
+### 5.1 站点配置
+
+文件：`src/config/site.json`
 
 ```json
 {
@@ -243,121 +298,111 @@ pre-wiki.json（预置文档） ────→ workspace ────→ 合并
 }
 ```
 
-| 字段           | 说明                |
-|--------------|-------------------|
-| `title`      | 页面标题和浏览器标签标题      |
-| `storageKey` | localStorage 存储键名 |
+| 字段 | 说明 |
+|------|------|
+| `title` | 页面标题和工作区标题 |
+| `storageKey` | 文档草稿的本地存储键名 |
 
-### 4.2 环境变量
+### 5.2 运行参数
 
-| 变量     | 默认值         | 说明         |
-|--------|-------------|------------|
-| `HOST` | `127.0.0.1` | 开发服务器绑定地址  |
-| `PORT` | `4173`      | 开发/预览服务器端口 |
+当前仓库没有自定义环境变量配置。相关端口行为来自工具默认值或脚本内常量：
 
-### 4.3 预置文档（`src/data/wiki.json`）
+- `pnpm dev` 使用 Vite 默认开发端口。
+- `pnpm preview` 固定监听 `127.0.0.1:4173`。
 
-文档对象结构：
+### 5.3 文档数据结构
 
-```typescript
-interface WikiDocument {
-  title: string;           // 文档标题
-  contentType: string;     // 内容类型（text/markdown 等）
-  text: string;            // 文档内容
-  createdAt: string;       // 创建时间（ISO 8601）
-  updatedAt: string;       // 更新时间（ISO 8601）
-  system?: boolean;        // 是否系统预置文档
+```ts
+type LiteWikiDocument = {
+  title: string
+  text: string
+  contentType: 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain'
+  createdAt: string
+  updatedAt: string
+  system?: boolean
 }
 ```
 
-### 4.4 共享样式入口（`src/styles/app.css`）
+补充说明：
 
-| 资源 / 变量 | 说明 |
-|-----------|------|
-| `--lw-font-sans` | UI 字体栈 |
-| `--lw-font-serif` | 正文衬线字体栈 |
-| `--lw-font-mono` | 等宽字体栈 |
-| `--lw-*` 主题变量 | 主应用、预览区和示例文档共用的配色与阴影 |
-| `.lw-*` 类名 | 主界面、MDX/JSX 示例与共享组件的样式约定 |
+- 外部读取到的 `contentType` 会先归一化；非法值会回退到 `text/mdx`。
+- `system: true` 表示系统预置文档或运行时索引文档。
 
----
+## 6. 开发与构建流程
 
-## 5. 构建流程
+### 6.1 开发模式
 
-### 5.1 开发模式
+`pnpm dev` 的当前行为：
 
-```
-pnpm dev
-```
+1. 启动 Vite。
+2. 通过 `vite.config.ts` 把 `#lite-wiki/runtime` 映射到 `src/dev-runtime.ts`。
+3. 使用 `scripts/lib/vite-dev-plugin.ts` 兼容 CSS `with {type: 'css'}` 与 JSON `with {type: 'json'}` 导入。
+4. 应用入口直接从源码模块运行。
 
-1. 启动 Vite 开发服务器（HMR 支持）
-2. 同时启动自定义开发服务器（文件监听 + SSE 实时重载）
-3. 监听 `src/`、`boot/`、`scripts/` 目录变更
-4. 构建错误时显示错误覆盖层
+当前开发模式没有额外启动自定义 SSE 服务器。
 
-### 5.2 生产构建
+### 6.2 生产构建
 
-```
-pnpm build
-```
+`pnpm build` 的当前行为：
 
-1. `tsc` 类型检查
-2. 收集源文件与第三方依赖
-3. Rolldown 打包 JS 产物（含 React Compiler 优化）
-4. `lightningcss` 处理 CSS 资源
-5. 生成自解压式 `lite-wiki.html`：
-    - 内联所有 JS/CSS/JSON 资源
-    - 注入 import map 映射虚拟路径到 Blob URL
-    - 自举脚本自动创建模块入口
+1. 执行 `pnpm typecheck`。
+2. 从 `src/` 收集源码模块与资源文件。
+3. 分别构建应用模块、运行时模块和第三方依赖模块。
+4. 对 CSS / JSON / TXT 资源做内联资源组件处理。
+5. 生成单文件 `dist/lite-wiki.html`。
 
-### 5.3 预览
+最终产物里包含：
 
-```
-pnpm preview
-```
+- 组件仓库脚本。
+- 依赖仓库脚本。
+- 启动自举脚本。
+- 运行时通过 `importmap + Blob URL` 还原模块依赖关系。
 
-启动静态文件服务器，用于预览 `dist/lite-wiki.html`。
+### 6.3 本地预览
 
----
+`pnpm preview` 会启动一个简单的 Node HTTP 服务器：
 
-## 6. 浏览器兼容性
+- 根路径 `/` 会重定向到 `/lite-wiki.html`。
+- 响应头统一设置 `Cache-Control: no-store`。
+- 服务仅用于查看 `dist/` 下的产物。
 
-- 依赖 `Blob`、`URL.createObjectURL`、`import()` 动态导入（ES Modules）
-- 依赖 `localStorage` 进行数据持久化
-- 需支持 WebAssembly（`@mdx-js/mdx` 编译）
-- 需支持 Constructable Stylesheets，旧环境回退到 `<style>` 注入
+## 7. 浏览器要求
 
----
+当前实现依赖以下浏览器能力：
 
-## 7. 数据持久化
+- ES Modules 与动态 `import()`
+- `Blob` 与 `URL.createObjectURL`
+- `localStorage`
+- `matchMedia('(prefers-color-scheme: dark)')`
+- `iframe[srcdoc]`
+- `CSSStyleSheet` / `document.adoptedStyleSheets`（主界面样式依赖该能力）
 
-| 存储内容 | 存储方式 | Key |
-|------|------|------|
-| 文档数据 | localStorage | `lite-wiki:entries:v2` |
-| 主题偏好 | `<html data-theme="">` 属性 | — |
-| 语言偏好 | `<html lang="">` 属性 | — |
+当前代码没有为整个主界面提供完整的非 Constructable Stylesheet 降级方案。
 
-- 首次访问时，预置文档（`wiki.json`）自动合并到用户工作区
-- 用户创建的文档不会被预置文档覆盖
-- 清除浏览器数据会丢失所有用户文档
+## 8. 数据持久化与边界
 
----
+### 8.1 当前持久化范围
 
-## 8. 限制与未来规划
+| 内容 | 是否持久化 | 方式 |
+|------|------------|------|
+| 文档列表与内容 | 是 | `localStorage` |
+| 主题选择 | 否 | 仅保存在当前页面 DOM 状态 |
+| 语言选择 | 否 | 仅保存在当前运行时状态 |
 
-### 8.1 当前限制
+### 8.2 当前限制
 
-- 无内置导出/导入功能（可通过 localStorage 手动迁移）
-- 无版本历史/撤销功能
-- 无多用户协作
-- 无服务端存储，所有数据仅存于浏览器
-- 无传统路由，所有导航基于状态切换
-- 仅支持单个文档编辑（不支持同时打开多个编辑标签）
+- 没有文档导入/导出能力。
+- 没有版本历史、撤销栈持久化或协作编辑。
+- 没有服务端存储。
+- HTML 预览采用隔离 iframe，当前不会同步注入应用内容样式文本。
+- JSX 文档不支持命名导出。
+- 检测到循环文档导入时会直接报错。
+- 只能同时编辑一个当前页面，虽然可以维护多个“打开的页面”入口。
 
-### 8.2 可扩展方向
+### 8.3 可继续扩展的方向
 
-- 支持从文件导入/导出文档
-- 增加文档标签/分类系统
-- 支持图片附件（Base64 内联）
-- 增加 HTML 产物中数据的自修改能力（保存到 HTML 自身）
-- 移动端适配优化
+- 增加文档导入/导出。
+- 为主题和语言加入持久化。
+- 补齐 JSX 编辑体验与语法支持。
+- 为 HTML 预览同步更完整的共享样式。
+- 增加移动端和窄屏布局优化。

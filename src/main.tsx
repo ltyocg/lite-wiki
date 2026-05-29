@@ -7,6 +7,7 @@ import site from './config/site.json' with {type: 'json'}
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import {ensureDocumentStyles} from './core/document-styles.ts'
 import i18n from './core/i18n.ts'
+import wiki from './data/wiki.json' with {type: 'json'}
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
@@ -29,7 +30,14 @@ createRoot(document.createElement('div'), {
   }
 }).render(
   <StrictMode>
-    {createPortal(<RootLayout/>, document.body)}
+    {createPortal(
+      <RootLayout
+        components={components}
+        seeds={wiki.documents}
+        site={site}
+      />,
+      document.body
+    )}
   </StrictMode>
 )
 

@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto'
 import fs from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import path from 'node:path'
+import {fileURLToPath, pathToFileURL} from 'node:url'
 import ts from 'typescript'
 import {normalizePath, toDependencyPath} from './paths.ts'
 import type {LiteWikiImportAliases, ModuleEntry} from './types.ts'
@@ -56,12 +57,13 @@ export async function collectDependencyBuildPlan(
   }
 
   const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
+  const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
   const entries: ModuleEntry[] = []
   const imports: LiteWikiImportAliases = {}
   const bundlesByKey = new Map<string, string>()
 
   for (const specifier of resolvedSpecifiers) {
-    const resolvedPath = normalizePath(resolveDependency(resolveFromRoot, specifier))
+    const resolvedPath = normalizePath(await resolveDependency(resolveFromRoot, specifier, importResolveParent))
     const bundleKey = `${specifier}\0${resolvedPath}`
     let modulePath = bundlesByKey.get(bundleKey)
 
@@ -143,11 +145,21 @@ function isBareModuleSpecifier(specifier: string): boolean {
     && !path.isAbsolute(specifier)
 }
 
-function resolveDependency(resolveFromRoot: NodeJS.Require, specifier: string): string {
+async function resolveDependency(
+  resolveFromRoot: NodeJS.Require,
+  specifier: string,
+  importResolveParent: string,
+): Promise<string> {
   try {
-    return resolveFromRoot.resolve(specifier)
-  } catch (error) {
-    throw new Error(`运行时依赖 ${specifier} 无法从项目根目录解析。`, {cause: error})
+    return normalizePath(fileURLToPath(await import.meta.resolve(specifier, importResolveParent)))
+  } catch (importResolveError) {
+    try {
+      return resolveFromRoot.resolve(specifier)
+    } catch (requireResolveError) {
+      throw new Error(`运行时依赖 ${specifier} 无法从项目根目录解析。`, {
+        cause: importResolveError instanceof Error ? importResolveError : requireResolveError,
+      })
+    }
   }
 }
 

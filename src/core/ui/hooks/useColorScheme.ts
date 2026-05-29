@@ -1,21 +1,40 @@
-import {useEffect, useState} from 'react'
+import {useEffect, useState, useSyncExternalStore} from 'react'
 
 export type ColorScheme = 'light' | 'dark'
 export default function useColorScheme() {
   const systemColorScheme = useSystemColorScheme()
-  const [userColorScheme, setUserColorScheme] = useState<ColorScheme | undefined>(() => {
-    const theme = document.documentElement.dataset['theme'] ?? ''
-    return ['light', 'dark'].includes(theme) ? theme as ColorScheme : undefined
-  })
-  useEffect(() => {
-    document.documentElement.dataset['theme'] = userColorScheme ?? 'light dark'
-  }, [userColorScheme])
-  return [userColorScheme ?? systemColorScheme, setUserColorScheme] as const
+  const userColorScheme = useSyncExternalStore(
+    callback => {
+      const observer = new MutationObserver((mutations) => {
+        for (const m of mutations) if (m.attributeName === 'data-theme') {
+          callback()
+          break
+        }
+      })
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme']
+      })
+      return () => observer.disconnect()
+    },
+    () => {
+      const theme = document.documentElement.dataset['theme']
+      return theme && ['light', 'dark'].includes(theme) ? theme as ColorScheme : undefined
+    }
+  )
+  return [
+    userColorScheme ?? systemColorScheme,
+    {
+      value: userColorScheme,
+      set(value?: ColorScheme) {
+        document.documentElement.dataset['theme'] = value ?? 'light dark'
+      }
+    }
+  ] as const
 }
 
-const mediaQueryList = matchMedia('(prefers-color-scheme: dark)')
-
 function useSystemColorScheme() {
+  const mediaQueryList = matchMedia('(prefers-color-scheme: dark)')
   const [matchDark, setMatchDark] = useState<boolean>(mediaQueryList.matches)
   useEffect(() => {
     const abortController = new AbortController()

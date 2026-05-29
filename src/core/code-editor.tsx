@@ -52,7 +52,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
       editorRef.current = null
       view.destroy()
     }
-  }, [ariaLabel, contentType, placeholder])
+  }, [ariaLabel, colorScheme, contentType, placeholder])
 
   useEffect(() => {
     const view = editorRef.current
