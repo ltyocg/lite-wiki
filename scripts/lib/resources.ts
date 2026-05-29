@@ -63,7 +63,9 @@ function resolvePackageCssImport(specifier: string, originatingFile: string): st
   try {
     return createRequire(originatingFile).resolve(specifier)
   } catch (e) {
-    throw new Error(`无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`)
+    throw new Error(`无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`, {
+      cause: e,
+    })
   }
 }
 

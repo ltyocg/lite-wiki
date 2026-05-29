@@ -1,52 +1,65 @@
 import type {TFunction} from 'i18next'
-import type {LiteWikiContentType, LiteWikiDocument} from '../types.ts'
+import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityContentType, LiteWikiUserComponentContentType} from '../types.ts'
 
-export const DEFAULT_CONTENT_TYPE: LiteWikiContentType = 'text/mdx'
+export const DEFAULT_DOCUMENT_CONTENT_TYPE: LiteWikiDocumentContentType = 'text/mdx'
+export const DEFAULT_COMPONENT_CONTENT_TYPE: LiteWikiUserComponentContentType = 'text/tsx'
 
-export const CONTENT_TYPE_OPTIONS: Array<{value: LiteWikiContentType}> = [
-  {value: 'text/mdx'},
-  {value: 'text/jsx'},
+export const DOCUMENT_CONTENT_TYPE_OPTIONS: Array<{value: LiteWikiDocumentContentType}> = [
   {value: 'text/markdown'},
-  {value: 'text/html'},
-  {value: 'text/plain'},
+  {value: 'text/mdx'},
 ]
 
-export function normalizeContentType(value: unknown): LiteWikiContentType {
-  return CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
-    ? value as LiteWikiContentType
-    : DEFAULT_CONTENT_TYPE
+export const COMPONENT_CONTENT_TYPE_OPTIONS: Array<{value: LiteWikiUserComponentContentType}> = [
+  {value: 'text/jsx'},
+  {value: 'text/tsx'},
+]
+
+export function normalizeDocumentContentType(value: unknown): LiteWikiDocumentContentType {
+  return DOCUMENT_CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
+    ? value as LiteWikiDocumentContentType
+    : DEFAULT_DOCUMENT_CONTENT_TYPE
+}
+
+export function normalizeComponentContentType(value: unknown): LiteWikiUserComponentContentType {
+  return COMPONENT_CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
+    ? value as LiteWikiUserComponentContentType
+    : DEFAULT_COMPONENT_CONTENT_TYPE
+}
+
+export function getContentTypeOptions(editorState: Pick<EditorState, 'kind'>) {
+  return editorState.kind === 'component'
+    ? COMPONENT_CONTENT_TYPE_OPTIONS
+    : DOCUMENT_CONTENT_TYPE_OPTIONS
 }
 
 export function getContentTypeLabel(
   t: TFunction,
-  contentType: LiteWikiContentType,
+  contentType: LiteWikiEntityContentType,
 ): string {
-  if (contentType === 'text/plain') return t('contentTypePlain')
-  if (contentType === 'text/html') return t('contentTypeHtml')
-  if (contentType === 'text/jsx') return t('contentTypeJsx')
   if (contentType === 'text/markdown') return t('contentTypeMarkdown')
+  if (contentType === 'text/jsx') return t('contentTypeJsx')
+  if (contentType === 'text/tsx') return t('contentTypeTsx')
   return t('contentTypeMdx')
 }
 
 export function getEditorPlaceholder(
   t: TFunction,
-  contentType: LiteWikiContentType,
+  contentType: LiteWikiEntityContentType,
 ): string {
-  if (contentType === 'text/plain') return t('editorPlaceholderPlain')
-  if (contentType === 'text/html') return t('editorPlaceholderHtml')
-  if (contentType === 'text/jsx') return t('editorPlaceholderJsx')
   if (contentType === 'text/markdown') return t('editorPlaceholderMarkdown')
+  if (contentType === 'text/jsx') return t('editorPlaceholderJsx')
+  if (contentType === 'text/tsx') return t('editorPlaceholderTsx')
   return t('editorPlaceholderMdx')
 }
 
 export function getLoadingLabel(
   t: TFunction,
-  contentType: LiteWikiContentType,
+  contentType: LiteWikiEntityContentType,
 ): string {
-  if (contentType === 'text/jsx') return t('loadingJsxPreview')
   if (contentType === 'text/markdown') return t('loadingMarkdownPreview')
-  if (contentType === 'text/mdx') return t('loadingMdxPreview')
-  return t('loadingPreview')
+  if (contentType === 'text/jsx') return t('loadingJsxPreview')
+  if (contentType === 'text/tsx') return t('loadingTsxPreview')
+  return t('loadingMdxPreview')
 }
 
 export function normalizeTitle(title: string): string {
@@ -61,6 +74,12 @@ export function getMonogram(title: string): string {
   const trimmedTitle = title.trim()
   if (trimmedTitle === '') return 'TW'
   return [...trimmedTitle].slice(0, 2).join('').toUpperCase()
+}
+
+export function getEntityIcon(entity: Pick<LiteWikiEntity, 'kind' | 'system' | 'title'>): string {
+  if (entity.system) return 'S'
+  if (entity.kind === 'component') return 'C'
+  return getMonogram(entity.title).slice(0, 1)
 }
 
 export function getDocumentIcon(document: Pick<LiteWikiDocument, 'system' | 'title'>): string {

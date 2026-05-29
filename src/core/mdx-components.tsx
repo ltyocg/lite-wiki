@@ -1,29 +1,32 @@
+import {type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
 import {clsx} from 'clsx'
 import type {ComponentPropsWithoutRef, ReactNode} from 'react'
 
 const contentLinkClassName = 'lw-content-link'
 
-export function createMdxComponents({knownTitles, openDocument}: {
-  knownTitles: Set<string>
-  openDocument: (title: string) => void
+export function createMdxComponents({knownDocumentPaths, openDocument}: {
+  knownDocumentPaths: Set<LiteWikiDocumentPath>
+  openDocument: (path: LiteWikiDocumentPath) => void
 }) {
   const calloutToneClassNames = {
+    danger: 'lw-callout--danger',
     info: 'lw-callout--info',
     success: 'lw-callout--success',
     warn: 'lw-callout--warn',
-    danger: 'lw-callout--danger',
   } satisfies Record<'info' | 'success' | 'warn' | 'danger', string>
 
   return {
     a({children, href, ...props}: ComponentPropsWithoutRef<'a'>) {
       const target = decodeMdxTarget(href)
-      if (isInternalDocumentTarget(target)) {
+      const documentReference = parseDocumentReference(target)
+
+      if (documentReference) {
         return (
           <button
             type="button"
             className={contentLinkClassName}
-            data-missing={knownTitles.has(target) ? 'false' : 'true'}
-            onClick={() => openDocument(target)}
+            data-missing={knownDocumentPaths.has(documentReference.path) ? 'false' : 'true'}
+            onClick={() => openDocument(documentReference.path)}
           >
             {children}
           </button>
@@ -59,18 +62,18 @@ export function createMdxComponents({knownTitles, openDocument}: {
         </aside>
       )
     },
-    StoryLink({children, title}: {
+    StoryLink({children, path}: {
       children?: ReactNode
-      title: string
+      path: LiteWikiDocumentPath
     }) {
       return (
         <button
           type="button"
           className={contentLinkClassName}
-          data-missing={knownTitles.has(title) ? 'false' : 'true'}
-          onClick={() => openDocument(title)}
+          data-missing={knownDocumentPaths.has(path) ? 'false' : 'true'}
+          onClick={() => openDocument(path)}
         >
-          {children ?? title}
+          {children ?? path}
         </button>
       )
     },
@@ -91,13 +94,4 @@ function decodeMdxTarget(target: string | undefined): string {
 
 function isExternalTarget(target: string): boolean {
   return /^(https?:\/\/|mailto:|tel:)/i.test(target)
-}
-
-function isInternalDocumentTarget(target: string): boolean {
-  if (target === '') return false
-  if (isExternalTarget(target)) return false
-  if (target.startsWith('#')) return false
-  if (target.startsWith('/')) return false
-  if (target.startsWith('./')) return false
-  return !target.startsWith('../');
 }

@@ -1,28 +1,42 @@
-import {getDocumentStylesText} from '$:/core/document-styles.ts'
+import {compileEntityForPreview} from '$:/core/document-module-runtime.tsx'
+import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from '$:/core/mdx-controlled-imports.ts'
 import {MdxRenderer} from '$:/core/mdx-renderer.tsx'
-import escapeHtml from 'escape-html'
-import {useId} from 'react'
+import type {LiteWikiDocumentPath} from '$:/features/wiki/lib/wiki-paths.ts'
+import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
-import type {LiteWikiDocument} from '../types.ts'
+import type {LiteWikiEntity, LiteWikiUserComponentEntity} from '../types.ts'
 
 const emptyMutedTextClassName = 'lw-empty-state'
 const richTextContentClassName = 'lw-document'
-const plainDocumentClassName = 'lw-document-plain'
-const htmlDocumentFrameClassName = 'lw-html-frame'
-const htmlDocumentBodyClassName = 'lw-html-body lw-document'
+const statusCardClassName = 'lw-status-card'
+const errorStatusCardClassName = 'lw-status-card lw-status-card--error'
+const statusCardTitleClassName = 'lw-status-card__title'
+const statusCardMessageClassName = 'lw-status-card__message'
+const inlineStatusClassName = 'lw-inline-status'
+const errorMetaClassName = 'lw-error-meta'
+const errorHintClassName = 'lw-error-hint'
+const errorSnippetClassName = 'lw-error-snippet'
 
 type DocumentRendererProps = {
-  document: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
-  documents: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>[]
-  knownTitles: Set<string>
+  entity: LiteWikiEntity
+  knownDocumentPaths: Set<LiteWikiDocumentPath>
   loadingLabel?: string
-  openDocument: (title: string) => void
+  openDocument: (path: LiteWikiDocumentPath) => void
+  userComponents: LiteWikiUserComponentEntity[]
 }
 
-export function DocumentRenderer({document, documents, knownTitles, loadingLabel, openDocument}: DocumentRendererProps) {
+type PreviewContentComponent = (props: {components?: Record<string, unknown>}) => ReactNode
+
+type ComponentRendererState
+  = {status: 'idle' | 'loading'; Content: PreviewContentComponent | null}
+  | {status: 'ready'; Content: PreviewContentComponent}
+  | {status: 'error'; Content: PreviewContentComponent | null; error: MdxErrorDetails}
+
+export function DocumentRenderer({entity, knownDocumentPaths, loadingLabel, openDocument, userComponents}: DocumentRendererProps) {
   const {t} = useTranslation()
-  if (document.text.trim() === '') {
+  if (entity.source.trim() === '') {
     return (
       <div className={richTextContentClassName}>
         <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
@@ -30,72 +44,162 @@ export function DocumentRenderer({document, documents, knownTitles, loadingLabel
     )
   }
 
-  if (document.contentType === 'text/plain') {
-    return (
-      <div className={richTextContentClassName}>
-        <pre className={plainDocumentClassName}>{document.text}</pre>
-      </div>
-    )
-  }
-
-  if (document.contentType === 'text/html') {
-    return <HtmlDocumentRenderer html={document.text} title={document.title}/>
-  }
-
   return (
     <div className={richTextContentClassName}>
-      <MdxRenderer
-        format={document.contentType === 'text/markdown'
-          ? 'md'
-          : document.contentType === 'text/jsx'
-            ? 'jsx'
-            : 'mdx'}
-        documents={documents}
-        source={document.text}
-        knownTitles={knownTitles}
-        loadingLabel={loadingLabel ?? getLoadingLabel(t, document.contentType)}
-        openDocument={openDocument}
-        title={document.title}
-      />
+      {entity.kind === 'document'
+        ? (
+          <MdxRenderer
+            format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
+            knownDocumentPaths={knownDocumentPaths}
+            loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
+            openDocument={openDocument}
+            path={entity.path}
+            source={entity.source}
+            title={entity.title}
+            userComponents={userComponents}
+          />
+        )
+        : (
+          <ComponentRenderer
+            entity={entity}
+            loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
+            userComponents={userComponents}
+          />
+        )}
     </div>
   )
 }
 
-function HtmlDocumentRenderer({html, title}: {
-  html: string
-  title: string
+function ComponentRenderer({entity, loadingLabel, userComponents}: {
+  entity: Extract<LiteWikiEntity, {kind: 'component'}>
+  loadingLabel: string
+  userComponents: LiteWikiUserComponentEntity[]
 }) {
-  const titleId = useId()
+  const deferredSource = useDeferredValue(entity.source)
+  const componentContentType = entity.contentType
+  const componentId = entity.id
+  const componentPath = entity.path
+  const componentTitle = entity.title
+  const [state, setState] = useState<ComponentRendererState>({
+    status: 'idle',
+    Content: null,
+  })
+  const [stableContent, setStableContent] = useState<PreviewContentComponent | null>(null)
+
+  useEffect(() => {
+    if (deferredSource.trim() === '') {
+      setState({status: 'idle', Content: null})
+      return
+    }
+
+    let cancelled = false
+
+    startTransition(() => {
+      setState((currentState) => ({
+        status: 'loading',
+        Content: currentState.Content,
+      }))
+    })
+
+    void compileEntityForPreview({
+      controlledComponents: {},
+      currentEntity: {
+        contentType: componentContentType,
+        id: componentId,
+        kind: 'component',
+        path: componentPath,
+        source: deferredSource,
+        title: componentTitle,
+      },
+      userComponents,
+    }).then((module) => {
+      if (cancelled) return
+
+      const Content = module.default as PreviewContentComponent
+      startTransition(() => {
+        setState({
+          status: 'ready',
+          Content,
+        })
+      })
+    }).catch((error: unknown) => {
+      if (cancelled) return
+
+      startTransition(() => {
+        setState((currentState) => ({
+          status: 'error',
+          Content: currentState.Content,
+          error: formatMdxError(deferredSource, error),
+        }))
+      })
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [componentContentType, componentId, componentPath, componentTitle, deferredSource, userComponents])
+
+  if (state.status === 'error' && !state.Content) {
+    return <MdxErrorCard error={state.error}/>
+  }
+
+  if (!state.Content) {
+    return <div className={statusCardClassName}>{loadingLabel}</div>
+  }
+
+  const Content = state.Content
+  const StableContent = stableContent
 
   return (
-    <iframe
-      title={title || titleId}
-      className={htmlDocumentFrameClassName}
-      sandbox=""
-      referrerPolicy="no-referrer"
-      srcDoc={buildHtmlPreviewDocument(html, title)}
-    />
+    <>
+      {state.status === 'loading' ? <div className={inlineStatusClassName}>{loadingLabel}</div> : null}
+      {state.status === 'error' ? <MdxErrorCard error={state.error}/> : null}
+      <ErrorBoundary
+        fallbackRender={({error}: FallbackProps) => (
+          <>
+            <MdxErrorCard error={formatMdxRuntimeError(deferredSource, error)}/>
+            {StableContent ? <StableContent/> : null}
+          </>
+        )}
+        resetKeys={[deferredSource]}
+      >
+        <Content/>
+        <RenderSuccessReporter onRender={() => {
+          setStableContent((currentContent: PreviewContentComponent | null) => (
+            currentContent === Content ? currentContent : Content
+          ))
+        }}/>
+      </ErrorBoundary>
+    </>
   )
 }
 
-function buildHtmlPreviewDocument(html: string, title: string) {
-  const escapedTitle = escapeHtml(title)
-  const stylesText = getDocumentStylesText()
-  const stylesMarkup = stylesText.trim() === ''
-    ? ''
-    : `<style data-lite-wiki-style="app">${escapeStyleText(stylesText)}</style>`
-  return `<!DOCTYPE html>
-<html lang="en" data-theme="${document.documentElement.dataset.theme}">
-  <head>
-    <meta charset="utf-8">
-    <title>${escapedTitle}</title>
-    <base target="_blank">
-    ${stylesMarkup}
-  </head>
-  <body class="${htmlDocumentBodyClassName}">${html}</body>
-</html>`
+function MdxErrorCard({error}: {
+  error: MdxErrorDetails
+}) {
+  const {t} = useTranslation()
+  const meta = [
+    error.line
+      ? `${t('mdxErrorLine', {line: error.line})}${error.column ? t('mdxErrorColumn', {column: error.column}) : ''}`
+      : null,
+    error.origin,
+  ].filter((value): value is string => Boolean(value))
+
+  return (
+    <div className={errorStatusCardClassName}>
+      <strong className={statusCardTitleClassName}>{error.title}</strong>
+      <p className={statusCardMessageClassName}>{error.message}</p>
+      {meta.length > 0 ? <p className={errorMetaClassName}>{meta.join(' · ')}</p> : null}
+      {error.excerpt ? <pre className={errorSnippetClassName}>{error.excerpt}</pre> : null}
+      {error.hint ? <p className={errorHintClassName}>{error.hint}</p> : null}
+    </div>
+  )
 }
 
-function escapeStyleText(source: string): string {
-  return source.replace(/<\/style/gi, '<\\/style')
+function RenderSuccessReporter({onRender}: {onRender: () => void}) {
+  useEffect(() => {
+    onRender()
+  }, [onRender])
+
+  return null
 }

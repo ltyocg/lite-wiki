@@ -1,175 +1,285 @@
 import {CodeEditor} from '$:/core/code-editor.tsx'
 import useColorScheme, {type ColorScheme} from '$:/core/ui/hooks/useColorScheme.ts'
 import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
-import {CONTENT_TYPE_OPTIONS, countCharacters, createInitialDraftBody, getContentTypeLabel, getDocumentIcon, getEditorPlaceholder, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
-import {createInitialWorkspace, ensureUniqueTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
-import type {EditorState, LiteWikiDocument, WorkspaceAppProps} from '$:/features/wiki/types.ts'
+import {countCharacters, createInitialDraftBody, getContentTypeLabel, getContentTypeOptions, getEditorPlaceholder, getEntityIcon, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
+import {createComponentPath, createDocumentPath, type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
+import {createDraftDocumentId, createInitialWorkspace, persistWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
+import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentContentType, LiteWikiUserComponentEntity, WorkspaceAppProps} from '$:/features/wiki/types.ts'
 import {Collapsible} from '@ark-ui/react/collapsible'
 import {Field} from '@ark-ui/react/field'
 import {ScrollArea} from '@ark-ui/react/scroll-area'
 import {Tabs} from '@ark-ui/react/tabs'
 import {clsx} from 'clsx'
-import {type ChangeEvent, type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {type ChangeEvent, type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import stylesheet from './layout.css' with {type: 'css'}
 
 document.adoptedStyleSheets.push(stylesheet)
-const newEntryValue = '__lite-wiki-new-entry__'
 
 export default function RootLayout({components, seeds, site}: WorkspaceAppProps) {
   const {t, i18n} = useTranslation()
   const [, userColorScheme] = useColorScheme()
   const [initialWorkspace] = useState(() => createInitialWorkspace(site.storageKey, seeds, components))
   const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
-  const [storyTitles, setStoryTitles] = useState<string[]>(initialWorkspace.storyTitles)
-  const [activeStoryKey, setActiveStoryKey] = useState<string | null>(initialWorkspace.activeStoryKey)
+  const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(initialWorkspace.userComponents)
+  const [openEntityPaths, setOpenEntityPaths] = useState<LiteWikiEntityPath[]>(initialWorkspace.openEntityPaths)
+  const [activeEntityPath, setActiveEntityPath] = useState<LiteWikiEntityPath | null>(initialWorkspace.activeEntityPath)
   const [searchQuery, setSearchQuery] = useState('')
   const [editorState, setEditorState] = useState<EditorState>(() => {
-    const initialDocument = initialWorkspace.documents.find((document) => document.title === initialWorkspace.activeStoryKey)
-      ?? initialWorkspace.documents[0]
-    return initialDocument
-      ? buildEditorState(initialDocument)
-      : createNewEditorState(suggestUntitledTitle(initialWorkspace.documents, t), t)
+    const initialEntity = findEntityByPath(
+      initialWorkspace.activeEntityPath,
+      initialWorkspace.documents,
+      initialWorkspace.userComponents,
+    ) ?? initialWorkspace.documents[0] ?? initialWorkspace.userComponents[0] ?? null
+
+    return initialEntity
+      ? buildEditorState(initialEntity)
+      : createNewEditorState({
+        id: createDraftDocumentId(initialWorkspace.documents, initialWorkspace.userComponents),
+        kind: 'document',
+        t,
+      })
   })
   const deferredSearchQuery = useDeferredValue(searchQuery)
 
-  const activeDocument = activeStoryKey
-    ? documents.find((document) => document.title === activeStoryKey) ?? null
-    : null
-  const filteredDocuments = documents.filter((document) => matchesDocument(document, deferredSearchQuery))
-  const visibleStoryKeys = editorState.mode === 'new'
-    ? [newEntryValue, ...storyTitles]
-    : storyTitles
-  const previewDocument = buildPreviewDocument(editorState, t)
-  const previewDocuments = buildPreviewDocuments(documents, previewDocument, editorState)
-  const knownTitles = new Set(previewDocuments.map((document) => document.title))
-  const isDirty = isEditorDirty(editorState, activeDocument)
+  const entityMap = useMemo(() => {
+    const nextMap = new Map<LiteWikiEntityPath, LiteWikiEntity>()
+    for (const document of documents) nextMap.set(document.path, document)
+    for (const component of userComponents) nextMap.set(component.path, component)
+    return nextMap
+  }, [documents, userComponents])
+
+  const activeEntity = activeEntityPath ? entityMap.get(activeEntityPath) ?? null : null
+  const filteredDocuments = documents.filter((document) => matchesEntity(document, deferredSearchQuery))
+  const filteredUserComponents = userComponents.filter((component) => matchesEntity(component, deferredSearchQuery))
+  const isDirty = isEditorDirty(editorState, activeEntity)
+  const previewWorkspace = useMemo(
+    () => buildPreviewWorkspace(documents, userComponents, editorState, t),
+    [documents, editorState, t, userComponents],
+  )
+  const knownDocumentPaths = useMemo(
+    () => new Set<LiteWikiDocumentPath>(previewWorkspace.documents.map((document) => document.path)),
+    [previewWorkspace.documents],
+  )
+  const openEntities = useMemo(
+    () => openEntityPaths
+      .map((path) => (
+        editorState.mode === 'new' && editorState.path === path
+          ? buildEditorPreviewEntity(editorState, t)
+          : entityMap.get(path) ?? null
+      ))
+      .filter((entity): entity is LiteWikiEntity => entity !== null),
+    [editorState, entityMap, openEntityPaths, t],
+  )
+
   const documentCountLabel = t('documentCount', {count: documents.length})
-  const openEntryCountLabel = t('openEntryCount', {count: storyTitles.length})
-  const componentCountLabel = t('componentCount', {count: components.length})
-  const characterCountLabel = t('characterCount', {count: countCharacters(editorState.text)})
+  const componentCountLabel = t('componentCount', {count: userComponents.length})
+  const openEntryCountLabel = t('openEntryCount', {count: openEntities.length})
+  const characterCountLabel = t('characterCount', {count: countCharacters(editorState.source)})
   const dateFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage ?? i18n.language, {
     dateStyle: 'medium',
-    timeStyle: 'short'
+    timeStyle: 'short',
   })
-  const currentTitle = editorState.title.trim() || t('untitledEntry')
-  const activeDocumentBadgeLabel = activeDocument?.system ? t('systemDocument') : t('regularDocument')
-  const activeDocumentMeta = activeDocument
-    ? t('updatedAt', {value: dateFormatter.format(new Date(activeDocument.updatedAt))})
-    : t('threadLocalDraft')
-  const pageIcon = editorState.mode === 'new'
-    ? '+'
-    : activeDocument
-      ? getDocumentIcon(activeDocument)
-      : getDocumentIcon({system: false, title: currentTitle})
-  const createdAtLabel = activeDocument
-    ? t('createdAt', {value: dateFormatter.format(new Date(activeDocument.createdAt))})
+  const currentTitle = normalizeTitle(editorState.title) || t('untitledEntry')
+  const currentEntityKindLabel = editorState.kind === 'component' ? t('entityKindComponent') : t('entityKindDocument')
+  const currentEntitySourceLabel = activeEntity?.system ? t('seedEntity') : t('localEntity')
+  const currentMetaLabel = activeEntity
+    ? t('updatedAt', {value: dateFormatter.format(new Date(activeEntity.updatedAt))})
     : t('editorDraftSavedLocally')
+  const pageIcon = getEntityIcon(activeEntity ?? {
+    kind: editorState.kind,
+    system: false,
+    title: currentTitle,
+  })
   const pageMetaItems = [
+    currentEntityKindLabel,
     getContentTypeLabel(t, editorState.contentType),
-    activeDocumentBadgeLabel,
-    activeDocumentMeta,
-    characterCountLabel
+    editorState.path,
+    currentEntitySourceLabel,
+    characterCountLabel,
   ]
 
   useEffect(() => {
-    if (activeStoryKey === newEntryValue) {
+    if (activeEntityPath === editorState.path && editorState.mode === 'new') {
       return
     }
 
-    if (!activeDocument) {
-      if (documents.length === 0) {
-        setEditorState(createNewEditorState(suggestUntitledTitle(documents, t), t))
-        setActiveStoryKey(newEntryValue)
+    if (!activeEntityPath) {
+      const fallbackEntity = documents[0] ?? userComponents[0] ?? null
+      if (fallbackEntity) {
+        setActiveEntityPath(fallbackEntity.path)
+      } else {
+        const nextDraft = createNewEditorState({
+          id: createDraftDocumentId(documents, userComponents),
+          kind: 'document',
+          t,
+        })
+        setEditorState(nextDraft)
+        setActiveEntityPath(nextDraft.path)
+        setOpenEntityPaths([nextDraft.path])
       }
       return
     }
 
-    setEditorState(buildEditorState(activeDocument))
-  }, [activeDocument, activeStoryKey, documents, t])
-
-  const createEntry = (suggestedTitle?: string) => {
-    const nextTitle = suggestedTitle && normalizeTitle(suggestedTitle) !== ''
-      ? suggestedTitle
-      : suggestUntitledTitle(documents, t)
-    setEditorState(createNewEditorState(nextTitle, t))
-    setActiveStoryKey(newEntryValue)
-  }
-
-  const openDocument = (title: string) => {
-    const existingDocument = documents.find((document) => document.title === title)
-    if (!existingDocument) {
-      createEntry(title)
+    const nextEntity = entityMap.get(activeEntityPath)
+    if (!nextEntity) {
       return
     }
 
-    if (!storyTitles.includes(title)) {
-      setStoryTitles([...storyTitles, title])
-    }
-    setActiveStoryKey(title)
+    setEditorState((currentState) => (
+      currentState.mode === 'edit' && currentState.originalPath === nextEntity.path
+        ? currentState
+        : buildEditorState(nextEntity)
+    ))
+  }, [activeEntityPath, documents, editorState.mode, editorState.originalPath, editorState.path, entityMap, t, userComponents])
+
+  const createDocument = (options?: {id?: string; title?: string}) => {
+    if (!canLeaveCurrentEditor(isDirty, t)) return
+
+    const id = options?.id ?? createDraftDocumentId(documents, userComponents)
+    const nextEditorState = createNewEditorState({
+      id,
+      kind: 'document',
+      title: options?.title,
+      t,
+    })
+    setEditorState(nextEditorState)
+    setActiveEntityPath(nextEditorState.path)
+    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
   }
 
-  const saveDocument = () => {
-    const rawTitle = normalizeTitle(editorState.title)
-    const fallbackTitle = rawTitle || t('untitledEntry')
-    const title = ensureUniqueTitle(fallbackTitle, documents, editorState.originalTitle)
+  const createComponent = () => {
+    if (!canLeaveCurrentEditor(isDirty, t)) return
+
+    const nextEditorState = createNewEditorState({
+      id: createDraftDocumentId(documents, userComponents),
+      kind: 'component',
+      t,
+    })
+    setEditorState(nextEditorState)
+    setActiveEntityPath(nextEditorState.path)
+    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
+  }
+
+  const openEntity = (path: LiteWikiEntityPath) => {
+    if (!canLeaveCurrentEditor(isDirty, t)) return
+
+    const existingEntity = entityMap.get(path)
+    if (existingEntity) {
+      setActiveEntityPath(path)
+      setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, path))
+      return
+    }
+
+    const missingDocumentReference = parseDocumentReference(path)
+    if (missingDocumentReference) {
+      createDocument({
+        id: missingDocumentReference.id,
+        title: missingDocumentReference.id,
+      })
+    }
+  }
+
+  const saveEntity = () => {
+    const title = normalizeTitle(editorState.title) || t('untitledEntry')
     const now = new Date().toISOString()
-    const nextDocument: LiteWikiDocument = {
-      contentType: editorState.contentType,
-      createdAt: activeDocument?.createdAt ?? now,
-      ...(activeDocument?.system ? {system: true} : {}),
-      text: editorState.text,
+
+    if (editorState.kind === 'document') {
+      const nextDocument: LiteWikiDocument = {
+        contentType: editorState.contentType as LiteWikiDocumentContentType,
+        createdAt: activeEntity?.kind === 'document' ? activeEntity.createdAt : now,
+        id: editorState.id,
+        kind: 'document',
+        parent: editorState.parent as LiteWikiDocumentPath | null,
+        path: editorState.path as LiteWikiDocumentPath,
+        source: editorState.source,
+        ...(activeEntity?.system ? {system: true} : {}),
+        title,
+        updatedAt: now,
+      }
+      const nextDocuments = editorState.mode === 'new'
+        ? [nextDocument, ...documents]
+        : documents.map((document) => document.path === nextDocument.path ? nextDocument : document)
+
+      persistWorkspace(site.storageKey, {
+        documents: nextDocuments,
+        userComponents,
+      })
+      setDocuments(nextDocuments)
+      setActiveEntityPath(nextDocument.path)
+      setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextDocument.path))
+      setEditorState(buildEditorState(nextDocument))
+      return
+    }
+
+    const nextComponent: LiteWikiUserComponentEntity = {
+      contentType: editorState.contentType as LiteWikiUserComponentContentType,
+      createdAt: activeEntity?.kind === 'component' ? activeEntity.createdAt : now,
+      id: editorState.id,
+      kind: 'component',
+      parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
+      path: editorState.path as LiteWikiUserComponentEntity['path'],
+      source: editorState.source,
+      ...(activeEntity?.system ? {system: true} : {}),
       title,
-      updatedAt: now
+      updatedAt: now,
     }
+    const nextUserComponents = editorState.mode === 'new'
+      ? [nextComponent, ...userComponents]
+      : userComponents.map((component) => component.path === nextComponent.path ? nextComponent : component)
 
-    const nextDocuments = editorState.mode === 'new'
-      ? [nextDocument, ...documents]
-      : documents.map((document) => document.title === editorState.originalTitle ? nextDocument : document)
-    const nextStoryTitles = storyTitles
-      .map((titleValue) => titleValue === editorState.originalTitle ? title : titleValue)
-      .filter((titleValue, index, values) => values.indexOf(titleValue) === index)
-
-    if (editorState.mode === 'new' && !nextStoryTitles.includes(title)) {
-      nextStoryTitles.unshift(title)
-    }
-
-    persistDocuments(site.storageKey, nextDocuments)
-    setDocuments(nextDocuments)
-    setStoryTitles(nextStoryTitles)
-    setActiveStoryKey(title)
+    persistWorkspace(site.storageKey, {
+      documents,
+      userComponents: nextUserComponents,
+    })
+    setUserComponents(nextUserComponents)
+    setActiveEntityPath(nextComponent.path)
+    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextComponent.path))
+    setEditorState(buildEditorState(nextComponent))
   }
 
   const cancelEditing = () => {
     if (editorState.mode === 'new') {
-      setActiveStoryKey(storyTitles[0] ?? documents[0]?.title ?? null)
+      const nextOpenPaths = openEntityPaths.filter((path) => path !== editorState.path)
+      setOpenEntityPaths(nextOpenPaths)
+      setActiveEntityPath(nextOpenPaths[0] ?? documents[0]?.path ?? userComponents[0]?.path ?? null)
       return
     }
 
-    if (activeDocument) {
-      setEditorState(buildEditorState(activeDocument))
+    if (activeEntity) {
+      setEditorState(buildEditorState(activeEntity))
     }
   }
 
-  const deleteDocument = () => {
-    const targetTitle = editorState.mode === 'new' ? editorState.title : editorState.originalTitle
-    if (!targetTitle) return
-
+  const deleteEntity = () => {
     if (editorState.mode === 'new') {
       cancelEditing()
       return
     }
 
-    if (!window.confirm(t('confirmDeleteEntry', {title: targetTitle}))) {
+    const targetEntity = activeEntity
+    if (!targetEntity) return
+
+    if (!window.confirm(t('confirmDeleteEntry', {title: targetEntity.title}))) {
       return
     }
 
-    const nextDocuments = documents.filter((document) => document.title !== targetTitle)
-    const nextStoryTitles = storyTitles.filter((title) => title !== targetTitle)
-    persistDocuments(site.storageKey, nextDocuments)
+    const nextDocuments = targetEntity.kind === 'document'
+      ? documents.filter((document) => document.path !== targetEntity.path)
+      : documents
+    const nextUserComponents = targetEntity.kind === 'component'
+      ? userComponents.filter((component) => component.path !== targetEntity.path)
+      : userComponents
+    const nextOpenPaths = openEntityPaths.filter((path) => path !== targetEntity.path)
+
+    persistWorkspace(site.storageKey, {
+      documents: nextDocuments,
+      userComponents: nextUserComponents,
+    })
     setDocuments(nextDocuments)
-    setStoryTitles(nextStoryTitles)
-    setActiveStoryKey(nextStoryTitles[0] ?? nextDocuments[0]?.title ?? null)
+    setUserComponents(nextUserComponents)
+    setOpenEntityPaths(nextOpenPaths)
+    setActiveEntityPath(nextOpenPaths[0] ?? nextDocuments[0]?.path ?? nextUserComponents[0]?.path ?? null)
   }
 
   return (
@@ -183,18 +293,17 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               <h1 className="lw-sidebar__title">{site.title}</h1>
             </div>
           </div>
-          <button
-            type="button"
-            className="lw-primary-button"
-            onClick={() => createEntry()}
-          >
+          <button type="button" className="lw-primary-button" onClick={() => createDocument()}>
             {t('newEntry')}
+          </button>
+          <button type="button" className="lw-ghost-button" onClick={createComponent}>
+            {t('newComponent')}
           </button>
         </div>
 
         <div className="lw-sidebar__summary">
           <span>{documentCountLabel}</span>
-          <span>{openEntryCountLabel}</span>
+          <span>{componentCountLabel}</span>
         </div>
 
         <Field.Root className="lw-field lw-sidebar__search">
@@ -211,11 +320,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             />
             {searchQuery
               ? (
-                <button
-                  type="button"
-                  className="lw-ghost-button"
-                  onClick={() => setSearchQuery('')}
-                >
+                <button type="button" className="lw-ghost-button" onClick={() => setSearchQuery('')}>
                   {t('clearSearch')}
                 </button>
               )
@@ -227,29 +332,29 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           <ScrollArea.Viewport className="lw-scroll-area__viewport">
             <ScrollArea.Content className="lw-scroll-area__content">
               <SidebarSection
-                count={Math.min(filteredDocuments.length, 6)}
+                count={filteredDocuments.length}
                 defaultOpen={true}
-                title={t('recentUpdates')}
+                title={t('documentsLabel')}
               >
-                <DocumentList
-                  activeStoryKey={activeStoryKey}
-                  documents={sortDocumentsByTime(filteredDocuments).slice(0, 6)}
+                <EntityList
+                  activeEntityPath={activeEntityPath}
                   emptyLabel={t('noMatchedDocuments')}
-                  onOpenDocument={openDocument}
+                  entities={sortEntitiesByTitle(filteredDocuments)}
+                  onOpenEntity={openEntity}
                   t={t}
                 />
               </SidebarSection>
 
               <SidebarSection
-                count={filteredDocuments.length}
+                count={filteredUserComponents.length}
                 defaultOpen={true}
-                title={t('allEntries')}
+                title={t('componentsLabel')}
               >
-                <DocumentList
-                  activeStoryKey={activeStoryKey}
-                  documents={sortDocumentsByTitle(filteredDocuments)}
-                  emptyLabel={t('noMatchedDocuments')}
-                  onOpenDocument={openDocument}
+                <EntityList
+                  activeEntityPath={activeEntityPath}
+                  emptyLabel={t('noMatchedComponents')}
+                  entities={sortEntitiesByTitle(filteredUserComponents)}
+                  onOpenEntity={openEntity}
                   t={t}
                 />
               </SidebarSection>
@@ -261,7 +366,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         </ScrollArea.Root>
 
         <div className="lw-sidebar__footer">
-          <span>{componentCountLabel}</span>
+          <span>{openEntryCountLabel}</span>
           <span>{t('modeSingleHtmlLocalDrafts')}</span>
         </div>
       </aside>
@@ -271,7 +376,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
           <div className="lw-breadcrumbs">
             <span className="lw-breadcrumb">{site.title}</span>
             <span className="lw-breadcrumbs__separator">/</span>
-            <span className="lw-breadcrumb">{t('projectNavigator')}</span>
+            <span className="lw-breadcrumb">{currentEntityKindLabel}</span>
             <span className="lw-breadcrumbs__separator">/</span>
             <span className="lw-breadcrumb lw-breadcrumb--current">{currentTitle}</span>
           </div>
@@ -280,25 +385,13 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             <span className={clsx('lw-status-pill', isDirty ? 'is-dirty' : 'is-clean')}>
               {isDirty ? t('workspaceDirty') : t('workspaceReady')}
             </span>
-            <button
-              type="button"
-              className="lw-ghost-button"
-              onClick={cancelEditing}
-            >
+            <button type="button" className="lw-ghost-button" onClick={cancelEditing}>
               {t('cancel')}
             </button>
-            <button
-              type="button"
-              className="lw-ghost-button lw-ghost-button--danger"
-              onClick={deleteDocument}
-            >
+            <button type="button" className="lw-ghost-button lw-ghost-button--danger" onClick={deleteEntity}>
               {t('delete')}
             </button>
-            <button
-              type="button"
-              className="lw-primary-button"
-              onClick={saveDocument}
-            >
+            <button type="button" className="lw-primary-button" onClick={saveEntity}>
               {t('save')}
             </button>
           </div>
@@ -310,7 +403,15 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               <div className="lw-page-hero">
                 <div className="lw-page-icon">{pageIcon}</div>
                 <div className="lw-page-hero__copy">
-                  <p className="lw-eyebrow">{editorState.mode === 'new' ? t('editorNewEntry') : t('activeThread')}</p>
+                  <p className="lw-eyebrow">
+                    {editorState.mode === 'new'
+                      ? editorState.kind === 'component'
+                        ? t('editorNewComponent')
+                        : t('editorNewEntry')
+                      : editorState.kind === 'component'
+                        ? t('editorEditComponent')
+                        : t('editorEditEntry')}
+                  </p>
                   <Field.Root className="lw-title-field">
                     <Field.Label className="lw-visually-hidden">{t('titleLabel')}</Field.Label>
                     <Field.Input
@@ -319,7 +420,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                       placeholder={t('titlePlaceholder')}
                       onChange={(event) => setEditorState({
                         ...editorState,
-                        title: event.currentTarget.value
+                        title: event.currentTarget.value,
                       })}
                     />
                   </Field.Root>
@@ -341,7 +442,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                     <p className="lw-eyebrow">{t('pageContent')}</p>
                     <h2 className="lw-section-title">{currentTitle}</h2>
                   </div>
-                  <span className="lw-editor-shell__meta">{activeDocumentMeta}</span>
+                  <span className="lw-editor-shell__meta">{currentMetaLabel}</span>
                 </div>
 
                 <div className="lw-editor-frame">
@@ -350,10 +451,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                     contentType={editorState.contentType}
                     minHeight="calc(var(--size-px-14) + var(--size-px-13))"
                     placeholder={getEditorPlaceholder(t, editorState.contentType)}
-                    value={editorState.text}
+                    value={editorState.source}
                     onChange={(value) => setEditorState({
                       ...editorState,
-                      text: value
+                      source: value,
                     })}
                   />
                 </div>
@@ -387,10 +488,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                               value={editorState.contentType}
                               onChange={(event: ChangeEvent<HTMLSelectElement>) => setEditorState({
                                 ...editorState,
-                                contentType: event.currentTarget.value as EditorState['contentType']
+                                contentType: event.currentTarget.value as EditorState['contentType'],
                               })}
                             >
-                              {CONTENT_TYPE_OPTIONS.map((option) => (
+                              {getContentTypeOptions(editorState).map((option) => (
                                 <option key={option.value} value={option.value}>
                                   {getContentTypeLabel(t, option.value)}
                                 </option>
@@ -408,7 +509,9 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                             <Field.Select
                               className="lw-select"
                               value={userColorScheme.value ?? 'system'}
-                              onChange={({currentTarget}) => userColorScheme.set(currentTarget.value === 'system' ? undefined : currentTarget.value as ColorScheme)}
+                              onChange={({currentTarget}) => userColorScheme.set(
+                                currentTarget.value === 'system' ? undefined : currentTarget.value as ColorScheme,
+                              )}
                             >
                               <option value="system">{t('themeOptionSystem')}</option>
                               <option value="light">{t('themeOptionLight')}</option>
@@ -433,21 +536,25 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                       <section className="lw-side-section">
                         <p className="lw-side-section__label">{t('openPages')}</p>
                         <OpenPageList
-                          activeStoryKey={activeStoryKey}
-                          draftTitle={currentTitle}
-                          onSelectDraft={() => setActiveStoryKey(newEntryValue)}
-                          onOpenDocument={openDocument}
-                          storyKeys={visibleStoryKeys}
+                          activeEntityPath={activeEntityPath}
+                          entities={openEntities}
+                          onOpenEntity={openEntity}
                           t={t}
                         />
                       </section>
 
                       <section className="lw-side-section">
                         <p className="lw-side-section__label">{t('pageInfo')}</p>
-                        <div className="lw-side-note">{createdAtLabel}</div>
-                        <div className="lw-side-note">{activeDocumentMeta}</div>
+                        <div className="lw-side-note">{editorState.path}</div>
+                        <div className="lw-side-note">{currentEntityKindLabel}</div>
+                        <div className="lw-side-note">{currentEntitySourceLabel}</div>
+                        <div className="lw-side-note">
+                          {activeEntity
+                            ? t('createdAt', {value: dateFormatter.format(new Date(activeEntity.createdAt))})
+                            : t('editorDraftSavedLocally')}
+                        </div>
+                        <div className="lw-side-note">{currentMetaLabel}</div>
                         <div className="lw-side-note">{characterCountLabel}</div>
-                        <div className="lw-side-note">{componentCountLabel}</div>
                       </section>
                     </ScrollArea.Content>
                   </ScrollArea.Viewport>
@@ -466,10 +573,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                       </div>
                       <div className="lw-preview-surface">
                         <DocumentRenderer
-                          document={previewDocument}
-                          documents={previewDocuments}
-                          knownTitles={knownTitles}
-                          openDocument={openDocument}
+                          entity={previewWorkspace.activeEntity}
+                          knownDocumentPaths={knownDocumentPaths}
+                          openDocument={openEntity}
+                          userComponents={previewWorkspace.userComponents}
                         />
                       </div>
                     </ScrollArea.Content>
@@ -494,10 +601,7 @@ function SidebarSection({children, count, defaultOpen, title}: {
   title: string
 }) {
   return (
-    <Collapsible.Root
-      className="lw-sidebar-section"
-      defaultOpen={defaultOpen}
-    >
+    <Collapsible.Root className="lw-sidebar-section" defaultOpen={defaultOpen}>
       <Collapsible.Trigger className="lw-sidebar-section__trigger">
         <div>
           <h3>{title}</h3>
@@ -514,33 +618,30 @@ function SidebarSection({children, count, defaultOpen, title}: {
   )
 }
 
-function DocumentList({activeStoryKey, documents, emptyLabel, onOpenDocument, t}: {
-  activeStoryKey: string | null
-  documents: LiteWikiDocument[]
+function EntityList({activeEntityPath, emptyLabel, entities, onOpenEntity, t}: {
+  activeEntityPath: LiteWikiEntityPath | null
   emptyLabel: string
-  onOpenDocument: (title: string) => void
+  entities: LiteWikiEntity[]
+  onOpenEntity: (path: LiteWikiEntityPath) => void
   t: ReturnType<typeof useTranslation>['t']
 }) {
-  if (documents.length === 0) {
+  if (entities.length === 0) {
     return <p className="lw-empty-copy">{emptyLabel}</p>
   }
 
   return (
     <div className="lw-document-list">
-      {documents.map((document) => (
+      {entities.map((entity) => (
         <button
-          key={document.title}
+          key={entity.path}
           type="button"
-          className={clsx(
-            'lw-document-list__item',
-            activeStoryKey === document.title && 'is-active'
-          )}
-          onClick={() => onOpenDocument(document.title)}
+          className={clsx('lw-document-list__item', activeEntityPath === entity.path && 'is-active')}
+          onClick={() => onOpenEntity(entity.path)}
         >
-          <span className="lw-document-list__icon">{getDocumentIcon(document)}</span>
+          <span className="lw-document-list__icon">{getEntityIcon(entity)}</span>
           <span className="lw-document-list__body">
-            <strong>{document.title}</strong>
-            <small>{document.system ? t('threadFromSeed') : t('threadLocalDraft')}</small>
+            <strong>{entity.title}</strong>
+            <small>{entity.system ? t('seedEntity') : entity.path}</small>
           </span>
         </button>
       ))}
@@ -548,116 +649,215 @@ function DocumentList({activeStoryKey, documents, emptyLabel, onOpenDocument, t}
   )
 }
 
-function OpenPageList({activeStoryKey, draftTitle, onSelectDraft, onOpenDocument, storyKeys, t}: {
-  activeStoryKey: string | null
-  draftTitle: string
-  onSelectDraft: () => void
-  onOpenDocument: (title: string) => void
-  storyKeys: string[]
+function OpenPageList({activeEntityPath, entities, onOpenEntity, t}: {
+  activeEntityPath: LiteWikiEntityPath | null
+  entities: LiteWikiEntity[]
+  onOpenEntity: (path: LiteWikiEntityPath) => void
   t: ReturnType<typeof useTranslation>['t']
 }) {
-  if (storyKeys.length === 0) {
+  if (entities.length === 0) {
     return <p className="lw-empty-copy">{t('noOpenPages')}</p>
   }
 
   return (
     <div className="lw-open-pages">
-      {storyKeys.map((storyKey) => {
-        const isDraft = storyKey === newEntryValue
-        const title = isDraft ? draftTitle : storyKey
-
-        return (
-          <button
-            key={storyKey}
-            type="button"
-            className={clsx('lw-open-pages__item', activeStoryKey === storyKey && 'is-active')}
-            onClick={() => isDraft ? onSelectDraft() : onOpenDocument(storyKey)}
-          >
-            <span className="lw-open-pages__icon">{isDraft ? '+' : getDocumentIcon({system: false, title})}</span>
-            <span className="lw-open-pages__label">{title}</span>
-          </button>
-        )
-      })}
+      {entities.map((entity) => (
+        <button
+          key={entity.path}
+          type="button"
+          className={clsx('lw-open-pages__item', activeEntityPath === entity.path && 'is-active')}
+          onClick={() => onOpenEntity(entity.path)}
+        >
+          <span className="lw-open-pages__icon">{getEntityIcon(entity)}</span>
+          <span className="lw-open-pages__label">{entity.title}</span>
+        </button>
+      ))}
     </div>
   )
 }
 
-function buildEditorState(document: LiteWikiDocument): EditorState {
+function buildEditorState(entity: LiteWikiEntity): EditorState {
   return {
-    contentType: document.contentType,
+    contentType: entity.contentType,
+    id: entity.id,
+    kind: entity.kind,
     mode: 'edit',
-    originalTitle: document.title,
-    text: document.text,
-    title: document.title
+    originalPath: entity.path,
+    parent: entity.parent,
+    path: entity.path,
+    source: entity.source,
+    title: entity.title,
   }
 }
 
-function createNewEditorState(title: string, t: ReturnType<typeof useTranslation>['t']): EditorState {
-  const normalizedTitle = normalizeTitle(title) || t('untitledEntry')
+function createNewEditorState(options: {
+  id: string
+  kind: LiteWikiEntity['kind']
+  t: ReturnType<typeof useTranslation>['t']
+  title?: string
+}): EditorState {
+  const title = normalizeTitle(
+    options.title
+    ?? (options.kind === 'component'
+      ? suggestUntitledComponentTitle(options.t)
+      : suggestUntitledTitle(options.t)),
+  ) || options.t('untitledEntry')
+
   return {
-    contentType: 'text/mdx',
+    contentType: options.kind === 'component' ? 'text/tsx' : 'text/mdx',
+    id: options.id,
+    kind: options.kind,
     mode: 'new',
-    originalTitle: null,
-    text: createInitialDraftBody(normalizedTitle, t),
-    title: normalizedTitle
+    originalPath: null,
+    parent: null,
+    path: options.kind === 'component' ? createComponentPath(options.id) : createDocumentPath(options.id),
+    source: options.kind === 'component'
+      ? createInitialComponentSource(title)
+      : createInitialDraftBody(title, options.t),
+    title,
   }
 }
 
-function sortDocumentsByTime(documents: LiteWikiDocument[]) {
-  return [...documents].sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+function buildPreviewWorkspace(
+  documents: LiteWikiDocument[],
+  userComponents: LiteWikiUserComponentEntity[],
+  editorState: EditorState,
+  t: ReturnType<typeof useTranslation>['t'],
+): {
+  activeEntity: LiteWikiEntity
+  documents: LiteWikiDocument[]
+  userComponents: LiteWikiUserComponentEntity[]
+} {
+  const activeEntity = buildEditorPreviewEntity(editorState, t)
+
+  if (activeEntity.kind === 'document') {
+    return {
+      activeEntity,
+      documents: upsertEntity(documents, activeEntity),
+      userComponents,
+    }
+  }
+
+  return {
+    activeEntity,
+    documents,
+    userComponents: upsertEntity(userComponents, activeEntity),
+  }
 }
 
-function sortDocumentsByTitle(documents: LiteWikiDocument[]) {
-  return [...documents].sort((left, right) => left.title.localeCompare(right.title))
+function buildEditorPreviewEntity(editorState: EditorState, t: ReturnType<typeof useTranslation>['t']): LiteWikiEntity {
+  const title = normalizeTitle(editorState.title) || t('untitledEntry')
+  const now = new Date().toISOString()
+
+  if (editorState.kind === 'document') {
+    return {
+      contentType: editorState.contentType as LiteWikiDocumentContentType,
+      createdAt: now,
+      id: editorState.id,
+      kind: 'document',
+      parent: editorState.parent as LiteWikiDocumentPath | null,
+      path: editorState.path as LiteWikiDocumentPath,
+      source: editorState.source,
+      title,
+      updatedAt: now,
+    }
+  }
+
+  return {
+    contentType: editorState.contentType as LiteWikiUserComponentContentType,
+    createdAt: now,
+    id: editorState.id,
+    kind: 'component',
+    parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
+    path: editorState.path as LiteWikiUserComponentEntity['path'],
+    source: editorState.source,
+    title,
+    updatedAt: now,
+  }
 }
 
-function matchesDocument(document: LiteWikiDocument, query: string) {
+function createInitialComponentSource(title: string): string {
+  const componentName = normalizeComponentExportName(title)
+  const label = JSON.stringify(title)
+
+  return [
+    `export default function ${componentName}() {`,
+    '  return (',
+    '    <button type="button" className="lw-demo-button">',
+    '      <span className="lw-demo-button__icon">•</span>',
+    `      <span>${label}</span>`,
+    '      <span className="lw-demo-button__arrow">→</span>',
+    '    </button>',
+    '  )',
+    '}',
+  ].join('\n')
+}
+
+function normalizeComponentExportName(title: string): string {
+  const normalized = title
+    .replace(/[^A-Za-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
+    .join('')
+
+  return normalized || 'UserComponent'
+}
+
+function sortEntitiesByTitle<T extends LiteWikiEntity>(entities: T[]): T[] {
+  return [...entities].sort((left, right) => left.title.localeCompare(right.title))
+}
+
+function matchesEntity(entity: LiteWikiEntity, query: string): boolean {
   const normalizedQuery = query.trim().toLocaleLowerCase()
   if (normalizedQuery === '') return true
-  return document.title.toLocaleLowerCase().includes(normalizedQuery)
-    || document.text.toLocaleLowerCase().includes(normalizedQuery)
+
+  return entity.title.toLocaleLowerCase().includes(normalizedQuery)
+    || entity.path.toLocaleLowerCase().includes(normalizedQuery)
+    || entity.source.toLocaleLowerCase().includes(normalizedQuery)
 }
 
-function persistDocuments(storageKey: string, documents: LiteWikiDocument[]) {
-  window.localStorage.setItem(storageKey, JSON.stringify(documents))
-}
-
-function isEditorDirty(editorState: EditorState, activeDocument: LiteWikiDocument | null) {
+function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEntity | null): boolean {
   if (editorState.mode === 'new') {
     return true
   }
 
-  if (!activeDocument) {
+  if (!activeEntity) {
     return false
   }
 
-  return editorState.title !== activeDocument.title
-    || editorState.text !== activeDocument.text
-    || editorState.contentType !== activeDocument.contentType
+  return editorState.title !== activeEntity.title
+    || editorState.source !== activeEntity.source
+    || editorState.contentType !== activeEntity.contentType
 }
 
-function buildPreviewDocument(
-  editorState: EditorState,
-  t: ReturnType<typeof useTranslation>['t']
-): Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'> {
-  return {
-    contentType: editorState.contentType,
-    text: editorState.text,
-    title: normalizeTitle(editorState.title) || t('untitledEntry')
-  }
+function canLeaveCurrentEditor(isDirty: boolean, t: ReturnType<typeof useTranslation>['t']): boolean {
+  return !isDirty || window.confirm(t('confirmDiscardDraft'))
 }
 
-function buildPreviewDocuments(
+function prependUniquePath(paths: LiteWikiEntityPath[], path: LiteWikiEntityPath): LiteWikiEntityPath[] {
+  return [path, ...paths.filter((currentPath) => currentPath !== path)]
+}
+
+function findEntityByPath(
+  path: LiteWikiEntityPath | null,
   documents: LiteWikiDocument[],
-  previewDocument: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>,
-  editorState: EditorState
-) {
-  if (editorState.mode === 'new') {
-    return [previewDocument, ...documents]
+  userComponents: LiteWikiUserComponentEntity[],
+): LiteWikiEntity | null {
+  if (!path) return null
+  return documents.find((document) => document.path === path)
+    ?? userComponents.find((component) => component.path === path)
+    ?? null
+}
+
+function upsertEntity<T extends LiteWikiEntity>(entities: T[], entity: T): T[] {
+  const existingIndex = entities.findIndex((currentEntity) => currentEntity.path === entity.path)
+  if (existingIndex === -1) {
+    return [entity, ...entities]
   }
 
-  return documents.map((document) => document.title === editorState.originalTitle ? {
-    ...document,
-    ...previewDocument
-  } : document)
+  const nextEntities = [...entities]
+  nextEntities[existingIndex] = entity
+  return nextEntities
 }

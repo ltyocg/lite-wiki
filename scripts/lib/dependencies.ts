@@ -152,12 +152,12 @@ async function resolveDependency(
 ): Promise<string> {
   try {
     return normalizePath(fileURLToPath(await import.meta.resolve(specifier, importResolveParent)))
-  } catch (importResolveError) {
+  } catch {
     try {
       return resolveFromRoot.resolve(specifier)
     } catch (requireResolveError) {
       throw new Error(`运行时依赖 ${specifier} 无法从项目根目录解析。`, {
-        cause: importResolveError instanceof Error ? importResolveError : requireResolveError,
+        cause: requireResolveError,
       })
     }
   }

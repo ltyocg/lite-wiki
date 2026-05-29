@@ -4,13 +4,14 @@ const runtimeModuleFileName = 'lite-wiki-runtime-module.jsx'
 
 export function transpileJsxModule(source: string, options?: {
   fileName?: string
+  typescript?: boolean
 }): string {
   try {
     return transform(source, {
       filePath: options?.fileName ?? runtimeModuleFileName,
       jsxRuntime: 'automatic',
       production: true,
-      transforms: ['jsx']
+      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx']
     }).code
   } catch (error) {
     throw createJsxTranspileError(error)

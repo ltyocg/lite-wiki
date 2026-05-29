@@ -1,41 +1,86 @@
-import type {LiteWikiComponent} from '#lite-wiki/runtime'
+import type {LiteWikiComponent as RuntimeComponent} from '#lite-wiki/runtime'
+import type {LiteWikiComponentPath, LiteWikiDocumentPath} from './lib/wiki-paths.ts'
 
-export type LiteWikiContentType = 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain'
+export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
+export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'
+export type LiteWikiEntityContentType = LiteWikiDocumentContentType | LiteWikiUserComponentContentType
+export type LiteWikiEntityPath = LiteWikiDocumentPath | LiteWikiComponentPath
 
 export type SiteConfig = {
   title: string
   storageKey: string
 }
 
-export type LiteWikiDocumentSeed = {
-  contentType?: string
-  title: string
-  text: string
+type LiteWikiBaseSeed = {
   createdAt: string
-  updatedAt: string
+  id: string
+  source: string
   system?: boolean
+  title: string
+  updatedAt: string
 }
 
-export type LiteWikiDocument = Omit<LiteWikiDocumentSeed, 'contentType'> & {
-  contentType: LiteWikiContentType
+export type LiteWikiDocumentSeed = LiteWikiBaseSeed & {
+  contentType?: string
+  parent: LiteWikiDocumentPath | null
 }
+
+export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
+  contentType?: string
+  parent: LiteWikiComponentPath | null
+}
+
+type LiteWikiBaseEntity = {
+  createdAt: string
+  id: string
+  source: string
+  system?: boolean
+  title: string
+  updatedAt: string
+}
+
+export type LiteWikiDocument = LiteWikiBaseEntity & {
+  contentType: LiteWikiDocumentContentType
+  kind: 'document'
+  parent: LiteWikiDocumentPath | null
+  path: LiteWikiDocumentPath
+}
+
+export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
+  contentType: LiteWikiUserComponentContentType
+  kind: 'component'
+  parent: LiteWikiComponentPath | null
+  path: LiteWikiComponentPath
+}
+
+export type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity
 
 export type EditorState = {
-  contentType: LiteWikiContentType
+  contentType: LiteWikiEntityContentType
+  id: string
+  kind: LiteWikiEntity['kind']
   mode: 'new' | 'edit'
-  originalTitle: string | null
+  originalPath: LiteWikiEntityPath | null
+  parent: LiteWikiDocumentPath | LiteWikiComponentPath | null
+  path: LiteWikiEntityPath
+  source: string
   title: string
-  text: string
 }
 
 export type InitialWorkspaceState = {
-  activeStoryKey: string | null
+  activeEntityPath: LiteWikiEntityPath | null
   documents: LiteWikiDocument[]
-  storyTitles: string[]
+  openEntityPaths: LiteWikiEntityPath[]
+  userComponents: LiteWikiUserComponentEntity[]
+}
+
+export type WorkspaceSeeds = {
+  components?: LiteWikiUserComponentSeed[]
+  documents: LiteWikiDocumentSeed[]
 }
 
 export type WorkspaceAppProps = {
-  components: LiteWikiComponent[]
-  seeds: LiteWikiDocumentSeed[]
+  components: RuntimeComponent[]
+  seeds: WorkspaceSeeds
   site: SiteConfig
 }

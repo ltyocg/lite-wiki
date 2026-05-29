@@ -1,9 +1,10 @@
 import {type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState} from 'react'
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
-import type {LiteWikiDocument} from '../features/wiki/types.ts'
+import type {LiteWikiDocumentPath} from '../features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../features/wiki/types.ts'
 import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from './caught-error-registry.ts'
-import {compileDocumentForPreview} from './document-module-runtime.tsx'
+import {compileEntityForPreview} from './document-module-runtime.tsx'
 import {createMdxComponents} from './mdx-components.tsx'
 import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from './mdx-controlled-imports.ts'
 
@@ -29,19 +30,21 @@ type MdxRendererState
 export function MdxRenderer({
                               format = 'mdx',
                               source,
-                              knownTitles,
+                              knownDocumentPaths,
                               loadingLabel,
                               openDocument,
-                              documents,
+                              userComponents,
+                              path,
                               title,
                             }: {
   format?: 'jsx' | 'md' | 'mdx'
-  source: string
-  knownTitles: Set<string>
+  knownDocumentPaths: Set<LiteWikiDocumentPath>
   loadingLabel?: string
-  openDocument: (title: string) => void
-  documents: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>[]
+  openDocument: (path: LiteWikiDocumentPath) => void
+  path: LiteWikiDocumentPath
+  source: string
   title: string
+  userComponents: LiteWikiUserComponentEntity[]
 }) {
   const {t} = useTranslation()
   const deferredSource = useDeferredValue(source)
@@ -51,8 +54,8 @@ export function MdxRenderer({
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const components = useMemo(
-    () => createMdxComponents({knownTitles, openDocument}),
-    [knownTitles, openDocument],
+    () => createMdxComponents({knownDocumentPaths, openDocument}),
+    [knownDocumentPaths, openDocument],
   )
   const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
 
@@ -77,15 +80,12 @@ export function MdxRenderer({
     void compileMarkup({
       components,
       currentDocument: {
-        contentType: format === 'jsx'
-          ? 'text/jsx'
-          : format === 'md'
-            ? 'text/markdown'
-            : 'text/mdx',
-        text: deferredSource,
+        contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
+        path,
+        source: deferredSource,
         title,
       },
-      documents,
+      userComponents,
     }).then((module) => {
       if (cancelled) return
 
@@ -111,7 +111,7 @@ export function MdxRenderer({
     return () => {
       cancelled = true
     }
-  }, [components, deferredSource, documents, format, title])
+  }, [components, deferredSource, format, path, title, userComponents])
 
   if (deferredSource.trim() === '') {
     return <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
@@ -194,13 +194,16 @@ function MdxErrorCard({error, titleOverride}: {
 
 async function compileMarkup(options: {
   components: Record<string, unknown>
-  currentDocument: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>
-  documents: Pick<LiteWikiDocument, 'contentType' | 'text' | 'title'>[]
+  currentDocument: Pick<LiteWikiDocument, 'contentType' | 'path' | 'source' | 'title'>
+  userComponents: LiteWikiUserComponentEntity[]
 }) {
-  return compileDocumentForPreview({
+  return compileEntityForPreview({
     controlledComponents: options.components,
-    currentDocument: options.currentDocument,
-    documents: options.documents,
+    currentEntity: {
+      ...options.currentDocument,
+      kind: 'document',
+    },
+    userComponents: options.userComponents,
   })
 }
 

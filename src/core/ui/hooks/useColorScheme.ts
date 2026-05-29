@@ -34,9 +34,9 @@ export default function useColorScheme() {
 }
 
 function useSystemColorScheme() {
-  const mediaQueryList = matchMedia('(prefers-color-scheme: dark)')
-  const [matchDark, setMatchDark] = useState<boolean>(mediaQueryList.matches)
+  const [matchDark, setMatchDark] = useState<boolean>(() => matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
+    const mediaQueryList = matchMedia('(prefers-color-scheme: dark)')
     const abortController = new AbortController()
     mediaQueryList.addEventListener('change', event => setMatchDark(event.matches), {signal: abortController.signal})
     return () => abortController.abort()

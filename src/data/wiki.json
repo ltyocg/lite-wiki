@@ -1,60 +1,56 @@
 {
   "documents": [
     {
+      "id": "Home9XyZ",
       "contentType": "text/markdown",
       "title": "系统首页",
+      "parent": null,
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "text": "# 欢迎来到 LiteWiki\n\n这是一个参考 TiddlyWiki5 交互方式搭建的单页文档系统。\n\n- 左侧是文档索引和搜索入口\n- 右侧提供编辑器与实时预览\n- 编辑后的内容会保存在当前浏览器的本地草稿库\n- 正文与编辑预览支持 **Markdown / MDX / JSX / HTML**\n\n## 样式示例入口\n\n[MDX 示例](MDX 示例)\n[Button](Button)\n[JSX 示例](JSX 示例)\n[JSX 导入示例](JSX 导入示例)\n\n## 文档与运行时\n\n[写作说明](写作说明)\n[运行时说明](运行时说明)\n[运行时索引](运行时索引)"
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在把文档的 canonical path 固定为 `doc:<id>`，标题只负责展示，不再承担唯一标识。\n\n## 开始阅读\n\n- [写作说明](doc:Guide01Aa)\n- [MDX 示例](doc:MdxDemo1A)\n- [运行时说明](doc:RunTime1A)\n- [运行时索引](doc:RuntimeIdx)\n\n## 当前约束\n\n- 文档只支持 **Markdown / MDX**\n- 内部文档链接统一写成 `[文本](doc:<id>)`\n- `$:/` 仍然表示内置静态模块空间"
     },
     {
-      "contentType": "text/mdx",
+      "id": "Guide01Aa",
+      "contentType": "text/markdown",
       "title": "写作说明",
+      "parent": "doc:Home9XyZ",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "text": "# 编辑器支持的写法\n\n现在正文按 **MDX / JSX** 解释，并且可以直接使用项目内置组件与共享样式类名。\n\n- `# 标题`、`## 二级标题`、`### 三级标题`\n- `- 列表项`\n- `> 引用`\n- `**粗体**`\n- `` `行内代码` ``\n- 围栏代码块\n- `[条目链接](条目名)` 内部跳转链接\n- `[外部链接](https://example.com)` 外部链接\n- JSX 组件和 JavaScript 表达式\n- `className=\"lw-demo-card lw-demo-card--accent\"` 这样的项目样式类\n- `export default function Button(){}` 这样的 JSX 模块\n- `import Button from '#lite-wiki/docs/Button'` 这样的跨文档导入\n\n## 受控组件导入\n\n```mdx\nimport {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\n```\n\n## 文档模块导入\n\n```jsx\nimport Button from '#lite-wiki/docs/Button'\n```\n\n## 共享样式示例\n\n```mdx\n<div className=\"lw-demo-card lw-demo-card--accent\">\n  这段内容会直接使用项目内置的共享样式。\n</div>\n```\n\n## 样式入口\n\n```css\n/* src/styles/app.css */\n.lw-demo-card {\n  border-radius: 1.75rem;\n}\n```\n\n<Callout title=\"提示\" tone=\"info\">\n  当前项目里的界面和示例都使用自有 CSS 类名，不再依赖外部样式框架。\n</Callout>\n\n> 这个版本不实现标签系统，只保留文档浏览、打开、编辑和删除。"
+      "source": "# 写作说明\n\nLiteWiki 当前把文档当作 `doc:<id>` 实体处理，标题可以自由修改和重复。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](doc:<id>)` 建立内部文档链接\n- 使用 `import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'` 引入内置受控组件\n\n## 示例\n\n- [返回首页](doc:Home9XyZ)\n- [查看 MDX 示例](doc:MdxDemo1A)\n- [查看运行时说明](doc:RunTime1A)"
     },
     {
+      "id": "MdxDemo1A",
       "contentType": "text/mdx",
       "title": "MDX 示例",
+      "parent": "doc:Home9XyZ",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "text": "import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\n\nexport const featureCards = [\n  {label: 'Style', value: 'Built-in CSS'},\n  {label: 'MDX', value: 'JSX + Markdown'},\n  {label: 'Pattern', value: 'Component-first'},\n]\n\n# MDX + 共享样式示例\n\n<div className=\"lw-demo-card lw-demo-card--accent\">\n  <div className=\"lw-demo-badges\">\n    <span className=\"lw-demo-badge\">共享样式</span>\n    <span className=\"lw-demo-badge lw-demo-badge--accent\">MDX</span>\n  </div>\n  <div className=\"lw-demo-copy\">\n    <h2>在 MDX 里直接组合项目自带样式</h2>\n    <p>\n      这个卡片、下面的统计块和按钮化链接，都来自 `src/styles/app.css` 里的共享类名。\n    </p>\n  </div>\n  <div className=\"lw-demo-grid\">\n    {featureCards.map((item) => (\n      <div key={item.label} className=\"lw-demo-stat\">\n        <div className=\"lw-demo-stat__label\">{item.label}</div>\n        <div className=\"lw-demo-stat__value\">{item.value}</div>\n      </div>\n    ))}\n  </div>\n</div>\n\n## 组件配合使用\n\n<TwoColumns>\n  <Callout title=\"内部跳转\" tone=\"info\">\n    <span>\n      <StoryLink title=\"运行时说明\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"共享样式\" tone=\"success\">\n    <span>\n      这个示例里的布局和视觉效果都来自项目内置 CSS，没有依赖第三方样式运行时。\n    </span>\n  </Callout>\n</TwoColumns>"
+      "source": "import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\nimport Button from '@:/components/BtnDemo1'\n\n# MDX 示例\n\n<div className=\"lw-demo-card lw-demo-card--accent\">\n  <div className=\"lw-demo-badges\">\n    <span className=\"lw-demo-badge\">MDX</span>\n    <span className=\"lw-demo-badge lw-demo-badge--accent\">doc:&lt;id&gt;</span>\n    <span className=\"lw-demo-badge\">@:/components/&lt;id&gt;</span>\n  </div>\n  <div className=\"lw-demo-copy\">\n    <h2>文档和用户组件已经分开建模</h2>\n    <p>文档继续使用 Markdown / MDX，用户组件则通过 import 引入 `@:/components/&lt;id&gt;`。</p>\n  </div>\n  <div className=\"lw-demo-grid\">\n    <div className=\"lw-demo-stat\">\n      <div className=\"lw-demo-stat__label\">Document Path</div>\n      <div className=\"lw-demo-stat__value\">doc:&lt;id&gt;</div>\n    </div>\n    <div className=\"lw-demo-stat\">\n      <div className=\"lw-demo-stat__label\">Component Path</div>\n      <div className=\"lw-demo-stat__value\">@:/components/&lt;id&gt;</div>\n    </div>\n    <div className=\"lw-demo-stat\">\n      <div className=\"lw-demo-stat__label\">Authoring</div>\n      <div className=\"lw-demo-stat__value\">Markdown / MDX / JSX / TSX</div>\n    </div>\n  </div>\n</div>\n\n<Button />\n\n<TwoColumns>\n  <Callout title=\"内部链接\" tone=\"info\">\n    <span>\n      <StoryLink path=\"doc:RunTime1A\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"返回导航\" tone=\"success\">\n    <span>\n      <StoryLink path=\"doc:Home9XyZ\">回到系统首页</StoryLink>\n    </span>\n  </Callout>\n</TwoColumns>"
     },
     {
-      "contentType": "text/jsx",
-      "title": "Button",
-      "createdAt": "2026-05-19T00:00:00.000Z",
-      "updatedAt": "2026-05-19T00:00:00.000Z",
-      "system": true,
-      "text": "export default function Button() {\n  return (\n    <button\n      type=\"button\"\n      className=\"lw-demo-button\"\n    >\n      <span className=\"lw-demo-button__icon\">UI</span>\n      <span>从 JSX 文档导出的共享按钮</span>\n      <span className=\"lw-demo-button__arrow\">-&gt;</span>\n    </button>\n  )\n}"
-    },
-    {
-      "contentType": "text/jsx",
-      "title": "JSX 示例",
-      "createdAt": "2026-05-19T00:00:00.000Z",
-      "updatedAt": "2026-05-19T00:00:00.000Z",
-      "system": true,
-      "text": "import {StoryLink, TwoColumns} from '#lite-wiki/mdx'\nimport Button from '#lite-wiki/docs/Button'\n\nconst checkpoints = [\n  {\n    title: '显式导出',\n    description: 'JSX 文档仍然需要 export default 才能参与实时预览。',\n  },\n  {\n    title: '共享样式类',\n    description: '布局、间距和视觉层级都来自 `src/styles/app.css`。',\n  },\n]\n\nexport default function JsxExample() {\n  return (\n    <div className=\"lw-demo-stack\">\n      <section className=\"lw-demo-card\">\n        <div className=\"lw-demo-badges\">\n          <span className=\"lw-demo-badge\">JSX module</span>\n          <span className=\"lw-demo-badge lw-demo-badge--accent\">Project CSS</span>\n        </div>\n        <div className=\"lw-demo-copy\">\n          <h2>JSX 示例已经切到项目自有样式</h2>\n          <p>\n            这个条目展示了纯 JSX 模块、共享样式类名和跨文档导入组件如何一起工作。\n          </p>\n        </div>\n      </section>\n\n      <TwoColumns>\n        {checkpoints.map((item) => (\n          <article key={item.title} className=\"lw-demo-card lw-demo-card--soft\">\n            <div className=\"lw-demo-copy\">\n              <h3>{item.title}</h3>\n              <p>{item.description}</p>\n            </div>\n          </article>\n        ))}\n      </TwoColumns>\n\n      <section className=\"lw-demo-card lw-demo-card--accent\">\n        <div className=\"lw-demo-copy\">\n          <p>跨文档导入</p>\n          <h3>下面这个按钮来自另一个 JSX 文档</h3>\n          <p>\n            你也可以去 <StoryLink title=\"Button\">Button</StoryLink> 文档直接编辑它的 className。\n          </p>\n        </div>\n        <Button />\n      </section>\n    </div>\n  )\n}"
-    },
-    {
-      "contentType": "text/jsx",
-      "title": "JSX 导入示例",
-      "createdAt": "2026-05-19T00:00:00.000Z",
-      "updatedAt": "2026-05-19T00:00:00.000Z",
-      "system": true,
-      "text": "import {StoryLink, TwoColumns} from '#lite-wiki/mdx'\nimport Button from '#lite-wiki/docs/Button'\n\nconst tokens = ['shared Button', 'project CSS', 'document import']\n\nexport default function JsxImportExample() {\n  return (\n    <div className=\"lw-demo-stack\">\n      <section className=\"lw-demo-card lw-demo-card--highlight\">\n        <div className=\"lw-demo-section\">\n          <div className=\"lw-demo-copy\">\n            <p>组合示例</p>\n            <h2>跨文档导入会继承同一套共享样式</h2>\n            <p>\n              当前 JSX 文档导入了 <StoryLink title=\"Button\">Button</StoryLink> 的默认导出，然后在本地继续组合内容结构和视觉层级。\n            </p>\n          </div>\n          <div className=\"lw-demo-chip-row\">\n            {tokens.map((token) => (\n              <span key={token} className=\"lw-demo-chip\">\n                {token}\n              </span>\n            ))}\n          </div>\n        </div>\n      </section>\n\n      <TwoColumns>\n        <article className=\"lw-demo-card\">\n          <div className=\"lw-demo-copy\">\n            <h3>导入结果</h3>\n            <p>\n              共享组件改一次，所有引用它的 JSX 条目都会同步看到变化。\n            </p>\n          </div>\n          <Button />\n        </article>\n        <article className=\"lw-demo-card lw-demo-card--soft\">\n          <div className=\"lw-demo-copy\">\n            <h3>推荐用法</h3>\n            <p>\n              把可复用的视觉原子放在单独 JSX 文档里，再在其他条目里继续组合项目内置样式类名。\n            </p>\n          </div>\n        </article>\n      </TwoColumns>\n    </div>\n  )\n}"
-    },
-    {
+      "id": "RunTime1A",
       "contentType": "text/markdown",
       "title": "运行时说明",
+      "parent": "doc:Home9XyZ",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "text": "# 当前实现方式\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。\n\n- 启动时从组件仓库恢复 React 应用\n- 初始文档来自 `wiki.json`\n- 用户编辑后的条目写入 `localStorage`\n- 正文与编辑预览都会在浏览器内实时编译 MDX / JSX\n- `src/styles/app.css` 会在应用启动时挂到文档，并同步注入到 HTML 预览 iframe\n- 不直接改写构建产物里的 HTML 文件\n\n这样能保留当前项目的构建边界，同时提供接近 TiddlyWiki5 的交互体验。"
+      "source": "# 当前运行时说明\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上，但文档模型已经切换到基于 `doc:<id>` 的寻址方式。\n\n- 文档存储在浏览器本地草稿库\n- 标题可以修改，不影响链接稳定性\n- 内置模块仍然通过 `$:/...` 参与运行时装载\n- 点击内部链接时，预览区会按 `doc:<id>` 打开对应文档\n\n[返回首页](doc:Home9XyZ)"
+    }
+  ],
+  "components": [
+    {
+      "id": "BtnDemo1",
+      "contentType": "text/tsx",
+      "title": "Button 示例",
+      "parent": null,
+      "createdAt": "2026-05-19T00:00:00.000Z",
+      "updatedAt": "2026-05-19T00:00:00.000Z",
+      "system": true,
+      "source": "export default function Button() {\n  return (\n    <button type=\"button\" className=\"lw-demo-button\">\n      <span className=\"lw-demo-button__icon\">◎</span>\n      <span>来自 @:/components/BtnDemo1 的用户按钮</span>\n      <span className=\"lw-demo-button__arrow\">→</span>\n    </button>\n  )\n}"
     }
   ]
 }

@@ -1,5 +1,5 @@
 import useColorScheme from '$:/core/ui/hooks/useColorScheme.ts'
-import {autoCloseTags, html} from '@codemirror/lang-html'
+import {autoCloseTags} from '@codemirror/lang-html'
 import {markdown} from '@codemirror/lang-markdown'
 import {EditorState} from '@codemirror/state'
 import {oneDark} from '@codemirror/theme-one-dark'
@@ -11,7 +11,7 @@ const codeEditorShellClassName = 'lw-code-editor'
 
 export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeholder, value}: {
   ariaLabel: string
-  contentType: 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain'
+  contentType: 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/tsx'
   minHeight?: string
   onChange: (value: string) => void
   placeholder?: string
@@ -80,11 +80,7 @@ export function CodeEditor({ariaLabel, contentType, minHeight, onChange, placeho
   )
 }
 
-function createLanguageExtension(contentType: 'text/html' | 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/plain') {
-  if (contentType === 'text/html') {
-    return [html({autoCloseTags: true}), autoCloseTags]
-  }
-
+function createLanguageExtension(contentType: 'text/jsx' | 'text/markdown' | 'text/mdx' | 'text/tsx') {
   if (contentType === 'text/markdown' || contentType === 'text/mdx') {
     return [markdown(), autoCloseTags]
   }

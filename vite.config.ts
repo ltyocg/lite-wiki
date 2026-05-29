@@ -5,7 +5,7 @@ import {defineConfig} from 'vite'
 import {liteWikiDevCompatPlugin} from './scripts/lib/vite-dev-plugin.ts'
 
 // https://vite.dev/config/
-export default defineConfig(({command}) => ({
+export default defineConfig(() => ({
   resolve: {
     alias: [
       {
