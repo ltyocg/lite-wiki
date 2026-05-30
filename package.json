@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -b",
     "build": "pnpm typecheck && node ./scripts/build.ts",
     "lint": "eslint .",
     "preview": "node ./scripts/preview.ts"

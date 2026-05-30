@@ -22,11 +22,10 @@ import {Tabs} from '@ark-ui/react/tabs'
 import {clsx} from 'clsx'
 import {type ChangeEvent, type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState} from 'react'
 import {useTranslation} from 'react-i18next'
-import sharedStylesheet from './layout-shared.css' with {type: 'css'}
-import styles from './layout.module.css'
+import stylesheet from './layout-shared.css' with {type: 'css'}
+import classes from './layout.module.css'
 
-addAdoptStyleSheet(sharedStylesheet)
-
+addAdoptStyleSheet(stylesheet)
 export default function RootLayout({components, seeds, site}: WorkspaceAppProps) {
   const {t, i18n} = useTranslation()
   const [, userColorScheme] = useColorScheme()
@@ -159,19 +158,6 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
     setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
   }
 
-  const createComponent = () => {
-    if (!canLeaveCurrentEditor(isDirty, t)) return
-
-    const nextEditorState = createNewEditorState({
-      id: createDraftDocumentId(documents, userComponents),
-      kind: 'component',
-      t
-    })
-    setEditorState(nextEditorState)
-    setActiveEntityPath(nextEditorState.path)
-    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
-  }
-
   const openEntity = (path: LiteWikiEntityPath) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
@@ -294,34 +280,44 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
   }
 
   return (
-    <main className={styles.shell}>
-      <aside className={styles.sidebar}>
-        <div className={styles.sidebarHeader}>
-          <div className={styles.sidebarBrand}>
-            <span className={styles.sidebarBrandMark}>L</span>
-            <div className={styles.sidebarBrandCopy}>
-              <p className={styles.eyebrow}>{t('workspaceProjectLabel')}</p>
-              <h1 className={styles.sidebarTitle}>{site.title}</h1>
+    <main className={classes.main}>
+      <aside className={classes.sidebar}>
+        <div className={classes.sidebarHeader}>
+          <div className={classes.sidebarBrand}>
+            <span className={classes.sidebarBrandMark}>L</span>
+            <div className={classes.sidebarBrandCopy}>
+              <p className={classes.eyebrow}>{t('workspaceProjectLabel')}</p>
+              <h1 className={classes.sidebarTitle}>{site.title}</h1>
             </div>
           </div>
-          <button type="button" className={styles.primaryButton} onClick={() => createDocument()}>
+          <button type="button" className={classes.primaryButton} onClick={() => createDocument()}>
             {t('newEntry')}
           </button>
-          <button type="button" className={styles.ghostButton} onClick={createComponent}>
-            {t('newComponent')}
-          </button>
+          <button
+            type="button"
+            className={classes.ghostButton}
+            onClick={() => {
+              if (!canLeaveCurrentEditor(isDirty, t)) return
+              const nextEditorState = createNewEditorState({
+                id: createDraftDocumentId(documents, userComponents),
+                kind: 'component',
+                t
+              })
+              setEditorState(nextEditorState)
+              setActiveEntityPath(nextEditorState.path)
+              setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
+            }}
+          >{t('newComponent')}</button>
         </div>
-
-        <div className={styles.sidebarSummary}>
+        <div className={classes.sidebarSummary}>
           <span>{documentCountLabel}</span>
           <span>{componentCountLabel}</span>
         </div>
-
-        <Field.Root className={clsx(styles.field, styles.sidebarSearch)}>
-          <Field.Label className={styles.fieldLabel}>{t('searchEntries')}</Field.Label>
-          <div className={styles.searchShell}>
+        <Field.Root className={clsx(classes.field, classes.sidebarSearch)}>
+          <Field.Label className={classes.fieldLabel}>{t('searchEntries')}</Field.Label>
+          <div className={classes.searchShell}>
             <Field.Input
-              className={styles.input}
+              className={classes.input}
               value={searchQuery}
               placeholder={t('searchPlaceholder')}
               onChange={(event) => {
@@ -329,19 +325,16 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                 startTransition(() => setSearchQuery(nextValue))
               }}
             />
-            {searchQuery
-              ? (
-                <button type="button" className={styles.ghostButton} onClick={() => setSearchQuery('')}>
-                  {t('clearSearch')}
-                </button>
-              )
-              : null}
+            {searchQuery && (
+              <button type="button" className={classes.ghostButton} onClick={() => setSearchQuery('')}>
+                {t('clearSearch')}
+              </button>
+            )}
           </div>
         </Field.Root>
-
-        <ScrollArea.Root className={styles.scrollArea}>
-          <ScrollArea.Viewport className={styles.scrollAreaViewport}>
-            <ScrollArea.Content className={styles.scrollAreaContent}>
+        <ScrollArea.Root className={classes.scrollArea}>
+          <ScrollArea.Viewport className={classes.scrollAreaViewport}>
+            <ScrollArea.Content className={classes.scrollAreaContent}>
               <SidebarSection
                 count={filteredDocuments.length}
                 defaultOpen={true}
@@ -371,50 +364,48 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               </SidebarSection>
             </ScrollArea.Content>
           </ScrollArea.Viewport>
-          <ScrollArea.Scrollbar className={styles.scrollbar} orientation="vertical">
-            <ScrollArea.Thumb className={styles.scrollbarThumb}/>
+          <ScrollArea.Scrollbar className={classes.scrollbar} orientation="vertical">
+            <ScrollArea.Thumb className={classes.scrollbarThumb}/>
           </ScrollArea.Scrollbar>
         </ScrollArea.Root>
-
-        <div className={styles.sidebarFooter}>
+        <div className={classes.sidebarFooter}>
           <span>{openEntryCountLabel}</span>
           <span>{t('modeSingleHtmlLocalDrafts')}</span>
         </div>
       </aside>
-
-      <section className={styles.workspace}>
-        <header className={styles.topbar}>
-          <div className={styles.breadcrumbs}>
-            <span className={styles.breadcrumb}>{site.title}</span>
-            <span className={styles.breadcrumbSeparator}>/</span>
-            <span className={styles.breadcrumb}>{currentEntityKindLabel}</span>
-            <span className={styles.breadcrumbSeparator}>/</span>
-            <span className={clsx(styles.breadcrumb, styles.breadcrumbCurrent)}>{currentTitle}</span>
+      <section className={classes.workspace}>
+        <header className={classes.topbar}>
+          <div className={classes.breadcrumbs}>
+            <span className={classes.breadcrumb}>{site.title}</span>
+            <span className={classes.breadcrumbSeparator}>/</span>
+            <span className={classes.breadcrumb}>{currentEntityKindLabel}</span>
+            <span className={classes.breadcrumbSeparator}>/</span>
+            <span className={clsx(classes.breadcrumb, classes.breadcrumbCurrent)}>{currentTitle}</span>
           </div>
 
-          <div className={styles.topbarActions}>
-            <span className={clsx(styles.statusPill, isDirty ? styles.isDirty : styles.isClean)}>
+          <div className={classes.topbarActions}>
+            <span className={clsx(classes.statusPill, isDirty ? classes.isDirty : classes.isClean)}>
               {isDirty ? t('workspaceDirty') : t('workspaceReady')}
             </span>
-            <button type="button" className={styles.ghostButton} onClick={cancelEditing}>
+            <button type="button" className={classes.ghostButton} onClick={cancelEditing}>
               {t('cancel')}
             </button>
-            <button type="button" className={clsx(styles.ghostButton, styles.ghostButtonDanger)} onClick={deleteEntity}>
+            <button type="button" className={clsx(classes.ghostButton, classes.ghostButtonDanger)} onClick={deleteEntity}>
               {t('delete')}
             </button>
-            <button type="button" className={styles.primaryButton} onClick={saveEntity}>
+            <button type="button" className={classes.primaryButton} onClick={saveEntity}>
               {t('save')}
             </button>
           </div>
         </header>
 
-        <div className={styles.workspaceBody}>
-          <div className={styles.pageColumn}>
-            <div className={styles.pageCanvas}>
-              <div className={styles.pageHero}>
-                <div className={styles.pageIcon}>{pageIcon}</div>
-                <div className={styles.pageHeroCopy}>
-                  <p className={styles.eyebrow}>
+        <div className={classes.workspaceBody}>
+          <div className={classes.pageColumn}>
+            <div className={classes.pageCanvas}>
+              <div className={classes.pageHero}>
+                <div className={classes.pageIcon}>{pageIcon}</div>
+                <div className={classes.pageHeroCopy}>
+                  <p className={classes.eyebrow}>
                     {editorState.mode === 'new'
                       ? editorState.kind === 'component'
                         ? t('editorNewComponent')
@@ -423,10 +414,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         ? t('editorEditComponent')
                         : t('editorEditEntry')}
                   </p>
-                  <Field.Root className={styles.titleField}>
-                    <Field.Label className={styles.visuallyHidden}>{t('titleLabel')}</Field.Label>
+                  <Field.Root className={classes.titleField}>
+                    <Field.Label className={classes.visuallyHidden}>{t('titleLabel')}</Field.Label>
                     <Field.Input
-                      className={styles.pageTitleInput}
+                      className={classes.pageTitleInput}
                       value={editorState.title}
                       placeholder={t('titlePlaceholder')}
                       onChange={(event) => setEditorState({
@@ -438,25 +429,25 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                 </div>
               </div>
 
-              <div className={styles.metaPills}>
+              <div className={classes.metaPills}>
                 {pageMetaItems.map((item) => (
-                  <span key={item} className={styles.metaPill}>{item}</span>
+                  <span key={item} className={classes.metaPill}>{item}</span>
                 ))}
-                <span className={clsx(styles.metaPill, isDirty ? styles.isDirty : styles.isClean)}>
+                <span className={clsx(classes.metaPill, isDirty ? classes.isDirty : classes.isClean)}>
                   {isDirty ? t('workspaceDirty') : t('workspaceReady')}
                 </span>
               </div>
 
-              <div className={styles.editorShell}>
-                <div className={styles.editorShellHeader}>
+              <div className={classes.editorShell}>
+                <div className={classes.editorShellHeader}>
                   <div>
-                    <p className={styles.eyebrow}>{t('pageContent')}</p>
-                    <h2 className={styles.sectionTitle}>{currentTitle}</h2>
+                    <p className={classes.eyebrow}>{t('pageContent')}</p>
+                    <h2 className={classes.sectionTitle}>{currentTitle}</h2>
                   </div>
-                  <span className={styles.editorShellMeta}>{currentMetaLabel}</span>
+                  <span className={classes.editorShellMeta}>{currentMetaLabel}</span>
                 </div>
 
-                <div className={styles.editorFrame}>
+                <div className={classes.editorFrame}>
                   <CodeEditor
                     ariaLabel={t('entryEditorAriaLabel')}
                     contentType={editorState.contentType}
@@ -473,29 +464,29 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             </div>
           </div>
 
-          <aside className={styles.sidePanel}>
-            <Tabs.Root className={styles.sideTabs} defaultValue="info">
-              <Tabs.List className={styles.sideTabsList}>
-                <Tabs.Trigger className={styles.sideTabsTrigger} value="info">
+          <aside className={classes.sidePanel}>
+            <Tabs.Root className={classes.sideTabs} defaultValue="info">
+              <Tabs.List className={classes.sideTabsList}>
+                <Tabs.Trigger className={classes.sideTabsTrigger} value="info">
                   {t('pageInfo')}
                 </Tabs.Trigger>
-                <Tabs.Trigger className={styles.sideTabsTrigger} value="preview">
+                <Tabs.Trigger className={classes.sideTabsTrigger} value="preview">
                   {t('pagePreview')}
                 </Tabs.Trigger>
-                <Tabs.Indicator className={styles.sideTabsIndicator}/>
+                <Tabs.Indicator className={classes.sideTabsIndicator}/>
               </Tabs.List>
 
-              <Tabs.Content className={styles.sideTabsContent} value="info">
-                <ScrollArea.Root className={styles.sideScroll}>
-                  <ScrollArea.Viewport className={styles.sideScrollViewport}>
-                    <ScrollArea.Content className={styles.sideScrollContent}>
-                      <section className={styles.sideSection}>
-                        <p className={styles.sideSectionLabel}>{t('pageSettings')}</p>
-                        <div className={styles.sideStack}>
-                          <Field.Root className={styles.field}>
-                            <Field.Label className={styles.fieldLabel}>{t('contentTypeLabel')}</Field.Label>
+              <Tabs.Content className={classes.sideTabsContent} value="info">
+                <ScrollArea.Root className={classes.sideScroll}>
+                  <ScrollArea.Viewport className={classes.sideScrollViewport}>
+                    <ScrollArea.Content className={classes.sideScrollContent}>
+                      <section className={classes.sideSection}>
+                        <p className={classes.sideSectionLabel}>{t('pageSettings')}</p>
+                        <div className={classes.sideStack}>
+                          <Field.Root className={classes.field}>
+                            <Field.Label className={classes.fieldLabel}>{t('contentTypeLabel')}</Field.Label>
                             <Field.Select
-                              className={styles.select}
+                              className={classes.select}
                               value={editorState.contentType}
                               onChange={(event: ChangeEvent<HTMLSelectElement>) => setEditorState({
                                 ...editorState,
@@ -512,13 +503,13 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         </div>
                       </section>
 
-                      <section className={styles.sideSection}>
-                        <p className={styles.sideSectionLabel}>{t('workspacePreferences')}</p>
-                        <div className={styles.sideStack}>
-                          <Field.Root className={styles.field}>
-                            <Field.Label className={styles.fieldLabel}>{t('themeLabel')}</Field.Label>
+                      <section className={classes.sideSection}>
+                        <p className={classes.sideSectionLabel}>{t('workspacePreferences')}</p>
+                        <div className={classes.sideStack}>
+                          <Field.Root className={classes.field}>
+                            <Field.Label className={classes.fieldLabel}>{t('themeLabel')}</Field.Label>
                             <Field.Select
-                              className={styles.select}
+                              className={classes.select}
                               value={userColorScheme.value ?? 'system'}
                               onChange={({currentTarget}) => userColorScheme.set(
                                 currentTarget.value === 'system' ? undefined : currentTarget.value as ColorScheme
@@ -530,10 +521,10 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                             </Field.Select>
                           </Field.Root>
 
-                          <Field.Root className={styles.field}>
-                            <Field.Label className={styles.fieldLabel}>{t('languageLabel')}</Field.Label>
+                          <Field.Root className={classes.field}>
+                            <Field.Label className={classes.fieldLabel}>{t('languageLabel')}</Field.Label>
                             <Field.Select
-                              className={styles.select}
+                              className={classes.select}
                               value={i18n.resolvedLanguage ?? i18n.language}
                               onChange={(event: ChangeEvent<HTMLSelectElement>) => void i18n.changeLanguage(event.currentTarget.value)}
                             >
@@ -544,8 +535,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         </div>
                       </section>
 
-                      <section className={styles.sideSection}>
-                        <p className={styles.sideSectionLabel}>{t('openPages')}</p>
+                      <section className={classes.sideSection}>
+                        <p className={classes.sideSectionLabel}>{t('openPages')}</p>
                         <OpenPageList
                           activeEntityPath={activeEntityPath}
                           entities={openEntities}
@@ -554,35 +545,35 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                         />
                       </section>
 
-                      <section className={styles.sideSection}>
-                        <p className={styles.sideSectionLabel}>{t('pageInfo')}</p>
-                        <div className={styles.sideNote}>{editorState.path}</div>
-                        <div className={styles.sideNote}>{currentEntityKindLabel}</div>
-                        <div className={styles.sideNote}>{currentEntitySourceLabel}</div>
-                        <div className={styles.sideNote}>
+                      <section className={classes.sideSection}>
+                        <p className={classes.sideSectionLabel}>{t('pageInfo')}</p>
+                        <div className={classes.sideNote}>{editorState.path}</div>
+                        <div className={classes.sideNote}>{currentEntityKindLabel}</div>
+                        <div className={classes.sideNote}>{currentEntitySourceLabel}</div>
+                        <div className={classes.sideNote}>
                           {activeEntity
                             ? t('createdAt', {value: dateFormatter.format(new Date(activeEntity.createdAt))})
                             : t('editorDraftSavedLocally')}
                         </div>
-                        <div className={styles.sideNote}>{currentMetaLabel}</div>
-                        <div className={styles.sideNote}>{characterCountLabel}</div>
+                        <div className={classes.sideNote}>{currentMetaLabel}</div>
+                        <div className={classes.sideNote}>{characterCountLabel}</div>
                       </section>
                     </ScrollArea.Content>
                   </ScrollArea.Viewport>
-                  <ScrollArea.Scrollbar className={styles.scrollbar} orientation="vertical">
-                    <ScrollArea.Thumb className={styles.scrollbarThumb}/>
+                  <ScrollArea.Scrollbar className={classes.scrollbar} orientation="vertical">
+                    <ScrollArea.Thumb className={classes.scrollbarThumb}/>
                   </ScrollArea.Scrollbar>
                 </ScrollArea.Root>
               </Tabs.Content>
 
-              <Tabs.Content className={styles.sideTabsContent} value="preview">
-                <ScrollArea.Root className={styles.sideScroll}>
-                  <ScrollArea.Viewport className={styles.sideScrollViewport}>
-                    <ScrollArea.Content className={styles.sideScrollContent}>
-                      <div className={styles.sideSection}>
-                        <p className={styles.sideSectionLabel}>{t('artifactPreview')}</p>
+              <Tabs.Content className={classes.sideTabsContent} value="preview">
+                <ScrollArea.Root className={classes.sideScroll}>
+                  <ScrollArea.Viewport className={classes.sideScrollViewport}>
+                    <ScrollArea.Content className={classes.sideScrollContent}>
+                      <div className={classes.sideSection}>
+                        <p className={classes.sideSectionLabel}>{t('artifactPreview')}</p>
                       </div>
-                      <div className={styles.previewSurface} data-lite-wiki-preview-surface="">
+                      <div className={classes.previewSurface} data-lite-wiki-preview-surface="">
                         <DocumentRenderer
                           entity={previewWorkspace.activeEntity}
                           knownDocumentPaths={knownDocumentPaths}
@@ -592,8 +583,8 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
                       </div>
                     </ScrollArea.Content>
                   </ScrollArea.Viewport>
-                  <ScrollArea.Scrollbar className={styles.scrollbar} orientation="vertical">
-                    <ScrollArea.Thumb className={styles.scrollbarThumb}/>
+                  <ScrollArea.Scrollbar className={classes.scrollbar} orientation="vertical">
+                    <ScrollArea.Thumb className={classes.scrollbarThumb}/>
                   </ScrollArea.Scrollbar>
                 </ScrollArea.Root>
               </Tabs.Content>
@@ -612,17 +603,17 @@ function SidebarSection({children, count, defaultOpen, title}: {
   title: string
 }) {
   return (
-    <Collapsible.Root className={styles.sidebarSection} defaultOpen={defaultOpen}>
-      <Collapsible.Trigger className={styles.sidebarSectionTrigger}>
+    <Collapsible.Root className={classes.sidebarSection} defaultOpen={defaultOpen}>
+      <Collapsible.Trigger className={classes.sidebarSectionTrigger}>
         <div>
           <h3>{title}</h3>
           <p>{count}</p>
         </div>
-        <Collapsible.Indicator className={styles.sidebarSectionIndicator}>
+        <Collapsible.Indicator className={classes.sidebarSectionIndicator}>
           ▾
         </Collapsible.Indicator>
       </Collapsible.Trigger>
-      <Collapsible.Content className={styles.sidebarSectionContent}>
+      <Collapsible.Content className={classes.sidebarSectionContent}>
         {children}
       </Collapsible.Content>
     </Collapsible.Root>
@@ -637,20 +628,20 @@ function EntityList({activeEntityPath, emptyLabel, entities, onOpenEntity, t}: {
   t: ReturnType<typeof useTranslation>['t']
 }) {
   if (entities.length === 0) {
-    return <p className={styles.emptyCopy}>{emptyLabel}</p>
+    return <p className={classes.emptyCopy}>{emptyLabel}</p>
   }
 
   return (
-    <div className={styles.documentList}>
+    <div className={classes.documentList}>
       {entities.map((entity) => (
         <button
           key={entity.path}
           type="button"
-          className={clsx(styles.documentListItem, activeEntityPath === entity.path && styles.isActive)}
+          className={clsx(classes.documentListItem, activeEntityPath === entity.path && classes.isActive)}
           onClick={() => onOpenEntity(entity.path)}
         >
-          <span className={styles.documentListIcon}>{getEntityIcon(entity)}</span>
-          <span className={styles.documentListBody}>
+          <span className={classes.documentListIcon}>{getEntityIcon(entity)}</span>
+          <span className={classes.documentListBody}>
             <strong>{entity.title}</strong>
             <small>{entity.system ? t('seedEntity') : entity.path}</small>
           </span>
@@ -667,20 +658,20 @@ function OpenPageList({activeEntityPath, entities, onOpenEntity, t}: {
   t: ReturnType<typeof useTranslation>['t']
 }) {
   if (entities.length === 0) {
-    return <p className={styles.emptyCopy}>{t('noOpenPages')}</p>
+    return <p className={classes.emptyCopy}>{t('noOpenPages')}</p>
   }
 
   return (
-    <div className={styles.openPages}>
+    <div className={classes.openPages}>
       {entities.map((entity) => (
         <button
           key={entity.path}
           type="button"
-          className={clsx(styles.openPagesItem, activeEntityPath === entity.path && styles.isActive)}
+          className={clsx(classes.openPagesItem, activeEntityPath === entity.path && classes.isActive)}
           onClick={() => onOpenEntity(entity.path)}
         >
-          <span className={styles.openPagesIcon}>{getEntityIcon(entity)}</span>
-          <span className={styles.openPagesLabel}>{entity.title}</span>
+          <span className={classes.openPagesIcon}>{getEntityIcon(entity)}</span>
+          <span className={classes.openPagesLabel}>{entity.title}</span>
         </button>
       ))}
     </div>

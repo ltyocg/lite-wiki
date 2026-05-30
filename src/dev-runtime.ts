@@ -5,7 +5,7 @@ const componentTypes = new Map<string, string>([
   ['.json', 'application/json'],
   ['.ts', 'application/javascript'],
   ['.tsx', 'application/javascript'],
-  ['.txt', 'text/plain'],
+  ['.txt', 'text/plain']
 ])
 
 const sourceModules = import.meta.glob(
@@ -13,43 +13,40 @@ const sourceModules = import.meta.glob(
     './**/*.{css,json,ts,tsx,txt}',
     '!./**/*.module.css',
     '!./dev-runtime.ts',
-    '!./env.d.ts',
+    '!./lite-wiki.d.ts'
   ],
   {
     eager: true,
     import: 'default',
-    query: '?raw',
-  },
+    query: '?raw'
+  }
 ) as Record<string, string>
 
 const components: LiteWikiComponent[] = [
   ...Object.entries(sourceModules)
-  .map(([relativePath, text]) => {
-    const normalizedPath = relativePath.slice(2)
-    const extension = normalizedPath.slice(normalizedPath.lastIndexOf('.'))
-    const type = componentTypes.get(extension)
+    .map(([relativePath, text]) => {
+      const normalizedPath = relativePath.slice(2)
+      const extension = normalizedPath.slice(normalizedPath.lastIndexOf('.'))
+      const type = componentTypes.get(extension)
 
-    if (!type) {
-      throw new Error(`Unsupported LiteWiki component type: ${normalizedPath}`)
-    }
+      if (!type) {
+        throw new Error(`Unsupported LiteWiki component type: ${normalizedPath}`)
+      }
 
-    return {
-      path: `$:/${normalizedPath.replace(/\.tsx?$/, '.js')}`,
-      text,
-      type,
-    }
-  }),
-]
-  .sort((left, right) => left.path.localeCompare(right.path))
+      return {
+        path: `$:/${normalizedPath.replace(/\.tsx?$/, '.js')}`,
+        text,
+        type
+      }
+    })
+].toSorted((left, right) => left.path.localeCompare(right.path))
 
-const LiteWiki = createRuntimeApi({
+export default createRuntimeApi({
   componentMap: new Map(components.map((component) => [component.path, component])),
-  components,
+  components
 })
 
 export type {
   LiteWikiComponent,
-  LiteWikiRuntime,
+  LiteWikiRuntime
 } from '../boot/runtime-common.ts'
-
-export default LiteWiki

@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "esnext",
     "lib": [
@@ -7,24 +8,36 @@
       "DOM"
     ],
     "module": "esnext",
+    "jsx": "react-jsx",
+    "jsxImportSource": "react",
+    "paths": {
+      "#lite-wiki/runtime": [
+        "./src/dev-runtime.ts"
+      ],
+      "$:/*": [
+        "./src/*"
+      ]
+    },
+    "resolveJsonModule": true,
+    "allowArbitraryExtensions": true,
+    "strict": true,
     "types": [
       "vite/client"
     ],
     "skipLibCheck": true,
-    /* Bundler mode */
     "moduleResolution": "bundler",
+    "allowSyntheticDefaultImports": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
-    "jsx": "react-jsx",
-    /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
   "include": [
+    "boot",
     "src"
   ]
 }

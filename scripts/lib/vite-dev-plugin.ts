@@ -18,7 +18,7 @@ type ResolveResult = {
 
 type DevResolveContext = {
   addWatchFile: (id: string) => void
-  resolve: (source: string, importer?: string, options?: {skipSelf?: boolean}) => Promise<ResolveResult | null>
+  resolve: (source: string, importer?: string, options?: { skipSelf?: boolean }) => Promise<ResolveResult | null>
 }
 
 export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
@@ -37,7 +37,7 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
       const resolved = await this.resolve(
         source.slice(cssModulePrefix.length),
         importer,
-        {skipSelf: true},
+        {skipSelf: true}
       )
 
       if (!resolved) {
@@ -62,7 +62,7 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
         cssDependenciesByVirtualId,
         cssVirtualIdsByDependency,
         id,
-        dependencies,
+        dependencies
       )
 
       return [
@@ -74,7 +74,7 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
         'stylesheet.replaceSync(cssText);',
         'globalThis.__liteWikiRefreshAdoptedStyleSheet?.(stylesheet);',
         'import.meta.hot?.accept();',
-        'export default stylesheet;',
+        'export default stylesheet;'
       ].join('\n')
     },
     transform(code, id) {
@@ -90,22 +90,22 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
 
       return {
         code: nextCode,
-        map: null,
+        map: null
       }
     },
     handleHotUpdate(context) {
       return handleCssHotUpdate(
         context,
-        cssVirtualIdsByDependency,
+        cssVirtualIdsByDependency
       )
-    },
+    }
   }
 }
 
 async function inlineCssImports(
   this: DevResolveContext,
   targetId: string,
-  seen = new Set<string>(),
+  seen = new Set<string>()
 ): Promise<{
   cssText: string
   dependencies: Set<string>
@@ -144,7 +144,7 @@ async function inlineCssImports(
   result += cssText.slice(lastIndex)
   return {
     cssText: result,
-    dependencies,
+    dependencies
   }
 }
 
@@ -193,7 +193,7 @@ function registerVirtualCssDependencies(
   cssDependenciesByVirtualId: Map<string, Set<string>>,
   cssVirtualIdsByDependency: Map<string, Set<string>>,
   virtualId: string,
-  dependencies: Set<string>,
+  dependencies: Set<string>
 ) {
   const previousDependencies = cssDependenciesByVirtualId.get(virtualId)
   if (previousDependencies) {
@@ -226,26 +226,17 @@ function registerVirtualCssDependencies(
 
 function handleCssHotUpdate(
   context: HmrContext,
-  cssVirtualIdsByDependency: Map<string, Set<string>>,
-): ModuleNode[] {
-  const changedFile = normalizePath(stripQueryAndHash(context.file))
-  const affectedVirtualIds = cssVirtualIdsByDependency.get(changedFile)
-  if (!affectedVirtualIds || affectedVirtualIds.size === 0) {
-    return []
-  }
-
-  const affectedModules = new Set<ModuleNode>()
-
+  cssVirtualIdsByDependency: Map<string, Set<string>>
+): ModuleNode[] | undefined {
+  const affectedVirtualIds = cssVirtualIdsByDependency.get(normalizePath(stripQueryAndHash(context.file)))
+  if (!affectedVirtualIds?.size) return
+  const affectedModules = new Set(context.modules)
   for (const virtualId of affectedVirtualIds) {
     const virtualModule = context.server.moduleGraph.getModuleById(virtualId)
-    if (!virtualModule) {
-      continue
-    }
-
+    if (!virtualModule) continue
     context.server.moduleGraph.invalidateModule(virtualModule)
     affectedModules.add(virtualModule)
   }
-
   return [...affectedModules]
 }
 
@@ -277,7 +268,7 @@ function parseImportSuffix(suffix: string): {
     layerName: layerMatch?.[2]?.trim() ?? (layerMatch ? '' : null),
     mediaQuery: layerMatch
       ? suffix.replace(layerMatch[0], ' ').trim()
-      : suffix.trim(),
+      : suffix.trim()
   }
 }
 

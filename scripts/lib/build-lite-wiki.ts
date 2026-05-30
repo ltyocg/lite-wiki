@@ -138,11 +138,3 @@ async function readHtmlTitle(siteConfigFile: string): Promise<string> {
 
   return 'LiteWiki MVP'
 }
-
-export function formatBuildError(error: unknown): string {
-  if (error instanceof Error) {
-    return error.stack ?? error.message
-  }
-
-  return String(error)
-}
