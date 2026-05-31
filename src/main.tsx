@@ -6,10 +6,10 @@ import {createRoot} from 'react-dom/client'
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import {ensureDocumentStyles} from './core/document-styles.ts'
 import i18n from './core/i18n.ts'
-import wiki from './data/wiki.json' with {type: 'json'}
-import type {WorkspaceSeeds} from './features/wiki/types.ts'
+import {readWorkspaceSeeds} from './data/entries-store.ts'
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
+const seeds = readWorkspaceSeeds()
 
 const updateDocumentTitle = () => {
   document.title = i18n.t('appTitle')
@@ -33,7 +33,7 @@ createRoot(document.createElement('div'), {
     {createPortal(
       <RootLayout
         components={components}
-        seeds={wiki as WorkspaceSeeds}
+        seeds={seeds}
       />,
       document.body
     )}

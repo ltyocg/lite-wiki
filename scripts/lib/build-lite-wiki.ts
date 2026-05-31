@@ -4,6 +4,7 @@ import {assertNoDuplicateVirtualPaths} from './checks.ts'
 import {buildCodeArtifacts} from './code-artifacts.ts'
 import {collectModuleEntries, collectResourceFiles} from './collect.ts'
 import {collectDependencyBuildPlan} from './dependencies.ts'
+import {loadWorkspaceSeedStore} from './entries.ts'
 import {buildHtml} from './html.ts'
 import {toDependencyPath, toRuntimePath} from './paths.ts'
 import {createReactCompilerPlugin} from './react-compiler-plugin.ts'
@@ -88,6 +89,7 @@ export async function buildLiteWiki(options?: {
     resourceTypes,
     {minify}
   )
+  const entriesStore = await loadWorkspaceSeedStore(rootDir)
   const htmlTitle = await readHtmlTitle(siteConfigFile)
 
   if (!bootScript) {
@@ -114,7 +116,7 @@ export async function buildLiteWiki(options?: {
   ])
 
   await fs.mkdir(distDir, {recursive: true})
-  await fs.writeFile(outputFile, buildHtml(components, dependencyStore, bootScript, htmlTitle), 'utf8')
+  await fs.writeFile(outputFile, buildHtml(components, dependencyStore, entriesStore, bootScript, htmlTitle), 'utf8')
 
   return {
     componentCount: components.length,

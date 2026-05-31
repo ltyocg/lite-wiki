@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type {HmrContext, ModuleNode, Plugin} from 'vite'
+import {loadWorkspaceSeedStore} from './entries.ts'
 import {normalizePath} from './paths.ts'
 
 const cssModulePrefix = 'lite-wiki-css-module:'
@@ -23,12 +24,36 @@ type DevResolveContext = {
 
 export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
   const normalizedSrcDir = normalizePath(srcDir)
+  const rootDir = path.dirname(srcDir)
+  const entriesDir = path.join(rootDir, 'entries')
+  const normalizedEntriesDir = normalizePath(entriesDir)
   const cssDependenciesByVirtualId = new Map<string, Set<string>>()
   const cssVirtualIdsByDependency = new Map<string, Set<string>>()
 
   return {
     name: 'lite-wiki-dev-compat',
     enforce: 'pre',
+    configureServer(server) {
+      server.watcher.add(entriesDir)
+    },
+    async transformIndexHtml(html) {
+      const entriesStore = await loadWorkspaceSeedStore(rootDir)
+
+      return {
+        html,
+        tags: [
+          {
+            attrs: {
+              class: 'lite-wiki:entries-store',
+              type: 'application/json'
+            },
+            children: JSON.stringify(entriesStore).replace(/</g, '\\u003C'),
+            injectTo: 'body-prepend',
+            tag: 'script'
+          }
+        ]
+      }
+    },
     async resolveId(source, importer) {
       if (!source.startsWith(cssModulePrefix)) {
         return null
@@ -94,6 +119,11 @@ export function liteWikiDevCompatPlugin(srcDir: string): Plugin {
       }
     },
     handleHotUpdate(context) {
+      if (isEntriesStoreFile(context.file, normalizedEntriesDir)) {
+        context.server.ws.send({type: 'full-reload'})
+        return []
+      }
+
       return handleCssHotUpdate(
         context,
         cssVirtualIdsByDependency
@@ -238,6 +268,12 @@ function handleCssHotUpdate(
     affectedModules.add(virtualModule)
   }
   return [...affectedModules]
+}
+
+function isEntriesStoreFile(file: string, normalizedEntriesDir: string): boolean {
+  const normalizedFile = normalizePath(stripQueryAndHash(file))
+  return normalizedFile === `${normalizedEntriesDir}/.meta.json`
+    || normalizedFile.startsWith(`${normalizedEntriesDir}/`)
 }
 
 function shouldTransformSourceModule(id: string, normalizedSrcDir: string): boolean {

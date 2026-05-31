@@ -1,4 +1,4 @@
-import {useEffect, useState, useSyncExternalStore} from 'react'
+import {useSyncExternalStore} from 'react'
 
 export type ColorScheme = 'light' | 'dark'
 export default function useColorScheme() {
@@ -34,12 +34,12 @@ export default function useColorScheme() {
 }
 
 function useSystemColorScheme() {
-  const [matchDark, setMatchDark] = useState<boolean>(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  useEffect(() => {
-    const mediaQueryList = matchMedia('(prefers-color-scheme: dark)')
-    const abortController = new AbortController()
-    mediaQueryList.addEventListener('change', event => setMatchDark(event.matches), {signal: abortController.signal})
-    return () => abortController.abort()
-  }, [])
-  return matchDark ? 'dark' : 'light'
+  const mediaQueryList = matchMedia('(prefers-color-scheme: dark)')
+  return useSyncExternalStore(
+    callback => {
+      mediaQueryList.addEventListener('change', callback)
+      return () => mediaQueryList.removeEventListener('change', callback)
+    },
+    () => mediaQueryList.matches
+  ) ? 'dark' : 'light'
 }
