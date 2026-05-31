@@ -1,45 +1,4 @@
 @layer components {
-  :root {
-    --lw-bg: light-dark(var(--gray-0), var(--stone-11));
-    --lw-bg-subtle: light-dark(var(--stone-0), var(--stone-10));
-    --lw-bg-muted: light-dark(var(--stone-1), color-mix(in srgb, var(--stone-10) 94%, var(--stone-9)));
-    --lw-sidebar-bg: light-dark(color-mix(in srgb, var(--stone-1) 90%, white), var(--stone-12));
-    --lw-panel-bg: light-dark(color-mix(in srgb, var(--gray-0) 88%, var(--stone-1)), color-mix(in srgb, var(--stone-11) 88%, var(--stone-10)));
-    --lw-border: light-dark(color-mix(in srgb, var(--stone-8) 16%, transparent), color-mix(in srgb, var(--gray-2) 12%, transparent));
-    --lw-border-strong: light-dark(color-mix(in srgb, var(--stone-9) 22%, transparent), color-mix(in srgb, var(--gray-1) 18%, transparent));
-    --lw-text: light-dark(var(--stone-10), color-mix(in srgb, var(--gray-0) 94%, var(--stone-0)));
-    --lw-muted: light-dark(var(--stone-8), var(--stone-5));
-    --lw-subtle: light-dark(var(--stone-7), var(--stone-6));
-    --lw-blue: light-dark(var(--blue-9), var(--blue-4));
-    --lw-blue-soft: light-dark(color-mix(in srgb, var(--blue-7) 12%, transparent), color-mix(in srgb, var(--blue-4) 16%, transparent));
-    --lw-red: light-dark(var(--red-9), var(--red-4));
-    --lw-success: light-dark(var(--green-9), var(--green-4));
-    --lw-warn: light-dark(var(--yellow-9), var(--yellow-4));
-    --lw-focus-ring-color: light-dark(color-mix(in srgb, var(--blue-7) 18%, transparent), color-mix(in srgb, var(--blue-4) 24%, transparent));
-    --lw-sidebar-width: calc(var(--size-px-13) + var(--size-px-4));
-    --lw-side-panel-width: var(--size-px-14);
-    --lw-page-width: 46rem;
-    --lw-space-1: var(--size-px-1);
-    --lw-space-2: var(--size-px-2);
-    --lw-space-3: var(--size-px-3);
-    --lw-space-4: var(--size-px-4);
-    --lw-space-5: var(--size-px-5);
-    --lw-space-6: var(--size-px-6);
-    --lw-space-7: var(--size-px-7);
-    --lw-space-8: var(--size-px-8);
-    --lw-space-9: var(--size-px-9);
-    --lw-font-2xs: var(--font-size-0);
-    --lw-font-xs: calc((var(--font-size-0) + var(--font-size-1)) / 2);
-    --lw-font-sm: var(--font-size-1);
-    --lw-font-md: var(--font-size-2);
-    --lw-font-lg: var(--font-size-3);
-    --lw-font-xl: var(--font-size-4);
-    --lw-font-2xl: var(--font-size-5);
-    --lw-line-body: var(--font-lineheight-4);
-    --lw-radius-soft: var(--radius-2);
-    --lw-radius-pill: var(--radius-round);
-  }
-
   .visuallyHidden {
     position: absolute;
     width: 1px;
@@ -54,26 +13,27 @@
 
   .main {
     display: grid;
-    grid-template-columns: var(--lw-sidebar-width) minmax(0, 1fr);
+    grid-template-columns: 270px minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     height: 100vh;
-    background: var(--lw-bg);
     overflow: hidden;
 
     .sidebar {
       display: grid;
       grid-template-rows: auto auto auto minmax(0, 1fr) auto;
-      gap: var(--lw-space-3);
       min-width: 0;
       min-height: 0;
       height: 100%;
-      padding: var(--lw-space-4) calc(var(--lw-space-3) + var(--lw-space-1)) var(--lw-space-3);
-      background: var(--lw-sidebar-bg);
-      border-right: 1px solid var(--lw-border);
+      border-right: 1px solid light-dark(black, white);
 
       .sidebarHeader {
         display: grid;
-        gap: var(--lw-space-3);
+
+        .sidebarBrand {
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr);
+          align-items: center;
+        }
       }
     }
 
@@ -83,15 +43,7 @@
       height: 100%;
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
-      background: var(--lw-bg);
     }
-  }
-
-  .sidebarBrand {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--lw-space-2);
-    align-items: center;
   }
 
   .sidebarBrandMark {

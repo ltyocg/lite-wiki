@@ -1,0 +1,23 @@
+@layer components {
+  .root {
+    display: grid;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    border-right: 1px solid light-dark(black, white);
+  }
+
+  .header {
+    display: grid;
+
+    .brand {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+
+      .brandMark {
+      }
+    }
+  }
+}

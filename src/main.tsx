@@ -3,7 +3,6 @@ import RootLayout from '$:/core/ui/layout.tsx'
 import {StrictMode} from 'react'
 import {createPortal} from 'react-dom'
 import {createRoot} from 'react-dom/client'
-import site from './config/site.json' with {type: 'json'}
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import {ensureDocumentStyles} from './core/document-styles.ts'
 import i18n from './core/i18n.ts'
@@ -13,7 +12,7 @@ import type {WorkspaceSeeds} from './features/wiki/types.ts'
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 
 const updateDocumentTitle = () => {
-  document.title = i18n.t('appTitle', {defaultValue: site.title})
+  document.title = i18n.t('appTitle')
 }
 
 updateDocumentTitle()
@@ -35,7 +34,6 @@ createRoot(document.createElement('div'), {
       <RootLayout
         components={components}
         seeds={wiki as WorkspaceSeeds}
-        site={site}
       />,
       document.body
     )}

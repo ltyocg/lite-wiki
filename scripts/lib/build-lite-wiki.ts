@@ -14,7 +14,7 @@ import type {LiteWikiComponent} from './types.ts'
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
   ['.css', 'text/css'],
-  ['.txt', 'text/plain'],
+  ['.txt', 'text/plain']
 ])
 
 export type LiteWikiBuildMode = 'development' | 'production'
@@ -45,8 +45,8 @@ export async function buildLiteWiki(options?: {
     rootDir,
     {
       additionalSpecifiers: ['react/compiler-runtime'],
-      jsxImportSource: 'react',
-    },
+      jsxImportSource: 'react'
+    }
   )
 
   const {moduleComponents, bootScript} = await buildCodeArtifacts({
@@ -58,9 +58,9 @@ export async function buildLiteWiki(options?: {
     mode,
     plugins: [
       createReactCompilerPlugin(srcDir),
-      createLiteWikiBuildPlugin(srcDir),
+      createLiteWikiBuildPlugin(srcDir)
     ],
-    rootDir,
+    rootDir
   })
   const {moduleComponents: dependencyModules} = await buildCodeArtifacts({
     chunkDirectory: 'vendor-chunks',
@@ -70,7 +70,7 @@ export async function buildLiteWiki(options?: {
     mode,
     pathMapper: toDependencyPath,
     plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
-    rootDir,
+    rootDir
   })
   const {moduleComponents: runtimeModules} = await buildCodeArtifacts({
     chunkDirectory: 'chunks',
@@ -80,13 +80,13 @@ export async function buildLiteWiki(options?: {
     mode,
     pathMapper: toRuntimePath,
     plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
-    rootDir,
+    rootDir
   })
   const resourceComponents = await buildResourceComponents(
     await collectResourceFiles(srcDir, resourceTypes),
     srcDir,
     resourceTypes,
-    {minify},
+    {minify}
   )
   const htmlTitle = await readHtmlTitle(siteConfigFile)
 
@@ -96,21 +96,21 @@ export async function buildLiteWiki(options?: {
 
   const components = [
     ...(moduleComponents as LiteWikiComponent[]),
-    ...resourceComponents,
-  ].sort((a, b) => a.path.localeCompare(b.path))
+    ...resourceComponents
+  ].toSorted((a, b) => a.path.localeCompare(b.path))
   const dependencyStore = {
     modules: [
       ...(runtimeModules as LiteWikiComponent[]),
-      ...(dependencyModules as LiteWikiComponent[]),
+      ...(dependencyModules as LiteWikiComponent[])
     ],
     ...(Object.keys(dependencyBuildPlan.imports).length > 0
       ? {importMap: {imports: dependencyBuildPlan.imports}}
-      : {}),
+      : {})
   }
 
   assertNoDuplicateVirtualPaths([
     ...components.map((component) => component.path),
-    ...dependencyStore.modules.map((module) => module.path),
+    ...dependencyStore.modules.map((module) => module.path)
   ])
 
   await fs.mkdir(distDir, {recursive: true})
@@ -119,7 +119,7 @@ export async function buildLiteWiki(options?: {
   return {
     componentCount: components.length,
     durationMs: performance.now() - startedAt,
-    outputFile,
+    outputFile
   }
 }
 

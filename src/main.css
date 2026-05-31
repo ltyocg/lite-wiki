@@ -1,6 +1,6 @@
 @layer reset, base, components;
-@import "open-props/normalize" layer(reset);
-@import "open-props/style" layer(base);
+@import "modern-normalize" layer(reset);
+/*@import "open-props/style" layer(base);*/
 @layer base {
   :root {
     color-scheme: light dark;

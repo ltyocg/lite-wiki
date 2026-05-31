@@ -1,0 +1,6 @@
+@layer components {
+  .root {
+    cursor: pointer;
+    user-select: none;
+  }
+}

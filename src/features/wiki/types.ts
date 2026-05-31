@@ -82,5 +82,4 @@ export type WorkspaceSeeds = {
 export type WorkspaceAppProps = {
   components: RuntimeComponent[]
   seeds: WorkspaceSeeds
-  site: SiteConfig
 }

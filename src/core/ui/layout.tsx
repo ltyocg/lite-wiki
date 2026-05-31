@@ -1,5 +1,6 @@
 import {CodeEditor} from '$:/core/code-editor.tsx'
 import {addAdoptStyleSheet} from '$:/core/style-registry.ts'
+import Button from '$:/core/ui/components/Button.tsx'
 import useColorScheme, {type ColorScheme} from '$:/core/ui/hooks/useColorScheme.ts'
 import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
 import {countCharacters, createInitialDraftBody, getContentTypeLabel, getContentTypeOptions, getEditorPlaceholder, getEntityIcon, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
@@ -19,17 +20,18 @@ import {Collapsible} from '@ark-ui/react/collapsible'
 import {Field} from '@ark-ui/react/field'
 import {ScrollArea} from '@ark-ui/react/scroll-area'
 import {Tabs} from '@ark-ui/react/tabs'
-import {clsx} from 'clsx'
+import clsx from 'clsx'
 import {type ChangeEvent, type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import stylesheet from './layout-shared.css' with {type: 'css'}
 import classes from './layout.module.css'
 
 addAdoptStyleSheet(stylesheet)
-export default function RootLayout({components, seeds, site}: WorkspaceAppProps) {
+export default function RootLayout({components, seeds}: WorkspaceAppProps) {
   const {t, i18n} = useTranslation()
   const [, userColorScheme] = useColorScheme()
-  const [initialWorkspace] = useState(() => createInitialWorkspace(site.storageKey, seeds, components))
+  const storageKey = 'lite-wiki:entries:v4'
+  const [initialWorkspace] = useState(() => createInitialWorkspace(storageKey, seeds, components))
   const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
   const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(initialWorkspace.userComponents)
   const [openEntityPaths, setOpenEntityPaths] = useState<LiteWikiEntityPath[]>(initialWorkspace.openEntityPaths)
@@ -198,7 +200,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
         ? [nextDocument, ...documents]
         : documents.map((document) => document.path === nextDocument.path ? nextDocument : document)
 
-      persistWorkspace(site.storageKey, {
+      persistWorkspace(storageKey, {
         documents: nextDocuments,
         userComponents
       })
@@ -225,7 +227,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       ? [nextComponent, ...userComponents]
       : userComponents.map((component) => component.path === nextComponent.path ? nextComponent : component)
 
-    persistWorkspace(site.storageKey, {
+    persistWorkspace(storageKey, {
       documents,
       userComponents: nextUserComponents
     })
@@ -269,7 +271,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       : userComponents
     const nextOpenPaths = openEntityPaths.filter((path) => path !== targetEntity.path)
 
-    persistWorkspace(site.storageKey, {
+    persistWorkspace(storageKey, {
       documents: nextDocuments,
       userComponents: nextUserComponents
     })
@@ -287,15 +289,11 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
             <span className={classes.sidebarBrandMark}>L</span>
             <div className={classes.sidebarBrandCopy}>
               <p className={classes.eyebrow}>{t('workspaceProjectLabel')}</p>
-              <h1 className={classes.sidebarTitle}>{site.title}</h1>
+              <h1 className={classes.sidebarTitle}>LiteWiki 文档系统</h1>
             </div>
           </div>
-          <button type="button" className={classes.primaryButton} onClick={() => createDocument()}>
-            {t('newEntry')}
-          </button>
-          <button
-            type="button"
-            className={classes.ghostButton}
+          <Button onClick={() => createDocument()}>{t('newEntry')}</Button>
+          <Button
             onClick={() => {
               if (!canLeaveCurrentEditor(isDirty, t)) return
               const nextEditorState = createNewEditorState({
@@ -307,7 +305,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
               setActiveEntityPath(nextEditorState.path)
               setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
             }}
-          >{t('newComponent')}</button>
+          >{t('newComponent')}</Button>
         </div>
         <div className={classes.sidebarSummary}>
           <span>{documentCountLabel}</span>
@@ -376,7 +374,7 @@ export default function RootLayout({components, seeds, site}: WorkspaceAppProps)
       <section className={classes.workspace}>
         <header className={classes.topbar}>
           <div className={classes.breadcrumbs}>
-            <span className={classes.breadcrumb}>{site.title}</span>
+            <span className={classes.breadcrumb}>LiteWiki 文档系统</span>
             <span className={classes.breadcrumbSeparator}>/</span>
             <span className={classes.breadcrumb}>{currentEntityKindLabel}</span>
             <span className={classes.breadcrumbSeparator}>/</span>

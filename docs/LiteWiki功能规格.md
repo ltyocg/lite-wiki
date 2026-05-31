@@ -287,30 +287,14 @@ localStorage 草稿 ──┘                                │
 
 ## 5. 配置与数据模型
 
-### 5.1 站点配置
-
-文件：`src/config/site.json`
-
-```json
-{
-  "title": "LiteWiki 文档系统",
-  "storageKey": "lite-wiki:entries:v2"
-}
-```
-
-| 字段 | 说明 |
-|------|------|
-| `title` | 页面标题和工作区标题 |
-| `storageKey` | 文档草稿的本地存储键名 |
-
-### 5.2 运行参数
+### 5.1 运行参数
 
 当前仓库没有自定义环境变量配置。相关端口行为来自工具默认值或脚本内常量：
 
 - `pnpm dev` 使用 Vite 默认开发端口。
 - `pnpm preview` 固定监听 `127.0.0.1:4173`。
 
-### 5.3 文档数据结构
+### 5.2 文档数据结构
 
 ```ts
 type LiteWikiDocument = {

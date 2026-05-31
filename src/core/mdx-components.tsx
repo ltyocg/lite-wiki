@@ -1,5 +1,5 @@
 import {type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
-import {clsx} from 'clsx'
+import clsx from 'clsx'
 import type {ComponentPropsWithoutRef, ReactNode} from 'react'
 
 const contentLinkClassName = 'lw-content-link'
