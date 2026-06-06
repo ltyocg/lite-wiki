@@ -1,9 +1,58 @@
-@layer reset, base, components;
+@layer reset, theme, components;
 @import "modern-normalize" layer(reset);
-/*@import "open-props/style" layer(base);*/
-@layer base {
+@layer theme {
   :root {
     color-scheme: light dark;
+    --size-1: 0.25rem;
+    --font-size-2: 1rem;
+    --font-size-5: 2rem;
+    --font-lineheight-1: 1.1;
+    --font-lineheight-3: 1.55;
+    --font-letterspacing-0: -0.01em;
+    --font-letterspacing-2: 0.08em;
+    --font-letterspacing-3: 0.12em;
+    --font-weight-6: 600;
+    --font-weight-7: 700;
+    --ease-3: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    --lw-space-1: 0.25rem;
+    --lw-space-2: 0.5rem;
+    --lw-space-3: 0.75rem;
+    --lw-space-4: 1rem;
+    --lw-space-5: 1.25rem;
+    --lw-space-6: 1.5rem;
+    --lw-space-7: 1.75rem;
+    --lw-space-8: 2rem;
+    --lw-space-9: 2.5rem;
+
+    --lw-radius-soft: 0.75rem;
+    --lw-radius-pill: 999px;
+
+    --lw-font-2xs: 0.75rem;
+    --lw-font-xs: 0.875rem;
+    --lw-font-lg: 1.125rem;
+
+    --lw-page-width: 58rem;
+    --lw-side-panel-width: clamp(18rem, 28vw, 24rem);
+
+    --lw-blue: light-dark(#2563eb, #60a5fa);
+    --lw-blue-hover: light-dark(#1d4ed8, #3b82f6);
+    --lw-red: light-dark(#dc2626, #f87171);
+    --lw-success: light-dark(#15803d, #4ade80);
+
+    --lw-bg: light-dark(#ffffff, #0f172a);
+    --lw-bg-muted: light-dark(#f4f6fb, #162033);
+    --lw-panel-bg: light-dark(#f8fafc, #111827);
+    --lw-text: light-dark(#0f172a, #e5edf8);
+    --lw-muted: light-dark(#475569, #c3d0e4);
+    --lw-subtle: light-dark(#64748b, #8fa4c2);
+    --lw-border: light-dark(#dbe2ea, #243247);
+    --lw-accent-contrast: light-dark(#ffffff, #08111f);
+    --lw-scrollbar-thumb: light-dark(#cbd5e1, #415166);
+    --lw-status-clean-border: light-dark(#b7dfc7, #2b6b43);
+    --lw-status-clean-bg: light-dark(#edf8f0, #112218);
+    --lw-status-dirty-border: light-dark(#bfd4fb, #294a82);
+    --lw-status-dirty-bg: light-dark(#eef4ff, #101c31);
   }
 
   html[data-theme="light"] {

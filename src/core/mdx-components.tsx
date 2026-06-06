@@ -12,7 +12,7 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
     danger: 'lw-callout--danger',
     info: 'lw-callout--info',
     success: 'lw-callout--success',
-    warn: 'lw-callout--warn',
+    warn: 'lw-callout--warn'
   } satisfies Record<'info' | 'success' | 'warn' | 'danger', string>
 
   return {
@@ -22,14 +22,14 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
 
       if (documentReference) {
         return (
-          <button
-            type="button"
+          <a
             className={contentLinkClassName}
+            href="#"
             data-missing={knownDocumentPaths.has(documentReference.path) ? 'false' : 'true'}
             onClick={() => openDocument(documentReference.path)}
           >
             {children}
-          </button>
+          </a>
         )
       }
 
@@ -54,7 +54,7 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
         <aside
           className={clsx(
             'lw-callout',
-            calloutToneClassNames[tone],
+            calloutToneClassNames[tone]
           )}
         >
           {title ? <strong className="lw-callout__title">{title}</strong> : null}
@@ -77,9 +77,9 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
         </button>
       )
     },
-    TwoColumns({children}: {children?: ReactNode}) {
+    TwoColumns({children}: { children?: ReactNode }) {
       return <section className="lw-two-columns">{children}</section>
-    },
+    }
   }
 }
 

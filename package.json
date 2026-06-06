@@ -11,7 +11,8 @@
     "preview": "node ./scripts/preview.ts"
   },
   "dependencies": {
-    "@ark-ui/react": "^5.36.2",
+    "@ark-ui/react": "^5.37.0",
+    "@codemirror/autocomplete": "^6.20.3",
     "@codemirror/lang-html": "^6.4.11",
     "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/language": "^6.12.3",
@@ -22,36 +23,34 @@
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",
     "escape-html": "^1.0.3",
-    "i18next": "^26.2.0",
+    "i18next": "^26.3.1",
     "modern-normalize": "^3.0.1",
-    "open-props": "^1.7.23",
-    "react": "^19.2.6",
-    "react-dom": "^19.2.6",
-    "react-error-boundary": "^6.1.1",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-error-boundary": "^6.1.2",
     "react-i18next": "^17.0.8",
     "remark-gfm": "^4.0.1",
     "sucrase": "^3.35.1"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.0",
+    "@babel/core": "^7.29.7",
     "@eslint/js": "^10.0.1",
     "@rolldown/plugin-babel": "^0.2.3",
     "@types/babel__core": "^7.20.5",
     "@types/escape-html": "^1.0.4",
     "@types/node": "^25.9.1",
-    "@types/react": "^19.2.15",
+    "@types/react": "^19.2.16",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
     "babel-plugin-react-compiler": "^1.0.0",
-    "eslint": "^10.4.0",
+    "eslint": "^10.4.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
     "lightningcss": "^1.32.0",
-    "rolldown": "^1.0.2",
+    "rolldown": "^1.1.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.59.4",
-    "vite": "^8.0.14"
-  },
-  "packageManager": "pnpm@11.5.0+sha512.dbfcc4f81cf48597afd4bc391ffdf12c11f1a9fb83a395bfa6b0a2d9cc2fd8ffebafdb1ccbd529632153f793904c2615b7f09fe1a345473fd1c35845172a8eb1"
+    "typescript-eslint": "^8.60.1",
+    "vite": "^8.0.16"
+  }
 }
