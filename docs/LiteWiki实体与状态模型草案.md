@@ -2,105 +2,123 @@
 
 ## 1. 文档目的
 
-本文档用于整理 LiteWiki 下一阶段的实体、链接、状态与 shadow 机制设计草案。
+本文档用于区分 LiteWiki 当前已经落地的实体模型，以及下一阶段仍在讨论中的扩展方向。和旧版文档不同，这里不再把“现状”和“设想”混为一谈。
 
-本文档描述的是目标设计，不要求兼容当前实现。现有系统中按 `title` 解析文档、按标题作为唯一标识的模型，后续可直接移除，不纳入兼容范围。
+## 2. 当前已落地的实体模型
 
-## 2. 核心原则
+### 2.1 实体空间
 
-- `$:/...` 表示内置实体空间。
-- `$:/...` 对应内容是静态、不可直接修改、可作为源码 `import` 使用的内置组件或资源。
-- `@:/...` 表示用户组件与状态实体空间。
-- `doc:<id>` 表示文档实体空间。
-- 不以 `$:/` 或 `@:/` 开头的 key，表示纯运行时内存状态，不持久化。
-- 文档、组件、状态都按稳定路径或稳定 ID 寻址，不再按 `title` 寻址。
-- `title` 只作为显示属性，不参与 canonical path。
-- shadow 使用独立区域保存，修改后不要求立刻生效，需刷新页面后生效。
-
-## 3. 路径空间
-
-当前目录约定如下，后续可调整：
+当前仓库中，真正已经被实现并参与运行的实体空间如下：
 
 - 文档实体：`doc:<id>`
-- 组件实体：`@:/components/<id>`
-- 状态实体：`@:/state/...`
+- 用户组件实体：`@:/components/<id>`
 
-补充约束：
+当前还没有落地：
 
-- `$:/...` 只用于内置空间。
-- `@:/...` 只用于用户组件与状态空间。
-- 文档和组件的 `<id>` 由系统生成，用户不手写。
-- `<id>` 使用短 ID，可用字符集为 `[A-Za-z0-9]`，并由系统保证唯一。
-- `@:/state/...` 使用语义化路径，不强制随机 ID。
+- `@:/state/...` 状态实体
+- Shadow 覆盖区
+- `$:/...` 的用户态覆写机制
+
+### 2.2 路径规则
+
+当前路径规则由 `src/features/wiki/lib/wiki-paths.ts` 定义：
+
+- 文档路径前缀固定为 `doc:`
+- 组件路径前缀固定为 `@:/components/`
+- `id` 可用字符集为 `[A-Za-z0-9]+`
+- 文档与组件的新建 ID 由系统自动生成
 
 示例：
 
 ```text
-$:/core/mdx-components.tsx
-$:/state/theme
-
-doc:A7kP2xQ9
-@:/components/B3nLm8Rt
-@:/state/site
-@:/state/layout
+doc:Home9XyZ
+doc:RunTime1A
+@:/components/BtnDemo1
+@:/components/Ab12Cd34
 ```
 
-## 4. 内置实体与 Shadow
+### 2.3 标题与路径关系
 
-### 4.1 内置实体
+当前实现已经满足以下规则：
 
-- `$:/...` 表示 LiteWiki 内置实体。
-- 内置实体默认不可直接修改。
-- 内置实体的解析和加载方式保持现有 `$:/` 机制不变。
+- `title` 只是显示字段
+- `title` 不参与 canonical path
+- 文档跳转、补全和 hover 都以路径 / ID 为准
+- 用户组件导入也以 `@:/components/<id>` 为准
 
-### 4.2 Shadow 区
+也就是说，当前系统已经不再是“按标题寻址”的模型。
 
-- shadow 使用独立区域存放，不与普通 `@:/docs`、`@:/components`、`@:/state` 混放。
-- shadow 只允许覆盖 `$:/...` 路径。
-- 如果 shadow 区中存在某个 `$:/...` 的同路径覆盖项，则刷新后优先使用 shadow 内容。
-- shadow 修改不要求即时生效，用户需要刷新页面后生效。
-- shadow 不保留历史版本，同一个 `targetPath` 始终只保留当前生效记录。
+## 3. 当前已落地的数据结构
 
-### 4.3 解析优先级
-
-当请求一个 `$:/...` 路径时：
-
-1. 先检查 shadow 区是否存在覆盖该路径的实体。
-2. 如果存在，返回 shadow 内容。
-3. 如果不存在，回退到内置 `$:/...` 内容。
-
-这样可以保证 `$:/` 开头组件的 `import` 与加载机制不用改动，只在启动时加入一次 shadow 覆盖合并。
-
-### 4.4 Shadow 实体结构
-
-结构：
+### 3.1 文档实体
 
 ```ts
-type ShadowEntity = {
-  path: `$:/${string}`
-  contentType: string
+type LiteWikiDocument = {
+  id: string
+  kind: 'document'
+  path: `doc:${string}`
+  parent: `doc:${string}` | null
+  title: string
+  contentType: 'text/markdown' | 'text/mdx'
   source: string
   createdAt: string
   updatedAt: string
+  system?: boolean
 }
 ```
 
-字段说明：
+说明：
 
-- `path`：被覆盖的内置路径，必须是 `$:/...`
-- `contentType`：shadow 内容类型
-- `source`：覆盖源码
-- `createdAt` / `updatedAt`：时间戳
+- `parent` 已在模型中存在，但当前 UI 还没有把它渲染成文档树。
+- `system?: true` 用于系统种子文档和运行时索引文档。
 
-约束：
+### 3.2 用户组件实体
 
-- shadow 区内部应保证同一个 `path` 只有一条生效记录。
+```ts
+type LiteWikiUserComponentEntity = {
+  id: string
+  kind: 'component'
+  path: `@:/components/${string}`
+  parent: `@:/components/${string}` | null
+  title: string
+  contentType: 'text/jsx' | 'text/tsx'
+  source: string
+  createdAt: string
+  updatedAt: string
+  system?: boolean
+}
+```
 
-## 5. 文档链接协议
+说明：
 
-### 5.1 规范协议
+- 当前可导入的用户代码实体只有这一类。
+- `parent` 同样已在模型中保留，但暂未用于可见树结构。
 
-文档链接唯一规范协议为：
+### 3.3 编辑器状态
+
+当前运行时中的编辑器态是一个单独的派生状态，而不是持久化实体：
+
+```ts
+type EditorState = {
+  id: string
+  kind: 'document' | 'component'
+  mode: 'new' | 'edit'
+  path: `doc:${string}` | `@:/components/${string}`
+  originalPath: (`doc:${string}` | `@:/components/${string}`) | null
+  parent: `doc:${string}` | `@:/components/${string}` | null
+  title: string
+  contentType: 'text/markdown' | 'text/mdx' | 'text/jsx' | 'text/tsx'
+  source: string
+}
+```
+
+它会在保存时写回对应实体，未保存时只存在于 React 状态中。
+
+## 4. 当前已落地的链接与导入协议
+
+### 4.1 文档链接
+
+当前文档内部链接协议只有一种：
 
 ```md
 [文本](doc:<id>)
@@ -109,225 +127,140 @@ type ShadowEntity = {
 示例：
 
 ```md
-[文档](doc:d_7xk2p9)
-[章节说明](doc:d_7xk2p9#overview)
+[系统首页](doc:Home9XyZ)
+[运行时说明](doc:RunTime1A#overview)
 ```
 
-约束：
+行为：
 
-- `doc:<id>` 是唯一规范文档链接协议。
-- 不再支持按 `title` 解析文档链接。
-- 文档的 canonical path 也是 `doc:<id>`，不再存在 `@:/docs/<id>`。
-- `#fragment` 预留给文档内锚点使用。
-- `doc:<id>` 只指向文档实体，文档内容类型只支持 `text/markdown` 与 `text/mdx`。
+- 预览中识别 `doc:<id>` 并视为内部跳转。
+- 编辑器补全与 hover 也都基于 `doc:<id>`。
+- 缺失文档会在打开时自动创建同 ID 草稿。
 
-### 5.2 编辑器行为
+### 4.2 用户组件导入
 
-- 用户在输入 `(` 后触发文档搜索补全。
-- 搜索结果按文档 `title` 匹配。
-- 用户选中目标文档后，编辑器插入 `doc:<id>`。
-- 编辑器可以把 `doc:<id>` 纯视觉装饰显示成当前标题。
-- decoration 只影响显示，不改变底层源码。
-
-示例：
-
-源码实际为：
-
-```md
-[按钮组件](doc:d_7xk2p9)
-```
-
-编辑器视觉上可以显示为：
-
-```md
-[按钮组件](Button)
-```
-
-但底层仍然保存为 `doc:d_7xk2p9`。
-
-## 6. 状态模型
-
-状态分为两类：
-
-### 6.1 实体状态
-
-特征：
-
-- key 以 `$:/` 或 `@:/` 开头
-- 有实体承载
-- 可持久化
-- 保存时写回对应实体
-
-示例：
-
-```text
-$:/state/theme
-@:/state/site
-@:/state/site#$.theme
-```
-
-### 6.2 运行时内存状态
-
-特征：
-
-- key 不以 `$:/` 或 `@:/` 开头
-- 没有实体承载
-- 不持久化
-- 关闭页面后丢失
-
-示例：
-
-```text
-editor/current-selection
-ui/sidebar/open
-preview/scroll-top
-```
-
-## 7. `@:/state/...#...` 规则
-
-### 7.1 基本语义
-
-- 不带 `#`：取整个 JSON 实体
-- 带 `#`：取 JSON 实体中的某个属性或子节点
-- `#` 后的表达式使用 JSONPath 风格语法
-
-示例：
-
-```text
-@:/state/site
-@:/state/site#$.theme
-@:/state/site#$.layout.sidebarWidth
-@:/state/site#$['menus'][0]['title']
-```
-
-### 7.2 JSONPath 子集
-
-当前建议只支持可稳定指向单个节点、可写入的子集：
-
-- `$.a`
-- `$.a.b`
-- `$['a']`
-- `$['a']['b']`
-- `$.items[0]`
-- `$['items'][0]['title']`
-
-明确不支持：
-
-- `..`
-- `*`
-- `[?()]`
-- union
-- slice
-- 一切会返回多节点结果的写法
-
-### 7.3 持久化规则
-
-- 读取 `@:/state/...#...` 时，先加载整个 `@:/state/...` JSON 实体。
-- 定位到目标子路径后返回对应值。
-- 对子路径写入时，最终仍写回整个 `@:/state/...` 实体。
-- `@:/state/...` 实体本身直接存裸 JSON 值，不额外包 `{ value: ... }`。
-- `@:/state/...` 允许非对象根值，例如字符串、数字、布尔值、`null` 或数组。
-- 只有对象或数组根值才允许继续使用 `#...` 访问子路径。
-- 如果根值是字符串、数字、布尔值或 `null`，则只能读取整个实体，不能继续取子路径。
-
-## 8. 实体最小结构
-
-### 8.1 文档实体
-
-路径：
-
-```text
-doc:<id>
-```
-
-结构：
+当前可导入的用户组件协议是：
 
 ```ts
-type DocEntity = {
-  title: string
-  parent: `doc:${string}` | null
-  contentType: 'text/markdown' | 'text/mdx'
-  source: string
-  createdAt: string
-  updatedAt: string
-}
+import Button from '@:/components/BtnDemo1'
 ```
 
-字段说明：
+规则：
 
-- `title`：显示标题，允许任意字符，可重复
-- `parent`：父文档路径，用于表示树关系。文档树关系完全由该字段决定，不使用文件系统目录语义
-- `contentType`：当前只支持 `text/markdown` 与 `text/mdx`
-- `source`：文档原始源码
-- `createdAt` / `updatedAt`：时间戳
+- 仅允许默认导入
+- 仅允许导入组件实体
+- 找不到组件时直接报错
+- 循环组件导入会直接报错
 
-示例：
+### 4.3 受控导入
 
-```json
-{
-  "title": "React / Hooks: useEffect?",
-  "parent": "doc:RootA1B2",
-  "contentType": "text/mdx",
-  "source": "# useEffect\n\n[返回首页](doc:Home9XyZ)",
-  "createdAt": "2026-05-29T10:00:00.000Z",
-  "updatedAt": "2026-05-29T12:30:00.000Z"
-}
-```
-
-### 8.2 组件实体
-
-路径：
-
-```text
-@:/components/<id>
-```
-
-结构：
+当前还支持以下受控导入：
 
 ```ts
-type ComponentEntity = {
-  title: string
-  parent: `@:/components/${string}` | null
-  contentType: 'text/mdx' | 'text/jsx' | 'text/tsx'
-  source: string
-  createdAt: string
-  updatedAt: string
+import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'
+import React from 'react'
+import {jsx, jsxs} from 'react/jsx-runtime'
+```
+
+除此之外的裸模块导入都不在当前支持范围内。
+
+## 5. 当前已落地的存储模型
+
+### 5.1 种子条目
+
+当前仓库里的系统种子不再来自 `src/data/wiki.json`，而是来自：
+
+- `entries/.meta.json`
+- `entries/*.md`
+- `entries/*.mdx`
+- `entries/*.jsx`
+- `entries/*.tsx`
+
+构建阶段会把它们打包进 HTML 中的 `lite-wiki:entries-store`。
+
+### 5.2 本地草稿
+
+运行时本地持久化当前只有一类：
+
+```ts
+type StoredWorkspace = {
+  documents?: LiteWikiDocumentSeed[]
+  userComponents?: LiteWikiUserComponentSeed[]
 }
 ```
 
-字段说明：
+保存位置：
 
-- `title`：显示标题，允许任意字符
-- `parent`：父组件路径，用于表示树关系
-- `contentType`：组件源码类型，当前草案保留 `mdx` / `jsx` / `tsx`
-- `source`：组件原始源码
-- `createdAt` / `updatedAt`：时间戳
+- `localStorage['lite-wiki:entries:v4']`
 
-### 8.3 状态实体
+这意味着目前持久化的只有：
 
-路径：
+- 文档列表与内容
+- 用户组件列表与内容
 
-```text
-@:/state/<name>
-```
+当前并没有单独的：
 
-结构：
+- 状态实体仓库
+- shadow 仓库
+- 主题 / 语言偏好仓库
 
-- 直接存 JSON 值
-- 不强制包对象壳
+### 5.3 系统种子补回
 
-示例：
+当前初始化时会做“缺失补回”：
 
-```json
-{
-  "theme": "dark",
-  "layout": {
-    "sidebarWidth": 280
-  }
-}
-```
+- 如果本地 workspace 缺少某个系统种子路径，则自动补回
+- 如果本地已有同路径记录，则保留本地版本
 
-对应访问方式：
+这是一种“合并缺失种子”的策略，不是完整的 shadow 覆盖机制。
+
+## 6. 当前模型已经确认的事实
+
+以下事项已经是当前实现的一部分，不再属于纯草案：
+
+- 文档 canonical path 是 `doc:<id>`
+- 用户组件 canonical path 是 `@:/components/<id>`
+- 标题不参与路径计算
+- 文档链接以 `doc:<id>` 为准
+- 用户组件导入以 `@:/components/<id>` 为准
+- 文档内容类型只支持 `text/markdown` 和 `text/mdx`
+- 组件内容类型只支持 `text/jsx` 和 `text/tsx`
+- 编辑器会基于文档路径做补全与标题提示
+- 本地持久化对象当前只有 `documents` 和 `userComponents`
+
+## 7. 仍属于草案、尚未实现的部分
+
+下面这些内容仍然是后续设计方向，当前仓库并没有完整实现。
+
+### 7.1 `$:/...` Shadow 覆盖
+
+待讨论目标：
+
+- 为 `$:/...` 建立单独 shadow 区
+- 允许用户覆盖内置模块或资源
+- 修改后刷新页面再生效
+
+当前状态：
+
+- 仓库中没有 shadow 存储结构
+- 启动流程中也没有 shadow 合并逻辑
+
+### 7.2 `@:/state/...` 状态实体
+
+待讨论目标：
+
+- 引入 `@:/state/<name>` 形式的持久化状态实体
+- 允许通过 `#` 访问 JSON 子路径
+- 用统一实体模型承载主题、布局、站点配置等状态
+
+当前状态：
+
+- 没有 `@:/state/...` 路径空间
+- 没有 JSONPath 子路径读写
+- 主题和语言也没有通过实体持久化
+
+### 7.3 JSONPath 子路径语法
+
+旧草案中提到的下面这些形式：
 
 ```text
 @:/state/site
@@ -335,30 +268,23 @@ type ComponentEntity = {
 @:/state/site#$.layout.sidebarWidth
 ```
 
-## 9. 建议的统一解析层
+目前都还只是提案，尚未进入仓库实现。
 
-后续实现建议统一拆成以下解析层：
+## 8. 后续扩展建议
 
-- 实体路径解析：`$:/...`、`@:/...`
-- Shadow 解析：对 `$:/...` 做启动时覆盖
-- 文档协议解析：`doc:<id>`
-- 状态子路径解析：`@:/state/...#<json-path>`
-- 运行时状态解析：非 `$:/` / `@:/`
+如果继续沿当前模型演进，建议按下面的顺序推进：
 
-这几层职责应保持独立，避免把路径解析、链接解析、状态访问混在一起。
+1. 先把“已落地模型”和“草案模型”继续分开维护，不要再回到标题寻址。
+2. 如果要加入 `@:/state/...`，优先定义持久化边界和迁移方式。
+3. 如果要加入 shadow，优先明确 `$:/...` 覆盖的加载时机与刷新策略。
+4. 在 UI 真正消费 `parent` 之前，不要把它误写成已经有树视图。
 
-## 10. 当前草案中的已定事项
+## 9. 当前结论
 
-- `$:/...` 只用于内置、静态、可源码 `import` 的实体
-- `@:/...` 用于用户组件与状态实体
-- `doc:<id>` 用于文档实体
-- 不再兼容按 `title` 解析
-- 文档链接唯一规范协议是 `doc:<id>`
-- 链接补全在输入 `(` 后触发
-- `doc:<id>` 的标题显示只做纯视觉 decoration
-- shadow 独立存放，刷新后覆盖同路径 `$:/...`
-- `@:/state/...#...` 的 `#` 后使用可写 JSONPath 子集
-- 文档实体路径是 `doc:<id>`
-- 组件实体路径是 `@:/components/<id>`
-- 状态实体路径是 `@:/state/...`
-- `@:/state/...` 允许非对象根值
+截至当前仓库状态，LiteWiki 的实体模型可以概括为：
+
+- 文档用 `doc:<id>`
+- 用户组件用 `@:/components/<id>`
+- 标题只是显示字段
+- 本地持久化只保存文档和用户组件
+- `@:/state/...` 与 shadow 仍是下一阶段设计议题

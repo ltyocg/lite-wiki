@@ -1,6 +1,16 @@
 @layer components {
   .root {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
     cursor: pointer;
     user-select: none;
+  }
+
+  .root :global(svg) {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
   }
 }

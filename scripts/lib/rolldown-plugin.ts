@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import {createRequire} from 'node:module'
 import path from 'node:path'
 import {type Plugin} from 'rolldown'
@@ -7,6 +8,10 @@ import {normalizePath, toVirtualPath} from './paths.ts'
 
 const require = createRequire(import.meta.url)
 const runtimePackageSpecifier = '#lite-wiki/runtime'
+const directReexportCache = new Map<string, Map<string, {
+  importedName: string
+  resolvedPath: string
+}>>()
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
@@ -161,26 +166,61 @@ function stripRegionComments(sourceText: string): string {
 
 function createDependencyEntryModule(request: {
   exportMode: 'reexport' | 'require'
-  exportNames: string[]
+  hasSideEffectImport: boolean
+  namedExports: string[]
+  needsAllExports: boolean
+  needsDefaultExport: boolean
   resolvedPath: string
 }): string {
   const importPath = JSON.stringify(request.resolvedPath)
+  if (request.exportMode === 'reexport') {
+    const lines: string[] = []
+    const directReexports = !request.needsAllExports && !request.needsDefaultExport
+      ? collectDirectReexports(request.resolvedPath, request.namedExports)
+      : null
+    const reexports: string[] = directReexports
+      ? []
+      : [
+        ...(request.needsDefaultExport ? ['default'] : []),
+        ...request.namedExports
+      ]
+
+    if (request.hasSideEffectImport && reexports.length === 0 && !request.needsAllExports && !directReexports) {
+      lines.push(`import ${importPath};`)
+    }
+
+    if (directReexports) {
+      for (const [resolvedPath, specifiers] of directReexports) {
+        lines.push(`export { ${specifiers.join(', ')} } from ${JSON.stringify(resolvedPath)};`)
+      }
+    } else if (reexports.length > 0) {
+      lines.push(`export { ${reexports.join(', ')} } from ${importPath};`)
+    }
+
+    if (request.needsAllExports) {
+      lines.push(`export * from ${importPath};`)
+    }
+
+    return lines.join('\n')
+  }
+
   const lines = [
     `import * as dependencyNamespace from ${importPath};`,
     `const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespace, "default")`,
     `  ? Reflect.get(dependencyNamespace, "default")`,
     `  : dependencyNamespace;`,
-    `export default dependencyModule;`,
   ]
 
-  if (request.exportMode === 'reexport') {
-    lines.push(`export * from ${importPath};`)
-    return lines.join('\n')
+  if (request.needsDefaultExport) {
+    lines.push(`export default dependencyModule;`)
   }
 
-  const loadedModule = require(request.resolvedPath) as Record<string, unknown>
-  for (const exportName of request.exportNames) {
-    if (!(exportName in loadedModule)) {
+  const exportNames = request.needsAllExports
+    ? Object.keys(require(request.resolvedPath) as Record<string, unknown>).filter(isSafeExportName)
+    : request.namedExports
+
+  for (const exportName of exportNames) {
+    if (!isSafeExportName(exportName)) {
       continue
     }
 
@@ -192,4 +232,92 @@ function createDependencyEntryModule(request: {
   }
 
   return lines.join('\n')
+}
+
+function isSafeExportName(name: string): boolean {
+  return name !== '__esModule'
+    && name !== 'default'
+    && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+}
+
+function collectDirectReexports(
+  resolvedPath: string,
+  exportNames: string[]
+): Map<string, string[]> | null {
+  if (exportNames.length === 0) {
+    return null
+  }
+
+  const reexportMap = getDirectReexportMap(resolvedPath)
+  if (reexportMap.size === 0) {
+    return null
+  }
+
+  const groupedReexports = new Map<string, string[]>()
+  for (const exportName of exportNames) {
+    const target = reexportMap.get(exportName)
+    if (!target) {
+      return null
+    }
+
+    const specifier = target.importedName === exportName
+      ? exportName
+      : `${target.importedName} as ${exportName}`
+    const currentSpecifiers = groupedReexports.get(target.resolvedPath) ?? []
+    currentSpecifiers.push(specifier)
+    groupedReexports.set(target.resolvedPath, currentSpecifiers)
+  }
+
+  return groupedReexports
+}
+
+function getDirectReexportMap(resolvedPath: string): Map<string, {
+  importedName: string
+  resolvedPath: string
+}> {
+  const cachedMap = directReexportCache.get(resolvedPath)
+  if (cachedMap) {
+    return cachedMap
+  }
+
+  const sourceText = fs.readFileSync(resolvedPath, 'utf8')
+  const sourceFile = ts.createSourceFile(
+    resolvedPath,
+    sourceText,
+    ts.ScriptTarget.ESNext,
+    true,
+    resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx') ? ts.ScriptKind.TS : ts.ScriptKind.JS,
+  )
+  const reexportMap = new Map<string, {
+    importedName: string
+    resolvedPath: string
+  }>()
+
+  for (const statement of sourceFile.statements) {
+    if (
+      !ts.isExportDeclaration(statement)
+      || !statement.moduleSpecifier
+      || !ts.isStringLiteral(statement.moduleSpecifier)
+      || !statement.exportClause
+      || !ts.isNamedExports(statement.exportClause)
+      || !statement.moduleSpecifier.text.startsWith('.')
+    ) {
+      continue
+    }
+
+    const reexportPath = normalizePath(path.resolve(path.dirname(resolvedPath), statement.moduleSpecifier.text))
+    for (const element of statement.exportClause.elements) {
+      if (!isSafeExportName(element.name.text)) {
+        continue
+      }
+
+      reexportMap.set(element.name.text, {
+        importedName: element.propertyName?.text ?? element.name.text,
+        resolvedPath: reexportPath
+      })
+    }
+  }
+
+  directReexportCache.set(resolvedPath, reexportMap)
+  return reexportMap
 }
