@@ -14,7 +14,6 @@ const statusCardClassName = 'lw-status-card'
 const errorStatusCardClassName = 'lw-status-card lw-status-card--error'
 const statusCardTitleClassName = 'lw-status-card__title'
 const statusCardMessageClassName = 'lw-status-card__message'
-const inlineStatusClassName = 'lw-inline-status'
 const errorMetaClassName = 'lw-error-meta'
 const errorHintClassName = 'lw-error-hint'
 const errorSnippetClassName = 'lw-error-snippet'
@@ -152,7 +151,6 @@ function ComponentRenderer({entity, loadingLabel, userComponents}: {
 
   return (
     <>
-      {state.status === 'loading' ? <div className={inlineStatusClassName}>{loadingLabel}</div> : null}
       {state.status === 'error' ? <MdxErrorCard error={state.error}/> : null}
       <ErrorBoundary
         fallbackRender={({error}: FallbackProps) => (

@@ -43,7 +43,7 @@ doc:RunTime1A
 
 - `title` 只是显示字段
 - `title` 不参与 canonical path
-- 文档跳转、补全和 hover 都以路径 / ID 为准
+- 文档跳转都以路径 / ID 为准
 - 用户组件导入也以 `@:/components/<id>` 为准
 
 也就是说，当前系统已经不再是“按标题寻址”的模型。
@@ -134,7 +134,6 @@ type EditorState = {
 行为：
 
 - 预览中识别 `doc:<id>` 并视为内部跳转。
-- 编辑器补全与 hover 也都基于 `doc:<id>`。
 - 缺失文档会在打开时自动创建同 ID 草稿。
 
 ### 4.2 用户组件导入
@@ -224,7 +223,6 @@ type StoredWorkspace = {
 - 用户组件导入以 `@:/components/<id>` 为准
 - 文档内容类型只支持 `text/markdown` 和 `text/mdx`
 - 组件内容类型只支持 `text/jsx` 和 `text/tsx`
-- 编辑器会基于文档路径做补全与标题提示
 - 本地持久化对象当前只有 `documents` 和 `userComponents`
 
 ## 7. 仍属于草案、尚未实现的部分

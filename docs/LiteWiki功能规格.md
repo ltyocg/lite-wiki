@@ -13,7 +13,6 @@ LiteWiki 是一个浏览器本地运行的单文件 Wiki / 文档工作台。生
 - 单 HTML 交付，构建产物支持离线打开。
 - 同时支持“文档”和“用户组件”两类实体。
 - 文档内容支持 `Markdown` 与 `MDX`；组件内容支持 `JSX` 与 `TSX`。
-- 编辑器内支持 `doc:<id>` 文档引用补全与 hover 标题提示。
 - 预览区会实时渲染当前编辑态，不必先保存。
 - 本地草稿与系统种子内容会在启动时合并。
 - UI 文案支持简体中文和英文，启动时按浏览器语言自动选择。
@@ -59,7 +58,7 @@ LiteWiki 是一个浏览器本地运行的单文件 Wiki / 文档工作台。生
 ### 3.4 主工作区
 
 - 页面元信息 pills：实体类型、内容类型、实体路径、来源（系统种子 / 本地草稿）、字符数、脏状态。
-- 左侧为 CodeMirror 编辑器。
+- 左侧为原生文本编辑区。
 - 右侧为实时预览面板。
 
 当前编辑区头部只保留 `页面内容` eyebrow，预览区头部只保留 `产物预览` eyebrow，不再额外显示 `h2` 标题或更新时间文本。
@@ -115,22 +114,20 @@ LiteWiki 是一个浏览器本地运行的单文件 Wiki / 文档工作台。生
 
 ### 5.1 编辑器能力
 
-编辑器基于 CodeMirror 6 实现，当前具备：
+编辑器当前为原生多行文本输入区，当前具备：
 
 - 自动换行
 - 占位提示
 - 暗色主题适配
-- Markdown / MDX 中的 `doc:<id>` 自动补全
-- `doc:<id>` hover 标题提示
 
-语言扩展当前为：
+当前没有额外的语法扩展或内置补全能力：
 
 | 内容类型 | 编辑器扩展 |
 |----------|------------|
-| `text/markdown` | Markdown 扩展 |
-| `text/mdx` | Markdown 扩展 |
-| `text/jsx` | 无额外语法扩展 |
-| `text/tsx` | 无额外语法扩展 |
+| `text/markdown` | 无 |
+| `text/mdx` | 无 |
+| `text/jsx` | 无 |
+| `text/tsx` | 无 |
 
 ### 5.2 标题编辑
 
@@ -253,7 +250,7 @@ MDX / JSX / TSX 预览时允许的模块导入范围非常明确：
 | 生产打包 | Rolldown 1 |
 | 标题可编辑交互 | `@zag-js/editable` + `@zag-js/react` |
 | 基础按钮组件 | 项目内 `src/core/ui/components/Button.tsx` |
-| 编辑器 | CodeMirror 6 |
+| 编辑器 | 原生 `textarea` |
 | MDX 编译 | `@mdx-js/mdx` + `remark-gfm` |
 | JSX / TSX 转译 | `sucrase` |
 | 国际化 | `i18next` + `react-i18next` |

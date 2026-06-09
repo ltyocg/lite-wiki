@@ -5,16 +5,7 @@ import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx
 import {countCharacters, createInitialDraftBody, getContentTypeLabel, getEditorPlaceholder, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
 import {createComponentPath, createDocumentPath, type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
 import {createDraftDocumentId, createInitialWorkspace, persistWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
-import type {
-  EditorState,
-  LiteWikiDocument,
-  LiteWikiDocumentContentType,
-  LiteWikiEntity,
-  LiteWikiEntityPath,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserComponentEntity,
-  WorkspaceAppProps
-} from '$:/features/wiki/types.ts'
+import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentContentType, LiteWikiUserComponentEntity, WorkspaceAppProps} from '$:/features/wiki/types.ts'
 import * as editable from '@zag-js/editable'
 import {normalizeProps, useMachine} from '@zag-js/react'
 import * as tree from '@zag-js/tree-view'
@@ -66,35 +57,6 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
     () => buildPreviewWorkspace(documents, userComponents, editorState, t),
     [documents, editorState, t, userComponents]
   )
-  const documentCompletions = useMemo(() => {
-    const nextCompletions = new Map<LiteWikiDocumentPath, {
-      id: string
-      path: LiteWikiDocumentPath
-      title: string
-    }>()
-
-    for (const document of documents) {
-      nextCompletions.set(document.path, {
-        id: document.id,
-        path: document.path,
-        title: normalizeTitle(document.title) || t('untitledEntry')
-      })
-    }
-
-    if (editorState.kind === 'document') {
-      const nextPath = createDocumentPath(editorState.id)
-      nextCompletions.set(nextPath, {
-        id: editorState.id,
-        path: nextPath,
-        title: normalizeTitle(editorState.title) || t('untitledEntry')
-      })
-    }
-
-    return [...nextCompletions.values()].sort((left, right) => (
-      left.title.localeCompare(right.title)
-      || left.id.localeCompare(right.id)
-    ))
-  }, [documents, editorState.id, editorState.kind, editorState.title, t])
   const knownDocumentPaths = useMemo(
     () => new Set<LiteWikiDocumentPath>(previewWorkspace.documents.map((document) => document.path)),
     [previewWorkspace.documents]
@@ -524,8 +486,6 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
                 <div className={classes.editorFrame}>
                   <CodeEditor
                     ariaLabel={t('entryEditorAriaLabel')}
-                    contentType={editorState.contentType}
-                    documentCompletions={documentCompletions}
                     minHeight="calc(var(--size-px-14) + var(--size-px-13))"
                     placeholder={getEditorPlaceholder(t, editorState.contentType)}
                     value={editorState.source}
