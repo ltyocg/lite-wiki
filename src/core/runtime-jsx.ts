@@ -2,16 +2,19 @@ import {transform} from 'sucrase'
 
 const runtimeModuleFileName = 'lite-wiki-runtime-module.jsx'
 
-export function transpileJsxModule(source: string, options?: {
-  fileName?: string
-  typescript?: boolean
-}): string {
+export function transpileJsxModule(
+  source: string,
+  options?: {
+    fileName?: string
+    typescript?: boolean
+  },
+): string {
   try {
     return transform(source, {
       filePath: options?.fileName ?? runtimeModuleFileName,
       jsxRuntime: 'automatic',
       production: true,
-      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx']
+      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx'],
     }).code
   } catch (error) {
     throw createJsxTranspileError(error)
@@ -28,16 +31,18 @@ function createJsxTranspileError(cause: unknown): Error {
     }
     message?: string
   }
-  const line = typeof sucraseError.loc?.line === 'number'
-    ? sucraseError.loc.line
-    : typeof sucraseError.line === 'number'
-      ? sucraseError.line
-      : undefined
-  const column = typeof sucraseError.loc?.column === 'number'
-    ? sucraseError.loc.column + 1
-    : typeof sucraseError.column === 'number'
-      ? sucraseError.column + 1
-      : undefined
+  const line =
+    typeof sucraseError.loc?.line === 'number'
+      ? sucraseError.loc.line
+      : typeof sucraseError.line === 'number'
+        ? sucraseError.line
+        : undefined
+  const column =
+    typeof sucraseError.loc?.column === 'number'
+      ? sucraseError.loc.column + 1
+      : typeof sucraseError.column === 'number'
+        ? sucraseError.column + 1
+        : undefined
   const message = formatTransformErrorMessage(cause)
   const error = new Error(message) as Error & {
     column?: number
@@ -60,8 +65,5 @@ function formatTransformErrorMessage(error: unknown): string {
     return String(error)
   }
 
-  return error.message
-      .replace(/\s+\(\d+:\d+\)\s*$/, '')
-      .trim()
-    || error.message
+  return error.message.replace(/\s+\(\d+:\d+\)\s*$/, '').trim() || error.message
 }

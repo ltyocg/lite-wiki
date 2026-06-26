@@ -62,6 +62,5 @@ export async function buildCodeArtifacts(options: {
       text: output.code,
     })
   }
-
   return artifacts
 }

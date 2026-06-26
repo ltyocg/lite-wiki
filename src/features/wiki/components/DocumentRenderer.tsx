@@ -26,15 +26,21 @@ type DocumentRendererProps = {
   userComponents: LiteWikiUserComponentEntity[]
 }
 
-type PreviewContentComponent = (props: {components?: Record<string, unknown>}) => ReactNode
+type PreviewContentComponent = (props: { components?: Record<string, unknown> }) => ReactNode
 
-type ComponentRendererState
-  = {status: 'idle' | 'loading'; Content: PreviewContentComponent | null}
-  | {status: 'ready'; Content: PreviewContentComponent}
-  | {status: 'error'; Content: PreviewContentComponent | null; error: MdxErrorDetails}
+type ComponentRendererState =
+  | { status: 'idle' | 'loading'; Content: PreviewContentComponent | null }
+  | { status: 'ready'; Content: PreviewContentComponent }
+  | { status: 'error'; Content: PreviewContentComponent | null; error: MdxErrorDetails }
 
-export function DocumentRenderer({entity, knownDocumentPaths, loadingLabel, openDocument, userComponents}: DocumentRendererProps) {
-  const {t} = useTranslation()
+export function DocumentRenderer({
+  entity,
+  knownDocumentPaths,
+  loadingLabel,
+  openDocument,
+  userComponents,
+}: DocumentRendererProps) {
+  const { t } = useTranslation()
   if (entity.source.trim() === '') {
     return (
       <div className={richTextContentClassName}>
@@ -45,32 +51,34 @@ export function DocumentRenderer({entity, knownDocumentPaths, loadingLabel, open
 
   return (
     <div className={richTextContentClassName}>
-      {entity.kind === 'document'
-        ? (
-          <MdxRenderer
-            format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
-            knownDocumentPaths={knownDocumentPaths}
-            loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
-            openDocument={openDocument}
-            path={entity.path}
-            source={entity.source}
-            title={entity.title}
-            userComponents={userComponents}
-          />
-        )
-        : (
-          <ComponentRenderer
-            entity={entity}
-            loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
-            userComponents={userComponents}
-          />
-        )}
+      {entity.kind === 'document' ? (
+        <MdxRenderer
+          format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
+          knownDocumentPaths={knownDocumentPaths}
+          loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
+          openDocument={openDocument}
+          path={entity.path}
+          source={entity.source}
+          title={entity.title}
+          userComponents={userComponents}
+        />
+      ) : (
+        <ComponentRenderer
+          entity={entity}
+          loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
+          userComponents={userComponents}
+        />
+      )}
     </div>
   )
 }
 
-function ComponentRenderer({entity, loadingLabel, userComponents}: {
-  entity: Extract<LiteWikiEntity, {kind: 'component'}>
+function ComponentRenderer({
+  entity,
+  loadingLabel,
+  userComponents,
+}: {
+  entity: Extract<LiteWikiEntity, { kind: 'component' }>
   loadingLabel: string
   userComponents: LiteWikiUserComponentEntity[]
 }) {
@@ -87,7 +95,7 @@ function ComponentRenderer({entity, loadingLabel, userComponents}: {
 
   useEffect(() => {
     if (deferredSource.trim() === '') {
-      setState({status: 'idle', Content: null})
+      setState({ status: 'idle', Content: null })
       return
     }
 
@@ -111,35 +119,44 @@ function ComponentRenderer({entity, loadingLabel, userComponents}: {
         title: componentTitle,
       },
       userComponents,
-    }).then((module) => {
-      if (cancelled) return
+    })
+      .then((module) => {
+        if (cancelled) return
 
-      const Content = module.default as PreviewContentComponent
-      startTransition(() => {
-        setState({
-          status: 'ready',
-          Content,
+        const Content = module.default as PreviewContentComponent
+        startTransition(() => {
+          setState({
+            status: 'ready',
+            Content,
+          })
         })
       })
-    }).catch((error: unknown) => {
-      if (cancelled) return
+      .catch((error: unknown) => {
+        if (cancelled) return
 
-      startTransition(() => {
-        setState((currentState) => ({
-          status: 'error',
-          Content: currentState.Content,
-          error: formatMdxError(deferredSource, error),
-        }))
+        startTransition(() => {
+          setState((currentState) => ({
+            status: 'error',
+            Content: currentState.Content,
+            error: formatMdxError(deferredSource, error),
+          }))
+        })
       })
-    })
 
     return () => {
       cancelled = true
     }
-  }, [componentContentType, componentId, componentPath, componentTitle, deferredSource, userComponents])
+  }, [
+    componentContentType,
+    componentId,
+    componentPath,
+    componentTitle,
+    deferredSource,
+    userComponents,
+  ])
 
   if (state.status === 'error' && !state.Content) {
-    return <MdxErrorCard error={state.error}/>
+    return <MdxErrorCard error={state.error} />
   }
 
   if (!state.Content) {
@@ -151,34 +168,34 @@ function ComponentRenderer({entity, loadingLabel, userComponents}: {
 
   return (
     <>
-      {state.status === 'error' ? <MdxErrorCard error={state.error}/> : null}
+      {state.status === 'error' ? <MdxErrorCard error={state.error} /> : null}
       <ErrorBoundary
-        fallbackRender={({error}: FallbackProps) => (
+        fallbackRender={({ error }: FallbackProps) => (
           <>
-            <MdxErrorCard error={formatMdxRuntimeError(deferredSource, error)}/>
-            {StableContent ? <StableContent/> : null}
+            <MdxErrorCard error={formatMdxRuntimeError(deferredSource, error)} />
+            {StableContent ? <StableContent /> : null}
           </>
         )}
         resetKeys={[deferredSource]}
       >
-        <Content/>
-        <RenderSuccessReporter onRender={() => {
-          setStableContent((currentContent: PreviewContentComponent | null) => (
-            currentContent === Content ? currentContent : Content
-          ))
-        }}/>
+        <Content />
+        <RenderSuccessReporter
+          onRender={() => {
+            setStableContent((currentContent: PreviewContentComponent | null) =>
+              currentContent === Content ? currentContent : Content,
+            )
+          }}
+        />
       </ErrorBoundary>
     </>
   )
 }
 
-function MdxErrorCard({error}: {
-  error: MdxErrorDetails
-}) {
-  const {t} = useTranslation()
+function MdxErrorCard({ error }: { error: MdxErrorDetails }) {
+  const { t } = useTranslation()
   const meta = [
     error.line
-      ? `${t('mdxErrorLine', {line: error.line})}${error.column ? t('mdxErrorColumn', {column: error.column}) : ''}`
+      ? `${t('mdxErrorLine', { line: error.line })}${error.column ? t('mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin,
   ].filter((value): value is string => Boolean(value))
@@ -194,7 +211,7 @@ function MdxErrorCard({error}: {
   )
 }
 
-function RenderSuccessReporter({onRender}: {onRender: () => void}) {
+function RenderSuccessReporter({ onRender }: { onRender: () => void }) {
   useEffect(() => {
     onRender()
   }, [onRender])

@@ -3,20 +3,13 @@
     "composite": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "target": "esnext",
-    "lib": [
-      "esnext",
-      "DOM"
-    ],
+    "lib": ["esnext", "DOM"],
     "module": "esnext",
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "paths": {
-      "#lite-wiki/runtime": [
-        "./boot/runtime-module.ts"
-      ],
-      "$:/*": [
-        "./src/*"
-      ]
+      "#lite-wiki/runtime": ["./boot/runtime-module.ts"],
+      "$:/*": ["./src/*"]
     },
     "resolveJsonModule": true,
     "allowArbitraryExtensions": true,
@@ -33,8 +26,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": [
-    "boot",
-    "src"
-  ]
+  "include": ["boot", "src"]
 }

@@ -21,28 +21,38 @@ type DocumentTreeNode = {
   value: string
 }
 
-export default function RootLayout({components, seeds}: WorkspaceAppProps) {
-  const {t} = useTranslation()
+export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
+  const { t } = useTranslation()
   const storageKey = 'lite-wiki:entries:v4'
   const [initialWorkspace] = useState(() => createInitialWorkspace(storageKey, seeds, components))
   const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
-  const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(initialWorkspace.userComponents)
-  const [openEntityPaths, setOpenEntityPaths] = useState<LiteWikiEntityPath[]>(initialWorkspace.openEntityPaths)
-  const [activeEntityPath, setActiveEntityPath] = useState<LiteWikiEntityPath | null>(initialWorkspace.activeEntityPath)
+  const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(
+    initialWorkspace.userComponents,
+  )
+  const [openEntityPaths, setOpenEntityPaths] = useState<LiteWikiEntityPath[]>(
+    initialWorkspace.openEntityPaths,
+  )
+  const [activeEntityPath, setActiveEntityPath] = useState<LiteWikiEntityPath | null>(
+    initialWorkspace.activeEntityPath,
+  )
   const [editorState, setEditorState] = useState<EditorState>(() => {
-    const initialEntity = findEntityByPath(
-      initialWorkspace.activeEntityPath,
-      initialWorkspace.documents,
-      initialWorkspace.userComponents
-    ) ?? initialWorkspace.documents[0] ?? initialWorkspace.userComponents[0] ?? null
+    const initialEntity =
+      findEntityByPath(
+        initialWorkspace.activeEntityPath,
+        initialWorkspace.documents,
+        initialWorkspace.userComponents,
+      ) ??
+      initialWorkspace.documents[0] ??
+      initialWorkspace.userComponents[0] ??
+      null
 
     return initialEntity
       ? buildEditorState(initialEntity)
       : createNewEditorState({
-        id: createDraftDocumentId(initialWorkspace.documents, initialWorkspace.userComponents),
-        kind: 'document',
-        t
-      })
+          id: createDraftDocumentId(initialWorkspace.documents, initialWorkspace.userComponents),
+          kind: 'document',
+          t,
+        })
   })
   const entityMap = useMemo(() => {
     const nextMap = new Map<LiteWikiEntityPath, LiteWikiEntity>()
@@ -51,15 +61,16 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
     return nextMap
   }, [documents, userComponents])
 
-  const activeEntity = activeEntityPath ? entityMap.get(activeEntityPath) ?? null : null
+  const activeEntity = activeEntityPath ? (entityMap.get(activeEntityPath) ?? null) : null
   const isDirty = isEditorDirty(editorState, activeEntity)
   const previewWorkspace = useMemo(
     () => buildPreviewWorkspace(documents, userComponents, editorState, t),
-    [documents, editorState, t, userComponents]
+    [documents, editorState, t, userComponents],
   )
   const knownDocumentPaths = useMemo(
-    () => new Set<LiteWikiDocumentPath>(previewWorkspace.documents.map((document) => document.path)),
-    [previewWorkspace.documents]
+    () =>
+      new Set<LiteWikiDocumentPath>(previewWorkspace.documents.map((document) => document.path)),
+    [previewWorkspace.documents],
   )
   const sidebarDocuments = useMemo(() => {
     if (editorState.kind !== 'document') {
@@ -75,11 +86,12 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
   }, [documents, editorState, t])
   const sidebarDocumentsByPath = useMemo(
     () => new Map(sidebarDocuments.map((document) => [document.path, document] as const)),
-    [sidebarDocuments]
+    [sidebarDocuments],
   )
-  const characterCountLabel = t('characterCount', {count: countCharacters(editorState.source)})
+  const characterCountLabel = t('characterCount', { count: countCharacters(editorState.source) })
   const currentTitle = normalizeTitle(editorState.title) || t('untitledEntry')
-  const currentEntityKindLabel = editorState.kind === 'component' ? t('entityKindComponent') : t('entityKindDocument')
+  const currentEntityKindLabel =
+    editorState.kind === 'component' ? t('entityKindComponent') : t('entityKindDocument')
   const currentEntitySourceLabel = activeEntity?.system ? t('seedEntity') : t('localEntity')
   const titleEditableId = useId()
   const documentTreeId = useId()
@@ -90,25 +102,26 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
       edit: true,
       placeholder: {
         edit: t('titlePlaceholder'),
-        preview: t('titlePlaceholder')
+        preview: t('titlePlaceholder'),
       },
       selectOnFocus: false,
       submitMode: 'none',
       value: editorState.title,
-      onValueChange: ({value}) => setEditorState((currentState) => ({
-        ...currentState,
-        title: value
-      }))
+      onValueChange: ({ value }) =>
+        setEditorState((currentState) => ({
+          ...currentState,
+          title: value,
+        })),
     }),
-    normalizeProps
+    normalizeProps,
   )
   const documentTreeCollection = useMemo(
     () => buildDocumentTreeCollection(sidebarDocuments, t),
-    [sidebarDocuments, t]
+    [sidebarDocuments, t],
   )
-  const [expandedDocumentPaths, setExpandedDocumentPaths] = useState<string[]>(() => (
-    documentTreeCollection.getBranchValues()
-  ))
+  const [expandedDocumentPaths, setExpandedDocumentPaths] = useState<string[]>(() =>
+    documentTreeCollection.getBranchValues(),
+  )
   const previousActiveDocumentPathRef = useRef<LiteWikiDocumentPath | null>(null)
   const CurrentEntityIcon = editorState.kind === 'component' ? Component : FileText
   const WorkspaceStatusIcon = isDirty ? Pencil : CheckCircle2
@@ -116,28 +129,28 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
     {
       key: 'entity-kind',
       icon: CurrentEntityIcon,
-      label: currentEntityKindLabel
+      label: currentEntityKindLabel,
     },
     {
       key: 'content-type',
       icon: FileCode2,
-      label: getContentTypeLabel(t, editorState.contentType)
+      label: getContentTypeLabel(t, editorState.contentType),
     },
     {
       key: 'path',
       icon: Folder,
-      label: editorState.path
+      label: editorState.path,
     },
     {
       key: 'source',
       icon: HardDrive,
-      label: currentEntitySourceLabel
+      label: currentEntitySourceLabel,
     },
     {
       key: 'character-count',
       icon: Type,
-      label: characterCountLabel
-    }
+      label: characterCountLabel,
+    },
   ]
 
   useEffect(() => {
@@ -153,7 +166,7 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
         const nextDraft = createNewEditorState({
           id: createDraftDocumentId(documents, userComponents),
           kind: 'document',
-          t
+          t,
         })
         setEditorState(nextDraft)
         setActiveEntityPath(nextDraft.path)
@@ -167,12 +180,21 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
       return
     }
 
-    setEditorState((currentState) => (
+    setEditorState((currentState) =>
       currentState.mode === 'edit' && currentState.originalPath === nextEntity.path
         ? currentState
-        : buildEditorState(nextEntity)
-    ))
-  }, [activeEntityPath, documents, editorState.mode, editorState.originalPath, editorState.path, entityMap, t, userComponents])
+        : buildEditorState(nextEntity),
+    )
+  }, [
+    activeEntityPath,
+    documents,
+    editorState.mode,
+    editorState.originalPath,
+    editorState.path,
+    entityMap,
+    t,
+    userComponents,
+  ])
 
   const createDocument = (options?: { id?: string; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
@@ -182,7 +204,7 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
       id,
       kind: 'document',
       title: options?.title,
-      t
+      t,
     })
     setEditorState(nextEditorState)
     setActiveEntityPath(nextEditorState.path)
@@ -203,7 +225,7 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
     if (missingDocumentReference) {
       createDocument({
         id: missingDocumentReference.id,
-        title: missingDocumentReference.id
+        title: missingDocumentReference.id,
       })
     }
   }
@@ -221,17 +243,20 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
         parent: editorState.parent as LiteWikiDocumentPath | null,
         path: editorState.path as LiteWikiDocumentPath,
         source: editorState.source,
-        ...(activeEntity?.system ? {system: true} : {}),
+        ...(activeEntity?.system ? { system: true } : {}),
         title,
-        updatedAt: now
+        updatedAt: now,
       }
-      const nextDocuments = editorState.mode === 'new'
-        ? [nextDocument, ...documents]
-        : documents.map((document) => document.path === nextDocument.path ? nextDocument : document)
+      const nextDocuments =
+        editorState.mode === 'new'
+          ? [nextDocument, ...documents]
+          : documents.map((document) =>
+              document.path === nextDocument.path ? nextDocument : document,
+            )
 
       persistWorkspace(storageKey, {
         documents: nextDocuments,
-        userComponents
+        userComponents,
       })
       setDocuments(nextDocuments)
       setActiveEntityPath(nextDocument.path)
@@ -248,17 +273,20 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
       parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
       path: editorState.path as LiteWikiUserComponentEntity['path'],
       source: editorState.source,
-      ...(activeEntity?.system ? {system: true} : {}),
+      ...(activeEntity?.system ? { system: true } : {}),
       title,
-      updatedAt: now
+      updatedAt: now,
     }
-    const nextUserComponents = editorState.mode === 'new'
-      ? [nextComponent, ...userComponents]
-      : userComponents.map((component) => component.path === nextComponent.path ? nextComponent : component)
+    const nextUserComponents =
+      editorState.mode === 'new'
+        ? [nextComponent, ...userComponents]
+        : userComponents.map((component) =>
+            component.path === nextComponent.path ? nextComponent : component,
+          )
 
     persistWorkspace(storageKey, {
       documents,
-      userComponents: nextUserComponents
+      userComponents: nextUserComponents,
     })
     setUserComponents(nextUserComponents)
     setActiveEntityPath(nextComponent.path)
@@ -288,26 +316,30 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
     const targetEntity = activeEntity
     if (!targetEntity) return
 
-    if (!window.confirm(t('confirmDeleteEntry', {title: targetEntity.title}))) {
+    if (!window.confirm(t('confirmDeleteEntry', { title: targetEntity.title }))) {
       return
     }
 
-    const nextDocuments = targetEntity.kind === 'document'
-      ? documents.filter((document) => document.path !== targetEntity.path)
-      : documents
-    const nextUserComponents = targetEntity.kind === 'component'
-      ? userComponents.filter((component) => component.path !== targetEntity.path)
-      : userComponents
+    const nextDocuments =
+      targetEntity.kind === 'document'
+        ? documents.filter((document) => document.path !== targetEntity.path)
+        : documents
+    const nextUserComponents =
+      targetEntity.kind === 'component'
+        ? userComponents.filter((component) => component.path !== targetEntity.path)
+        : userComponents
     const nextOpenPaths = openEntityPaths.filter((path) => path !== targetEntity.path)
 
     persistWorkspace(storageKey, {
       documents: nextDocuments,
-      userComponents: nextUserComponents
+      userComponents: nextUserComponents,
     })
     setDocuments(nextDocuments)
     setUserComponents(nextUserComponents)
     setOpenEntityPaths(nextOpenPaths)
-    setActiveEntityPath(nextOpenPaths[0] ?? nextDocuments[0]?.path ?? nextUserComponents[0]?.path ?? null)
+    setActiveEntityPath(
+      nextOpenPaths[0] ?? nextDocuments[0]?.path ?? nextUserComponents[0]?.path ?? null,
+    )
   }
   const activeDocumentPath = activeEntity?.kind === 'document' ? activeEntity.path : null
 
@@ -342,8 +374,8 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
       expandOnClick: false,
       expandedValue: expandedDocumentPaths,
       selectedValue: activeDocumentPath ? [activeDocumentPath] : [],
-      onExpandedChange: ({expandedValue}) => setExpandedDocumentPaths(expandedValue),
-      onSelectionChange: ({selectedValue}) => {
+      onExpandedChange: ({ expandedValue }) => setExpandedDocumentPaths(expandedValue),
+      onSelectionChange: ({ selectedValue }) => {
         const nextPath = selectedValue[0] as LiteWikiDocumentPath | undefined
         if (!nextPath || nextPath === activeEntityPath) {
           return
@@ -352,25 +384,27 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
         openEntity(nextPath)
       },
       translations: {
-        treeLabel: t('documentsLabel')
-      }
+        treeLabel: t('documentsLabel'),
+      },
     }),
-    normalizeProps
+    normalizeProps,
   )
-  const documentTreeNodes = documentTreeCollection.getNodeChildren(documentTreeCollection.rootNode) as DocumentTreeNode[]
+  const documentTreeNodes = documentTreeCollection.getNodeChildren(
+    documentTreeCollection.rootNode,
+  ) as DocumentTreeNode[]
 
   return (
     <main className={classes.main}>
       <aside className={classes.sidebar}>
         <div className={classes.sidebarHeader}>
           <div className={classes.sidebarBrand}>
-            <LiteWikiLogo className={classes.sidebarBrandMark}/>
+            <LiteWikiLogo className={classes.sidebarBrandMark} />
             <div className={classes.sidebarBrandCopy}>
               <h1 className={classes.sidebarTitle}>{t('appTitle')}</h1>
             </div>
           </div>
           <Button onClick={() => createDocument()}>
-            <FilePlus2 aria-hidden="true"/>
+            <FilePlus2 aria-hidden="true" />
             <span>{t('newEntry')}</span>
           </Button>
           <Button
@@ -379,14 +413,16 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
               const nextEditorState = createNewEditorState({
                 id: createDraftDocumentId(documents, userComponents),
                 kind: 'component',
-                t
+                t,
               })
               setEditorState(nextEditorState)
               setActiveEntityPath(nextEditorState.path)
-              setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
+              setOpenEntityPaths((currentPaths) =>
+                prependUniquePath(currentPaths, nextEditorState.path),
+              )
             }}
           >
-            <Component aria-hidden="true"/>
+            <Component aria-hidden="true" />
             <span>{t('newComponent')}</span>
           </Button>
         </div>
@@ -394,12 +430,12 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
           <section {...documentTreeApi.getRootProps()} className={classes.sidebarSection}>
             <div className={classes.sidebarSectionHeader}>
               <p {...documentTreeApi.getLabelProps()} className={classes.sidebarSectionTitle}>
-                <FolderOpen className={classes.inlineIcon} aria-hidden="true"/>
+                <FolderOpen className={classes.inlineIcon} aria-hidden="true" />
                 <span>{t('documentsLabel')}</span>
               </p>
               <span className={classes.sidebarSectionMeta}>
-                <FileText className={classes.inlineIcon} aria-hidden="true"/>
-                <span>{t('documentCount', {count: sidebarDocuments.length})}</span>
+                <FileText className={classes.inlineIcon} aria-hidden="true" />
+                <span>{t('documentCount', { count: sidebarDocuments.length })}</span>
               </span>
             </div>
             <div {...documentTreeApi.getTreeProps()} className={classes.documentTree}>
@@ -419,21 +455,21 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
         <header className={classes.topbar}>
           <div className={classes.breadcrumbs}>
             <span className={classes.breadcrumb}>{t('appTitle')}</span>
-            <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true"/>
+            <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
             <span className={classes.breadcrumb}>
-              <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true"/>
+              <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true" />
               <span>{currentEntityKindLabel}</span>
             </span>
-            <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true"/>
+            <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
             <span className={clsx(classes.breadcrumb, classes.breadcrumbCurrent)}>
-              <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true"/>
+              <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true" />
               <span>{currentTitle}</span>
             </span>
           </div>
 
           <div className={classes.topbarActions}>
             <span className={clsx(classes.statusPill, isDirty ? classes.isDirty : classes.isClean)}>
-              <WorkspaceStatusIcon className={classes.inlineIcon} aria-hidden="true"/>
+              <WorkspaceStatusIcon className={classes.inlineIcon} aria-hidden="true" />
               <span>{isDirty ? t('workspaceDirty') : t('workspaceReady')}</span>
             </span>
           </div>
@@ -448,18 +484,21 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
                     {t('titleLabel')}
                   </label>
                   <div {...titleEditable.getAreaProps()} className={classes.titleFieldRow}>
-                    <input {...titleEditable.getInputProps()} className={classes.pageTitleInput}/>
+                    <input {...titleEditable.getInputProps()} className={classes.pageTitleInput} />
                     <div className={classes.pageHeroActions}>
                       <Button className={classes.ghostButton} onClick={cancelEditing}>
-                        <X aria-hidden="true"/>
+                        <X aria-hidden="true" />
                         <span>{t('cancel')}</span>
                       </Button>
-                      <Button className={clsx(classes.ghostButton, classes.ghostButtonDanger)} onClick={deleteEntity}>
-                        <Trash2 aria-hidden="true"/>
+                      <Button
+                        className={clsx(classes.ghostButton, classes.ghostButtonDanger)}
+                        onClick={deleteEntity}
+                      >
+                        <Trash2 aria-hidden="true" />
                         <span>{t('delete')}</span>
                       </Button>
                       <Button className={classes.primaryButton} onClick={saveEntity}>
-                        <Save aria-hidden="true"/>
+                        <Save aria-hidden="true" />
                         <span>{t('save')}</span>
                       </Button>
                     </div>
@@ -469,14 +508,14 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
             </div>
 
             <div className={classes.metaPills}>
-              {pageMetaItems.map(({icon: Icon, key, label}) => (
+              {pageMetaItems.map(({ icon: Icon, key, label }) => (
                 <span key={key} className={classes.metaPill}>
-                  <Icon className={classes.inlineIcon} aria-hidden="true"/>
+                  <Icon className={classes.inlineIcon} aria-hidden="true" />
                   <span>{label}</span>
                 </span>
               ))}
               <span className={clsx(classes.metaPill, isDirty ? classes.isDirty : classes.isClean)}>
-                <WorkspaceStatusIcon className={classes.inlineIcon} aria-hidden="true"/>
+                <WorkspaceStatusIcon className={classes.inlineIcon} aria-hidden="true" />
                 <span>{isDirty ? t('workspaceDirty') : t('workspaceReady')}</span>
               </span>
             </div>
@@ -489,10 +528,12 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
                     minHeight="calc(var(--size-px-14) + var(--size-px-13))"
                     placeholder={getEditorPlaceholder(t, editorState.contentType)}
                     value={editorState.source}
-                    onChange={(value) => setEditorState({
-                      ...editorState,
-                      source: value
-                    })}
+                    onChange={(value) =>
+                      setEditorState({
+                        ...editorState,
+                        source: value,
+                      })
+                    }
                   />
                 </div>
               </div>
@@ -515,28 +556,28 @@ export default function RootLayout({components, seeds}: WorkspaceAppProps) {
   )
 }
 
-function DocumentTreeNodeView({api, indexPath, node}: {
+function DocumentTreeNodeView({
+  api,
+  indexPath,
+  node,
+}: {
   api: tree.Api
   indexPath: number[]
   node: DocumentTreeNode
 }) {
-  const nodeProps = {indexPath, node}
+  const nodeProps = { indexPath, node }
   const nodeState = api.getNodeState(nodeProps)
-  const depthStyle = {'--tree-depth': String(Math.max(0, nodeState.depth - 1))} as CSSProperties
+  const depthStyle = { '--tree-depth': String(Math.max(0, nodeState.depth - 1)) } as CSSProperties
   const rowClassName = clsx(
     classes.documentTreeNode,
     nodeState.selected && classes.documentTreeNodeSelected,
-    nodeState.focused && classes.documentTreeNodeFocused
+    nodeState.focused && classes.documentTreeNodeFocused,
   )
 
   if (nodeState.isBranch) {
     return (
       <div {...api.getBranchProps(nodeProps)} className={classes.documentTreeBranch}>
-        <div
-          {...api.getBranchControlProps(nodeProps)}
-          className={rowClassName}
-          style={depthStyle}
-        >
+        <div {...api.getBranchControlProps(nodeProps)} className={rowClassName} style={depthStyle}>
           <button
             {...api.getBranchTriggerProps(nodeProps)}
             type="button"
@@ -544,20 +585,26 @@ function DocumentTreeNodeView({api, indexPath, node}: {
           >
             <ChevronRight
               {...api.getBranchIndicatorProps(nodeProps)}
-              className={clsx(classes.documentTreeIndicator, nodeState.expanded && classes.documentTreeIndicatorExpanded)}
+              className={clsx(
+                classes.documentTreeIndicator,
+                nodeState.expanded && classes.documentTreeIndicatorExpanded,
+              )}
               aria-hidden="true"
             />
           </button>
           {nodeState.expanded ? (
-            <FolderOpen className={classes.documentTreeNodeIcon} aria-hidden="true"/>
+            <FolderOpen className={classes.documentTreeNodeIcon} aria-hidden="true" />
           ) : (
-            <Folder className={classes.documentTreeNodeIcon} aria-hidden="true"/>
+            <Folder className={classes.documentTreeNodeIcon} aria-hidden="true" />
           )}
           <span {...api.getBranchTextProps(nodeProps)} className={classes.documentTreeLabel}>
             {node.label}
           </span>
         </div>
-        <div {...api.getBranchContentProps(nodeProps)} className={classes.documentTreeBranchContent}>
+        <div
+          {...api.getBranchContentProps(nodeProps)}
+          className={classes.documentTreeBranchContent}
+        >
           {node.children?.map((childNode, childIndex) => (
             <DocumentTreeNodeView
               key={childNode.value}
@@ -572,13 +619,9 @@ function DocumentTreeNodeView({api, indexPath, node}: {
   }
 
   return (
-    <div
-      {...api.getItemProps(nodeProps)}
-      className={rowClassName}
-      style={depthStyle}
-    >
-      <span className={classes.documentTreeTriggerSpacer} aria-hidden="true"/>
-      <FileText className={classes.documentTreeNodeIcon} aria-hidden="true"/>
+    <div {...api.getItemProps(nodeProps)} className={rowClassName} style={depthStyle}>
+      <span className={classes.documentTreeTriggerSpacer} aria-hidden="true" />
+      <FileText className={classes.documentTreeNodeIcon} aria-hidden="true" />
       <span {...api.getItemTextProps(nodeProps)} className={classes.documentTreeLabel}>
         {node.label}
       </span>
@@ -596,7 +639,7 @@ function buildEditorState(entity: LiteWikiEntity): EditorState {
     parent: entity.parent,
     path: entity.path,
     source: entity.source,
-    title: entity.title
+    title: entity.title,
   }
 }
 
@@ -606,12 +649,13 @@ function createNewEditorState(options: {
   t: ReturnType<typeof useTranslation>['t']
   title?: string
 }): EditorState {
-  const title = normalizeTitle(
-    options.title
-    ?? (options.kind === 'component'
-      ? suggestUntitledComponentTitle(options.t)
-      : suggestUntitledTitle(options.t))
-  ) || options.t('untitledEntry')
+  const title =
+    normalizeTitle(
+      options.title ??
+        (options.kind === 'component'
+          ? suggestUntitledComponentTitle(options.t)
+          : suggestUntitledTitle(options.t)),
+    ) || options.t('untitledEntry')
 
   return {
     contentType: options.kind === 'component' ? 'text/tsx' : 'text/mdx',
@@ -620,11 +664,15 @@ function createNewEditorState(options: {
     mode: 'new',
     originalPath: null,
     parent: null,
-    path: options.kind === 'component' ? createComponentPath(options.id) : createDocumentPath(options.id),
-    source: options.kind === 'component'
-      ? createInitialComponentSource(title)
-      : createInitialDraftBody(title, options.t),
-    title
+    path:
+      options.kind === 'component'
+        ? createComponentPath(options.id)
+        : createDocumentPath(options.id),
+    source:
+      options.kind === 'component'
+        ? createInitialComponentSource(title)
+        : createInitialDraftBody(title, options.t),
+    title,
   }
 }
 
@@ -632,7 +680,7 @@ function buildPreviewWorkspace(
   documents: LiteWikiDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   editorState: EditorState,
-  t: ReturnType<typeof useTranslation>['t']
+  t: ReturnType<typeof useTranslation>['t'],
 ): {
   activeEntity: LiteWikiEntity
   documents: LiteWikiDocument[]
@@ -644,18 +692,21 @@ function buildPreviewWorkspace(
     return {
       activeEntity,
       documents: upsertEntity(documents, activeEntity),
-      userComponents
+      userComponents,
     }
   }
 
   return {
     activeEntity,
     documents,
-    userComponents: upsertEntity(userComponents, activeEntity)
+    userComponents: upsertEntity(userComponents, activeEntity),
   }
 }
 
-function buildEditorPreviewEntity(editorState: EditorState, t: ReturnType<typeof useTranslation>['t']): LiteWikiEntity {
+function buildEditorPreviewEntity(
+  editorState: EditorState,
+  t: ReturnType<typeof useTranslation>['t'],
+): LiteWikiEntity {
   const title = normalizeTitle(editorState.title) || t('untitledEntry')
   const now = new Date().toISOString()
 
@@ -669,7 +720,7 @@ function buildEditorPreviewEntity(editorState: EditorState, t: ReturnType<typeof
       path: editorState.path as LiteWikiDocumentPath,
       source: editorState.source,
       title,
-      updatedAt: now
+      updatedAt: now,
     }
   }
 
@@ -682,7 +733,7 @@ function buildEditorPreviewEntity(editorState: EditorState, t: ReturnType<typeof
     path: editorState.path as LiteWikiUserComponentEntity['path'],
     source: editorState.source,
     title,
-    updatedAt: now
+    updatedAt: now,
   }
 }
 
@@ -699,7 +750,7 @@ function createInitialComponentSource(title: string): string {
     '      <span className="lw-demo-button__arrow">→</span>',
     '    </button>',
     '  )',
-    '}'
+    '}',
   ].join('\n')
 }
 
@@ -724,24 +775,35 @@ function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEntity | 
     return false
   }
 
-  return editorState.title !== activeEntity.title
-    || editorState.source !== activeEntity.source
-    || editorState.contentType !== activeEntity.contentType
+  return (
+    editorState.title !== activeEntity.title ||
+    editorState.source !== activeEntity.source ||
+    editorState.contentType !== activeEntity.contentType
+  )
 }
 
-function canLeaveCurrentEditor(isDirty: boolean, t: ReturnType<typeof useTranslation>['t']): boolean {
+function canLeaveCurrentEditor(
+  isDirty: boolean,
+  t: ReturnType<typeof useTranslation>['t'],
+): boolean {
   return !isDirty || window.confirm(t('confirmDiscardDraft'))
 }
 
-function prependUniquePath(paths: LiteWikiEntityPath[], path: LiteWikiEntityPath): LiteWikiEntityPath[] {
+function prependUniquePath(
+  paths: LiteWikiEntityPath[],
+  path: LiteWikiEntityPath,
+): LiteWikiEntityPath[] {
   return [path, ...paths.filter((currentPath) => currentPath !== path)]
 }
 
-function buildDocumentTreeCollection(documents: LiteWikiDocument[], t: ReturnType<typeof useTranslation>['t']) {
+function buildDocumentTreeCollection(
+  documents: LiteWikiDocument[],
+  t: ReturnType<typeof useTranslation>['t'],
+) {
   const rootNode: DocumentTreeNode = {
     value: '__root__',
     label: '__root__',
-    children: []
+    children: [],
   }
   const nodeByPath = new Map<LiteWikiDocumentPath, DocumentTreeNode>()
 
@@ -749,7 +811,7 @@ function buildDocumentTreeCollection(documents: LiteWikiDocument[], t: ReturnTyp
     nodeByPath.set(document.path, {
       value: document.path,
       label: normalizeTitle(document.title) || t('untitledEntry'),
-      children: []
+      children: [],
     })
   }
 
@@ -759,9 +821,10 @@ function buildDocumentTreeCollection(documents: LiteWikiDocument[], t: ReturnTyp
       continue
     }
 
-    const parentNode = document.parent && document.parent !== document.path
-      ? nodeByPath.get(document.parent) ?? null
-      : null
+    const parentNode =
+      document.parent && document.parent !== document.path
+        ? (nodeByPath.get(document.parent) ?? null)
+        : null
 
     if (parentNode) {
       parentNode.children = [...(parentNode.children ?? []), node]
@@ -771,7 +834,7 @@ function buildDocumentTreeCollection(documents: LiteWikiDocument[], t: ReturnTyp
     rootNode.children = [...(rootNode.children ?? []), node]
   }
 
-  return tree.collection({rootNode})
+  return tree.collection({ rootNode })
 }
 
 function collectDocumentAncestorPaths(
@@ -799,12 +862,14 @@ function collectDocumentAncestorPaths(
 function findEntityByPath(
   path: LiteWikiEntityPath | null,
   documents: LiteWikiDocument[],
-  userComponents: LiteWikiUserComponentEntity[]
+  userComponents: LiteWikiUserComponentEntity[],
 ): LiteWikiEntity | null {
   if (!path) return null
-  return documents.find((document) => document.path === path)
-    ?? userComponents.find((component) => component.path === path)
-    ?? null
+  return (
+    documents.find((document) => document.path === path) ??
+    userComponents.find((component) => component.path === path) ??
+    null
+  )
 }
 
 function upsertEntity<T extends LiteWikiEntity>(entities: T[], entity: T): T[] {

@@ -3,13 +3,10 @@ import type {LiteWikiComponentPath, LiteWikiDocumentPath} from './lib/wiki-paths
 
 export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
 export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'
-export type LiteWikiEntityContentType = LiteWikiDocumentContentType | LiteWikiUserComponentContentType
+export type LiteWikiEntityContentType =
+  | LiteWikiDocumentContentType
+  | LiteWikiUserComponentContentType
 export type LiteWikiEntityPath = LiteWikiDocumentPath | LiteWikiComponentPath
-
-export type SiteConfig = {
-  title: string
-  storageKey: string
-}
 
 type LiteWikiBaseSeed = {
   createdAt: string

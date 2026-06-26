@@ -13,8 +13,14 @@ const runtimeModulePath = '@runtime/lite-wiki.js'
 const runtimePackageSpecifier = '#lite-wiki/runtime'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 
-const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')
-const dependenciesStoreSelector = createScriptSelector('lite-wiki:dependencies-store', 'application/json')
+const componentsStoreSelector = createScriptSelector(
+  'lite-wiki:components-store',
+  'application/json',
+)
+const dependenciesStoreSelector = createScriptSelector(
+  'lite-wiki:dependencies-store',
+  'application/json',
+)
 const bootstrapScriptSelector = createScriptSelector('lite-wiki:bootstrap', 'module')
 
 type LiteWikiImportMapData = {
@@ -40,7 +46,8 @@ function resetHtml() {
     }
   }
   const bootstrapScriptElement = document.body.querySelector(bootstrapScriptSelector)
-  if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '') return
+  if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '')
+    return
   let nextSibling = bootstrapScriptElement.nextSibling
   while (nextSibling) {
     const nodeToRemove = nextSibling
@@ -59,7 +66,7 @@ async function bootstrapLiteWiki() {
   const dependencyStoreElement = document.querySelector(dependenciesStoreSelector)
   const components = JSON.parse(componentStoreElement.textContent ?? '[]') as LiteWikiComponent[]
   const dependencyStore = dependencyStoreElement
-    ? JSON.parse(dependencyStoreElement.textContent ?? '{}') as LiteWikiDependencyStoreData
+    ? (JSON.parse(dependencyStoreElement.textContent ?? '{}') as LiteWikiDependencyStoreData)
     : {}
   const runtimeState = createRuntimeState(components)
   const componentUrls: Record<string, string> = {}
@@ -70,11 +77,15 @@ async function bootstrapLiteWiki() {
 
   for (const component of components)
     if (isImportableComponent(component))
-      componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], {type: component.type}))
+      componentUrls[component.path] = URL.createObjectURL(
+        new Blob([component.text], { type: component.type }),
+      )
 
   for (const module of dependencyStore.modules ?? [])
     if (isImportableComponent(module))
-      dependencyUrls[module.path] = URL.createObjectURL(new Blob([module.text], {type: module.type}))
+      dependencyUrls[module.path] = URL.createObjectURL(
+        new Blob([module.text], { type: module.type }),
+      )
 
   for (const [componentPath, componentUrl] of Object.entries(componentUrls))
     imports[componentPath] = componentUrl
@@ -100,7 +111,7 @@ async function bootstrapLiteWiki() {
 
   const importMapElement = document.createElement('script')
   importMapElement.type = 'importmap'
-  importMapElement.textContent = JSON.stringify({imports})
+  importMapElement.textContent = JSON.stringify({ imports })
   document.head.appendChild(importMapElement)
   document.head.removeChild(importMapElement)
   mainStyle(componentUrls)
@@ -110,18 +121,21 @@ async function bootstrapLiteWiki() {
 function createRuntimeState(components: LiteWikiComponent[]): LiteWikiRuntimeState {
   return {
     components,
-    componentMap: new Map(components.map(component => [component.path, component]))
+    componentMap: new Map(components.map((component) => [component.path, component])),
   }
 }
 
 function setRuntimeState(runtimeState: LiteWikiRuntimeState) {
-  (globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] = runtimeState
+  ;(globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] =
+    runtimeState
 }
 
 function isImportableComponent(component: LiteWikiComponent): boolean {
-  return component.type === 'application/javascript'
-    || component.type === 'application/json'
-    || component.type === 'text/css'
+  return (
+    component.type === 'application/javascript' ||
+    component.type === 'application/json' ||
+    component.type === 'text/css'
+  )
 }
 
 function renderBootstrapError(error: unknown) {
@@ -133,7 +147,7 @@ function renderBootstrapError(error: unknown) {
   document.body.appendChild(pre)
 
   function formatError(error: unknown): string {
-    return String(error instanceof Error ? error.stack ?? error.message : error)
+    return String(error instanceof Error ? (error.stack ?? error.message) : error)
   }
 }
 

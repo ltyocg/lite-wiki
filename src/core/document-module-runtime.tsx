@@ -20,7 +20,10 @@ type PreviewDocument = {
   title: string
 }
 
-type PreviewComponent = Pick<LiteWikiUserComponentEntity, 'contentType' | 'id' | 'kind' | 'path' | 'source' | 'title'>
+type PreviewComponent = Pick<
+  LiteWikiUserComponentEntity,
+  'contentType' | 'id' | 'kind' | 'path' | 'source' | 'title'
+>
 type PreviewEntity = PreviewDocument | PreviewComponent
 
 type DocumentRuntimeModule = {
@@ -33,11 +36,14 @@ type CompiledPreviewModule = {
   source: string
 }
 
-type PreviewModuleRegistry = Record<string, {
-  controlledComponents: Record<string, unknown>
-  jsxRuntime: Record<string, unknown>
-  react: Record<string, unknown>
-}>
+type PreviewModuleRegistry = Record<
+  string,
+  {
+    controlledComponents: Record<string, unknown>
+    jsxRuntime: Record<string, unknown>
+    react: Record<string, unknown>
+  }
+>
 
 type LiteWikiPreviewCompileError = Error & {
   hint?: string
@@ -53,9 +59,9 @@ export async function compileEntityForPreview(options: {
   currentEntity: PreviewEntity
   userComponents: PreviewComponent[]
 }): Promise<{
-  default: (props: {components?: Record<string, unknown>}) => ReactNode
+  default: (props: { components?: Record<string, unknown> }) => ReactNode
 }> {
-  const {controlledComponents, currentEntity, userComponents} = options
+  const { controlledComponents, currentEntity, userComponents } = options
   const componentMap = new Map<LiteWikiComponentPath, PreviewComponent>(
     userComponents.map((component) => [component.path, component]),
   )
@@ -68,14 +74,24 @@ export async function compileEntityForPreview(options: {
 
   try {
     const compiledSource = await compileEntitySource(currentEntity)
-    await Promise.all(collectComponentDependencies(compiledSource).map((dependency) => ensureCompiledComponent(dependency, [])))
-    controlledModuleUrl = createImportableModuleUrl(createControlledComponentsModuleSource(scopeId, controlledComponents))
-    reactModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'react', React))
-    jsxRuntimeModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime))
+    await Promise.all(
+      collectComponentDependencies(compiledSource).map((dependency) =>
+        ensureCompiledComponent(dependency, []),
+      ),
+    )
+    controlledModuleUrl = createImportableModuleUrl(
+      createControlledComponentsModuleSource(scopeId, controlledComponents),
+    )
+    reactModuleUrl = createImportableModuleUrl(
+      createRegistryBackedModuleSource(scopeId, 'react', React),
+    )
+    jsxRuntimeModuleUrl = createImportableModuleUrl(
+      createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime),
+    )
     const runtimeModuleUrl = await createRuntimeModuleUrl(compiledSource)
 
     try {
-      const runtimeModule = await import(runtimeModuleUrl) as DocumentRuntimeModule
+      const runtimeModule = (await import(runtimeModuleUrl)) as DocumentRuntimeModule
 
       return {
         default: function PreviewEntityModule(props) {
@@ -83,8 +99,8 @@ export async function compileEntityForPreview(options: {
 
           if (typeof defaultExport === 'function') {
             return React.createElement(
-              defaultExport as React.ComponentType<{components?: Record<string, unknown>}>,
-              {components: props.components},
+              defaultExport as React.ComponentType<{ components?: Record<string, unknown> }>,
+              { components: props.components },
             )
           }
 
@@ -96,7 +112,11 @@ export async function compileEntityForPreview(options: {
             return null
           }
 
-          return React.createElement('pre', {className: plainDocumentClassName}, String(defaultExport))
+          return React.createElement(
+            'pre',
+            { className: plainDocumentClassName },
+            String(defaultExport),
+          )
         },
       }
     } finally {
@@ -112,7 +132,10 @@ export async function compileEntityForPreview(options: {
     unregisterPreviewScope(scopeId)
   }
 
-  async function ensureCompiledComponent(path: LiteWikiComponentPath, stack: LiteWikiComponentPath[]): Promise<CompiledPreviewModule> {
+  async function ensureCompiledComponent(
+    path: LiteWikiComponentPath,
+    stack: LiteWikiComponentPath[],
+  ): Promise<CompiledPreviewModule> {
     if (stack.includes(path)) {
       throw createDocumentModuleError(
         `暂不支持循环组件导入：${[...stack, path].join(' -> ')}`,
@@ -126,11 +149,18 @@ export async function compileEntityForPreview(options: {
     const nextPromise = (async () => {
       const component = componentMap.get(path)
       if (!component) {
-        throw createDocumentModuleError(`未找到可导入的组件“${path}”。`, 'lite-wiki:component-import')
+        throw createDocumentModuleError(
+          `未找到可导入的组件“${path}”。`,
+          'lite-wiki:component-import',
+        )
       }
 
       const compiledModule = await compileComponentToEsm(component)
-      await Promise.all(compiledModule.dependencies.map((dependency) => ensureCompiledComponent(dependency, [...stack, path])))
+      await Promise.all(
+        compiledModule.dependencies.map((dependency) =>
+          ensureCompiledComponent(dependency, [...stack, path]),
+        ),
+      )
       return compiledModule
     })()
 
@@ -150,9 +180,10 @@ export async function compileEntityForPreview(options: {
 
   async function createRuntimeModuleUrl(source: string): Promise<string> {
     const dependencyUrls = await Promise.all(
-      collectComponentDependencies(source).map(async (dependencyPath) => (
-        [dependencyPath, await createComponentModuleUrl(dependencyPath)] as const
-      )),
+      collectComponentDependencies(source).map(
+        async (dependencyPath) =>
+          [dependencyPath, await createComponentModuleUrl(dependencyPath)] as const,
+      ),
     )
 
     return createImportableModuleUrl(
@@ -174,12 +205,14 @@ async function compileEntitySource(entity: PreviewEntity): Promise<string> {
     return compileComponentSource(entity)
   }
 
-  const source = String(await compile(entity.source, {
-    format: entity.contentType === 'text/markdown' ? 'md' : 'mdx',
-    jsx: false,
-    outputFormat: 'program',
-    remarkPlugins: [remarkGfm],
-  }))
+  const source = String(
+    await compile(entity.source, {
+      format: entity.contentType === 'text/markdown' ? 'md' : 'mdx',
+      jsx: false,
+      outputFormat: 'program',
+      remarkPlugins: [remarkGfm],
+    }),
+  )
 
   validateSupportedImports(source, 'lite-wiki:document-import')
   return source
@@ -229,18 +262,24 @@ function collectComponentDependencies(source: string): LiteWikiComponentPath[] {
 
 function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
   return source
-    .replace(/\bimport\s*(?:[^'"]*?\s+from\s*)?(['"])([^'"]+)\1/g, (statement, quote: string, specifier: string) => {
-      const replacement = replacements[specifier]
-      return replacement
-        ? statement.replace(`${quote}${specifier}${quote}`, `${quote}${replacement}${quote}`)
-        : statement
-    })
-    .replace(/\bexport\s+[^'"]*?\s+from\s*(['"])([^'"]+)\1/g, (statement, quote: string, specifier: string) => {
-      const replacement = replacements[specifier]
-      return replacement
-        ? statement.replace(`${quote}${specifier}${quote}`, `${quote}${replacement}${quote}`)
-        : statement
-    })
+    .replace(
+      /\bimport\s*(?:[^'"]*?\s+from\s*)?(['"])([^'"]+)\1/g,
+      (statement, quote: string, specifier: string) => {
+        const replacement = replacements[specifier]
+        return replacement
+          ? statement.replace(`${quote}${specifier}${quote}`, `${quote}${replacement}${quote}`)
+          : statement
+      },
+    )
+    .replace(
+      /\bexport\s+[^'"]*?\s+from\s*(['"])([^'"]+)\1/g,
+      (statement, quote: string, specifier: string) => {
+        const replacement = replacements[specifier]
+        return replacement
+          ? statement.replace(`${quote}${specifier}${quote}`, `${quote}${replacement}${quote}`)
+          : statement
+      },
+    )
 }
 
 function validateSupportedImports(source: string, origin: string) {
@@ -252,17 +291,22 @@ function validateSupportedImports(source: string, origin: string) {
 }
 
 function isSupportedSpecifier(specifier: string): boolean {
-  return specifier === CONTROLLED_IMPORT_SPECIFIER
-    || specifier === 'react'
-    || specifier === 'react/jsx-runtime'
-    || parseComponentReference(specifier) !== null
+  return (
+    specifier === CONTROLLED_IMPORT_SPECIFIER ||
+    specifier === 'react' ||
+    specifier === 'react/jsx-runtime' ||
+    parseComponentReference(specifier) !== null
+  )
 }
 
 function createImportableModuleUrl(source: string): string {
-  return URL.createObjectURL(new Blob([source], {type: 'text/javascript'}))
+  return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
 }
 
-function createControlledComponentsModuleSource(scopeId: string, controlledComponents: Record<string, unknown>): string {
+function createControlledComponentsModuleSource(
+  scopeId: string,
+  controlledComponents: Record<string, unknown>,
+): string {
   return createRegistryBackedModuleSource(scopeId, 'controlledComponents', controlledComponents)
 }
 
@@ -315,9 +359,7 @@ function getPreviewModuleRegistry(): PreviewModuleRegistry {
 }
 
 function isSafeExportName(name: string): boolean {
-  return name !== 'default'
-    && name !== '__esModule'
-    && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+  return name !== 'default' && name !== '__esModule' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }
 
 function createDocumentModuleError(message: string, origin: string): LiteWikiPreviewCompileError {

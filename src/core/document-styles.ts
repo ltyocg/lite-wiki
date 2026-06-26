@@ -4,9 +4,10 @@ const globalStyleRefresh = globalThis as typeof globalThis & {
 }
 
 export function ensureDocumentStyles(targetDocument: Document = document) {
-  const canAdoptStyleSheet = typeof CSSStyleSheet !== 'undefined'
-    && 'replaceSync' in CSSStyleSheet.prototype
-    && Array.isArray(targetDocument.adoptedStyleSheets)
+  const canAdoptStyleSheet =
+    typeof CSSStyleSheet !== 'undefined' &&
+    'replaceSync' in CSSStyleSheet.prototype &&
+    Array.isArray(targetDocument.adoptedStyleSheets)
 
   if (canAdoptStyleSheet) {
     globalStyleRefresh.__liteWikiRefreshAdoptedStyleSheet ??= (stylesheet: CSSStyleSheet) => {

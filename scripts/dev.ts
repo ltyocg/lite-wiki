@@ -9,11 +9,7 @@ import {startPreviewServer} from './preview.ts'
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(rootDir, 'dist')
-const host = '127.0.0.1'
-const port = 5173
-
 const reloadClients = new Set<Socket>()
-
 const reloadClientScript = `
 <script>
 (function () {
@@ -24,17 +20,44 @@ const reloadClientScript = `
 </script>
 `
 
-const htmlInjector = (html: string) => html.replace('</body>', `${reloadClientScript}\n</body>`)
+const firstResult = await buildLiteWiki({
+  mode: 'development',
+  rootDir,
+  watch: true,
+  onRebuild: (result) => {
+    console.log(
+      `重新构建完成: ${result.componentCount} 个组件 (${Math.round(result.durationMs)}ms)`,
+    )
+  },
+  onError: (error) => {
+    console.error('重新构建失败:', error instanceof Error ? error.message : error)
+  },
+})
+console.log(
+  `初次构建完成: ${firstResult.componentCount} 个组件 (${Math.round(firstResult.durationMs)}ms)`,
+)
 
-const onServer = (server: Server) => {
-  server.on('upgrade', (request: IncomingMessage, socket: Socket) => {
-    if (request.url !== '/__live_reload__') {
-      socket.destroy()
-      return
-    }
-    upgradeWebSocket(request, socket)
-  })
-}
+const server = await startPreviewServer({
+  distDir,
+  host: '127.0.0.1',
+  port: 5173,
+  htmlInjector: (html: string) => html.replace('</body>', `${reloadClientScript}\n</body>`),
+  onServer: (server: Server) => {
+    server.on('upgrade', (request: IncomingMessage, socket: Socket) => {
+      if (request.url !== '/__live_reload__') {
+        socket.destroy()
+        return
+      }
+      upgradeWebSocket(request, socket)
+    })
+  },
+})
+console.log(`开发服务器已启动: ${server.entryUrl}`)
+
+const watcher = watchFs(distDir)
+void (async () => {
+  for await (const event of watcher) if (event.filename === 'lite-wiki.html') broadcastReload()
+})()
 
 function upgradeWebSocket(request: IncomingMessage, socket: Socket) {
   const key = request.headers['sec-websocket-key']
@@ -42,18 +65,17 @@ function upgradeWebSocket(request: IncomingMessage, socket: Socket) {
     socket.destroy()
     return
   }
-  const accept = createHash('sha1')
-    .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
-    .digest('base64')
   socket.write(
     [
       'HTTP/1.1 101 Switching Protocols',
       'Upgrade: websocket',
       'Connection: Upgrade',
-      `Sec-WebSocket-Accept: ${accept}`,
+      `Sec-WebSocket-Accept: ${createHash('sha1')
+        .update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
+        .digest('base64')}`,
       '',
       '',
-    ].join('\r\n')
+    ].join('\r\n'),
   )
   reloadClients.add(socket)
   socket.on('close', () => reloadClients.delete(socket))
@@ -69,28 +91,3 @@ function broadcastReload() {
     socket.write(frame)
   }
 }
-
-const firstResult = await buildLiteWiki({
-  mode: 'development',
-  rootDir,
-  watch: true,
-  onRebuild: (result) => {
-    console.log(`重新构建完成: ${result.componentCount} 个组件 (${Math.round(result.durationMs)}ms)`)
-  },
-  onError: (error) => {
-    console.error('重新构建失败:', error instanceof Error ? error.message : error)
-  },
-})
-console.log(`初次构建完成: ${firstResult.componentCount} 个组件 (${Math.round(firstResult.durationMs)}ms)`)
-
-const server = await startPreviewServer({distDir, host, port, htmlInjector, onServer})
-console.log(`开发服务器已启动: ${server.entryUrl}`)
-
-const watcher = watchFs(distDir)
-void (async () => {
-  for await (const event of watcher) {
-    if (event.filename === 'lite-wiki.html') {
-      broadcastReload()
-    }
-  }
-})()

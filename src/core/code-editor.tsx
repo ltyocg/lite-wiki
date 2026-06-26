@@ -26,7 +26,13 @@ const editorTextAreaStyle: CSSProperties = {
   whiteSpace: 'pre',
 }
 
-export function CodeEditor({ariaLabel, minHeight, onChange, placeholder, value}: {
+export function CodeEditor({
+  ariaLabel,
+  minHeight,
+  onChange,
+  placeholder,
+  value,
+}: {
   ariaLabel: string
   minHeight?: string
   onChange: (value: string) => void

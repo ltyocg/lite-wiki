@@ -38,13 +38,16 @@ export async function collectDependencyBuildPlan(
   options?: {
     additionalSpecifiers?: string[]
     jsxImportSource?: string
-  }
+  },
 ): Promise<DependencyBuildPlan> {
   const usagesBySpecifier = new Map<string, DependencyUsage>()
 
   for (const entry of moduleEntries) {
     const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
-    mergeDependencyUsages(usagesBySpecifier, collectBareModuleUsages(sourceText, entry.absolutePath))
+    mergeDependencyUsages(
+      usagesBySpecifier,
+      collectBareModuleUsages(sourceText, entry.absolutePath),
+    )
 
     if (path.extname(entry.absolutePath) === '.tsx' && options?.jsxImportSource) {
       const jsxRuntimeSpecifier = `${options.jsxImportSource}/jsx-runtime`
@@ -61,7 +64,7 @@ export async function collectDependencyBuildPlan(
     return {
       entries: [],
       imports: {},
-      specifiers: []
+      specifiers: [],
     }
   }
 
@@ -73,7 +76,9 @@ export async function collectDependencyBuildPlan(
 
   for (const specifier of resolvedSpecifiers) {
     const usage = usagesBySpecifier.get(specifier) ?? createDependencyUsage()
-    const resolvedPath = normalizePath(await resolveDependency(resolveFromRoot, specifier, importResolveParent))
+    const resolvedPath = normalizePath(
+      await resolveDependency(resolveFromRoot, specifier, importResolveParent),
+    )
     const bundleKey = `${specifier}\0${resolvedPath}`
     let modulePath = bundlesByKey.get(bundleKey)
 
@@ -89,9 +94,9 @@ export async function collectDependencyBuildPlan(
           hasSideEffectImport: usage.hasSideEffectImport,
           namedExports: [...usage.namedExports].sort((left, right) => left.localeCompare(right)),
           needsAllExports: usage.needsAllExports,
-          needsDefaultExport: usage.needsDefaultExport
+          needsDefaultExport: usage.needsDefaultExport,
         }),
-        name: outputName
+        name: outputName,
       })
     }
 
@@ -101,7 +106,7 @@ export async function collectDependencyBuildPlan(
   return {
     entries,
     imports,
-    specifiers: resolvedSpecifiers
+    specifiers: resolvedSpecifiers,
   }
 }
 
@@ -110,12 +115,23 @@ export function parseVirtualDependencyId(id: string): VirtualDependencyRequest |
     return null
   }
 
-  return JSON.parse(decodeURIComponent(id.slice(virtualDependencyPrefix.length))) as VirtualDependencyRequest
+  return JSON.parse(
+    decodeURIComponent(id.slice(virtualDependencyPrefix.length)),
+  ) as VirtualDependencyRequest
 }
 
-function collectBareModuleUsages(sourceText: string, fileName: string): Map<string, DependencyUsage> {
+function collectBareModuleUsages(
+  sourceText: string,
+  fileName: string,
+): Map<string, DependencyUsage> {
   const scriptKind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true, scriptKind)
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    sourceText,
+    ts.ScriptTarget.ESNext,
+    true,
+    scriptKind,
+  )
   const usages = new Map<string, DependencyUsage>()
   const namespaceBindings = new Map<string, string>()
 
@@ -172,10 +188,10 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
     }
 
     if (
-      ts.isExportDeclaration(node)
-      && node.moduleSpecifier
-      && ts.isStringLiteral(node.moduleSpecifier)
-      && !node.isTypeOnly
+      ts.isExportDeclaration(node) &&
+      node.moduleSpecifier &&
+      ts.isStringLiteral(node.moduleSpecifier) &&
+      !node.isTypeOnly
     ) {
       const specifier = node.moduleSpecifier.text
       if (!isBareModuleSpecifier(specifier)) {
@@ -196,10 +212,11 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
     }
 
     if (
-      ts.isCallExpression(node)
-      && node.expression.kind === ts.SyntaxKind.ImportKeyword
-      && node.arguments.length === 1
-      && (ts.isStringLiteral(node.arguments[0]) || ts.isNoSubstitutionTemplateLiteral(node.arguments[0]))
+      ts.isCallExpression(node) &&
+      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments.length === 1 &&
+      (ts.isStringLiteral(node.arguments[0]) ||
+        ts.isNoSubstitutionTemplateLiteral(node.arguments[0]))
     ) {
       const specifier = node.arguments[0].text
       if (isBareModuleSpecifier(specifier)) {
@@ -212,23 +229,24 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
 
   const collectNamespaceUsage = (node: ts.Node) => {
     if (
-      ts.isPropertyAccessExpression(node)
-      && ts.isIdentifier(node.expression)
-      && namespaceBindings.has(node.expression.text)
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      namespaceBindings.has(node.expression.text)
     ) {
       addNamedExport(namespaceBindings.get(node.expression.text)!, node.name.text)
       return
     }
 
     if (
-      ts.isElementAccessExpression(node)
-      && ts.isIdentifier(node.expression)
-      && namespaceBindings.has(node.expression.text)
+      ts.isElementAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      namespaceBindings.has(node.expression.text)
     ) {
       const specifier = namespaceBindings.get(node.expression.text)!
       if (
-        node.argumentExpression
-        && (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
+        node.argumentExpression &&
+        (ts.isStringLiteral(node.argumentExpression) ||
+          ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
       ) {
         addNamedExport(specifier, node.argumentExpression.text)
       } else {
@@ -237,7 +255,11 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
       return
     }
 
-    if (ts.isIdentifier(node) && namespaceBindings.has(node.text) && isUnsafeNamespaceReference(node)) {
+    if (
+      ts.isIdentifier(node) &&
+      namespaceBindings.has(node.text) &&
+      isUnsafeNamespaceReference(node)
+    ) {
       ensureUsage(namespaceBindings.get(node.text)!).needsAllExports = true
       return
     }
@@ -251,12 +273,14 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
 }
 
 function isBareModuleSpecifier(specifier: string): boolean {
-  return !specifier.startsWith('./')
-    && !specifier.startsWith('../')
-    && !specifier.startsWith('/')
-    && !specifier.startsWith('$:/')
-    && !specifier.startsWith('#')
-    && !path.isAbsolute(specifier)
+  return (
+    !specifier.startsWith('./') &&
+    !specifier.startsWith('../') &&
+    !specifier.startsWith('/') &&
+    !specifier.startsWith('$:/') &&
+    !specifier.startsWith('#') &&
+    !path.isAbsolute(specifier)
+  )
 }
 
 async function resolveDependency(
@@ -284,7 +308,7 @@ async function resolveDependency(
 
 async function resolvePreferredModulePath(
   resolveFromRoot: NodeJS.Require,
-  specifier: string
+  specifier: string,
 ): Promise<string | null> {
   const packageName = getBarePackageName(specifier)
   if (!packageName || packageName !== specifier) {
@@ -310,7 +334,10 @@ async function resolvePreferredModulePath(
   }
 }
 
-function tryResolvePackageJson(resolveFromRoot: NodeJS.Require, packageName: string): string | null {
+function tryResolvePackageJson(
+  resolveFromRoot: NodeJS.Require,
+  packageName: string,
+): string | null {
   try {
     return resolveFromRoot.resolve(`${packageName}/package.json`)
   } catch {
@@ -334,7 +361,7 @@ function getBarePackageName(specifier: string): string | null {
 
 function inspectDependencyExportMode(
   requireFromRoot: NodeJS.Require,
-  resolvedPath: string
+  resolvedPath: string,
 ): VirtualDependencyRequest['exportMode'] {
   if (resolvedPath.endsWith('.mjs')) {
     return 'reexport'
@@ -357,14 +384,15 @@ function createVendorBundleSlug(specifier: string, resolvedPath: string): string
     .replace(/^@/, '')
     .replace(/[\\/]+/g, '-')
     .replace(/[^a-zA-Z0-9.-]+/g, '-')
-  const hash = createHash('sha256').update(`${specifier}\0${resolvedPath}`).digest('hex').slice(0, 8)
+  const hash = createHash('sha256')
+    .update(`${specifier}\0${resolvedPath}`)
+    .digest('hex')
+    .slice(0, 8)
   return `${baseName}-${hash}`
 }
 
 function isSafeExportName(name: string): boolean {
-  return name !== '__esModule'
-    && name !== 'default'
-    && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+  return name !== '__esModule' && name !== 'default' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }
 
 function createDependencyUsage(): DependencyUsage {
@@ -372,13 +400,13 @@ function createDependencyUsage(): DependencyUsage {
     hasSideEffectImport: false,
     namedExports: new Set<string>(),
     needsAllExports: false,
-    needsDefaultExport: false
+    needsDefaultExport: false,
   }
 }
 
 function markDependencyNeedsAllExports(
   usagesBySpecifier: Map<string, DependencyUsage>,
-  specifier: string
+  specifier: string,
 ) {
   const usage = usagesBySpecifier.get(specifier) ?? createDependencyUsage()
   usage.hasSideEffectImport = true
@@ -388,7 +416,7 @@ function markDependencyNeedsAllExports(
 
 function mergeDependencyUsages(
   target: Map<string, DependencyUsage>,
-  source: Map<string, DependencyUsage>
+  source: Map<string, DependencyUsage>,
 ) {
   for (const [specifier, usage] of source) {
     const currentUsage = target.get(specifier) ?? createDependencyUsage()

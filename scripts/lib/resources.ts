@@ -12,7 +12,7 @@ export async function buildResourceComponents(
   resourceTypes: ReadonlyMap<string, string>,
   options?: {
     minify?: boolean
-  }
+  },
 ): Promise<LiteWikiComponent[]> {
   const components: LiteWikiComponent[] = []
   const cssModuleFiles: Array<{ absolutePath: string; relativePath: string }> = []
@@ -21,33 +21,31 @@ export async function buildResourceComponents(
     const relativePath = normalizePath(path.relative(srcDir, absolutePath))
     const extension = path.extname(relativePath)
     const cssModuleFile = isCssModuleFile(relativePath)
-    const type = cssModuleFile
-      ? 'application/javascript'
-      : resourceTypes.get(extension)
-
-    if (!type) {
-      throw new Error(`不支持的资源类型: ${relativePath}`)
-    }
-
+    const type = cssModuleFile ? 'application/javascript' : resourceTypes.get(extension)
+    if (!type) throw new Error(`不支持的资源类型: ${relativePath}`)
     if (extension === '.css' && cssModuleFile) {
-      cssModuleFiles.push({absolutePath, relativePath})
+      cssModuleFiles.push({ absolutePath, relativePath })
       continue
     }
-
-    const text = extension === '.css'
-      ? await bundleCssResource(absolutePath, srcDir, minify)
-      : await fs.readFile(absolutePath, 'utf8')
-    components.push({path: toVirtualPath(relativePath), type, text})
+    const text =
+      extension === '.css'
+        ? await bundleCssResource(absolutePath, srcDir, minify)
+        : await fs.readFile(absolutePath, 'utf8')
+    components.push({ path: toVirtualPath(relativePath), type, text })
   }
 
   if (cssModuleFiles.length > 0) {
-    components.push(...await buildCssModuleResources(cssModuleFiles, srcDir, minify))
+    components.push(...(await buildCssModuleResources(cssModuleFiles, srcDir, minify)))
   }
 
   return components
 }
 
-async function bundleCssResource(absolutePath: string, srcDir: string, minify: boolean): Promise<string> {
+async function bundleCssResource(
+  absolutePath: string,
+  srcDir: string,
+  minify: boolean,
+): Promise<string> {
   const result = await bundleAsync({
     filename: absolutePath,
     minify,
@@ -57,8 +55,8 @@ async function bundleCssResource(absolutePath: string, srcDir: string, minify: b
       },
       resolve(specifier, originatingFile) {
         return resolveCssImportPath(specifier, originatingFile, srcDir)
-      }
-    }
+      },
+    },
   })
   return Buffer.from(result.code).toString('utf8')
 }
@@ -66,34 +64,45 @@ async function bundleCssResource(absolutePath: string, srcDir: string, minify: b
 async function buildCssModuleResources(
   files: Array<{ absolutePath: string; relativePath: string }>,
   srcDir: string,
-  minify: boolean
+  minify: boolean,
 ): Promise<LiteWikiComponent[]> {
-  const bundledEntries = await Promise.all(files.map(async ({absolutePath, relativePath}, index) => {
-    const {code, externalSpecifiers} = await createCssModuleResourceModule(absolutePath, relativePath, srcDir, minify)
-    return {
-      code,
-      componentPath: toVirtualPath(relativePath),
-      entryId: `virtual:lite-wiki-css-module-entry:${index}`,
-      entryName: `css-module-${index}`,
-      externalSpecifiers
-    }
-  }))
+  const bundledEntries = await Promise.all(
+    files.map(async ({ absolutePath, relativePath }, index) => {
+      const { code, externalSpecifiers } = await createCssModuleResourceModule(
+        absolutePath,
+        relativePath,
+        srcDir,
+        minify,
+      )
+      return {
+        code,
+        componentPath: toVirtualPath(relativePath),
+        entryId: `virtual:lite-wiki-css-module-entry:${index}`,
+        entryName: `css-module-${index}`,
+        externalSpecifiers,
+      }
+    }),
+  )
 
   const componentPathByOutputFile = new Map(
-    bundledEntries.map((entry) => [`${entry.entryName}.js`, entry.componentPath])
+    bundledEntries.map((entry) => [`${entry.entryName}.js`, entry.componentPath]),
   )
   const buildResult = await build({
     input: Object.fromEntries(bundledEntries.map((entry) => [entry.entryName, entry.entryId])),
     external: [...new Set(bundledEntries.flatMap((entry) => entry.externalSpecifiers))],
     platform: 'browser',
-    plugins: [createVirtualResourcePlugin(new Map(bundledEntries.map((entry) => [entry.entryId, entry.code])))],
+    plugins: [
+      createVirtualResourcePlugin(
+        new Map(bundledEntries.map((entry) => [entry.entryId, entry.code])),
+      ),
+    ],
     write: false,
     output: {
       entryFileNames: '[name].js',
       format: 'es',
       minify,
-      sourcemap: false
-    }
+      sourcemap: false,
+    },
   })
   const components: LiteWikiComponent[] = []
   for (const output of buildResult.output ?? []) {
@@ -103,7 +112,7 @@ async function buildCssModuleResources(
     components.push({
       path: componentPath,
       text: output.code,
-      type: 'application/javascript'
+      type: 'application/javascript',
     })
   }
   return components.sort((left, right) => left.path.localeCompare(right.path))
@@ -113,14 +122,14 @@ async function createCssModuleResourceModule(
   absolutePath: string,
   relativePath: string,
   srcDir: string,
-  minify: boolean
+  minify: boolean,
 ): Promise<{
   code: string
   externalSpecifiers: string[]
 }> {
   const result = await bundleAsync({
     cssModules: {
-      pattern: 'lw_[local]_[hash]'
+      pattern: 'lw_[local]_[hash]',
     },
     filename: absolutePath,
     minify,
@@ -131,24 +140,27 @@ async function createCssModuleResourceModule(
       },
       resolve(specifier, originatingFile) {
         return resolveCssImportPath(specifier, originatingFile, srcDir)
-      }
-    }
+      },
+    },
   })
-  const cssText = Buffer.from(result.code).toString('utf8')
   const dependencyAliases = collectCssModuleDependencyAliases(result.exports, absolutePath, srcDir)
-  const importLines = [...dependencyAliases.values()]
-    .map((dependency) => `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)};`)
+  const importLines = [...dependencyAliases.values()].map(
+    (dependency) =>
+      `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)};`,
+  )
   return {
     code: [
       ...importLines,
       'const map = globalThis[Symbol.for("lite-wiki.cssModule")] ??= new Map();',
       'const stylesheet = new CSSStyleSheet();',
-      `stylesheet.replaceSync(${JSON.stringify(cssText)});`,
+      `stylesheet.replaceSync(${JSON.stringify(Buffer.from(result.code).toString('utf8'))});`,
       `map.set(${JSON.stringify(toVirtualPath(relativePath))}, stylesheet);`,
       'document.adoptedStyleSheets = [...map.values()];',
-      `export default ${createCssModuleClassesSource(result.exports ?? {}, dependencyAliases)};`
+      `export default ${createCssModuleClassesSource(result.exports ?? {}, dependencyAliases)};`,
     ].join('\n'),
-    externalSpecifiers: [...dependencyAliases.values()].map((dependency) => dependency.virtualSpecifier)
+    externalSpecifiers: [...dependencyAliases.values()].map(
+      (dependency) => dependency.virtualSpecifier,
+    ),
   }
 }
 
@@ -160,7 +172,7 @@ function createVirtualResourcePlugin(modules: ReadonlyMap<string, string>): Plug
     },
     resolveId(source) {
       return modules.has(source) ? source : null
-    }
+    },
   }
 }
 
@@ -179,13 +191,21 @@ function resolvePackageCssImport(specifier: string, originatingFile: string): st
   try {
     return createRequire(originatingFile).resolve(specifier)
   } catch (e) {
-    throw new Error(`无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`, {cause: e})
+    throw new Error(
+      `无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`,
+      { cause: e },
+    )
   }
 }
 
 function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier: string) {
   const relativePath = normalizePath(path.relative(srcDir, resolvedPath))
-  if (relativePath === '' || relativePath === '.' || (!relativePath.startsWith('../') && relativePath !== '..')) return
+  if (
+    relativePath === '' ||
+    relativePath === '.' ||
+    (!relativePath.startsWith('../') && relativePath !== '..')
+  )
+    return
   throw new Error(`CSS @import 超出 src 目录范围: ${specifier}`)
 }
 
@@ -194,9 +214,7 @@ function isExternalCssImport(specifier: string): boolean {
 }
 
 function isBareCssImport(specifier: string): boolean {
-  return !specifier.startsWith('.')
-    && !specifier.startsWith('/')
-    && !specifier.startsWith('$:/')
+  return !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('$:/')
 }
 
 function isCssModuleFile(filePath: string): boolean {
@@ -206,7 +224,7 @@ function isCssModuleFile(filePath: string): boolean {
 function collectCssModuleDependencyAliases(
   exportsMap: CSSModuleExports | void,
   absolutePath: string,
-  srcDir: string
+  srcDir: string,
 ): Map<string, { alias: string; virtualSpecifier: string }> {
   const aliases = new Map<string, { alias: string; virtualSpecifier: string }>()
   if (!exportsMap) return aliases
@@ -224,7 +242,7 @@ function collectCssModuleDependencyAliases(
       if (!aliases.has(reference.specifier)) {
         aliases.set(reference.specifier, {
           alias: `cssModuleDependency${dependencyIndex}`,
-          virtualSpecifier
+          virtualSpecifier,
         })
         dependencyIndex += 1
       }
@@ -236,17 +254,19 @@ function collectCssModuleDependencyAliases(
 
 function createCssModuleClassesSource(
   exportsMap: CSSModuleExports,
-  dependencyAliases: Map<string, { alias: string; virtualSpecifier: string }>
+  dependencyAliases: Map<string, { alias: string; virtualSpecifier: string }>,
 ): string {
   const localNameToExportName = new Map<string, string>(
-    Object.entries(exportsMap).map(([exportName, exportEntry]) => [exportEntry.name, exportName])
+    Object.entries(exportsMap).map(([exportName, exportEntry]) => [exportEntry.name, exportName]),
   )
   const propertyLines = Object.keys(exportsMap)
     .sort((left, right) => left.localeCompare(right))
-    .map((exportName) => {
-      const tokens = collectCssModuleTokens(exportName, exportsMap, localNameToExportName, dependencyAliases)
-      return `${JSON.stringify(exportName)}: ${serializeCssModuleTokens(tokens)}`
-    })
+    .map(
+      (exportName) =>
+        `${JSON.stringify(exportName)}: ${serializeCssModuleTokens(
+          collectCssModuleTokens(exportName, exportsMap, localNameToExportName, dependencyAliases),
+        )}`,
+    )
 
   return `{\n${propertyLines.map((line) => `  ${line},`).join('\n')}\n}`
 }
@@ -256,75 +276,68 @@ function collectCssModuleTokens(
   exportsMap: CSSModuleExports,
   localNameToExportName: Map<string, string>,
   dependencyAliases: Map<string, { alias: string; virtualSpecifier: string }>,
-  seen = new Set<string>()
+  seen = new Set<string>(),
 ): Array<{ kind: 'literal' | 'expression'; value: string }> {
   const exportEntry = exportsMap[exportName]
-  if (!exportEntry || seen.has(exportName)) {
-    return []
-  }
-
+  if (!exportEntry || seen.has(exportName)) return []
   seen.add(exportName)
   const tokens: Array<{ kind: 'literal' | 'expression'; value: string }> = [
-    {kind: 'literal', value: exportEntry.name}
+    { kind: 'literal', value: exportEntry.name },
   ]
-
   for (const reference of exportEntry.composes) {
     if (reference.type === 'local') {
       const localExportName = localNameToExportName.get(reference.name)
       if (localExportName) {
-        tokens.push(...collectCssModuleTokens(localExportName, exportsMap, localNameToExportName, dependencyAliases, seen))
+        tokens.push(
+          ...collectCssModuleTokens(
+            localExportName,
+            exportsMap,
+            localNameToExportName,
+            dependencyAliases,
+            seen,
+          ),
+        )
       } else {
-        tokens.push({kind: 'literal', value: reference.name})
+        tokens.push({ kind: 'literal', value: reference.name })
       }
       continue
     }
-
     if (reference.type === 'global') {
-      tokens.push({kind: 'literal', value: reference.name})
+      tokens.push({ kind: 'literal', value: reference.name })
       continue
     }
-
     const alias = dependencyAliases.get(reference.specifier)?.alias
-
-    if (!alias) {
-      continue
-    }
-
+    if (!alias) continue
     tokens.push({
       kind: 'expression',
-      value: `${alias}[${JSON.stringify(reference.name)}] ?? ""`
+      value: `${alias}[${JSON.stringify(reference.name)}] ?? ""`,
     })
   }
 
   return dedupeCssModuleTokens(tokens)
 }
 
-function dedupeCssModuleTokens(tokens: Array<{ kind: 'literal' | 'expression'; value: string }>): Array<{ kind: 'literal' | 'expression'; value: string }> {
+function dedupeCssModuleTokens(
+  tokens: Array<{ kind: 'literal' | 'expression'; value: string }>,
+): Array<{ kind: 'literal' | 'expression'; value: string }> {
   const seen = new Set<string>()
   const deduped: Array<{ kind: 'literal' | 'expression'; value: string }> = []
   for (const token of tokens) {
     const key = `${token.kind}:${token.value}`
-    if (seen.has(key)) {
-      continue
-    }
-
+    if (seen.has(key)) continue
     seen.add(key)
     deduped.push(token)
   }
-
   return deduped
 }
 
-function serializeCssModuleTokens(tokens: Array<{ kind: 'literal' | 'expression'; value: string }>): string {
-  if (tokens.length === 0) {
-    return '""'
-  }
-
-  if (tokens.every((token) => token.kind === 'literal')) {
+function serializeCssModuleTokens(
+  tokens: Array<{ kind: 'literal' | 'expression'; value: string }>,
+): string {
+  if (tokens.length === 0) return '""'
+  if (tokens.every((token) => token.kind === 'literal'))
     return JSON.stringify(tokens.map((token) => token.value).join(' '))
-  }
-
-  return `[${tokens.map((token) => (
-    token.kind === 'literal' ? JSON.stringify(token.value) : token.value
-  )).join(', ')}].filter(Boolean).join(" ")`
+  return `[${tokens
+    .map((token) => (token.kind === 'literal' ? JSON.stringify(token.value) : token.value))
+    .join(', ')}].filter(Boolean).join(" ")`
 }

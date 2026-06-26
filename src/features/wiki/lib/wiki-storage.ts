@@ -21,7 +21,11 @@ export function createInitialWorkspace(
   const openEntityPaths = getInitialOpenEntityPaths(workspace.documents, workspace.userComponents)
 
   return {
-    activeEntityPath: openEntityPaths[0] ?? workspace.documents[0]?.path ?? workspace.userComponents[0]?.path ?? null,
+    activeEntityPath:
+      openEntityPaths[0] ??
+      workspace.documents[0]?.path ??
+      workspace.userComponents[0]?.path ??
+      null,
     documents: workspace.documents,
     openEntityPaths,
     userComponents: workspace.userComponents,
@@ -36,17 +40,23 @@ export function suggestUntitledComponentTitle(t: TFunction): string {
   return t('newComponentTitleBase')
 }
 
-export function createDraftDocumentId(documents: LiteWikiDocument[], userComponents: LiteWikiUserComponentEntity[]): string {
+export function createDraftDocumentId(
+  documents: LiteWikiDocument[],
+  userComponents: LiteWikiUserComponentEntity[],
+): string {
   return createShortDocumentId([
     ...documents.map((document) => document.id),
     ...userComponents.map((component) => component.id),
   ])
 }
 
-export function persistWorkspace(storageKey: string, options: {
-  documents: LiteWikiDocument[]
-  userComponents: LiteWikiUserComponentEntity[]
-}) {
+export function persistWorkspace(
+  storageKey: string,
+  options: {
+    documents: LiteWikiDocument[]
+    userComponents: LiteWikiUserComponentEntity[]
+  },
+) {
   const serializedWorkspace: StoredWorkspace = {
     documents: options.documents.map((document) => ({
       contentType: document.contentType,
@@ -54,7 +64,7 @@ export function persistWorkspace(storageKey: string, options: {
       id: document.id,
       parent: document.parent,
       source: document.source,
-      ...(document.system ? {system: true} : {}),
+      ...(document.system ? { system: true } : {}),
       title: document.title,
       updatedAt: document.updatedAt,
     })),
@@ -64,7 +74,7 @@ export function persistWorkspace(storageKey: string, options: {
       id: component.id,
       parent: component.parent,
       source: component.source,
-      ...(component.system ? {system: true} : {}),
+      ...(component.system ? { system: true } : {}),
       title: component.title,
       updatedAt: component.updatedAt,
     })),
@@ -90,14 +100,18 @@ function loadWorkspace(
         return mergeMissingSeedWorkspace(normalizedWorkspace, seeds, runtimeComponents)
       }
     } catch (error) {
-      console.warn(i18n.t('readLocalDraftsFailed', {key: storageKey}), error)
+      console.warn(i18n.t('readLocalDraftsFailed', { key: storageKey }), error)
     }
   }
 
-  return mergeMissingSeedWorkspace({
-    documents: [],
-    userComponents: [],
-  }, seeds, runtimeComponents)
+  return mergeMissingSeedWorkspace(
+    {
+      documents: [],
+      userComponents: [],
+    },
+    seeds,
+    runtimeComponents,
+  )
 }
 
 function normalizeWorkspace(value: unknown): {
@@ -108,10 +122,14 @@ function normalizeWorkspace(value: unknown): {
 
   const candidate = value as StoredWorkspace
   const documents = Array.isArray(candidate.documents)
-    ? candidate.documents.map(normalizeDocument).filter((document): document is LiteWikiDocument => document !== null)
+    ? candidate.documents
+        .map(normalizeDocument)
+        .filter((document): document is LiteWikiDocument => document !== null)
     : []
   const userComponents = Array.isArray(candidate.userComponents)
-    ? candidate.userComponents.map(normalizeUserComponent).filter((component): component is LiteWikiUserComponentEntity => component !== null)
+    ? candidate.userComponents
+        .map(normalizeUserComponent)
+        .filter((component): component is LiteWikiUserComponentEntity => component !== null)
     : []
 
   return {
@@ -127,7 +145,9 @@ function buildSeedWorkspace(
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
 } {
-  const componentLines = runtimeComponents.map((component) => `- \`${component.path}\` (${component.type})`)
+  const componentLines = runtimeComponents.map(
+    (component) => `- \`${component.path}\` (${component.type})`,
+  )
 
   return {
     documents: [
@@ -142,7 +162,7 @@ function buildSeedWorkspace(
         source: [
           i18n.t('runtimeIndexHeading'),
           '',
-          i18n.t('runtimeIndexSummary', {count: runtimeComponents.length}),
+          i18n.t('runtimeIndexSummary', { count: runtimeComponents.length }),
           '',
           i18n.t('runtimeIndexComponentList'),
           '',
@@ -179,7 +199,9 @@ function mergeMissingSeedWorkspace(
     ],
     userComponents: [
       ...workspace.userComponents,
-      ...seedWorkspace.userComponents.filter((component) => !knownComponentPaths.has(component.path)),
+      ...seedWorkspace.userComponents.filter(
+        (component) => !knownComponentPaths.has(component.path),
+      ),
     ],
   }
 }
@@ -217,19 +239,20 @@ function normalizeDocument(value: unknown): LiteWikiDocument | null {
 
   const candidate = value as Record<string, unknown>
   if (
-    typeof candidate.id !== 'string'
-    || typeof candidate.title !== 'string'
-    || typeof candidate.source !== 'string'
-    || typeof candidate.createdAt !== 'string'
-    || typeof candidate.updatedAt !== 'string'
+    typeof candidate.id !== 'string' ||
+    typeof candidate.title !== 'string' ||
+    typeof candidate.source !== 'string' ||
+    typeof candidate.createdAt !== 'string' ||
+    typeof candidate.updatedAt !== 'string'
   ) {
     return null
   }
 
   const path = createDocumentPath(candidate.id)
-  const parent = typeof candidate.parent === 'string'
-    ? parseDocumentReference(candidate.parent)?.path ?? null
-    : null
+  const parent =
+    typeof candidate.parent === 'string'
+      ? (parseDocumentReference(candidate.parent)?.path ?? null)
+      : null
 
   return {
     contentType: normalizeDocumentContentType(candidate.contentType),
@@ -239,7 +262,7 @@ function normalizeDocument(value: unknown): LiteWikiDocument | null {
     parent,
     path,
     source: candidate.source,
-    ...(typeof candidate.system === 'boolean' ? {system: candidate.system} : {}),
+    ...(typeof candidate.system === 'boolean' ? { system: candidate.system } : {}),
     title: candidate.title,
     updatedAt: candidate.updatedAt,
   }
@@ -250,19 +273,20 @@ function normalizeUserComponent(value: unknown): LiteWikiUserComponentEntity | n
 
   const candidate = value as Record<string, unknown>
   if (
-    typeof candidate.id !== 'string'
-    || typeof candidate.title !== 'string'
-    || typeof candidate.source !== 'string'
-    || typeof candidate.createdAt !== 'string'
-    || typeof candidate.updatedAt !== 'string'
+    typeof candidate.id !== 'string' ||
+    typeof candidate.title !== 'string' ||
+    typeof candidate.source !== 'string' ||
+    typeof candidate.createdAt !== 'string' ||
+    typeof candidate.updatedAt !== 'string'
   ) {
     return null
   }
 
   const path = createComponentPath(candidate.id)
-  const parent = typeof candidate.parent === 'string'
-    ? parseComponentReference(candidate.parent)?.path ?? null
-    : null
+  const parent =
+    typeof candidate.parent === 'string'
+      ? (parseComponentReference(candidate.parent)?.path ?? null)
+      : null
 
   return {
     contentType: normalizeComponentContentType(candidate.contentType),
@@ -272,7 +296,7 @@ function normalizeUserComponent(value: unknown): LiteWikiUserComponentEntity | n
     parent,
     path,
     source: candidate.source,
-    ...(typeof candidate.system === 'boolean' ? {system: candidate.system} : {}),
+    ...(typeof candidate.system === 'boolean' ? { system: candidate.system } : {}),
     title: candidate.title,
     updatedAt: candidate.updatedAt,
   }

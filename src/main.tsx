@@ -27,22 +27,16 @@ createRoot(document.createElement('div'), {
     }
 
     console.error(error)
-  }
+  },
 }).render(
   <StrictMode>
-    {createPortal(
-      <RootLayout
-        components={components}
-        seeds={seeds}
-      />,
-      document.body
-    )}
-  </StrictMode>
+    {createPortal(<RootLayout components={components} seeds={seeds} />, document.body)}
+  </StrictMode>,
 )
 
 console.info(
   i18n.t('runtimeIndexSummary', {
     count: components.length,
-    defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`
-  })
+    defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
+  }),
 )

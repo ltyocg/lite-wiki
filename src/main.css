@@ -1,5 +1,5 @@
 @layer reset, theme, components;
-@import "modern-normalize" layer(reset);
+@import 'modern-normalize' layer(reset);
 @layer theme {
   :root {
     color-scheme: light dark;
@@ -55,11 +55,11 @@
     --lw-status-dirty-bg: light-dark(#eef4ff, #101c31);
   }
 
-  html[data-theme="light"] {
+  html[data-theme='light'] {
     color-scheme: light;
   }
 
-  html[data-theme="dark"] {
+  html[data-theme='dark'] {
     color-scheme: dark;
   }
 }

@@ -17,25 +17,23 @@ const errorMetaClassName = 'lw-error-meta'
 const errorHintClassName = 'lw-error-hint'
 const errorSnippetClassName = 'lw-error-snippet'
 
-type MdxContentComponent = (props: {
-  components?: Record<string, unknown>
-}) => ReactNode
+type MdxContentComponent = (props: { components?: Record<string, unknown> }) => ReactNode
 
-type MdxRendererState
-  = { status: 'idle' | 'loading'; Content: MdxContentComponent | null }
+type MdxRendererState =
+  | { status: 'idle' | 'loading'; Content: MdxContentComponent | null }
   | { status: 'ready'; Content: MdxContentComponent }
   | { status: 'error'; Content: MdxContentComponent | null; error: MdxErrorDetails }
 
 export function MdxRenderer({
-                              format = 'mdx',
-                              source,
-                              knownDocumentPaths,
-                              loadingLabel,
-                              openDocument,
-                              userComponents,
-                              path,
-                              title,
-                            }: {
+  format = 'mdx',
+  source,
+  knownDocumentPaths,
+  loadingLabel,
+  openDocument,
+  userComponents,
+  path,
+  title,
+}: {
   format?: 'jsx' | 'md' | 'mdx'
   knownDocumentPaths: Set<LiteWikiDocumentPath>
   loadingLabel?: string
@@ -45,15 +43,15 @@ export function MdxRenderer({
   title: string
   userComponents: LiteWikiUserComponentEntity[]
 }) {
-  const {t} = useTranslation()
+  const { t } = useTranslation()
   const deferredSource = useDeferredValue(source)
   const [state, setState] = useState<MdxRendererState>({
     status: 'idle',
-    Content: null
+    Content: null,
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const components = useMemo(
-    () => createMdxComponents({knownDocumentPaths, openDocument}),
+    () => createMdxComponents({ knownDocumentPaths, openDocument }),
     [knownDocumentPaths, openDocument],
   )
   const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
@@ -62,7 +60,7 @@ export function MdxRenderer({
     if (deferredSource.trim() === '') {
       setState({
         status: 'idle',
-        Content: null
+        Content: null,
       })
       return
     }
@@ -72,7 +70,7 @@ export function MdxRenderer({
     startTransition(() => {
       setState((currentState) => ({
         status: 'loading',
-        Content: currentState.Content
+        Content: currentState.Content,
       }))
     })
 
@@ -85,27 +83,29 @@ export function MdxRenderer({
         title,
       },
       userComponents,
-    }).then((module) => {
-      if (cancelled) return
+    })
+      .then((module) => {
+        if (cancelled) return
 
-      const Content = module.default as MdxContentComponent
-      startTransition(() => {
-        setState({
-          status: 'ready',
-          Content
+        const Content = module.default as MdxContentComponent
+        startTransition(() => {
+          setState({
+            status: 'ready',
+            Content,
+          })
         })
       })
-    }).catch((error: unknown) => {
-      if (cancelled) return
+      .catch((error: unknown) => {
+        if (cancelled) return
 
-      startTransition(() => {
-        setState((currentState) => ({
-          status: 'error',
-          Content: currentState.Content,
-          error: formatMdxError(deferredSource, error)
-        }))
+        startTransition(() => {
+          setState((currentState) => ({
+            status: 'error',
+            Content: currentState.Content,
+            error: formatMdxError(deferredSource, error),
+          }))
+        })
       })
-    })
 
     return () => {
       cancelled = true
@@ -117,9 +117,7 @@ export function MdxRenderer({
   }
 
   if (state.status === 'error' && !state.Content) {
-    return (
-      <MdxErrorCard error={state.error}/>
-    )
+    return <MdxErrorCard error={state.error} />
   }
 
   if (!state.Content) {
@@ -132,26 +130,26 @@ export function MdxRenderer({
   return (
     <>
       {state.status === 'error' ? (
-        <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')}/>
+        <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')} />
       ) : null}
       <MdxPreviewErrorBoundary
         resetKeys={[deferredSource]}
-        fallbackRender={({error}: FallbackProps) => (
+        fallbackRender={({ error }: FallbackProps) => (
           <>
             <MdxErrorCard
               error={formatMdxRuntimeError(deferredSource, error)}
               titleOverride={StableContent ? t('mdxRuntimeFailedKeepPrevious') : undefined}
             />
-            {StableContent ? <StableContent components={components}/> : null}
+            {StableContent ? <StableContent components={components} /> : null}
           </>
         )}
       >
-        <Content components={components}/>
+        <Content components={components} />
         <MdxRenderSuccessReporter
           onRender={() => {
-            setStableContent((currentContent: MdxContentComponent | null) => (
-              currentContent === Content ? currentContent : Content
-            ))
+            setStableContent((currentContent: MdxContentComponent | null) =>
+              currentContent === Content ? currentContent : Content,
+            )
           }}
         />
       </MdxPreviewErrorBoundary>
@@ -159,14 +157,17 @@ export function MdxRenderer({
   )
 }
 
-function MdxErrorCard({error, titleOverride}: {
+function MdxErrorCard({
+  error,
+  titleOverride,
+}: {
   error: MdxErrorDetails
   titleOverride?: string
 }) {
-  const {t} = useTranslation()
+  const { t } = useTranslation()
   const meta = [
     error.line
-      ? `${t('mdxErrorLine', {line: error.line})}${error.column ? t('mdxErrorColumn', {column: error.column}) : ''}`
+      ? `${t('mdxErrorLine', { line: error.line })}${error.column ? t('mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin,
   ].filter((value): value is string => Boolean(value))
@@ -175,15 +176,9 @@ function MdxErrorCard({error, titleOverride}: {
     <div className={errorStatusCardClassName}>
       <strong className={statusCardTitleClassName}>{titleOverride ?? error.title}</strong>
       <p className={statusCardMessageClassName}>{error.message}</p>
-      {meta.length > 0 ? (
-        <p className={errorMetaClassName}>{meta.join(' · ')}</p>
-      ) : null}
-      {error.excerpt ? (
-        <pre className={errorSnippetClassName}>{error.excerpt}</pre>
-      ) : null}
-      {error.hint ? (
-        <p className={errorHintClassName}>{error.hint}</p>
-      ) : null}
+      {meta.length > 0 ? <p className={errorMetaClassName}>{meta.join(' · ')}</p> : null}
+      {error.excerpt ? <pre className={errorSnippetClassName}>{error.excerpt}</pre> : null}
+      {error.hint ? <p className={errorHintClassName}>{error.hint}</p> : null}
     </div>
   )
 }
@@ -203,9 +198,7 @@ async function compileMarkup(options: {
   })
 }
 
-function MdxRenderSuccessReporter({onRender}: {
-  onRender: () => void
-}) {
+function MdxRenderSuccessReporter({ onRender }: { onRender: () => void }) {
   useEffect(() => {
     onRender()
   }, [onRender])
@@ -219,7 +212,11 @@ type MdxPreviewErrorBoundaryProps = {
   resetKeys?: unknown[]
 }
 
-function MdxPreviewErrorBoundary({children, fallbackRender, resetKeys}: MdxPreviewErrorBoundaryProps) {
+function MdxPreviewErrorBoundary({
+  children,
+  fallbackRender,
+  resetKeys,
+}: MdxPreviewErrorBoundaryProps) {
   const registeredBoundaryRef = useRef<InstanceType<typeof ErrorBoundary> | null>(null)
 
   return (

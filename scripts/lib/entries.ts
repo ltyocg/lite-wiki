@@ -37,14 +37,16 @@ export async function loadWorkspaceSeedStore(rootDir: string): Promise<Workspace
   const metaFile = path.join(entriesDir, '.meta.json')
   const metadata = parseEntriesMeta(JSON.parse(await fs.readFile(metaFile, 'utf8')))
   assertNoDuplicateEntryFiles(metadata)
-  const documents = await Promise.all(metadata.documents.map((entry) => loadEntrySource(entriesDir, entry)))
+  const documents = await Promise.all(
+    metadata.documents.map((entry) => loadEntrySource(entriesDir, entry)),
+  )
   const components = metadata.components
     ? await Promise.all(metadata.components.map((entry) => loadEntrySource(entriesDir, entry)))
     : undefined
 
   return {
     documents,
-    ...(components ? {components} : {})
+    ...(components ? { components } : {}),
   }
 }
 
@@ -55,13 +57,14 @@ function parseEntriesMeta(value: unknown): LiteWikiEntriesMeta {
 
   const candidate = value as Record<string, unknown>
   const documents = parseEntryMetaList(candidate.documents, 'documents')
-  const components = candidate.components === undefined
-    ? undefined
-    : parseEntryMetaList(candidate.components, 'components')
+  const components =
+    candidate.components === undefined
+      ? undefined
+      : parseEntryMetaList(candidate.components, 'components')
 
   return {
     documents,
-    ...(components ? {components} : {})
+    ...(components ? { components } : {}),
   }
 }
 
@@ -79,15 +82,15 @@ function parseEntryMeta(value: unknown, label: string): LiteWikiEntryMeta {
   }
 
   const candidate = value as Record<string, unknown>
-  const {contentType, createdAt, id, parent, title, updatedAt} = candidate
+  const { contentType, createdAt, id, parent, title, updatedAt } = candidate
 
   if (
-    typeof contentType !== 'string'
-    || typeof createdAt !== 'string'
-    || typeof id !== 'string'
-    || (parent !== null && typeof parent !== 'string')
-    || typeof title !== 'string'
-    || typeof updatedAt !== 'string'
+    typeof contentType !== 'string' ||
+    typeof createdAt !== 'string' ||
+    typeof id !== 'string' ||
+    (parent !== null && typeof parent !== 'string') ||
+    typeof title !== 'string' ||
+    typeof updatedAt !== 'string'
   ) {
     throw new Error(`entries/.meta.json 的 ${label} 字段不完整。`)
   }
@@ -97,13 +100,16 @@ function parseEntryMeta(value: unknown, label: string): LiteWikiEntryMeta {
     createdAt,
     id,
     parent,
-    ...(candidate.system === true ? {system: true} : {}),
+    ...(candidate.system === true ? { system: true } : {}),
     title,
-    updatedAt
+    updatedAt,
   }
 }
 
-async function loadEntrySource(entriesDir: string, entry: LiteWikiEntryMeta): Promise<WorkspaceSeedEntry> {
+async function loadEntrySource(
+  entriesDir: string,
+  entry: LiteWikiEntryMeta,
+): Promise<WorkspaceSeedEntry> {
   const extension = fileExtensionByContentType.get(entry.contentType)
   if (!extension) {
     throw new Error(`不支持的 entries contentType: ${entry.contentType}`)
@@ -114,7 +120,7 @@ async function loadEntrySource(entriesDir: string, entry: LiteWikiEntryMeta): Pr
 
   return {
     ...entry,
-    source
+    source,
   }
 }
 

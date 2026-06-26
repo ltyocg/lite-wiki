@@ -132,10 +132,11 @@
 
   .primaryButton,
   .ghostButton {
-    transition: background-color 150ms var(--ease-3),
-    border-color 150ms var(--ease-3),
-    color 150ms var(--ease-3),
-    transform 150ms var(--ease-3);
+    transition:
+      background-color 150ms var(--ease-3),
+      border-color 150ms var(--ease-3),
+      color 150ms var(--ease-3),
+      transform 150ms var(--ease-3);
   }
 
   .primaryButton,
@@ -255,7 +256,10 @@
     color: var(--lw-muted);
     cursor: pointer;
     user-select: none;
-    transition: background-color 150ms var(--ease-3), color 150ms var(--ease-3), box-shadow 150ms var(--ease-3);
+    transition:
+      background-color 150ms var(--ease-3),
+      color 150ms var(--ease-3),
+      box-shadow 150ms var(--ease-3);
   }
 
   .documentTreeNode:hover {
@@ -278,7 +282,9 @@
     height: 0.875rem;
     flex: none;
     color: var(--lw-subtle);
-    transition: transform 150ms var(--ease-3), color 150ms var(--ease-3);
+    transition:
+      transform 150ms var(--ease-3),
+      color 150ms var(--ease-3);
   }
 
   .documentTreeIndicatorExpanded {

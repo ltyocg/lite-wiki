@@ -12,18 +12,21 @@ export type MdxErrorDetails = {
 
 export function formatMdxError(source: string, error: unknown): MdxErrorDetails {
   const record = error as Record<string, unknown> | null
-  const line = getNestedNumber(record, ['position', 'start', 'line'])
-    ?? getNestedNumber(record, ['place', 'line'])
-    ?? getDirectNumber(record, 'line')
-  const column = getNestedNumber(record, ['position', 'start', 'column'])
-    ?? getNestedNumber(record, ['place', 'column'])
-    ?? getDirectNumber(record, 'column')
+  const line =
+    getNestedNumber(record, ['position', 'start', 'line']) ??
+    getNestedNumber(record, ['place', 'line']) ??
+    getDirectNumber(record, 'line')
+  const column =
+    getNestedNumber(record, ['position', 'start', 'column']) ??
+    getNestedNumber(record, ['place', 'column']) ??
+    getDirectNumber(record, 'column')
   const hint = getDirectString(record, 'hint')
-  const reason = typeof record?.reason === 'string'
-    ? record.reason
-    : error instanceof Error
-      ? error.message
-      : String(error)
+  const reason =
+    typeof record?.reason === 'string'
+      ? record.reason
+      : error instanceof Error
+        ? error.message
+        : String(error)
   const title = getDirectString(record, 'title')
 
   return {

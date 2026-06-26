@@ -4,7 +4,10 @@ import type {ComponentPropsWithoutRef, ReactNode} from 'react'
 
 const contentLinkClassName = 'lw-content-link'
 
-export function createMdxComponents({knownDocumentPaths, openDocument}: {
+export function createMdxComponents({
+  knownDocumentPaths,
+  openDocument,
+}: {
   knownDocumentPaths: Set<LiteWikiDocumentPath>
   openDocument: (path: LiteWikiDocumentPath) => void
 }) {
@@ -12,11 +15,11 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
     danger: 'lw-callout--danger',
     info: 'lw-callout--info',
     success: 'lw-callout--success',
-    warn: 'lw-callout--warn'
+    warn: 'lw-callout--warn',
   } satisfies Record<'info' | 'success' | 'warn' | 'danger', string>
 
   return {
-    a({children, href, ...props}: ComponentPropsWithoutRef<'a'>) {
+    a({ children, href, ...props }: ComponentPropsWithoutRef<'a'>) {
       const target = decodeMdxTarget(href)
       const documentReference = parseDocumentReference(target)
 
@@ -45,27 +48,23 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
         </a>
       )
     },
-    Callout({children, title, tone = 'info'}: {
+    Callout({
+      children,
+      title,
+      tone = 'info',
+    }: {
       children?: ReactNode
       title?: string
       tone?: 'info' | 'success' | 'warn' | 'danger'
     }) {
       return (
-        <aside
-          className={clsx(
-            'lw-callout',
-            calloutToneClassNames[tone]
-          )}
-        >
+        <aside className={clsx('lw-callout', calloutToneClassNames[tone])}>
           {title ? <strong className="lw-callout__title">{title}</strong> : null}
           <div className="lw-callout__body">{children}</div>
         </aside>
       )
     },
-    StoryLink({children, path}: {
-      children?: ReactNode
-      path: LiteWikiDocumentPath
-    }) {
+    StoryLink({ children, path }: { children?: ReactNode; path: LiteWikiDocumentPath }) {
       return (
         <button
           type="button"
@@ -77,9 +76,9 @@ export function createMdxComponents({knownDocumentPaths, openDocument}: {
         </button>
       )
     },
-    TwoColumns({children}: { children?: ReactNode }) {
+    TwoColumns({ children }: { children?: ReactNode }) {
       return <section className="lw-two-columns">{children}</section>
-    }
+    },
   }
 }
 

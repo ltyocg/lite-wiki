@@ -10,7 +10,7 @@ export function createReactCompilerPlugin(srcDir: string): Plugin {
   return {
     name: 'react-compiler',
     resolveId(source) {
-      return source === 'react/compiler-runtime' ? {id: source, external: true} : null
+      return source === 'react/compiler-runtime' ? { id: source, external: true } : null
     },
     transform(code, id) {
       if (!shouldCompileWithReactCompiler(id, srcDir)) return null
@@ -23,9 +23,7 @@ export function createReactCompilerPlugin(srcDir: string): Plugin {
         parserOpts: {
           plugins: ['jsx', 'typescript'],
         },
-        plugins: [
-          [reactCompiler, {target: '19'}],
-        ],
+        plugins: [[reactCompiler, { target: '19' }]],
         sourceMaps: false,
         sourceType: 'module',
       })
@@ -39,16 +37,10 @@ export function createReactCompilerPlugin(srcDir: string): Plugin {
 }
 
 function shouldCompileWithReactCompiler(id: string, srcDir: string): boolean {
-  if (id.startsWith('\0')) {
-    return false
-  }
-
+  if (id.startsWith('\0')) return false
   const normalizedId = normalizePath(id)
-  const normalizedSrcDir = normalizePath(srcDir)
-
-  if (!normalizedId.startsWith(`${normalizedSrcDir}/`)) {
-    return false
-  }
-
-  return supportedExtensions.has(path.posix.extname(normalizedId))
+  return (
+    normalizedId.startsWith(`${normalizePath(srcDir)}/`) &&
+    supportedExtensions.has(path.posix.extname(normalizedId))
+  )
 }
