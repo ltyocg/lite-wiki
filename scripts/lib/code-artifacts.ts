@@ -1,10 +1,13 @@
 import {build, type Plugin} from 'rolldown'
 import type {LiteWikiBuildMode} from './build-lite-wiki.ts'
-import {sourceUrlForChunk, toVirtualPath} from './paths.ts'
+import {toVirtualPath} from './paths.ts'
 import type {LiteWikiComponent, ModuleEntry} from './types.ts'
 
+export type BuiltCodeArtifact = LiteWikiComponent & {
+  fileName: string
+}
+
 export async function buildCodeArtifacts(options: {
-  bootFile?: string
   chunkDirectory: string
   distDir: string
   entries: ModuleEntry[]
@@ -13,13 +16,8 @@ export async function buildCodeArtifacts(options: {
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
   rootDir: string
-  sourceUrlMapper?: (fileName: string) => string
-}): Promise<{
-  bootScript: string | null
-  moduleComponents: LiteWikiComponent[]
-}> {
+}): Promise<BuiltCodeArtifact[]> {
   const {
-    bootFile,
     chunkDirectory,
     distDir,
     entries,
@@ -28,12 +26,8 @@ export async function buildCodeArtifacts(options: {
     pathMapper = toVirtualPath,
     plugins,
     rootDir,
-    sourceUrlMapper = (fileName) => sourceUrlForChunk(fileName, pathMapper),
   } = options
-  const input = Object.fromEntries([
-    ...entries.map((entry) => [entry.name, entry.absolutePath]),
-    ...(bootFile ? [['boot/boot', bootFile]] : []),
-  ])
+  const input = Object.fromEntries(entries.map((entry) => [entry.name, entry.absolutePath]))
 
   const result = await build({
     input,
@@ -54,36 +48,20 @@ export async function buildCodeArtifacts(options: {
       chunkFileNames: `${chunkDirectory}/[name]-[hash].js`,
       minify: mode === 'production',
       sourcemap: false,
-      postFooter: (chunk) => `\n//# sourceURL=${sourceUrlMapper(chunk.fileName)}\n`,
+      postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`,
     },
   })
 
-  const components: LiteWikiComponent[] = []
-  let bootScript: string | null = null
-
+  const artifacts: BuiltCodeArtifact[] = []
   for (const output of result.output ?? []) {
-    if (output.type !== 'chunk') {
-      continue
-    }
-
-    if (bootFile && output.fileName === 'boot/boot.js') {
-      bootScript = output.code.trim()
-      continue
-    }
-
-    components.push({
+    if (output.type !== 'chunk') continue
+    artifacts.push({
+      fileName: output.fileName,
       path: pathMapper(output.fileName),
       type: 'application/javascript',
       text: output.code,
     })
   }
 
-  if (bootFile && !bootScript) {
-    throw new Error('无法生成 boot 脚本。')
-  }
-
-  return {
-    bootScript,
-    moduleComponents: components,
-  }
+  return artifacts
 }

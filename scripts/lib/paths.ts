@@ -18,11 +18,3 @@ export function toDependencyPath(relativePath: string): string {
 export function toRuntimePath(relativePath: string): string {
   return `${runtimePrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
 }
-
-export function sourceUrlForChunk(fileName: string, pathMapper: (fileName: string) => string = toVirtualPath): string {
-  if (fileName === 'boot/boot.js') {
-    return 'boot/boot.js'
-  }
-
-  return pathMapper(fileName)
-}

@@ -10,17 +10,10 @@ export function createReactCompilerPlugin(srcDir: string): Plugin {
   return {
     name: 'react-compiler',
     resolveId(source) {
-      if (source === 'react/compiler-runtime') {
-        return {id: source, external: true}
-      }
-
-      return null
+      return source === 'react/compiler-runtime' ? {id: source, external: true} : null
     },
     transform(code, id) {
-      if (!shouldCompileWithReactCompiler(id, srcDir)) {
-        return null
-      }
-
+      if (!shouldCompileWithReactCompiler(id, srcDir)) return null
       const result = transformSync(code, {
         ast: false,
         babelrc: false,
@@ -36,11 +29,7 @@ export function createReactCompilerPlugin(srcDir: string): Plugin {
         sourceMaps: false,
         sourceType: 'module',
       })
-
-      if (!result?.code) {
-        return null
-      }
-
+      if (!result?.code) return null
       return {
         code: result.code,
         map: null,

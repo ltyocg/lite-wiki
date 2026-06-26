@@ -6,7 +6,6 @@ import type {ModuleEntry} from './types.ts'
 export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[]> {
   const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']))
   return absolutePaths
-    .filter((absolutePath) => normalizePath(path.relative(srcDir, absolutePath)) !== 'dev-runtime.ts')
     .map((absolutePath) => ({
       absolutePath,
       name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),

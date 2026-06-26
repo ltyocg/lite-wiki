@@ -8,9 +8,7 @@ const editorRootStyle: CSSProperties = {
 const editorTextAreaStyle: CSSProperties = {
   display: 'block',
   width: '100%',
-  minWidth: 0,
-  maxWidth: '100%',
-  padding: '1rem 1.125rem',
+  padding: '1rem',
   border: '1px solid var(--lw-border)',
   borderRadius: 'var(--lw-radius-soft)',
   background: 'var(--lw-bg)',

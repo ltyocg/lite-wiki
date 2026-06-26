@@ -1,12 +1,12 @@
-import fs from 'node:fs/promises'
+import fs, {watch as watchFs} from 'node:fs/promises'
 import path from 'node:path'
 import {assertNoDuplicateVirtualPaths} from './checks.ts'
-import {buildCodeArtifacts} from './code-artifacts.ts'
+import {buildCodeArtifacts, type BuiltCodeArtifact} from './code-artifacts.ts'
 import {collectModuleEntries, collectResourceFiles} from './collect.ts'
 import {collectDependencyBuildPlan} from './dependencies.ts'
 import {loadWorkspaceSeedStore} from './entries.ts'
 import {buildHtml} from './html.ts'
-import {toDependencyPath, toRuntimePath} from './paths.ts'
+import {toDependencyPath, toRuntimePath, toVirtualPath} from './paths.ts'
 import {createReactCompilerPlugin} from './react-compiler-plugin.ts'
 import {buildResourceComponents} from './resources.ts'
 import {createLiteWikiBuildPlugin} from './rolldown-plugin.ts'
@@ -26,102 +26,174 @@ export type LiteWikiBuildResult = {
   outputFile: string
 }
 
-export async function buildLiteWiki(options?: {
+export type LiteWikiBuildOptions = {
   mode?: LiteWikiBuildMode
   rootDir?: string
-}): Promise<LiteWikiBuildResult> {
-  const startedAt = performance.now()
+  watch?: boolean
+  onRebuild?: (result: LiteWikiBuildResult) => void
+  onError?: (error: unknown) => void
+}
+
+const watchedSourceDirs = ['src', 'entries', 'boot']
+const watchDebounceMs = 100
+
+export async function buildLiteWiki(
+  options?: LiteWikiBuildOptions
+): Promise<LiteWikiBuildResult> {
   const mode = options?.mode ?? 'production'
   const rootDir = options?.rootDir ?? process.cwd()
-  const srcDir = path.join(rootDir, 'src')
-  const siteConfigFile = path.join(srcDir, 'config', 'site.json')
-  const bootFile = path.join(rootDir, 'boot', 'boot.ts')
-  const runtimeModuleFile = path.join(rootDir, 'boot', 'runtime-module.ts')
-  const distDir = path.join(rootDir, 'dist')
-  const outputFile = path.join(distDir, 'lite-wiki.html')
-  const minify = mode === 'production'
-  const moduleEntries = await collectModuleEntries(srcDir)
-  const dependencyBuildPlan = await collectDependencyBuildPlan(
-    moduleEntries,
-    rootDir,
-    {
-      additionalSpecifiers: ['react/compiler-runtime'],
-      jsxImportSource: 'react'
+  const runBuild = async (): Promise<LiteWikiBuildResult> => {
+    const startedAt = performance.now()
+    const srcDir = path.join(rootDir, 'src')
+    const siteConfigFile = path.join(srcDir, 'config', 'site.json')
+    const bootFile = path.join(rootDir, 'boot', 'index.ts')
+    const runtimeModuleFile = path.join(rootDir, 'boot', 'runtime-module.ts')
+    const distDir = path.join(rootDir, 'dist')
+    const outputFile = path.join(distDir, 'lite-wiki.html')
+    const moduleEntries = await collectModuleEntries(srcDir)
+    const dependencyBuildPlan = await collectDependencyBuildPlan(
+      moduleEntries,
+      rootDir,
+      {
+        additionalSpecifiers: ['react/compiler-runtime'],
+        jsxImportSource: 'react'
+      }
+    )
+    const bootArtifacts = await buildCodeArtifacts({
+      chunkDirectory: '_chunks',
+      distDir,
+      entries: [{absolutePath: bootFile, name: 'boot'}],
+      external: [],
+      mode,
+      pathMapper: (fileName) => fileName,
+      plugins: [createLiteWikiBuildPlugin(srcDir)],
+      rootDir
+    })
+    const moduleArtifacts = await buildCodeArtifacts({
+      chunkDirectory: '_chunks',
+      distDir,
+      entries: moduleEntries,
+      external: dependencyBuildPlan.specifiers,
+      mode,
+      pathMapper: toVirtualPath,
+      plugins: [
+        createReactCompilerPlugin(srcDir),
+        createLiteWikiBuildPlugin(srcDir)
+      ],
+      rootDir
+    })
+    const dependencyArtifacts = await buildCodeArtifacts({
+      chunkDirectory: 'vendor-chunks',
+      distDir,
+      entries: dependencyBuildPlan.entries,
+      external: [],
+      mode,
+      pathMapper: toDependencyPath,
+      plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
+      rootDir
+    })
+    const runtimeArtifacts = await buildCodeArtifacts({
+      chunkDirectory: 'chunks',
+      distDir,
+      entries: [{absolutePath: runtimeModuleFile, name: 'lite-wiki'}],
+      external: [],
+      mode,
+      pathMapper: toRuntimePath,
+      plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
+      rootDir
+    })
+    const components = [
+      ...toLiteWikiComponents(moduleArtifacts),
+      ...await buildResourceComponents(
+        await collectResourceFiles(srcDir, resourceTypes),
+        srcDir,
+        resourceTypes,
+        {minify: mode === 'production'}
+      )
+    ].toSorted((a, b) => a.path.localeCompare(b.path))
+    const dependencyStore = {
+      modules: [
+        ...toLiteWikiComponents(runtimeArtifacts),
+        ...toLiteWikiComponents(dependencyArtifacts)
+      ],
+      ...(Object.keys(dependencyBuildPlan.imports).length > 0
+        ? {importMap: {imports: dependencyBuildPlan.imports}}
+        : {})
     }
-  )
 
-  const {moduleComponents, bootScript} = await buildCodeArtifacts({
-    bootFile,
-    chunkDirectory: '_chunks',
-    distDir,
-    entries: moduleEntries,
-    external: dependencyBuildPlan.specifiers,
-    mode,
-    plugins: [
-      createReactCompilerPlugin(srcDir),
-      createLiteWikiBuildPlugin(srcDir)
-    ],
-    rootDir
-  })
-  const {moduleComponents: dependencyModules} = await buildCodeArtifacts({
-    chunkDirectory: 'vendor-chunks',
-    distDir,
-    entries: dependencyBuildPlan.entries,
-    external: [],
-    mode,
-    pathMapper: toDependencyPath,
-    plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
-    rootDir
-  })
-  const {moduleComponents: runtimeModules} = await buildCodeArtifacts({
-    chunkDirectory: 'chunks',
-    distDir,
-    entries: [{absolutePath: runtimeModuleFile, name: 'lite-wiki'}],
-    external: [],
-    mode,
-    pathMapper: toRuntimePath,
-    plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
-    rootDir
-  })
-  const resourceComponents = await buildResourceComponents(
-    await collectResourceFiles(srcDir, resourceTypes),
-    srcDir,
-    resourceTypes,
-    {minify}
-  )
-  const entriesStore = await loadWorkspaceSeedStore(rootDir)
-  const htmlTitle = await readHtmlTitle(siteConfigFile)
+    assertNoDuplicateVirtualPaths([
+      ...components.map((component) => component.path),
+      ...dependencyStore.modules.map((module) => module.path)
+    ])
+    await fs.mkdir(distDir, {recursive: true})
+    await fs.writeFile(
+      outputFile,
+      buildHtml(
+        components,
+        dependencyStore,
+        await loadWorkspaceSeedStore(rootDir),
+        extractBootScript(bootArtifacts),
+        await readHtmlTitle(siteConfigFile)
+      ),
+      'utf8'
+    )
+    return {
+      componentCount: components.length,
+      durationMs: performance.now() - startedAt,
+      outputFile
+    }
+  }
+  const result = await runBuild()
+  if (options?.watch) await startWatch(options, rootDir, runBuild)
+  return result
+}
 
-  if (!bootScript) {
-    throw new Error('无法生成 boot 脚本。')
+async function startWatch(
+  options: LiteWikiBuildOptions,
+  rootDir: string,
+  runBuild: () => Promise<LiteWikiBuildResult>
+): Promise<void> {
+  let building = false
+  let pending = false
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined
+
+  const triggerRebuild = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer)
+    }
+    debounceTimer = setTimeout(() => {
+      void rebuild()
+    }, watchDebounceMs)
   }
 
-  const components = [
-    ...(moduleComponents as LiteWikiComponent[]),
-    ...resourceComponents
-  ].toSorted((a, b) => a.path.localeCompare(b.path))
-  const dependencyStore = {
-    modules: [
-      ...(runtimeModules as LiteWikiComponent[]),
-      ...(dependencyModules as LiteWikiComponent[])
-    ],
-    ...(Object.keys(dependencyBuildPlan.imports).length > 0
-      ? {importMap: {imports: dependencyBuildPlan.imports}}
-      : {})
+  const rebuild = async () => {
+    if (building) {
+      pending = true
+      return
+    }
+    building = true
+    try {
+      const result = await runBuild()
+      options.onRebuild?.(result)
+    } catch (error) {
+      options.onError?.(error)
+    } finally {
+      building = false
+      if (pending) {
+        pending = false
+        void rebuild()
+      }
+    }
   }
 
-  assertNoDuplicateVirtualPaths([
-    ...components.map((component) => component.path),
-    ...dependencyStore.modules.map((module) => module.path)
-  ])
-
-  await fs.mkdir(distDir, {recursive: true})
-  await fs.writeFile(outputFile, buildHtml(components, dependencyStore, entriesStore, bootScript, htmlTitle), 'utf8')
-
-  return {
-    componentCount: components.length,
-    durationMs: performance.now() - startedAt,
-    outputFile
+  for (const dir of watchedSourceDirs) {
+    const dirPath = path.join(rootDir, dir)
+    const exists = await fs.stat(dirPath).then((s) => s.isDirectory()).catch(() => false)
+    if (!exists) continue
+    const watcher = watchFs(dirPath, {recursive: true})
+    void (async () => {
+      for await (const _event of watcher) triggerRebuild()
+    })()
   }
 }
 
@@ -130,13 +202,22 @@ async function readHtmlTitle(siteConfigFile: string): Promise<string> {
     const siteConfig = JSON.parse(await fs.readFile(siteConfigFile, 'utf8')) as {
       title?: unknown
     }
-
-    if (typeof siteConfig.title === 'string' && siteConfig.title.trim() !== '') {
-      return siteConfig.title
-    }
+    if (typeof siteConfig.title === 'string' && siteConfig.title.trim() !== '') return siteConfig.title
   } catch {
     // Fall back to the default title when site config is absent or invalid.
   }
 
   return 'LiteWiki MVP'
+}
+
+function toLiteWikiComponents(artifacts: BuiltCodeArtifact[]): LiteWikiComponent[] {
+  return artifacts.map(({fileName: _, ...component}) => component)
+}
+
+function extractBootScript(artifacts: BuiltCodeArtifact[]): string {
+  const bootArtifact = artifacts.find((artifact) => artifact.fileName === 'boot.js')
+  if (!bootArtifact) throw new Error('无法生成 boot 脚本。')
+  const extraArtifacts = artifacts.filter((artifact) => artifact.fileName !== bootArtifact.fileName)
+  if (extraArtifacts.length > 0) throw new Error(`boot 脚本不能依赖额外 chunk：${extraArtifacts.map((artifact) => artifact.fileName).join(', ')}`)
+  return bootArtifact.text.trim()
 }

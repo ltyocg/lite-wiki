@@ -12,7 +12,7 @@
     "jsxImportSource": "react",
     "paths": {
       "#lite-wiki/runtime": [
-        "./src/dev-runtime.ts"
+        "./boot/runtime-module.ts"
       ],
       "$:/*": [
         "./src/*"
@@ -21,9 +21,6 @@
     "resolveJsonModule": true,
     "allowArbitraryExtensions": true,
     "strict": true,
-    "types": [
-      "vite/client"
-    ],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,

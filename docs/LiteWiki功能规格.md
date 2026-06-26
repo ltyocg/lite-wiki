@@ -261,7 +261,7 @@ MDX / JSX / TSX 预览时允许的模块导入范围非常明确：
 ```text
 lite-wiki/
 ├── boot/
-│   ├── boot.ts
+│   ├── index.ts
 │   ├── runtime-common.ts
 │   └── runtime-module.ts
 ├── docs/

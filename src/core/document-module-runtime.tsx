@@ -75,7 +75,7 @@ export async function compileEntityForPreview(options: {
     const runtimeModuleUrl = await createRuntimeModuleUrl(compiledSource)
 
     try {
-      const runtimeModule = await import(/* @vite-ignore */ runtimeModuleUrl) as DocumentRuntimeModule
+      const runtimeModule = await import(runtimeModuleUrl) as DocumentRuntimeModule
 
       return {
         default: function PreviewEntityModule(props) {
