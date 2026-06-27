@@ -9,11 +9,7 @@ export default function StoryLink({
   path: string
 }) {
   return (
-    <button
-      type="button"
-      className="lw-content-link"
-      onClick={() => LiteWiki.openDocument(path)}
-    >
+    <button type="button" onClick={() => LiteWiki.openDocument(path)}>
       {children ?? path}
     </button>
   )

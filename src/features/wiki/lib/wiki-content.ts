@@ -31,6 +31,18 @@ export function normalizeComponentContentType(value: unknown): LiteWikiUserCompo
     : DEFAULT_COMPONENT_CONTENT_TYPE
 }
 
+export function getComponentContentTypeExtension(
+  contentType: LiteWikiUserComponentContentType,
+): '.jsx' | '.tsx' {
+  return contentType === 'text/jsx' ? '.jsx' : '.tsx'
+}
+
+export function getComponentContentTypeFromExtension(
+  extension: '.jsx' | '.tsx',
+): LiteWikiUserComponentContentType {
+  return extension === '.jsx' ? 'text/jsx' : 'text/tsx'
+}
+
 export function normalizeStyleContentType(value: unknown): LiteWikiUserStyleContentType {
   return STYLE_CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
     ? (value as LiteWikiUserStyleContentType)

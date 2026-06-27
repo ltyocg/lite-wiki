@@ -6,6 +6,8 @@ const writableVarPrefix = '$:/var/'
 
 export interface LiteWikiComponent {
   path: string
+  previewSource?: string
+  title?: string
   type: string
   text: string
 }

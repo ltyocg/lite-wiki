@@ -93,6 +93,7 @@ function normalizeSeedUserComponent(seed: LiteWikiUserComponentSeed): LiteWikiUs
     contentType: normalizeComponentContentType(seed.contentType),
     id: parseComponentReference(seed.path)?.relativePath ?? seed.path.slice(3),
     kind: 'component',
+    previewSource: typeof seed.previewSource === 'string' ? seed.previewSource : '',
   }
 }
 

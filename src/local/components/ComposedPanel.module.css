@@ -9,10 +9,6 @@
     color-mix(in srgb, currentColor 4%, transparent);
 }
 
-.panel :global(.lw-two-columns) {
-  align-items: start;
-}
-
 .kicker {
   margin: 0;
   font-size: 0.75rem;

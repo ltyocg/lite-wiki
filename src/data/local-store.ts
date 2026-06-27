@@ -10,6 +10,8 @@ const writableVarPrefix = '$:/var/'
 export type ComponentStoreEntry = {
   createdAt?: string
   path: string
+  previewSource?: string
+  title?: string
   text: string
   type: string
   updatedAt?: string
@@ -131,14 +133,19 @@ function normalizeComponentSeed(file: ComponentStoreEntry) {
     return null
   }
 
+  const componentPath = createComponentPath(componentReference.relativePath)
   return {
     contentType: file.type === 'text/jsx' || file.type === 'text/tsx' ? file.type : undefined,
     createdAt: file.createdAt ?? defaultSeedTimestamp,
     parent: null,
-    path: createComponentPath(componentReference.relativePath),
+    path: componentPath,
+    previewSource: typeof file.previewSource === 'string' ? file.previewSource : '',
     source: file.text,
     system: true,
-    title: getComponentTitle(componentReference.relativePath),
+    title:
+      typeof file.title === 'string' && file.title.trim() !== ''
+        ? file.title
+        : getComponentTitle(componentReference.relativePath),
     updatedAt: file.updatedAt ?? defaultSeedTimestamp,
   }
 }
@@ -205,6 +212,8 @@ function createManagedComponentStoreEntries(options: {
     ...options.userComponents.map((component) => ({
       createdAt: component.createdAt,
       path: createLocalComponentFilePath(component.path),
+      previewSource: component.previewSource.trim() !== '' ? component.previewSource : undefined,
+      title: component.title,
       text: component.source,
       type: component.contentType,
       updatedAt: component.updatedAt,

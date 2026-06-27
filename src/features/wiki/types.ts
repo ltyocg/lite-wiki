@@ -29,6 +29,7 @@ export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
   contentType?: string
   parent: LiteWikiComponentPath | null
   path: LiteWikiComponentPath
+  previewSource?: string
 }
 
 export type LiteWikiUserStyleSeed = LiteWikiBaseSeed & {
@@ -58,6 +59,7 @@ export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
   kind: 'component'
   parent: LiteWikiComponentPath | null
   path: LiteWikiComponentPath
+  previewSource: string
 }
 
 export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
@@ -77,6 +79,7 @@ export type EditorState = {
   originalPath: LiteWikiEntityPath | null
   parent: LiteWikiDocumentPath | LiteWikiComponentPath | null
   path: LiteWikiEntityPath
+  previewSource: string
   source: string
   title: string
 }

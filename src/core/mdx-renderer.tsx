@@ -8,15 +8,6 @@ import {compileEntityForPreview} from './document-module-runtime.tsx'
 import {createMdxComponents} from './mdx-components.tsx'
 import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from './mdx-controlled-imports.ts'
 
-const emptyMutedTextClassName = 'lw-empty-state'
-const statusCardClassName = 'lw-status-card'
-const errorStatusCardClassName = 'lw-status-card lw-status-card--error'
-const statusCardTitleClassName = 'lw-status-card__title'
-const statusCardMessageClassName = 'lw-status-card__message'
-const errorMetaClassName = 'lw-error-meta'
-const errorHintClassName = 'lw-error-hint'
-const errorSnippetClassName = 'lw-error-snippet'
-
 type MdxContentComponent = (props: { components?: Record<string, unknown> }) => ReactNode
 
 type MdxRendererState =
@@ -27,7 +18,6 @@ type MdxRendererState =
 export function MdxRenderer({
   format = 'mdx',
   source,
-  knownDocumentPaths,
   loadingLabel,
   openDocument,
   userComponents,
@@ -36,7 +26,6 @@ export function MdxRenderer({
   title,
 }: {
   format?: 'jsx' | 'md' | 'mdx'
-  knownDocumentPaths: Set<LiteWikiDocumentPath>
   loadingLabel?: string
   openDocument: (path: LiteWikiDocumentPath) => void
   path: LiteWikiDocumentPath
@@ -53,8 +42,8 @@ export function MdxRenderer({
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const components = useMemo(
-    () => createMdxComponents({ knownDocumentPaths, openDocument }),
-    [knownDocumentPaths, openDocument],
+    () => createMdxComponents({ openDocument }),
+    [openDocument],
   )
   const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
 
@@ -115,7 +104,7 @@ export function MdxRenderer({
   }, [components, deferredSource, format, path, title, userComponents, userStyles])
 
   if (deferredSource.trim() === '') {
-    return <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
+    return <p>{t('emptyEntry')}</p>
   }
 
   if (state.status === 'error' && !state.Content) {
@@ -123,7 +112,7 @@ export function MdxRenderer({
   }
 
   if (!state.Content) {
-    return <div className={statusCardClassName}>{effectiveLoadingLabel}</div>
+    return <div>{effectiveLoadingLabel}</div>
   }
 
   const Content = state.Content
@@ -175,12 +164,12 @@ function MdxErrorCard({
   ].filter((value): value is string => Boolean(value))
 
   return (
-    <div className={errorStatusCardClassName}>
-      <strong className={statusCardTitleClassName}>{titleOverride ?? error.title}</strong>
-      <p className={statusCardMessageClassName}>{error.message}</p>
-      {meta.length > 0 ? <p className={errorMetaClassName}>{meta.join(' · ')}</p> : null}
-      {error.excerpt ? <pre className={errorSnippetClassName}>{error.excerpt}</pre> : null}
-      {error.hint ? <p className={errorHintClassName}>{error.hint}</p> : null}
+    <div>
+      <strong>{titleOverride ?? error.title}</strong>
+      <p>{error.message}</p>
+      {meta.length > 0 ? <p>{meta.join(' · ')}</p> : null}
+      {error.excerpt ? <pre>{error.excerpt}</pre> : null}
+      {error.hint ? <p>{error.hint}</p> : null}
     </div>
   )
 }

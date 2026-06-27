@@ -31,12 +31,14 @@ export function CodeEditor({
   minHeight,
   onChange,
   placeholder,
+  readOnly,
   value,
 }: {
   ariaLabel: string
   minHeight?: string
   onChange: (value: string) => void
   placeholder?: string
+  readOnly?: boolean
   value: string
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -54,12 +56,17 @@ export function CodeEditor({
       <textarea
         ref={textareaRef}
         aria-label={ariaLabel}
+        readOnly={readOnly}
         spellCheck={false}
         placeholder={placeholder}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) => {
+          if (readOnly) return
+          onChange(event.target.value)
+        }}
         style={{
           ...editorTextAreaStyle,
+          background: readOnly ? 'var(--lw-bg-muted)' : editorTextAreaStyle.background,
           minHeight: minHeight ?? '360px',
         }}
       />

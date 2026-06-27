@@ -1,6 +1,8 @@
 type LiteWikiComponent = {
   createdAt?: string
   path: string
+  previewSource?: string
+  title?: string
   type: string
   text: string
   updatedAt?: string

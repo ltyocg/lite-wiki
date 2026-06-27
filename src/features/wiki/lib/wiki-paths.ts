@@ -16,10 +16,6 @@ export function createDocumentPath(name: string): LiteWikiDocumentPath {
   return normalizedName
 }
 
-export function isDocumentPath(value: string): value is LiteWikiDocumentPath {
-  return parseDocumentReference(value) !== null
-}
-
 export function createComponentPath(relativePath: string): LiteWikiComponentPath {
   const normalizedPath = normalizeComponentRelativePath(relativePath)
   assertValidComponentRelativePath(normalizedPath)
