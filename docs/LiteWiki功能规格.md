@@ -154,20 +154,14 @@ LiteWiki 是一个浏览器本地运行的单文件 Wiki / 文档工作台。生
 
 MDX / JSX / TSX 预览时允许的模块导入范围非常明确：
 
-- `#lite-wiki/mdx`
+- `#lite-wiki/runtime`
 - `react`
 - `react/jsx-runtime`
 - `@:/<file>`
 - `$:/local/components/<file>`
 - `$:/var/*`
 
-其中，`#lite-wiki/mdx` 暴露的受控组件当前包括：
-
-| 组件         | 作用                                                    |
-| ------------ | ------------------------------------------------------- |
-| `Callout`    | 信息提示块，支持 `info` / `success` / `warn` / `danger` |
-| `StoryLink`  | 显式打开指定文档名称的按钮                              |
-| `TwoColumns` | 双列内容容器                                            |
+其中，`Callout`、`StoryLink`、`TwoColumns` 作为本地组件放在 `$:/local/components/` 下，推荐通过 `@:/Callout.tsx` 这类路径导入。
 
 当前不支持：
 

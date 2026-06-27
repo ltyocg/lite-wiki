@@ -1,5 +1,5 @@
 import LiteWiki from '#lite-wiki/runtime'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../features/wiki/types.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
 import {componentsStoreClassName, readComponentStoreEntries, replaceManagedComponentStoreEntries, serializeComponentStoreEntries} from './local-store.ts'
 
 const bootstrapScriptClassName = 'lite-wiki:bootstrap'
@@ -7,12 +7,14 @@ const bootstrapScriptClassName = 'lite-wiki:bootstrap'
 export function downloadLiteWikiHtml(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
   title?: string
 }) {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const componentEntries = replaceManagedComponentStoreEntries(readComponentStoreEntries(), {
     documents: options.documents,
     userComponents: options.userComponents,
+    userStyles: options.userStyles,
     varFiles: LiteWiki.listFiles('$:/var/'),
   })
   const serializedHtml = buildSavedHtmlDocument(componentEntries, title)

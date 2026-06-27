@@ -7,6 +7,7 @@ const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
   ['.tsx', 'text/tsx'],
 ])
+const localCssModuleSuffix = '.module.css'
 
 export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComponent[]> {
   const localDir = path.join(rootDir, 'src', 'local')
@@ -28,6 +29,9 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
     componentsDir,
     new Set(componentContentTypeByExtension.keys()),
   )
+  const cssModuleFiles = (
+    await collectOptionalSourceFiles(componentsDir, new Set(['.css']))
+  ).filter((absolutePath) => absolutePath.endsWith(localCssModuleSuffix))
 
   for (const absolutePath of componentFiles) {
     const extension = path.extname(absolutePath)
@@ -40,6 +44,18 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
       path: `$:/local/components/${normalizePath(path.relative(componentsDir, absolutePath))}`,
       text: await fs.readFile(absolutePath, 'utf8'),
       type,
+      updatedAt: stats.mtime.toISOString(),
+    })
+  }
+
+  for (const absolutePath of cssModuleFiles) {
+    const stats = await fs.stat(absolutePath)
+
+    files.push({
+      createdAt: stats.birthtime.toISOString(),
+      path: `$:/local/components/${normalizePath(path.relative(componentsDir, absolutePath))}`,
+      text: await fs.readFile(absolutePath, 'utf8'),
+      type: 'text/css',
       updatedAt: stats.mtime.toISOString(),
     })
   }

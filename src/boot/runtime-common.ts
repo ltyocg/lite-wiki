@@ -1,6 +1,7 @@
 export const runtimeModulePath = '@runtime/lite-wiki.js'
 export const runtimePackageSpecifier = '#lite-wiki/runtime'
 export const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
+export const openDocumentEventName = 'lite-wiki:open-document'
 const writableVarPrefix = '$:/var/'
 
 export interface LiteWikiComponent {
@@ -17,6 +18,7 @@ export interface LiteWikiFile {
 
 export type LiteWikiRuntime = {
   deleteFile(path: string): void
+  openDocument(path: string): void
   listComponents(): LiteWikiComponent[]
   listFiles(prefix?: string): LiteWikiFile[]
   getComponent(path: string): LiteWikiComponent | null
@@ -42,6 +44,13 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
   return {
     deleteFile(path) {
       runtimeState.deleteFile(path)
+    },
+    openDocument(path) {
+      window.dispatchEvent(
+        new CustomEvent<{path: string}>(openDocumentEventName, {
+          detail: {path},
+        }),
+      )
     },
     listComponents() {
       return [...runtimeState.components]

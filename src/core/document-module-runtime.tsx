@@ -4,14 +4,26 @@ import type {ReactNode} from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import remarkGfm from 'remark-gfm'
-import {type LiteWikiComponentPath, type LiteWikiDocumentPath, parseComponentReference, parseLocalComponentFilePath} from '../features/wiki/lib/wiki-paths.ts'
-import type {LiteWikiDocumentContentType, LiteWikiUserComponentEntity} from '../features/wiki/types.ts'
+import {
+  createComponentPath,
+  createLocalStylePath,
+  type LiteWikiComponentPath,
+  type LiteWikiDocumentPath,
+  type LiteWikiLocalStylePath,
+  parseComponentReference,
+  parseLocalComponentFilePath,
+  parseLocalStyleFilePath
+} from '../features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiDocumentContentType, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
 import i18n from './i18n.ts'
+import {createLocalCssModuleSource} from './runtime-css-module.ts'
 import {transpileJsxModule} from './runtime-jsx.ts'
 
-const CONTROLLED_IMPORT_SPECIFIER = '#lite-wiki/mdx'
+const RUNTIME_IMPORT_SPECIFIER = '#lite-wiki/runtime'
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
 const plainDocumentClassName = 'lw-document-plain'
+const localComponentFilePrefix = '$:/local/components/'
+const localCssModuleSuffix = '.module.css'
 
 type PreviewDocument = {
   contentType: LiteWikiDocumentContentType
@@ -26,6 +38,7 @@ type PreviewComponent = Pick<
   'contentType' | 'id' | 'kind' | 'path' | 'source' | 'title'
 >
 type PreviewEntity = PreviewDocument | PreviewComponent
+type PreviewStyle = Pick<LiteWikiUserStyleEntity, 'contentType' | 'path' | 'source' | 'title'>
 
 type DocumentRuntimeModule = {
   default?: unknown
@@ -40,9 +53,9 @@ type CompiledPreviewModule = {
 type PreviewModuleRegistry = Record<
   string,
   {
-    controlledComponents: Record<string, unknown>
     jsxRuntime: Record<string, unknown>
     react: Record<string, unknown>
+    runtime: Record<string, unknown>
   }
 >
 
@@ -56,33 +69,34 @@ type LiteWikiPreviewCompileError = Error & {
 let previewScopeCounter = 0
 
 export async function compileEntityForPreview(options: {
-  controlledComponents: Record<string, unknown>
   currentEntity: PreviewEntity
   userComponents: PreviewComponent[]
+  userStyles: PreviewStyle[]
 }): Promise<{
   default: (props: { components?: Record<string, unknown> }) => ReactNode
 }> {
-  const { controlledComponents, currentEntity, userComponents } = options
+  const { currentEntity, userComponents, userStyles } = options
+  const currentComponentPath = currentEntity.kind === 'component' ? currentEntity.path : undefined
   const componentMap = new Map<LiteWikiComponentPath, PreviewComponent>(
     userComponents.map((component) => [component.path, component]),
+  )
+  const styleMap = new Map<LiteWikiLocalStylePath, PreviewStyle>(
+    userStyles.map((style) => [style.path, style]),
   )
   const compiledModuleCache = new Map<LiteWikiComponentPath, Promise<CompiledPreviewModule>>()
   const moduleUrls = new Map<LiteWikiComponentPath, string>()
   const auxiliaryModuleUrls = new Map<string, string>()
-  const scopeId = registerPreviewScope(controlledComponents)
-  let controlledModuleUrl: string | null = null
+  const scopeId = registerPreviewScope()
   let reactModuleUrl: string | null = null
   let jsxRuntimeModuleUrl: string | null = null
+  let runtimeModuleUrl: string | null = null
 
   try {
     const compiledSource = await compileEntitySource(currentEntity)
     await Promise.all(
-      collectComponentDependencies(compiledSource).map((dependency) =>
+      collectComponentDependencies(compiledSource, currentComponentPath).map((dependency) =>
         ensureCompiledComponent(dependency, []),
       ),
-    )
-    controlledModuleUrl = createImportableModuleUrl(
-      createControlledComponentsModuleSource(scopeId, controlledComponents),
     )
     reactModuleUrl = createImportableModuleUrl(
       createRegistryBackedModuleSource(scopeId, 'react', React),
@@ -90,10 +104,16 @@ export async function compileEntityForPreview(options: {
     jsxRuntimeModuleUrl = createImportableModuleUrl(
       createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime),
     )
-    const runtimeModuleUrl = await createRuntimeModuleUrl(compiledSource)
+    runtimeModuleUrl = createImportableModuleUrl(
+      createRegistryBackedModuleSource(scopeId, 'runtime', LiteWiki),
+    )
+    const compiledRuntimeModuleUrl = await createRuntimeModuleUrl(
+      compiledSource,
+      currentComponentPath,
+    )
 
     try {
-      const runtimeModule = (await import(runtimeModuleUrl)) as DocumentRuntimeModule
+      const runtimeModule = (await import(compiledRuntimeModuleUrl)) as DocumentRuntimeModule
 
       return {
         default: function PreviewEntityModule(props) {
@@ -122,12 +142,12 @@ export async function compileEntityForPreview(options: {
         },
       }
     } finally {
-      URL.revokeObjectURL(runtimeModuleUrl)
+      URL.revokeObjectURL(compiledRuntimeModuleUrl)
     }
   } finally {
-    if (controlledModuleUrl) URL.revokeObjectURL(controlledModuleUrl)
     if (reactModuleUrl) URL.revokeObjectURL(reactModuleUrl)
     if (jsxRuntimeModuleUrl) URL.revokeObjectURL(jsxRuntimeModuleUrl)
+    if (runtimeModuleUrl) URL.revokeObjectURL(runtimeModuleUrl)
     for (const moduleUrl of moduleUrls.values()) {
       URL.revokeObjectURL(moduleUrl)
     }
@@ -178,15 +198,19 @@ export async function compileEntityForPreview(options: {
     if (existingUrl) return existingUrl
 
     const compiledModule = await ensureCompiledComponent(path, [])
-    const nextUrl = await createRuntimeModuleUrl(compiledModule.source)
+    const nextUrl = await createRuntimeModuleUrl(compiledModule.source, path)
     moduleUrls.set(path, nextUrl)
     return nextUrl
   }
 
-  async function createRuntimeModuleUrl(source: string): Promise<string> {
+  async function createRuntimeModuleUrl(
+    source: string,
+    originPath?: LiteWikiComponentPath,
+  ): Promise<string> {
     const dependencyUrls = await Promise.all(
-      collectRuntimeDependencies(source).map(
-        async (specifier) => [specifier, await resolveDependencyModuleUrl(specifier)] as const,
+      collectRuntimeDependencies(source, originPath).map(
+        async (specifier) =>
+          [specifier, await resolveDependencyModuleUrl(specifier, originPath)] as const,
       ),
     )
 
@@ -194,19 +218,48 @@ export async function compileEntityForPreview(options: {
       rewriteModuleSpecifiers(
         source,
         Object.fromEntries([
-          [CONTROLLED_IMPORT_SPECIFIER, controlledModuleUrl ?? ''],
           ['react', reactModuleUrl ?? ''],
           ['react/jsx-runtime', jsxRuntimeModuleUrl ?? ''],
+          [RUNTIME_IMPORT_SPECIFIER, runtimeModuleUrl ?? ''],
           ...dependencyUrls,
         ]),
       ),
     )
   }
 
-  async function resolveDependencyModuleUrl(specifier: string): Promise<string> {
-    const componentPath = resolveComponentDependencyPath(specifier)
+  async function resolveDependencyModuleUrl(
+    specifier: string,
+    originPath?: LiteWikiComponentPath,
+  ): Promise<string> {
+    const componentPath = resolveComponentDependencyPath(specifier, originPath)
     if (componentPath) {
       return createComponentModuleUrl(componentPath)
+    }
+    const localCssModuleFilePath = resolveLocalCssModuleFilePath(specifier, originPath)
+    if (localCssModuleFilePath) {
+      const styleFile = styleMap.get(localCssModuleFilePath)
+      const file = styleFile
+        ? {
+            text: styleFile.source,
+            type: styleFile.contentType,
+          }
+        : LiteWiki.getFile(localCssModuleFilePath)
+      if (!file) {
+        throw createDocumentModuleError(
+          `未找到可导入的 CSS Module“${localCssModuleFilePath}”。`,
+          'lite-wiki:preview-import',
+        )
+      }
+      if (file.type !== 'text/css') {
+        throw createDocumentModuleError(
+          `本地 CSS Module 不是有效的 CSS 文件：${localCssModuleFilePath}`,
+          'lite-wiki:preview-import',
+        )
+      }
+      return createAuxiliaryModuleUrl(
+        localCssModuleFilePath,
+        createLocalCssModuleSource(file.text, localCssModuleFilePath),
+      )
     }
     if (isVarFileSpecifier(specifier)) {
       return createAuxiliaryModuleUrl(specifier, createVarModuleSource(specifier))
@@ -226,7 +279,9 @@ export async function compileEntityForPreview(options: {
 
 async function compileEntitySource(entity: PreviewEntity): Promise<string> {
   if (entity.kind === 'component') {
-    return compileComponentSource(entity)
+    const source = compileComponentSource(entity)
+    validateSupportedImports(source, 'lite-wiki:component-import', entity.path)
+    return source
   }
 
   const source = String(
@@ -244,8 +299,8 @@ async function compileEntitySource(entity: PreviewEntity): Promise<string> {
 
 async function compileComponentToEsm(component: PreviewComponent): Promise<CompiledPreviewModule> {
   const source = compileComponentSource(component)
-  const dependencies = collectComponentDependencies(source)
-  validateSupportedImports(source, 'lite-wiki:component-import')
+  const dependencies = collectComponentDependencies(source, component.path)
+  validateSupportedImports(source, 'lite-wiki:component-import', component.path)
 
   return {
     dependencies,
@@ -270,15 +325,22 @@ function collectModuleSpecifiers(source: string): string[] {
   return [...specifiers]
 }
 
-function collectComponentDependencies(source: string): LiteWikiComponentPath[] {
+function collectComponentDependencies(
+  source: string,
+  originPath?: LiteWikiComponentPath,
+): LiteWikiComponentPath[] {
   return collectModuleSpecifiers(source)
-    .map((specifier) => resolveComponentDependencyPath(specifier))
+    .map((specifier) => resolveComponentDependencyPath(specifier, originPath))
     .filter((path): path is LiteWikiComponentPath => Boolean(path))
 }
 
-function collectRuntimeDependencies(source: string): string[] {
+function collectRuntimeDependencies(source: string, originPath?: LiteWikiComponentPath): string[] {
   return collectModuleSpecifiers(source).filter((specifier) => {
-    return resolveComponentDependencyPath(specifier) !== null || isVarFileSpecifier(specifier)
+    return (
+      resolveComponentDependencyPath(specifier, originPath) !== null ||
+      resolveLocalCssModuleFilePath(specifier, originPath) !== null ||
+      isVarFileSpecifier(specifier)
+    )
   })
 }
 
@@ -342,7 +404,7 @@ function collectStaticImportStatements(source: string): StaticImportStatement[] 
       cursor = skipBlockComment(source, cursor)
       continue
     }
-    if (isLineIndentedTokenStart(source, cursor, 'import')) {
+    if (hasTokenBoundary(source, cursor, 'import')) {
       const statement = parseImportStatement(source, cursor)
       if (statement) {
         statements.push(statement)
@@ -350,7 +412,7 @@ function collectStaticImportStatements(source: string): StaticImportStatement[] 
         continue
       }
     }
-    if (isLineIndentedTokenStart(source, cursor, 'export')) {
+    if (hasTokenBoundary(source, cursor, 'export')) {
       const statement = parseExportFromStatement(source, cursor)
       if (statement) {
         statements.push(statement)
@@ -589,18 +651,6 @@ function isIdentifierCharacter(value: string | undefined): boolean {
   return value !== undefined && /[A-Za-z0-9_$]/.test(value)
 }
 
-function isLineIndentedTokenStart(source: string, start: number, token: string): boolean {
-  if (!hasTokenBoundary(source, start, token)) return false
-
-  let cursor = start - 1
-  while (cursor >= 0 && source[cursor] !== '\n' && source[cursor] !== '\r') {
-    if (source[cursor] !== ' ' && source[cursor] !== '\t') return false
-    cursor -= 1
-  }
-
-  return true
-}
-
 function isLineCommentStart(source: string, index: number): boolean {
   return source[index] === '/' && source[index + 1] === '/'
 }
@@ -619,28 +669,103 @@ function skipBlockComment(source: string, commentStart: number): number {
   return commentEnd === -1 ? source.length : commentEnd + 2
 }
 
-function validateSupportedImports(source: string, origin: string) {
+function validateSupportedImports(
+  source: string,
+  origin: string,
+  originPath?: LiteWikiComponentPath,
+) {
   for (const specifier of collectModuleSpecifiers(source)) {
-    if (!isSupportedSpecifier(specifier)) {
+    if (!isSupportedSpecifier(specifier, originPath)) {
       throw createDocumentModuleError(`不支持的模块导入：${specifier}`, origin)
     }
   }
 }
 
-function isSupportedSpecifier(specifier: string): boolean {
+function isSupportedSpecifier(specifier: string, originPath?: LiteWikiComponentPath): boolean {
   return (
-    specifier === CONTROLLED_IMPORT_SPECIFIER ||
+    specifier === RUNTIME_IMPORT_SPECIFIER ||
     specifier === 'react' ||
     specifier === 'react/jsx-runtime' ||
-    resolveComponentDependencyPath(specifier) !== null ||
+    resolveComponentDependencyPath(specifier, originPath) !== null ||
+    resolveLocalCssModuleFilePath(specifier, originPath) !== null ||
     isVarFileSpecifier(specifier)
   )
 }
 
-function resolveComponentDependencyPath(specifier: string): LiteWikiComponentPath | null {
+function resolveComponentDependencyPath(
+  specifier: string,
+  originPath?: LiteWikiComponentPath,
+): LiteWikiComponentPath | null {
+  const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
+  if (relativePath) {
+    try {
+      return createComponentPath(relativePath)
+    } catch {
+      return null
+    }
+  }
+
   return (
     parseComponentReference(specifier)?.path ?? parseLocalComponentFilePath(specifier)?.path ?? null
   )
+}
+
+function resolveLocalCssModuleFilePath(
+  specifier: string,
+  originPath?: LiteWikiComponentPath,
+) : LiteWikiLocalStylePath | null {
+  if (isAbsoluteLocalCssModuleSpecifier(specifier)) {
+    return parseLocalStyleFilePath(specifier)?.path ?? null
+  }
+
+  const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
+  if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) {
+    return null
+  }
+
+  try {
+    return createLocalStylePath(relativePath)
+  } catch {
+    return null
+  }
+}
+
+function isAbsoluteLocalCssModuleSpecifier(specifier: string): boolean {
+  return specifier.startsWith(localComponentFilePrefix) && specifier.endsWith(localCssModuleSuffix)
+}
+
+function resolveRelativeLocalComponentPath(
+  specifier: string,
+  originPath?: LiteWikiComponentPath,
+): string | null {
+  if (!originPath || !isRelativeImportSpecifier(specifier)) {
+    return null
+  }
+
+  return resolveLocalComponentRelativePath(originPath.slice(3), specifier)
+}
+
+function isRelativeImportSpecifier(specifier: string): boolean {
+  return specifier.startsWith('./') || specifier.startsWith('../')
+}
+
+function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string): string | null {
+  const resolvedSegments = fromFilePath.split('/')
+  resolvedSegments.pop()
+
+  for (const segment of specifier.split('/')) {
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') {
+      if (resolvedSegments.length === 0) {
+        return null
+      }
+      resolvedSegments.pop()
+      continue
+    }
+    resolvedSegments.push(segment)
+  }
+
+  return resolvedSegments.join('/')
 }
 
 function isVarFileSpecifier(specifier: string): boolean {
@@ -674,13 +799,6 @@ function createImportableModuleUrl(source: string): string {
   return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
 }
 
-function createControlledComponentsModuleSource(
-  scopeId: string,
-  controlledComponents: Record<string, unknown>,
-): string {
-  return createRegistryBackedModuleSource(scopeId, 'controlledComponents', controlledComponents)
-}
-
 function createRegistryBackedModuleSource(
   scopeId: string,
   registryField: keyof PreviewModuleRegistry[string],
@@ -691,7 +809,7 @@ function createRegistryBackedModuleSource(
   const lines = [
     `const registry = globalThis[Symbol.for(${JSON.stringify(previewModuleRegistryKeyDescription)})] ?? {};`,
     `const scope = registry[${serializedScopeId}];`,
-    `if (!scope) throw new Error('未找到 MDX 受控组件作用域。');`,
+    `if (!scope) throw new Error('未找到 LiteWiki 预览模块作用域。');`,
     `const exportsObject = scope[${JSON.stringify(registryField)}] ?? {};`,
     ...exportNames.map((name) => `export const ${name} = exportsObject[${JSON.stringify(name)}];`),
     'export default exportsObject;',
@@ -700,13 +818,13 @@ function createRegistryBackedModuleSource(
   return lines.join('\n')
 }
 
-function registerPreviewScope(controlledComponents: Record<string, unknown>): string {
+function registerPreviewScope(): string {
   const scopeId = `preview-${Date.now().toString(36)}-${previewScopeCounter}`
   previewScopeCounter += 1
   getPreviewModuleRegistry()[scopeId] = {
-    controlledComponents,
     jsxRuntime,
     react: React,
+    runtime: LiteWiki,
   }
   return scopeId
 }

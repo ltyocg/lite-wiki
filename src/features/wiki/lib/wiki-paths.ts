@@ -1,8 +1,10 @@
 export type LiteWikiDocumentPath = string
 export type LiteWikiComponentPath = `@:/${string}`
+export type LiteWikiLocalStylePath = `$:/local/components/${string}.module.css`
 
 const componentPathPrefix = '@:/'
 const localComponentPrefix = '$:/local/components/'
+const localStyleSuffix = '.module.css'
 const invalidDocumentPrefixPattern = /^[$@]/
 const invalidDocumentCharacterPattern = /[#\r\n]/
 const invalidComponentSegmentPattern = /(^\/|\/$|\/\/|(?:^|\/)\.\.?(?:\/|$))/
@@ -28,6 +30,12 @@ export function createLocalComponentFilePath(path: LiteWikiComponentPath): strin
   return `${localComponentPrefix}${path.slice(componentPathPrefix.length)}`
 }
 
+export function createLocalStylePath(relativePath: string): LiteWikiLocalStylePath {
+  const normalizedPath = normalizeComponentRelativePath(relativePath)
+  assertValidLocalStyleRelativePath(normalizedPath)
+  return `${localComponentPrefix}${normalizedPath}` as LiteWikiLocalStylePath
+}
+
 export function parseLocalComponentFilePath(value: string): {
   path: LiteWikiComponentPath
   relativePath: string
@@ -38,6 +46,23 @@ export function parseLocalComponentFilePath(value: string): {
   try {
     return {
       path: createComponentPath(relativePath),
+      relativePath: normalizeComponentRelativePath(relativePath),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function parseLocalStyleFilePath(value: string): {
+  path: LiteWikiLocalStylePath
+  relativePath: string
+} | null {
+  if (!value.startsWith(localComponentPrefix)) return null
+
+  const relativePath = value.slice(localComponentPrefix.length)
+  try {
+    return {
+      path: createLocalStylePath(relativePath),
       relativePath: normalizeComponentRelativePath(relativePath),
     }
   } catch {
@@ -156,6 +181,23 @@ function assertValidComponentRelativePath(value: string) {
     value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment))
   ) {
     throw new Error(`无效的组件路径片段：${value}`)
+  }
+}
+
+function assertValidLocalStyleRelativePath(value: string) {
+  if (value === '') {
+    throw new Error('样式路径不能为空。')
+  }
+  if (invalidComponentSegmentPattern.test(value)) {
+    throw new Error(`无效的样式路径：${value}`)
+  }
+  if (!value.endsWith(localStyleSuffix)) {
+    throw new Error(`样式路径必须以 ${localStyleSuffix} 结尾：${value}`)
+  }
+  if (
+    value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment))
+  ) {
+    throw new Error(`无效的样式路径片段：${value}`)
   }
 }
 

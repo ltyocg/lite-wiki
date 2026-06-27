@@ -2,11 +2,11 @@ import {compileEntityForPreview} from '$:/core/document-module-runtime.tsx'
 import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from '$:/core/mdx-controlled-imports.ts'
 import {MdxRenderer} from '$:/core/mdx-renderer.tsx'
 import type {LiteWikiDocumentPath} from '$:/features/wiki/lib/wiki-paths.ts'
-import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
+import {type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState} from 'react'
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
-import type {LiteWikiEntity, LiteWikiUserComponentEntity} from '../types.ts'
+import type {LiteWikiEntity, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../types.ts'
 
 const emptyMutedTextClassName = 'lw-empty-state'
 const richTextContentClassName = 'lw-document'
@@ -17,6 +17,7 @@ const statusCardMessageClassName = 'lw-status-card__message'
 const errorMetaClassName = 'lw-error-meta'
 const errorHintClassName = 'lw-error-hint'
 const errorSnippetClassName = 'lw-error-snippet'
+const stylePreviewCodeClassName = 'lw-document-plain'
 
 type DocumentRendererProps = {
   entity: LiteWikiEntity
@@ -24,6 +25,7 @@ type DocumentRendererProps = {
   loadingLabel?: string
   openDocument: (path: LiteWikiDocumentPath) => void
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
 }
 
 type PreviewContentComponent = (props: { components?: Record<string, unknown> }) => ReactNode
@@ -39,9 +41,10 @@ export function DocumentRenderer({
   loadingLabel,
   openDocument,
   userComponents,
+  userStyles,
 }: DocumentRendererProps) {
   const { t } = useTranslation()
-  if (entity.source.trim() === '') {
+  if (entity.kind !== 'style' && entity.source.trim() === '') {
     return (
       <div className={richTextContentClassName}>
         <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
@@ -61,14 +64,43 @@ export function DocumentRenderer({
           source={entity.source}
           title={entity.title}
           userComponents={userComponents}
+          userStyles={userStyles}
         />
+      ) : entity.kind === 'style' ? (
+        <StyleRenderer entity={entity} />
       ) : (
         <ComponentRenderer
           entity={entity}
           loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
           userComponents={userComponents}
+          userStyles={userStyles}
         />
       )}
+    </div>
+  )
+}
+
+function StyleRenderer({
+  entity,
+}: {
+  entity: Extract<LiteWikiEntity, { kind: 'style' }>
+}) {
+  const { t } = useTranslation()
+  const localClassNames = useMemo(() => {
+    const matches = entity.source.matchAll(/(^|[\s,{])\.([A-Za-z0-9_-]+)/gm)
+    return [...new Set([...matches].map((match) => match[2]).filter(Boolean))]
+  }, [entity.source])
+
+  return (
+    <div className={statusCardClassName}>
+      <strong className={statusCardTitleClassName}>{entity.title}</strong>
+      <p className={statusCardMessageClassName}>{t('stylePreviewSummary')}</p>
+      {localClassNames.length > 0 ? (
+        <p className={statusCardMessageClassName}>
+          {t('stylePreviewClasses', { classes: localClassNames.join(', ') })}
+        </p>
+      ) : null}
+      <pre className={stylePreviewCodeClassName}>{entity.source}</pre>
     </div>
   )
 }
@@ -77,10 +109,12 @@ function ComponentRenderer({
   entity,
   loadingLabel,
   userComponents,
+  userStyles,
 }: {
   entity: Extract<LiteWikiEntity, { kind: 'component' }>
   loadingLabel: string
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
 }) {
   const deferredSource = useDeferredValue(entity.source)
   const componentContentType = entity.contentType
@@ -109,7 +143,6 @@ function ComponentRenderer({
     })
 
     void compileEntityForPreview({
-      controlledComponents: {},
       currentEntity: {
         contentType: componentContentType,
         id: componentId,
@@ -119,6 +152,7 @@ function ComponentRenderer({
         title: componentTitle,
       },
       userComponents,
+      userStyles,
     })
       .then((module) => {
         if (cancelled) return
@@ -153,6 +187,7 @@ function ComponentRenderer({
     componentTitle,
     deferredSource,
     userComponents,
+    userStyles,
   ])
 
   if (state.status === 'error' && !state.Content) {

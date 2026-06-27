@@ -1,11 +1,16 @@
-import type {LiteWikiComponentPath, LiteWikiDocumentPath} from './lib/wiki-paths.ts'
+import type {LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath} from './lib/wiki-paths.ts'
 
 export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
 export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'
+export type LiteWikiUserStyleContentType = 'text/css'
 export type LiteWikiEntityContentType =
   | LiteWikiDocumentContentType
   | LiteWikiUserComponentContentType
-export type LiteWikiEntityPath = LiteWikiDocumentPath | LiteWikiComponentPath
+  | LiteWikiUserStyleContentType
+export type LiteWikiEntityPath =
+  | LiteWikiDocumentPath
+  | LiteWikiComponentPath
+  | LiteWikiLocalStylePath
 
 type LiteWikiBaseSeed = {
   createdAt: string
@@ -24,6 +29,12 @@ export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
   contentType?: string
   parent: LiteWikiComponentPath | null
   path: LiteWikiComponentPath
+}
+
+export type LiteWikiUserStyleSeed = LiteWikiBaseSeed & {
+  contentType?: string
+  parent: null
+  path: LiteWikiLocalStylePath
 }
 
 type LiteWikiBaseEntity = {
@@ -49,7 +60,14 @@ export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
   path: LiteWikiComponentPath
 }
 
-export type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity
+export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
+  contentType: LiteWikiUserStyleContentType
+  kind: 'style'
+  parent: null
+  path: LiteWikiLocalStylePath
+}
+
+export type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
 
 export type EditorState = {
   contentType: LiteWikiEntityContentType
@@ -68,11 +86,13 @@ export type InitialWorkspaceState = {
   documents: LiteWikiDocument[]
   openEntityPaths: LiteWikiEntityPath[]
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
 }
 
 export type WorkspaceSeeds = {
   components?: LiteWikiUserComponentSeed[]
   documents: LiteWikiDocumentSeed[]
+  styles?: LiteWikiUserStyleSeed[]
 }
 
 export type WorkspaceAppProps = {

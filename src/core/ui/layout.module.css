@@ -71,6 +71,27 @@
     gap: var(--lw-space-2);
   }
 
+  .sidebarSectionTitleSelectRoot {
+    position: relative;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .sidebarSectionTitleSelectTrigger {
+    width: 100%;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lw-space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+  }
+
   .sidebarSectionTitle {
     margin: 0;
     display: inline-flex;
@@ -80,6 +101,75 @@
     font-size: var(--lw-font-xs);
     font-weight: var(--font-weight-7);
     letter-spacing: var(--font-letterspacing-0);
+  }
+
+  .sidebarSectionTitleSelectIndicator {
+    width: 0.95rem;
+    height: 0.95rem;
+    flex: none;
+    color: var(--lw-subtle);
+    transition:
+      transform 150ms var(--ease-3),
+      color 150ms var(--ease-3);
+  }
+
+  .sidebarSectionTitleSelectIndicatorOpen {
+    transform: rotate(90deg);
+    color: var(--lw-text);
+  }
+
+  .sidebarSectionTitleSelectPositioner {
+    z-index: 2;
+  }
+
+  .sidebarSectionTitleSelectPositioner[hidden],
+  .sidebarSectionTitleSelectContent[hidden] {
+    display: none;
+  }
+
+  .sidebarSectionTitleSelectContent {
+    margin-top: var(--lw-space-2);
+    padding: calc(var(--lw-space-2) - 1px);
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-soft);
+    background: var(--lw-bg);
+    box-shadow: 0 12px 28px rgb(15 23 42 / 16%);
+  }
+
+  .sidebarSectionTitleSelectItem {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lw-space-3);
+    min-height: calc(var(--lw-space-5) + 2px);
+    padding: calc(var(--lw-space-2) - 2px) var(--lw-space-2);
+    border-radius: calc(var(--lw-radius-soft) - 0.2rem);
+    color: var(--lw-muted);
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color 150ms var(--ease-3),
+      color 150ms var(--ease-3);
+  }
+
+  .sidebarSectionTitleSelectItemHighlighted {
+    color: var(--lw-text);
+    background: var(--lw-bg-muted);
+  }
+
+  .sidebarSectionTitleSelectItemSelected {
+    color: var(--lw-text);
+  }
+
+  .sidebarSectionTitleSelectItemLabel,
+  .sidebarSectionTitleSelectItemIndicator {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lw-space-2);
+  }
+
+  .sidebarSectionTitleSelectItemIndicator {
+    color: var(--lw-blue);
   }
 
   .sidebarSectionMeta {
@@ -116,8 +206,7 @@
     flex-wrap: wrap;
   }
 
-  .metaPill,
-  .statusPill {
+  .metaPill {
     display: inline-flex;
     align-items: center;
     gap: calc(var(--lw-space-2) - 2px);
@@ -238,23 +327,6 @@
     opacity: 1;
     transform: scale(1.05);
     box-shadow: 0 0 0 4px rgb(255 255 255 / 18%);
-  }
-
-  .statusPill {
-    background: transparent;
-    border: 1px solid var(--lw-border);
-  }
-
-  .statusPill.isClean {
-    color: var(--lw-success);
-    border-color: var(--lw-status-clean-border);
-    background: var(--lw-status-clean-bg);
-  }
-
-  .statusPill.isDirty {
-    color: var(--lw-blue);
-    border-color: var(--lw-status-dirty-border);
-    background: var(--lw-status-dirty-bg);
   }
 
   .documentTree {

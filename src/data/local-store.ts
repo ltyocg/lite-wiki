@@ -1,5 +1,5 @@
-import {createComponentPath, createDocumentPath, createLocalComponentFilePath, parseLocalComponentFilePath} from '../features/wiki/lib/wiki-paths.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, WorkspaceSeeds} from '../features/wiki/types.ts'
+import {createComponentPath, createDocumentPath, createLocalComponentFilePath, createLocalStylePath, parseLocalComponentFilePath, parseLocalStyleFilePath} from '../features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity, WorkspaceSeeds} from '../features/wiki/types.ts'
 
 export const componentsStoreClassName = 'lite-wiki:components-store'
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
@@ -33,6 +33,7 @@ export function readWorkspaceSeeds(): WorkspaceSeeds {
   return {
     components: readComponentSeeds(files),
     documents: readDocumentSeeds(files),
+    styles: readStyleSeeds(files),
   }
 }
 
@@ -55,6 +56,7 @@ export function replaceManagedComponentStoreEntries(
   options: {
     documents: LiteWikiDocument[]
     userComponents: LiteWikiUserComponentEntity[]
+    userStyles: LiteWikiUserStyleEntity[]
     varFiles: StoredVarFile[]
   },
 ): ComponentStoreEntry[] {
@@ -84,6 +86,13 @@ function readComponentSeeds(files: ComponentStoreEntry[]) {
   return files
     .filter((file) => file.path.startsWith(localComponentsPrefix))
     .map((file) => normalizeComponentSeed(file))
+    .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
+}
+
+function readStyleSeeds(files: ComponentStoreEntry[]) {
+  return files
+    .filter((file) => file.path.startsWith(localComponentsPrefix))
+    .map((file) => normalizeStyleSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
 
@@ -139,9 +148,32 @@ function getComponentTitle(relativePath: string): string {
   return fileName.replace(/\.(jsx|tsx)$/i, '')
 }
 
+function normalizeStyleSeed(file: ComponentStoreEntry) {
+  const styleReference = parseLocalStyleFilePath(file.path)
+  if (!styleReference || file.type !== 'text/css') {
+    return null
+  }
+
+  return {
+    contentType: 'text/css' as const,
+    createdAt: file.createdAt ?? defaultSeedTimestamp,
+    parent: null,
+    path: createLocalStylePath(styleReference.relativePath),
+    source: file.text,
+    system: true,
+    title: getStyleTitle(styleReference.relativePath),
+    updatedAt: file.updatedAt ?? defaultSeedTimestamp,
+  }
+}
+
+function getStyleTitle(relativePath: string): string {
+  return relativePath.split('/').at(-1) ?? relativePath
+}
+
 function createManagedComponentStoreEntries(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
   varFiles: StoredVarFile[]
 }): ComponentStoreEntry[] {
   const documents = options.documents.map((document) => ({
@@ -177,6 +209,13 @@ function createManagedComponentStoreEntries(options: {
       type: component.contentType,
       updatedAt: component.updatedAt,
     })),
+    ...options.userStyles.map((style) => ({
+      createdAt: style.createdAt,
+      path: style.path,
+      text: style.source,
+      type: style.contentType,
+      updatedAt: style.updatedAt,
+    })),
     ...options.varFiles.map((file) => ({
       path: file.path,
       text: file.text,
@@ -188,7 +227,8 @@ function createManagedComponentStoreEntries(options: {
 function isManagedComponentStoreEntry(path: string): boolean {
   return (
     path === localDocsFilePath ||
-    path.startsWith(localComponentsPrefix) ||
+    parseLocalComponentFilePath(path) !== null ||
+    parseLocalStyleFilePath(path) !== null ||
     path.startsWith(writableVarPrefix)
   )
 }

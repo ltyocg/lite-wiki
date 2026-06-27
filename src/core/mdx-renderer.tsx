@@ -2,7 +2,7 @@ import {type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, u
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import type {LiteWikiDocumentPath} from '../features/wiki/lib/wiki-paths.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../features/wiki/types.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
 import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from './caught-error-registry.ts'
 import {compileEntityForPreview} from './document-module-runtime.tsx'
 import {createMdxComponents} from './mdx-components.tsx'
@@ -31,6 +31,7 @@ export function MdxRenderer({
   loadingLabel,
   openDocument,
   userComponents,
+  userStyles,
   path,
   title,
 }: {
@@ -42,6 +43,7 @@ export function MdxRenderer({
   source: string
   title: string
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
 }) {
   const { t } = useTranslation()
   const deferredSource = useDeferredValue(source)
@@ -75,7 +77,6 @@ export function MdxRenderer({
     })
 
     void compileMarkup({
-      components,
       currentDocument: {
         contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
         path,
@@ -83,6 +84,7 @@ export function MdxRenderer({
         title,
       },
       userComponents,
+      userStyles,
     })
       .then((module) => {
         if (cancelled) return
@@ -110,7 +112,7 @@ export function MdxRenderer({
     return () => {
       cancelled = true
     }
-  }, [components, deferredSource, format, path, title, userComponents])
+  }, [components, deferredSource, format, path, title, userComponents, userStyles])
 
   if (deferredSource.trim() === '') {
     return <p className={emptyMutedTextClassName}>{t('emptyEntry')}</p>
@@ -184,17 +186,17 @@ function MdxErrorCard({
 }
 
 async function compileMarkup(options: {
-  components: Record<string, unknown>
   currentDocument: Pick<LiteWikiDocument, 'contentType' | 'path' | 'source' | 'title'>
   userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
 }) {
   return compileEntityForPreview({
-    controlledComponents: options.components,
     currentEntity: {
       ...options.currentDocument,
       kind: 'document',
     },
     userComponents: options.userComponents,
+    userStyles: options.userStyles,
   })
 }
 
