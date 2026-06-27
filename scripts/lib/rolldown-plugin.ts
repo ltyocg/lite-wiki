@@ -4,7 +4,7 @@ import path from 'node:path'
 import {type Plugin} from 'rolldown'
 import ts from 'typescript'
 import {parseVirtualDependencyId, virtualDependencyPrefix} from './dependencies.ts'
-import {normalizePath, toVirtualPath} from './paths.ts'
+import {normalizePath, toSourcePath} from './paths.ts'
 
 const require = createRequire(import.meta.url)
 const runtimePackageSpecifier = '#lite-wiki/runtime'
@@ -15,7 +15,7 @@ const directReexportCache = new Map<
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
-  outputPathMapper: (relativePath: string) => string = toVirtualPath,
+  outputPathMapper: (relativePath: string) => string = toSourcePath,
 ): Plugin {
   return {
     name: 'lite-wiki-build',
@@ -27,7 +27,7 @@ export function createLiteWikiBuildPlugin(
         if (extension === '.css' || extension === '.json') {
           const resolvedPath = path.resolve(path.dirname(importer), source)
           const relativePath = normalizePath(path.relative(srcDir, resolvedPath))
-          return { id: toVirtualPath(relativePath), external: true }
+          return { id: outputPathMapper(relativePath), external: true }
         }
       }
       if (!source.startsWith('$:/')) return null
@@ -139,7 +139,10 @@ function resolveOutputSpecifier(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string,
 ): string {
-  if (specifier.startsWith('$:/')) return specifier
+  if (specifier.startsWith('$:/')) {
+    if (isReservedRuntimePath(specifier)) return specifier
+    return toSourcePath(specifier.slice(3))
+  }
   if (specifier.startsWith('./') || specifier.startsWith('../'))
     return outputPathMapper(
       path.posix.normalize(
@@ -152,6 +155,16 @@ function resolveOutputSpecifier(
       return outputPathMapper(relativePath)
   }
   return specifier
+}
+
+function isReservedRuntimePath(specifier: string): boolean {
+  return (
+    specifier.startsWith('$:/var/') ||
+    specifier.startsWith('$:/local/') ||
+    specifier.startsWith('$:/tmp/') ||
+    specifier.startsWith('$:/shadow/') ||
+    specifier.startsWith('$:/boot/')
+  )
 }
 
 function isAbsoluteModulePath(specifier: string): boolean {

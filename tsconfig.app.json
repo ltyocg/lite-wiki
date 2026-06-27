@@ -8,7 +8,7 @@
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "paths": {
-      "#lite-wiki/runtime": ["./boot/runtime-module.ts"],
+      "#lite-wiki/runtime": ["./src/boot/runtime-module.ts"],
       "$:/*": ["./src/*"]
     },
     "resolveJsonModule": true,
@@ -26,5 +26,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["boot", "src"]
+  "include": ["src"]
 }

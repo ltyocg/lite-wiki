@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import path from 'node:path'
 import {build, type Plugin} from 'rolldown'
-import {normalizePath, toVirtualPath} from './paths.ts'
+import {normalizePath, toSourcePath} from './paths.ts'
 import type {LiteWikiComponent} from './types.ts'
 
 export async function buildResourceComponents(
@@ -12,11 +12,13 @@ export async function buildResourceComponents(
   resourceTypes: ReadonlyMap<string, string>,
   options?: {
     minify?: boolean
+    pathMapper?: (relativePath: string) => string
   },
 ): Promise<LiteWikiComponent[]> {
   const components: LiteWikiComponent[] = []
   const cssModuleFiles: Array<{ absolutePath: string; relativePath: string }> = []
   const minify = options?.minify ?? true
+  const pathMapper = options?.pathMapper ?? toSourcePath
   for (const absolutePath of absolutePaths) {
     const relativePath = normalizePath(path.relative(srcDir, absolutePath))
     const extension = path.extname(relativePath)
@@ -31,11 +33,11 @@ export async function buildResourceComponents(
       extension === '.css'
         ? await bundleCssResource(absolutePath, srcDir, minify)
         : await fs.readFile(absolutePath, 'utf8')
-    components.push({ path: toVirtualPath(relativePath), type, text })
+    components.push({ path: pathMapper(relativePath), type, text })
   }
 
   if (cssModuleFiles.length > 0) {
-    components.push(...(await buildCssModuleResources(cssModuleFiles, srcDir, minify)))
+    components.push(...(await buildCssModuleResources(cssModuleFiles, srcDir, minify, pathMapper)))
   }
 
   return components
@@ -65,6 +67,7 @@ async function buildCssModuleResources(
   files: Array<{ absolutePath: string; relativePath: string }>,
   srcDir: string,
   minify: boolean,
+  pathMapper: (relativePath: string) => string,
 ): Promise<LiteWikiComponent[]> {
   const bundledEntries = await Promise.all(
     files.map(async ({ absolutePath, relativePath }, index) => {
@@ -73,10 +76,11 @@ async function buildCssModuleResources(
         relativePath,
         srcDir,
         minify,
+        pathMapper,
       )
       return {
         code,
-        componentPath: toVirtualPath(relativePath),
+        componentPath: pathMapper(relativePath),
         entryId: `virtual:lite-wiki-css-module-entry:${index}`,
         entryName: `css-module-${index}`,
         externalSpecifiers,
@@ -123,6 +127,7 @@ async function createCssModuleResourceModule(
   relativePath: string,
   srcDir: string,
   minify: boolean,
+  pathMapper: (relativePath: string) => string,
 ): Promise<{
   code: string
   externalSpecifiers: string[]
@@ -143,7 +148,12 @@ async function createCssModuleResourceModule(
       },
     },
   })
-  const dependencyAliases = collectCssModuleDependencyAliases(result.exports, absolutePath, srcDir)
+  const dependencyAliases = collectCssModuleDependencyAliases(
+    result.exports,
+    absolutePath,
+    srcDir,
+    pathMapper,
+  )
   const importLines = [...dependencyAliases.values()].map(
     (dependency) =>
       `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)};`,
@@ -154,7 +164,7 @@ async function createCssModuleResourceModule(
       'const map = globalThis[Symbol.for("lite-wiki.cssModule")] ??= new Map();',
       'const stylesheet = new CSSStyleSheet();',
       `stylesheet.replaceSync(${JSON.stringify(Buffer.from(result.code).toString('utf8'))});`,
-      `map.set(${JSON.stringify(toVirtualPath(relativePath))}, stylesheet);`,
+      `map.set(${JSON.stringify(pathMapper(relativePath))}, stylesheet);`,
       'document.adoptedStyleSheets = [...map.values()];',
       `export default ${createCssModuleClassesSource(result.exports ?? {}, dependencyAliases)};`,
     ].join('\n'),
@@ -225,6 +235,7 @@ function collectCssModuleDependencyAliases(
   exportsMap: CSSModuleExports | void,
   absolutePath: string,
   srcDir: string,
+  pathMapper: (relativePath: string) => string = toSourcePath,
 ): Map<string, { alias: string; virtualSpecifier: string }> {
   const aliases = new Map<string, { alias: string; virtualSpecifier: string }>()
   if (!exportsMap) return aliases
@@ -238,7 +249,7 @@ function collectCssModuleDependencyAliases(
         throw new Error(`CSS Module 组合依赖超出 src 目录范围: ${reference.specifier}`)
       }
 
-      const virtualSpecifier = toVirtualPath(relativePath)
+      const virtualSpecifier = pathMapper(relativePath)
       if (!aliases.has(reference.specifier)) {
         aliases.set(reference.specifier, {
           alias: `cssModuleDependency${dependencyIndex}`,

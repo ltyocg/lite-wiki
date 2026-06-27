@@ -1,0 +1,72 @@
+export const runtimeModulePath = '@runtime/lite-wiki.js'
+export const runtimePackageSpecifier = '#lite-wiki/runtime'
+export const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
+const writableVarPrefix = '$:/var/'
+
+export interface LiteWikiComponent {
+  path: string
+  type: string
+  text: string
+}
+
+export interface LiteWikiFile {
+  path: string
+  type: string
+  text: string
+}
+
+export type LiteWikiRuntime = {
+  deleteFile(path: string): void
+  listComponents(): LiteWikiComponent[]
+  listFiles(prefix?: string): LiteWikiFile[]
+  getComponent(path: string): LiteWikiComponent | null
+  getFile(path: string): LiteWikiFile | null
+  getText(path: string): string | null
+  writeFile(file: LiteWikiFile): void
+  watchFile(path: string, listener: () => void): () => void
+}
+
+export type LiteWikiRuntimeState = {
+  components: LiteWikiComponent[]
+  componentMap: Map<string, LiteWikiComponent>
+  deleteFile(path: string): void
+  fileMap: Map<string, LiteWikiFile>
+  listFiles(prefix?: string): LiteWikiFile[]
+  writeFile(file: LiteWikiFile): void
+  watchFile(path: string, listener: () => void): () => void
+}
+
+export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRuntime {
+  return {
+    deleteFile(path) {
+      runtimeState.deleteFile(path)
+    },
+    listComponents() {
+      return [...runtimeState.components]
+    },
+    listFiles(prefix) {
+      return runtimeState.listFiles(prefix)
+    },
+    getComponent(componentPath) {
+      return runtimeState.componentMap.get(componentPath) ?? null
+    },
+    getFile(path) {
+      return runtimeState.fileMap.get(path) ?? null
+    },
+    getText(path) {
+      const component = runtimeState.componentMap.get(path)
+      if (component) return component.text
+      const file = runtimeState.fileMap.get(path)
+      return file ? file.text : null
+    },
+    writeFile(file) {
+      if (!file.path.startsWith(writableVarPrefix)) {
+        throw new Error(`当前只允许写入 ${writableVarPrefix} 下的文件：${file.path}`)
+      }
+      runtimeState.writeFile(file)
+    },
+    watchFile(path, listener) {
+      return runtimeState.watchFile(path, listener)
+    },
+  }
+}

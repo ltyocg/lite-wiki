@@ -3,9 +3,26 @@ import Button from '$:/core/ui/components/Button.tsx'
 import LiteWikiLogo from '$:/core/ui/components/LiteWikiLogo.tsx'
 import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
 import {countCharacters, createInitialDraftBody, getContentTypeLabel, getEditorPlaceholder, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
-import {createComponentPath, createDocumentPath, type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
-import {createDraftDocumentId, createInitialWorkspace, persistWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
-import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentContentType, LiteWikiUserComponentEntity, WorkspaceAppProps} from '$:/features/wiki/types.ts'
+import {
+  createComponentPath,
+  createDocumentPath,
+  createUniqueComponentPath,
+  createUniqueDocumentPath,
+  getComponentFileName,
+  type LiteWikiDocumentPath,
+  parseDocumentReference
+} from '$:/features/wiki/lib/wiki-paths.ts'
+import {createInitialWorkspace, persistWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
+import type {
+  EditorState,
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiEntity,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity,
+  WorkspaceAppProps
+} from '$:/features/wiki/types.ts'
 import * as editable from '@zag-js/editable'
 import {normalizeProps, useMachine} from '@zag-js/react'
 import * as tree from '@zag-js/tree-view'
@@ -21,10 +38,10 @@ type DocumentTreeNode = {
   value: string
 }
 
-export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
+export default function RootLayout({ seeds }: WorkspaceAppProps) {
   const { t } = useTranslation()
-  const storageKey = 'lite-wiki:entries:v4'
-  const [initialWorkspace] = useState(() => createInitialWorkspace(storageKey, seeds, components))
+  const storageKey = 'lite-wiki:workspace:v5'
+  const [initialWorkspace] = useState(() => createInitialWorkspace(storageKey, seeds))
   const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
   const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(
     initialWorkspace.userComponents,
@@ -49,7 +66,7 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
     return initialEntity
       ? buildEditorState(initialEntity)
       : createNewEditorState({
-          id: createDraftDocumentId(initialWorkspace.documents, initialWorkspace.userComponents),
+          id: createNextDocumentName(initialWorkspace.documents, t),
           kind: 'document',
           t,
         })
@@ -164,7 +181,7 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
         setActiveEntityPath(fallbackEntity.path)
       } else {
         const nextDraft = createNewEditorState({
-          id: createDraftDocumentId(documents, userComponents),
+          id: createNextDocumentName(documents, t),
           kind: 'document',
           t,
         })
@@ -199,7 +216,7 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
   const createDocument = (options?: { id?: string; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    const id = options?.id ?? createDraftDocumentId(documents, userComponents)
+    const id = options?.id ?? createNextDocumentName(documents, t)
     const nextEditorState = createNewEditorState({
       id,
       kind: 'document',
@@ -224,8 +241,8 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
     const missingDocumentReference = parseDocumentReference(path)
     if (missingDocumentReference) {
       createDocument({
-        id: missingDocumentReference.id,
-        title: missingDocumentReference.id,
+        id: missingDocumentReference.path,
+        title: missingDocumentReference.path,
       })
     }
   }
@@ -235,24 +252,42 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
     const now = new Date().toISOString()
 
     if (editorState.kind === 'document') {
+      let nextPath: LiteWikiDocumentPath
+      try {
+        nextPath = createDocumentPath(title)
+      } catch (error) {
+        window.alert(error instanceof Error ? error.message : String(error))
+        return
+      }
+      const originalPath = editorState.originalPath
+      if (
+        documents.some(
+          (document) => document.path === nextPath && document.path !== (originalPath ?? nextPath),
+        )
+      ) {
+        window.alert(
+          t('duplicateDocumentName', { defaultValue: '文档名称已存在，请使用其他名称。' }),
+        )
+        return
+      }
+
       const nextDocument: LiteWikiDocument = {
         contentType: editorState.contentType as LiteWikiDocumentContentType,
         createdAt: activeEntity?.kind === 'document' ? activeEntity.createdAt : now,
-        id: editorState.id,
+        id: nextPath,
         kind: 'document',
         parent: editorState.parent as LiteWikiDocumentPath | null,
-        path: editorState.path as LiteWikiDocumentPath,
+        path: nextPath,
         source: editorState.source,
         ...(activeEntity?.system ? { system: true } : {}),
-        title,
+        title: nextPath,
         updatedAt: now,
       }
-      const nextDocuments =
-        editorState.mode === 'new'
-          ? [nextDocument, ...documents]
-          : documents.map((document) =>
-              document.path === nextDocument.path ? nextDocument : document,
-            )
+      const nextDocuments = replaceDocumentWithPathUpdate(
+        documents,
+        nextDocument,
+        originalPath as LiteWikiDocumentPath | null,
+      )
 
       persistWorkspace(storageKey, {
         documents: nextDocuments,
@@ -260,7 +295,14 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
       })
       setDocuments(nextDocuments)
       setActiveEntityPath(nextDocument.path)
-      setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextDocument.path))
+      setOpenEntityPaths((currentPaths) =>
+        prependUniquePath(
+          currentPaths.map((path) =>
+            path === originalPath ? nextDocument.path : path,
+          ) as LiteWikiEntityPath[],
+          nextDocument.path,
+        ),
+      )
       setEditorState(buildEditorState(nextDocument))
       return
     }
@@ -411,7 +453,7 @@ export default function RootLayout({ components, seeds }: WorkspaceAppProps) {
             onClick={() => {
               if (!canLeaveCurrentEditor(isDirty, t)) return
               const nextEditorState = createNewEditorState({
-                id: createDraftDocumentId(documents, userComponents),
+                id: createNextComponentFileName(userComponents, t),
                 kind: 'component',
                 t,
               })
@@ -780,6 +822,51 @@ function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEntity | 
     editorState.source !== activeEntity.source ||
     editorState.contentType !== activeEntity.contentType
   )
+}
+
+function createNextDocumentName(
+  documents: LiteWikiDocument[],
+  t: ReturnType<typeof useTranslation>['t'],
+): LiteWikiDocumentPath {
+  return createUniqueDocumentPath(
+    documents.map((document) => document.path),
+    suggestUntitledTitle(t),
+  )
+}
+
+function createNextComponentFileName(
+  userComponents: LiteWikiUserComponentEntity[],
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  return getComponentFileName(
+    createUniqueComponentPath(
+      userComponents.map((component) => component.path),
+      suggestUntitledComponentTitle(t),
+    ),
+  )
+}
+
+function replaceDocumentWithPathUpdate(
+  documents: LiteWikiDocument[],
+  nextDocument: LiteWikiDocument,
+  originalPath: LiteWikiDocumentPath | null,
+): LiteWikiDocument[] {
+  if (!originalPath) {
+    return [nextDocument, ...documents]
+  }
+
+  return documents.map((document) => {
+    if (document.path === originalPath) {
+      return nextDocument
+    }
+    if (document.parent === originalPath) {
+      return {
+        ...document,
+        parent: nextDocument.path,
+      }
+    }
+    return document
+  })
 }
 
 function canLeaveCurrentEditor(

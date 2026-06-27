@@ -3,8 +3,13 @@ import path from 'node:path'
 import {normalizePath} from './paths.ts'
 import type {ModuleEntry} from './types.ts'
 
-export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[]> {
-  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']))
+export async function collectModuleEntries(
+  srcDir: string,
+  options?: {
+    ignoredDirectories?: Set<string>
+  },
+): Promise<ModuleEntry[]> {
+  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']), options)
   return absolutePaths.map((absolutePath) => ({
     absolutePath,
     name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),
@@ -14,13 +19,17 @@ export async function collectModuleEntries(srcDir: string): Promise<ModuleEntry[
 export async function collectSourceFiles(
   directory: string,
   allowedExtensions: Set<string>,
+  options?: {
+    ignoredDirectories?: Set<string>
+  },
 ): Promise<string[]> {
   const entries = await fs.readdir(directory, { withFileTypes: true })
   const collected: string[] = []
   for (const entry of entries) {
     const absolutePath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
-      collected.push(...(await collectSourceFiles(absolutePath, allowedExtensions)))
+      if (options?.ignoredDirectories?.has(entry.name)) continue
+      collected.push(...(await collectSourceFiles(absolutePath, allowedExtensions, options)))
       continue
     }
     if (!entry.isFile()) continue

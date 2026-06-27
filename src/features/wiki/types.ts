@@ -1,4 +1,3 @@
-import type {LiteWikiComponent as RuntimeComponent} from '#lite-wiki/runtime'
 import type {LiteWikiComponentPath, LiteWikiDocumentPath} from './lib/wiki-paths.ts'
 
 export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
@@ -10,7 +9,6 @@ export type LiteWikiEntityPath = LiteWikiDocumentPath | LiteWikiComponentPath
 
 type LiteWikiBaseSeed = {
   createdAt: string
-  id: string
   source: string
   system?: boolean
   title: string
@@ -25,6 +23,7 @@ export type LiteWikiDocumentSeed = LiteWikiBaseSeed & {
 export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
   contentType?: string
   parent: LiteWikiComponentPath | null
+  path: LiteWikiComponentPath
 }
 
 type LiteWikiBaseEntity = {
@@ -77,6 +76,5 @@ export type WorkspaceSeeds = {
 }
 
 export type WorkspaceAppProps = {
-  components: RuntimeComponent[]
   seeds: WorkspaceSeeds
 }

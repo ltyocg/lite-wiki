@@ -1,16 +1,15 @@
-import type {WorkspaceSeedStore} from './entries.ts'
-import type {LiteWikiComponent, LiteWikiDependencyStore} from './types.ts'
+import type {LiteWikiComponent, LiteWikiDependencyStore, LiteWikiLocalStore} from './types.ts'
 
 export function buildHtml(
   components: LiteWikiComponent[],
   dependencyStore: LiteWikiDependencyStore,
-  entriesStore: WorkspaceSeedStore,
+  localStore: LiteWikiLocalStore,
   bootScript: string,
   title = 'LiteWiki MVP',
 ): string {
   const serializedComponents = JSON.stringify(components).replace(/</g, '\\u003C')
   const serializedDependencies = JSON.stringify(dependencyStore).replace(/</g, '\\u003C')
-  const serializedEntries = JSON.stringify(entriesStore).replace(/</g, '\\u003C')
+  const serializedLocalStore = JSON.stringify(localStore).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
@@ -23,7 +22,7 @@ export function buildHtml(
 <body>
   <script class="lite-wiki:components-store" type="application/json">${serializedComponents}</script>
   <script class="lite-wiki:dependencies-store" type="application/json">${serializedDependencies}</script>
-  <script class="lite-wiki:entries-store" type="application/json">${serializedEntries}</script>
+  <script class="lite-wiki:local-store" type="application/json">${serializedLocalStore}</script>
   <script class="lite-wiki:bootstrap" type="module">${inlinedBootScript}</script>
 </body>
 </html>

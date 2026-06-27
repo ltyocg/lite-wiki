@@ -1,6 +1,7 @@
 import {createRuntimeApi, type LiteWikiRuntimeState, runtimeStateKeyDescription} from './runtime-common.ts'
 
 export type { LiteWikiComponent, LiteWikiRuntime } from './runtime-common.ts'
+export type { LiteWikiFile } from './runtime-common.ts'
 
 const runtimeState = (globalThis as Record<PropertyKey, unknown>)[
   Symbol.for(runtimeStateKeyDescription)

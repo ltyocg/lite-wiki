@@ -1,9 +1,10 @@
+import LiteWiki from '#lite-wiki/runtime'
 import {compile} from '@mdx-js/mdx'
 import type {ReactNode} from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import remarkGfm from 'remark-gfm'
-import {type LiteWikiComponentPath, type LiteWikiDocumentPath, parseComponentReference} from '../features/wiki/lib/wiki-paths.ts'
+import {type LiteWikiComponentPath, type LiteWikiDocumentPath, parseComponentReference, parseLocalComponentFilePath} from '../features/wiki/lib/wiki-paths.ts'
 import type {LiteWikiDocumentContentType, LiteWikiUserComponentEntity} from '../features/wiki/types.ts'
 import i18n from './i18n.ts'
 import {transpileJsxModule} from './runtime-jsx.ts'
@@ -67,6 +68,7 @@ export async function compileEntityForPreview(options: {
   )
   const compiledModuleCache = new Map<LiteWikiComponentPath, Promise<CompiledPreviewModule>>()
   const moduleUrls = new Map<LiteWikiComponentPath, string>()
+  const auxiliaryModuleUrls = new Map<string, string>()
   const scopeId = registerPreviewScope(controlledComponents)
   let controlledModuleUrl: string | null = null
   let reactModuleUrl: string | null = null
@@ -129,6 +131,9 @@ export async function compileEntityForPreview(options: {
     for (const moduleUrl of moduleUrls.values()) {
       URL.revokeObjectURL(moduleUrl)
     }
+    for (const moduleUrl of auxiliaryModuleUrls.values()) {
+      URL.revokeObjectURL(moduleUrl)
+    }
     unregisterPreviewScope(scopeId)
   }
 
@@ -180,9 +185,8 @@ export async function compileEntityForPreview(options: {
 
   async function createRuntimeModuleUrl(source: string): Promise<string> {
     const dependencyUrls = await Promise.all(
-      collectComponentDependencies(source).map(
-        async (dependencyPath) =>
-          [dependencyPath, await createComponentModuleUrl(dependencyPath)] as const,
+      collectRuntimeDependencies(source).map(
+        async (specifier) => [specifier, await resolveDependencyModuleUrl(specifier)] as const,
       ),
     )
 
@@ -197,6 +201,26 @@ export async function compileEntityForPreview(options: {
         ]),
       ),
     )
+  }
+
+  async function resolveDependencyModuleUrl(specifier: string): Promise<string> {
+    const componentPath = resolveComponentDependencyPath(specifier)
+    if (componentPath) {
+      return createComponentModuleUrl(componentPath)
+    }
+    if (isVarFileSpecifier(specifier)) {
+      return createAuxiliaryModuleUrl(specifier, createVarModuleSource(specifier))
+    }
+    throw createDocumentModuleError(`不支持的模块导入：${specifier}`, 'lite-wiki:preview-import')
+  }
+
+  function createAuxiliaryModuleUrl(specifier: string, source: string): string {
+    const existingUrl = auxiliaryModuleUrls.get(specifier)
+    if (existingUrl) return existingUrl
+
+    const nextUrl = createImportableModuleUrl(source)
+    auxiliaryModuleUrls.set(specifier, nextUrl)
+    return nextUrl
   }
 }
 
@@ -232,7 +256,7 @@ async function compileComponentToEsm(component: PreviewComponent): Promise<Compi
 function compileComponentSource(component: PreviewComponent): string {
   validateJsxModuleSource(component.source)
   return transpileJsxModule(component.source, {
-    fileName: `${component.id}.${component.contentType === 'text/tsx' ? 'tsx' : 'jsx'}`,
+    fileName: component.id,
     typescript: component.contentType === 'text/tsx',
   })
 }
@@ -256,8 +280,14 @@ function collectModuleSpecifiers(source: string): string[] {
 
 function collectComponentDependencies(source: string): LiteWikiComponentPath[] {
   return collectModuleSpecifiers(source)
-    .map((specifier) => parseComponentReference(specifier)?.path ?? null)
+    .map((specifier) => resolveComponentDependencyPath(specifier))
     .filter((path): path is LiteWikiComponentPath => Boolean(path))
+}
+
+function collectRuntimeDependencies(source: string): string[] {
+  return collectModuleSpecifiers(source).filter((specifier) => {
+    return resolveComponentDependencyPath(specifier) !== null || isVarFileSpecifier(specifier)
+  })
 }
 
 function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
@@ -295,8 +325,42 @@ function isSupportedSpecifier(specifier: string): boolean {
     specifier === CONTROLLED_IMPORT_SPECIFIER ||
     specifier === 'react' ||
     specifier === 'react/jsx-runtime' ||
-    parseComponentReference(specifier) !== null
+    resolveComponentDependencyPath(specifier) !== null ||
+    isVarFileSpecifier(specifier)
   )
+}
+
+function resolveComponentDependencyPath(specifier: string): LiteWikiComponentPath | null {
+  return (
+    parseComponentReference(specifier)?.path ?? parseLocalComponentFilePath(specifier)?.path ?? null
+  )
+}
+
+function isVarFileSpecifier(specifier: string): boolean {
+  return specifier.startsWith('$:/var/')
+}
+
+function createVarModuleSource(specifier: string): string {
+  const file = LiteWiki.getFile(specifier)
+  if (!file) {
+    throw createDocumentModuleError(
+      `未找到可导入的变量文件“${specifier}”。`,
+      'lite-wiki:var-import',
+    )
+  }
+
+  if (file.type === 'application/json' || specifier.endsWith('.json')) {
+    try {
+      return `export default ${JSON.stringify(JSON.parse(file.text))};`
+    } catch (error) {
+      throw createDocumentModuleError(
+        `变量文件 ${specifier} 不是有效的 JSON：${error instanceof Error ? error.message : String(error)}`,
+        'lite-wiki:var-import',
+      )
+    }
+  }
+
+  return `export default ${JSON.stringify(file.text)};`
 }
 
 function createImportableModuleUrl(source: string): string {

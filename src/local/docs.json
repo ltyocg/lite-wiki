@@ -1,0 +1,40 @@
+{
+  "documents": [
+    {
+      "title": "系统首页",
+      "contentType": "text/markdown",
+      "parent": null,
+      "createdAt": "2026-05-19T00:00:00.000Z",
+      "updatedAt": "2026-05-19T00:00:00.000Z",
+      "system": true,
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在用文档名称作为文档引用路径，`$:/core/` 表示内置运行时目录，`@:/...` 指向 `$:/local/components/` 下的用户组件。\n\n## 开始阅读\n\n- [写作说明](写作说明)\n- [MDX 示例](MDX 示例)\n- [运行时说明](运行时说明)\n\n## 当前约束\n\n- 文档引用统一直接写文档名称\n- 用户组件推荐通过 `@:/...` 导入\n- `$:/var/` 是统一的可变文件区\n"
+    },
+    {
+      "title": "写作说明",
+      "contentType": "text/markdown",
+      "parent": "系统首页",
+      "createdAt": "2026-05-19T00:00:00.000Z",
+      "updatedAt": "2026-05-19T00:00:00.000Z",
+      "system": true,
+      "source": "# 写作说明\n\nLiteWiki 当前直接使用文档名称作为文档引用路径，因此文档名称需要稳定且唯一，且不能以 `$` 或 `@` 开头。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](文档名称)` 建立内部文档链接\n- 使用 `import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'` 引入内置受控组件\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 MDX 示例](MDX 示例)\n- [查看运行时说明](运行时说明)\n"
+    },
+    {
+      "title": "MDX 示例",
+      "contentType": "text/mdx",
+      "parent": "写作说明",
+      "createdAt": "2026-05-19T00:00:00.000Z",
+      "updatedAt": "2026-05-19T00:00:00.000Z",
+      "system": true,
+      "source": "import {Callout, StoryLink, TwoColumns} from '#lite-wiki/mdx'\nimport Button from '@:/Button.jsx'\n\n# MDX 示例\n\n<div className=\"lw-demo-card lw-demo-card--accent\">\n  <div className=\"lw-demo-badges\">\n    <span className=\"lw-demo-badge\">MDX</span>\n    <span className=\"lw-demo-badge lw-demo-badge--accent\">文档名称</span>\n    <span className=\"lw-demo-badge\">@:/Button.jsx</span>\n  </div>\n  <div className=\"lw-demo-copy\">\n    <h2>文档和用户组件已经分开建模</h2>\n    <p>文档直接用名称建立引用，用户组件则通过 import 引入 `@:/...`。</p>\n  </div>\n  <div className=\"lw-demo-grid\">\n    <div className=\"lw-demo-stat\">\n      <div className=\"lw-demo-stat__label\">Document Link</div>\n      <div className=\"lw-demo-stat__value\">[系统首页](系统首页)</div>\n    </div>\n    <div className=\"lw-demo-stat\">\n      <div className=\"lw-demo-stat__label\">Component Path</div>\n      <div className=\"lw-demo-stat__value\">@:/Button.jsx</div>\n    </div>\n    <div className=\"lw-demo-stat\">\n      <div className=\"lw-demo-stat__label\">Var File</div>\n      <div className=\"lw-demo-stat__value\">$:/var/theme.json</div>\n    </div>\n  </div>\n</div>\n\n<Button />\n\n<TwoColumns>\n  <Callout title=\"内部链接\" tone=\"info\">\n    <span>\n      <StoryLink path=\"运行时说明\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"返回导航\" tone=\"success\">\n    <span>\n      <StoryLink path=\"系统首页\">回到系统首页</StoryLink>\n    </span>\n  </Callout>\n</TwoColumns>\n"
+    },
+    {
+      "title": "运行时说明",
+      "contentType": "text/markdown",
+      "parent": "系统首页",
+      "createdAt": "2026-05-19T00:00:00.000Z",
+      "updatedAt": "2026-05-19T00:00:00.000Z",
+      "system": true,
+      "source": "# 当前运行时说明\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上，但路径协议已经切换到新的 `$:/`、`@:/` 和文档名称三套语义。\n\n- 启动入口固定为 `$:/boot/index.js`\n- 内置运行时位于 `$:/core/`\n- 用户组件映射到 `$:/local/components/`\n- `$:/var/` 是统一的可变文件区\n\n[返回首页](系统首页)\n"
+    }
+  ]
+}

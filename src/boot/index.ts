@@ -4,14 +4,27 @@ type LiteWikiComponent = {
   text: string
 }
 
+type LiteWikiFile = {
+  path: string
+  text: string
+  type: string
+}
+
 type LiteWikiRuntimeState = {
-  components: LiteWikiComponent[]
   componentMap: Map<string, LiteWikiComponent>
+  components: LiteWikiComponent[]
+  deleteFile(path: string): void
+  fileMap: Map<string, LiteWikiFile>
+  listFiles(prefix?: string): LiteWikiFile[]
+  writeFile(file: LiteWikiFile): void
+  watchFile(path: string, listener: () => void): () => void
 }
 
 const runtimeModulePath = '@runtime/lite-wiki.js'
 const runtimePackageSpecifier = '#lite-wiki/runtime'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
+const persistedVarStoreKey = 'lite-wiki:var-files:v1'
+const writableVarPrefix = '$:/var/'
 
 const componentsStoreSelector = createScriptSelector(
   'lite-wiki:components-store',
@@ -21,6 +34,7 @@ const dependenciesStoreSelector = createScriptSelector(
   'lite-wiki:dependencies-store',
   'application/json',
 )
+const localStoreSelector = createScriptSelector('lite-wiki:local-store', 'application/json')
 const bootstrapScriptSelector = createScriptSelector('lite-wiki:bootstrap', 'module')
 
 type LiteWikiImportMapData = {
@@ -30,6 +44,14 @@ type LiteWikiImportMapData = {
 type LiteWikiDependencyStoreData = {
   modules?: LiteWikiComponent[]
   importMap?: LiteWikiImportMapData
+}
+
+type LiteWikiLocalStoreData = {
+  files?: LiteWikiFile[]
+}
+
+type PersistedVarStoreData = {
+  files?: LiteWikiFile[]
 }
 
 resetHtml()
@@ -64,11 +86,18 @@ async function bootstrapLiteWiki() {
   const componentStoreElement = document.querySelector(componentsStoreSelector)
   if (!componentStoreElement) throw new Error('未找到 LiteWiki 组件仓库。')
   const dependencyStoreElement = document.querySelector(dependenciesStoreSelector)
+  const localStoreElement = document.querySelector(localStoreSelector)
   const components = JSON.parse(componentStoreElement.textContent ?? '[]') as LiteWikiComponent[]
   const dependencyStore = dependencyStoreElement
     ? (JSON.parse(dependencyStoreElement.textContent ?? '{}') as LiteWikiDependencyStoreData)
     : {}
-  const runtimeState = createRuntimeState(components)
+  const localStore = localStoreElement
+    ? (JSON.parse(localStoreElement.textContent ?? '{}') as LiteWikiLocalStoreData)
+    : {}
+  const runtimeState = createRuntimeState(components, [
+    ...(Array.isArray(localStore.files) ? localStore.files : []),
+    ...readPersistedVarFiles(),
+  ])
   const componentUrls: Record<string, string> = {}
   const dependencyUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
@@ -118,16 +147,91 @@ async function bootstrapLiteWiki() {
   main(componentUrls)
 }
 
-function createRuntimeState(components: LiteWikiComponent[]): LiteWikiRuntimeState {
+function createRuntimeState(
+  components: LiteWikiComponent[],
+  files: LiteWikiFile[],
+): LiteWikiRuntimeState {
+  const fileMap = new Map(files.map((file) => [file.path, file] as const))
+  const listenersByPath = new Map<string, Set<() => void>>()
+
   return {
-    components,
     componentMap: new Map(components.map((component) => [component.path, component])),
+    components,
+    deleteFile(path) {
+      if (!path.startsWith(writableVarPrefix)) {
+        throw new Error(`当前只允许删除 ${writableVarPrefix} 下的文件：${path}`)
+      }
+      if (!fileMap.delete(path)) return
+      persistVarFiles(fileMap)
+      emitChange(path)
+    },
+    fileMap,
+    listFiles(prefix) {
+      return [...fileMap.values()]
+        .filter((file) => (prefix ? file.path.startsWith(prefix) : true))
+        .sort((left, right) => left.path.localeCompare(right.path))
+    },
+    writeFile(file) {
+      if (!file.path.startsWith(writableVarPrefix)) {
+        throw new Error(`当前只允许写入 ${writableVarPrefix} 下的文件：${file.path}`)
+      }
+      fileMap.set(file.path, file)
+      persistVarFiles(fileMap)
+      emitChange(file.path)
+    },
+    watchFile(path, listener) {
+      const listeners = listenersByPath.get(path) ?? new Set<() => void>()
+      listeners.add(listener)
+      listenersByPath.set(path, listeners)
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size === 0) {
+          listenersByPath.delete(path)
+        }
+      }
+    },
+  }
+
+  function emitChange(path: string) {
+    for (const listener of listenersByPath.get(path) ?? []) {
+      listener()
+    }
   }
 }
 
 function setRuntimeState(runtimeState: LiteWikiRuntimeState) {
   ;(globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] =
     runtimeState
+}
+
+function readPersistedVarFiles(): LiteWikiFile[] {
+  try {
+    const value = window.localStorage.getItem(persistedVarStoreKey)
+    if (!value) return []
+    const parsedValue = JSON.parse(value) as PersistedVarStoreData
+    return Array.isArray(parsedValue.files)
+      ? parsedValue.files.filter(
+          (file): file is LiteWikiFile =>
+            Boolean(file) &&
+            typeof file.path === 'string' &&
+            typeof file.text === 'string' &&
+            typeof file.type === 'string' &&
+            file.path.startsWith(writableVarPrefix),
+        )
+      : []
+  } catch {
+    return []
+  }
+}
+
+function persistVarFiles(fileMap: Map<string, LiteWikiFile>) {
+  const files = [...fileMap.values()].filter((file) => file.path.startsWith(writableVarPrefix))
+  window.localStorage.setItem(
+    persistedVarStoreKey,
+    JSON.stringify({
+      files,
+    } satisfies PersistedVarStoreData),
+  )
 }
 
 function isImportableComponent(component: LiteWikiComponent): boolean {

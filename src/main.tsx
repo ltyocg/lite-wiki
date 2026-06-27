@@ -6,7 +6,7 @@ import {createRoot} from 'react-dom/client'
 import {isMdxPreviewErrorBoundary} from './core/caught-error-registry.ts'
 import {ensureDocumentStyles} from './core/document-styles.ts'
 import i18n from './core/i18n.ts'
-import {readWorkspaceSeeds} from './data/entries-store.ts'
+import {readWorkspaceSeeds} from './data/local-store.ts'
 
 const components = LiteWiki.listComponents().sort((a, b) => a.path.localeCompare(b.path))
 const seeds = readWorkspaceSeeds()
@@ -22,17 +22,10 @@ ensureDocumentStyles()
 
 createRoot(document.createElement('div'), {
   onCaughtError(error, errorInfo) {
-    if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) {
-      return
-    }
-
+    if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) return
     console.error(error)
   },
-}).render(
-  <StrictMode>
-    {createPortal(<RootLayout components={components} seeds={seeds} />, document.body)}
-  </StrictMode>,
-)
+}).render(<StrictMode>{createPortal(<RootLayout seeds={seeds} />, document.body)}</StrictMode>)
 
 console.info(
   i18n.t('runtimeIndexSummary', {

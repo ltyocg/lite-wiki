@@ -2,13 +2,28 @@ import path from 'node:path'
 
 const dependencyPrefix = '@vendor/'
 const runtimePrefix = '@runtime/'
+const sourcePrefix = '$:/'
+const corePrefix = '$:/core/'
+const bootPrefix = '$:/boot/'
 
 export function normalizePath(filePath: string): string {
   return filePath.split(path.sep).join('/')
 }
 
-export function toVirtualPath(relativePath: string): string {
-  return `$:/${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
+export function toSourcePath(relativePath: string): string {
+  return `${sourcePrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
+}
+
+export function toShadowCorePath(relativePath: string): string {
+  const normalizedPath = normalizePath(relativePath).replace(/\.tsx?$/, '.js')
+  return `${corePrefix}${normalizedPath}`
+}
+
+export function toBootPath(relativePath: string): string {
+  const normalizedPath = normalizePath(relativePath).replace(/\.tsx?$/, '.js')
+  const bootRelativePath =
+    normalizedPath === 'boot.js' || normalizedPath === 'index.js' ? 'index.js' : normalizedPath
+  return `${bootPrefix}${bootRelativePath}`
 }
 
 export function toDependencyPath(relativePath: string): string {

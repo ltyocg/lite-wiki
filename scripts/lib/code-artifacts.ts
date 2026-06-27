@@ -1,6 +1,6 @@
 import {build, type Plugin} from 'rolldown'
 import type {LiteWikiBuildMode} from './build-lite-wiki.ts'
-import {toVirtualPath} from './paths.ts'
+import {toSourcePath} from './paths.ts'
 import type {LiteWikiComponent, ModuleEntry} from './types.ts'
 
 export type BuiltCodeArtifact = LiteWikiComponent & {
@@ -23,7 +23,7 @@ export async function buildCodeArtifacts(options: {
     entries,
     external,
     mode = 'production',
-    pathMapper = toVirtualPath,
+    pathMapper = toSourcePath,
     plugins,
     rootDir,
   } = options

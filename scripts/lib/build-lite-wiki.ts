@@ -4,9 +4,9 @@ import {assertNoDuplicateVirtualPaths} from './checks.ts'
 import {buildCodeArtifacts, type BuiltCodeArtifact} from './code-artifacts.ts'
 import {collectModuleEntries, collectSourceFiles} from './collect.ts'
 import {collectDependencyBuildPlan} from './dependencies.ts'
-import {loadWorkspaceSeedStore} from './entries.ts'
 import {buildHtml} from './html.ts'
-import {toDependencyPath, toRuntimePath, toVirtualPath} from './paths.ts'
+import {loadLocalStore} from './local-store.ts'
+import {toBootPath, toDependencyPath, toRuntimePath, toShadowCorePath, toSourcePath} from './paths.ts'
 import {createReactCompilerPlugin} from './react-compiler-plugin.ts'
 import {buildResourceComponents} from './resources.ts'
 import {createLiteWikiBuildPlugin} from './rolldown-plugin.ts'
@@ -34,7 +34,8 @@ export type LiteWikiBuildOptions = {
   onError?: (error: unknown) => void
 }
 
-const watchedSourceDirs = ['src', 'entries', 'boot']
+const appIgnoredDirectories = new Set(['boot', 'local', 'shadow', 'var', 'tmp'])
+const watchedSourceDirs = ['src']
 const watchDebounceMs = 100
 
 export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<LiteWikiBuildResult> {
@@ -44,11 +45,15 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const startedAt = performance.now()
     const srcDir = path.join(rootDir, 'src')
     const siteConfigFile = path.join(srcDir, 'config', 'site.json')
-    const bootFile = path.join(rootDir, 'boot', 'index.ts')
-    const runtimeModuleFile = path.join(rootDir, 'boot', 'runtime-module.ts')
+    const bootFile = path.join(srcDir, 'boot', 'index.ts')
+    const runtimeModuleFile = path.join(srcDir, 'boot', 'runtime-module.ts')
+    const shadowCoreDir = path.join(srcDir, 'shadow', 'core')
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, 'lite-wiki.html')
-    const moduleEntries = await collectModuleEntries(srcDir)
+    const moduleEntries = await collectModuleEntries(srcDir, {
+      ignoredDirectories: appIgnoredDirectories,
+    })
+    const shadowModuleEntries = await collectOptionalModuleEntries(shadowCoreDir)
     const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, rootDir, {
       additionalSpecifiers: ['react/compiler-runtime'],
       jsxImportSource: 'react',
@@ -56,11 +61,11 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const bootArtifacts = await buildCodeArtifacts({
       chunkDirectory: '_chunks',
       distDir,
-      entries: [{ absolutePath: bootFile, name: 'boot' }],
+      entries: [{ absolutePath: bootFile, name: 'index' }],
       external: [],
       mode,
-      pathMapper: (fileName) => fileName,
-      plugins: [createLiteWikiBuildPlugin(srcDir)],
+      pathMapper: toBootPath,
+      plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
       rootDir,
     })
     const moduleArtifacts = await buildCodeArtifacts({
@@ -69,10 +74,26 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       entries: moduleEntries,
       external: dependencyBuildPlan.specifiers,
       mode,
-      pathMapper: toVirtualPath,
-      plugins: [createReactCompilerPlugin(srcDir), createLiteWikiBuildPlugin(srcDir)],
+      pathMapper: toSourcePath,
+      plugins: [createReactCompilerPlugin(srcDir), createLiteWikiBuildPlugin(srcDir, toSourcePath)],
       rootDir,
     })
+    const shadowArtifacts =
+      shadowModuleEntries.length > 0
+        ? await buildCodeArtifacts({
+            chunkDirectory: '_shadow-chunks',
+            distDir,
+            entries: shadowModuleEntries,
+            external: dependencyBuildPlan.specifiers,
+            mode,
+            pathMapper: toShadowCorePath,
+            plugins: [
+              createReactCompilerPlugin(shadowCoreDir),
+              createLiteWikiBuildPlugin(shadowCoreDir, toShadowCorePath),
+            ],
+            rootDir,
+          })
+        : []
     const dependencyArtifacts = await buildCodeArtifacts({
       chunkDirectory: 'vendor-chunks',
       distDir,
@@ -93,15 +114,19 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
       rootDir,
     })
-    const components = [
+    const components = mergeComponentsByPath([
       ...toLiteWikiComponents(moduleArtifacts),
+      ...toLiteWikiComponents(shadowArtifacts),
       ...(await buildResourceComponents(
-        await collectSourceFiles(srcDir, new Set(resourceTypes.keys())),
+        await collectSourceFiles(srcDir, new Set(resourceTypes.keys()), {
+          ignoredDirectories: appIgnoredDirectories,
+        }),
         srcDir,
         resourceTypes,
         { minify: mode === 'production' },
       )),
-    ].toSorted((a, b) => a.path.localeCompare(b.path))
+      ...(await buildOptionalShadowResources(shadowCoreDir, resourceTypes, mode)),
+    ]).toSorted((a, b) => a.path.localeCompare(b.path))
     const dependencyStore = {
       modules: [
         ...toLiteWikiComponents(runtimeArtifacts),
@@ -121,7 +146,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       buildHtml(
         components,
         dependencyStore,
-        await loadWorkspaceSeedStore(rootDir),
+        await loadLocalStore(rootDir),
         extractBootScript(bootArtifacts),
         await readHtmlTitle(siteConfigFile),
       ),
@@ -202,8 +227,45 @@ function toLiteWikiComponents(artifacts: BuiltCodeArtifact[]): LiteWikiComponent
   return artifacts.map(({ fileName: _, ...component }) => component)
 }
 
+async function collectOptionalModuleEntries(directory: string) {
+  const exists = await fs
+    .stat(directory)
+    .then((stat) => stat.isDirectory())
+    .catch(() => false)
+  if (!exists) return []
+  return collectModuleEntries(directory)
+}
+
+async function buildOptionalShadowResources(
+  directory: string,
+  resourceTypes: ReadonlyMap<string, string>,
+  mode: LiteWikiBuildMode,
+): Promise<LiteWikiComponent[]> {
+  const exists = await fs
+    .stat(directory)
+    .then((stat) => stat.isDirectory())
+    .catch(() => false)
+  if (!exists) return []
+
+  return buildResourceComponents(
+    await collectSourceFiles(directory, new Set(resourceTypes.keys())),
+    directory,
+    resourceTypes,
+    {
+      minify: mode === 'production',
+      pathMapper: toShadowCorePath,
+    },
+  )
+}
+
+function mergeComponentsByPath(components: LiteWikiComponent[]): LiteWikiComponent[] {
+  const mergedComponents = new Map<string, LiteWikiComponent>()
+  for (const component of components) mergedComponents.set(component.path, component)
+  return [...mergedComponents.values()]
+}
+
 function extractBootScript(artifacts: BuiltCodeArtifact[]): string {
-  const bootArtifact = artifacts.find((artifact) => artifact.fileName === 'boot.js')
+  const bootArtifact = artifacts.find((artifact) => artifact.fileName === 'index.js')
   if (!bootArtifact) throw new Error('无法生成 boot 脚本。')
   const extraArtifacts = artifacts.filter((artifact) => artifact.fileName !== bootArtifact.fileName)
   if (extraArtifacts.length > 0)
