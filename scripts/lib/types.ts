@@ -1,10 +1,4 @@
 export type LiteWikiComponent = {
-  path: string
-  type: string
-  text: string
-}
-
-export type LiteWikiFile = {
   createdAt?: string
   path: string
   type: string
@@ -25,8 +19,4 @@ export type LiteWikiDependencyStore = {
 export type ModuleEntry = {
   absolutePath: string
   name: string
-}
-
-export type LiteWikiLocalStore = {
-  files: LiteWikiFile[]
 }

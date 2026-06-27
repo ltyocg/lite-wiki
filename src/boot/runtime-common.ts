@@ -24,6 +24,7 @@ export type LiteWikiRuntime = {
   getText(path: string): string | null
   writeFile(file: LiteWikiFile): void
   watchFile(path: string, listener: () => void): () => void
+  watchFiles(listener: () => void): () => void
 }
 
 export type LiteWikiRuntimeState = {
@@ -34,6 +35,7 @@ export type LiteWikiRuntimeState = {
   listFiles(prefix?: string): LiteWikiFile[]
   writeFile(file: LiteWikiFile): void
   watchFile(path: string, listener: () => void): () => void
+  watchFiles(listener: () => void): () => void
 }
 
 export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRuntime {
@@ -67,6 +69,9 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
     },
     watchFile(path, listener) {
       return runtimeState.watchFile(path, listener)
+    },
+    watchFiles(listener) {
+      return runtimeState.watchFiles(listener)
     },
   }
 }

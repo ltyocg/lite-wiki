@@ -1,6 +1,8 @@
+import LiteWiki, {type LiteWikiFile} from '#lite-wiki/runtime'
 import {CodeEditor} from '$:/core/code-editor.tsx'
 import Button from '$:/core/ui/components/Button.tsx'
 import LiteWikiLogo from '$:/core/ui/components/LiteWikiLogo.tsx'
+import {downloadLiteWikiHtml} from '$:/data/save-html.ts'
 import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
 import {countCharacters, createInitialDraftBody, getContentTypeLabel, getEditorPlaceholder, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
 import {
@@ -12,7 +14,7 @@ import {
   type LiteWikiDocumentPath,
   parseDocumentReference
 } from '$:/features/wiki/lib/wiki-paths.ts'
-import {createInitialWorkspace, persistWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
+import {createInitialWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
 import type {
   EditorState,
   LiteWikiDocument,
@@ -27,7 +29,7 @@ import * as editable from '@zag-js/editable'
 import {normalizeProps, useMachine} from '@zag-js/react'
 import * as tree from '@zag-js/tree-view'
 import clsx from 'clsx'
-import {CheckCircle2, ChevronRight, Component, FileCode2, FilePlus2, FileText, Folder, FolderOpen, HardDrive, Pencil, Save, Trash2, Type, X} from 'lucide-react'
+import {CheckCircle2, ChevronRight, Component, Download, FileCode2, FilePlus2, FileText, Folder, FolderOpen, HardDrive, Pencil, Save, Trash2, Type, X} from 'lucide-react'
 import {type CSSProperties, useEffect, useId, useMemo, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import classes from './layout.module.css'
@@ -40,8 +42,7 @@ type DocumentTreeNode = {
 
 export default function RootLayout({ seeds }: WorkspaceAppProps) {
   const { t } = useTranslation()
-  const storageKey = 'lite-wiki:workspace:v5'
-  const [initialWorkspace] = useState(() => createInitialWorkspace(storageKey, seeds))
+  const [initialWorkspace] = useState(() => createInitialWorkspace(seeds))
   const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
   const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(
     initialWorkspace.userComponents,
@@ -71,6 +72,15 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
           t,
         })
   })
+  const [varFilesVersion, setVarFilesVersion] = useState(0)
+  const varFiles = useMemo(() => LiteWiki.listFiles('$:/var/'), [varFilesVersion])
+  const [savedPageSignature, setSavedPageSignature] = useState(() =>
+    createPageSnapshotSignature({
+      documents: initialWorkspace.documents,
+      userComponents: initialWorkspace.userComponents,
+      varFiles: LiteWiki.listFiles('$:/var/'),
+    }),
+  )
   const entityMap = useMemo(() => {
     const nextMap = new Map<LiteWikiEntityPath, LiteWikiEntity>()
     for (const document of documents) nextMap.set(document.path, document)
@@ -80,6 +90,16 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
 
   const activeEntity = activeEntityPath ? (entityMap.get(activeEntityPath) ?? null) : null
   const isDirty = isEditorDirty(editorState, activeEntity)
+  const currentPageSignature = useMemo(
+    () =>
+      createPageSnapshotSignature({
+        documents,
+        userComponents,
+        varFiles,
+      }),
+    [documents, userComponents, varFiles],
+  )
+  const hasPageChanges = isDirty || currentPageSignature !== savedPageSignature
   const previewWorkspace = useMemo(
     () => buildPreviewWorkspace(documents, userComponents, editorState, t),
     [documents, editorState, t, userComponents],
@@ -141,7 +161,8 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
   )
   const previousActiveDocumentPathRef = useRef<LiteWikiDocumentPath | null>(null)
   const CurrentEntityIcon = editorState.kind === 'component' ? Component : FileText
-  const WorkspaceStatusIcon = isDirty ? Pencil : CheckCircle2
+  const WorkspaceStatusIcon = hasPageChanges ? Pencil : CheckCircle2
+  const workspaceStatusLabel = hasPageChanges ? t('workspaceDirty') : t('workspaceReady')
   const pageMetaItems = [
     {
       key: 'entity-kind',
@@ -169,6 +190,12 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       label: characterCountLabel,
     },
   ]
+
+  useEffect(() => {
+    return LiteWiki.watchFiles(() => {
+      setVarFilesVersion((currentVersion) => currentVersion + 1)
+    })
+  }, [])
 
   useEffect(() => {
     if (activeEntityPath === editorState.path && editorState.mode === 'new') {
@@ -247,7 +274,21 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     }
   }
 
-  const saveEntity = () => {
+  const applyWorkspaceState = (nextState: {
+    activeEntityPath: LiteWikiEntityPath | null
+    documents: LiteWikiDocument[]
+    editorState: EditorState
+    openEntityPaths: LiteWikiEntityPath[]
+    userComponents: LiteWikiUserComponentEntity[]
+  }) => {
+    setDocuments(nextState.documents)
+    setUserComponents(nextState.userComponents)
+    setActiveEntityPath(nextState.activeEntityPath)
+    setOpenEntityPaths(nextState.openEntityPaths)
+    setEditorState(nextState.editorState)
+  }
+
+  const commitEditorState = () => {
     const title = normalizeTitle(editorState.title) || t('untitledEntry')
     const now = new Date().toISOString()
 
@@ -289,22 +330,18 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         originalPath as LiteWikiDocumentPath | null,
       )
 
-      persistWorkspace(storageKey, {
+      return {
+        activeEntityPath: nextDocument.path,
         documents: nextDocuments,
-        userComponents,
-      })
-      setDocuments(nextDocuments)
-      setActiveEntityPath(nextDocument.path)
-      setOpenEntityPaths((currentPaths) =>
-        prependUniquePath(
-          currentPaths.map((path) =>
+        editorState: buildEditorState(nextDocument),
+        openEntityPaths: prependUniquePath(
+          openEntityPaths.map((path) =>
             path === originalPath ? nextDocument.path : path,
           ) as LiteWikiEntityPath[],
           nextDocument.path,
         ),
-      )
-      setEditorState(buildEditorState(nextDocument))
-      return
+        userComponents,
+      }
     }
 
     const nextComponent: LiteWikiUserComponentEntity = {
@@ -326,14 +363,39 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
             component.path === nextComponent.path ? nextComponent : component,
           )
 
-    persistWorkspace(storageKey, {
+    return {
+      activeEntityPath: nextComponent.path,
       documents,
+      editorState: buildEditorState(nextComponent),
+      openEntityPaths: prependUniquePath(openEntityPaths, nextComponent.path),
       userComponents: nextUserComponents,
+    }
+  }
+
+  const saveEntity = () => {
+    const nextState = commitEditorState()
+    if (!nextState) return
+    applyWorkspaceState(nextState)
+  }
+
+  const savePage = () => {
+    const nextState = commitEditorState()
+    if (!nextState) return
+
+    applyWorkspaceState(nextState)
+    const nextVarFiles = LiteWiki.listFiles('$:/var/')
+    downloadLiteWikiHtml({
+      documents: nextState.documents,
+      userComponents: nextState.userComponents,
+      title: document.title,
     })
-    setUserComponents(nextUserComponents)
-    setActiveEntityPath(nextComponent.path)
-    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextComponent.path))
-    setEditorState(buildEditorState(nextComponent))
+    setSavedPageSignature(
+      createPageSnapshotSignature({
+        documents: nextState.documents,
+        userComponents: nextState.userComponents,
+        varFiles: nextVarFiles,
+      }),
+    )
   }
 
   const cancelEditing = () => {
@@ -372,10 +434,6 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         : userComponents
     const nextOpenPaths = openEntityPaths.filter((path) => path !== targetEntity.path)
 
-    persistWorkspace(storageKey, {
-      documents: nextDocuments,
-      userComponents: nextUserComponents,
-    })
     setDocuments(nextDocuments)
     setUserComponents(nextUserComponents)
     setOpenEntityPaths(nextOpenPaths)
@@ -510,9 +568,35 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
           </div>
 
           <div className={classes.topbarActions}>
-            <span className={clsx(classes.statusPill, isDirty ? classes.isDirty : classes.isClean)}>
+            <Button
+              aria-label={`${t('savePage')} (${workspaceStatusLabel})`}
+              className={clsx(
+                classes.primaryButton,
+                classes.pageSaveButton,
+                hasPageChanges && classes.pageSaveButtonDirty,
+              )}
+              onClick={savePage}
+              title={`${t('savePage')} (${workspaceStatusLabel})`}
+            >
+              <Download aria-hidden="true" />
+              <span
+                className={clsx(
+                  classes.pageSaveIndicator,
+                  hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean,
+                )}
+                aria-hidden="true"
+              />
+              <span>{t('savePage')}</span>
+              <span className={classes.visuallyHidden}>{workspaceStatusLabel}</span>
+            </Button>
+            <span
+              className={clsx(
+                classes.statusPill,
+                hasPageChanges ? classes.isDirty : classes.isClean,
+              )}
+            >
               <WorkspaceStatusIcon className={classes.inlineIcon} aria-hidden="true" />
-              <span>{isDirty ? t('workspaceDirty') : t('workspaceReady')}</span>
+              <span>{workspaceStatusLabel}</span>
             </span>
           </div>
         </header>
@@ -556,9 +640,14 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
                   <span>{label}</span>
                 </span>
               ))}
-              <span className={clsx(classes.metaPill, isDirty ? classes.isDirty : classes.isClean)}>
+              <span
+                className={clsx(
+                  classes.metaPill,
+                  hasPageChanges ? classes.isDirty : classes.isClean,
+                )}
+              >
                 <WorkspaceStatusIcon className={classes.inlineIcon} aria-hidden="true" />
-                <span>{isDirty ? t('workspaceDirty') : t('workspaceReady')}</span>
+                <span>{workspaceStatusLabel}</span>
               </span>
             </div>
 
@@ -683,6 +772,36 @@ function buildEditorState(entity: LiteWikiEntity): EditorState {
     source: entity.source,
     title: entity.title,
   }
+}
+
+function createPageSnapshotSignature(options: {
+  documents: LiteWikiDocument[]
+  userComponents: LiteWikiUserComponentEntity[]
+  varFiles: LiteWikiFile[]
+}): string {
+  return JSON.stringify({
+    documents: options.documents.map((document) => ({
+      contentType: document.contentType,
+      parent: document.parent ?? null,
+      path: document.path,
+      source: document.source,
+      system: document.system === true,
+      title: document.title,
+    })),
+    userComponents: options.userComponents.map((component) => ({
+      contentType: component.contentType,
+      parent: component.parent ?? null,
+      path: component.path,
+      source: component.source,
+      system: component.system === true,
+      title: component.title,
+    })),
+    varFiles: options.varFiles.map((file) => ({
+      path: file.path,
+      text: file.text,
+      type: file.type,
+    })),
+  })
 }
 
 function createNewEditorState(options: {

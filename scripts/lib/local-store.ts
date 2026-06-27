@@ -1,16 +1,16 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {normalizePath} from './paths.ts'
-import type {LiteWikiFile, LiteWikiLocalStore} from './types.ts'
+import type {LiteWikiComponent} from './types.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
   ['.tsx', 'text/tsx'],
 ])
 
-export async function loadLocalStore(rootDir: string): Promise<LiteWikiLocalStore> {
+export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComponent[]> {
   const localDir = path.join(rootDir, 'src', 'local')
-  const files: LiteWikiFile[] = []
+  const files: LiteWikiComponent[] = []
   const docsFile = path.join(localDir, 'docs.json')
   const docsStats = await fs.stat(docsFile)
   const docsText = await fs.readFile(docsFile, 'utf8')
@@ -44,9 +44,7 @@ export async function loadLocalStore(rootDir: string): Promise<LiteWikiLocalStor
     })
   }
 
-  return {
-    files: files.sort((left, right) => left.path.localeCompare(right.path)),
-  }
+  return files.sort((left, right) => left.path.localeCompare(right.path))
 }
 
 async function collectOptionalSourceFiles(

@@ -1,10 +1,13 @@
-import {createComponentPath, createDocumentPath, parseLocalComponentFilePath} from '../features/wiki/lib/wiki-paths.ts'
-import type {WorkspaceSeeds} from '../features/wiki/types.ts'
+import {createComponentPath, createDocumentPath, createLocalComponentFilePath, parseLocalComponentFilePath} from '../features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity, WorkspaceSeeds} from '../features/wiki/types.ts'
 
-const localStoreClassName = 'lite-wiki:local-store'
+export const componentsStoreClassName = 'lite-wiki:components-store'
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
+const localDocsFilePath = '$:/local/docs.json'
+const localComponentsPrefix = '$:/local/components/'
+const writableVarPrefix = '$:/var/'
 
-type LocalStoreFile = {
+export type ComponentStoreEntry = {
   createdAt?: string
   path: string
   text: string
@@ -12,9 +15,7 @@ type LocalStoreFile = {
   updatedAt?: string
 }
 
-type LocalStoreData = {
-  files?: LocalStoreFile[]
-}
+type StoredVarFile = Pick<ComponentStoreEntry, 'path' | 'text' | 'type'>
 
 type LocalDocumentRecord = {
   contentType?: unknown
@@ -27,17 +28,7 @@ type LocalDocumentRecord = {
 }
 
 export function readWorkspaceSeeds(): WorkspaceSeeds {
-  const scriptElement = [...document.scripts].find(
-    (element) =>
-      element.type === 'application/json' && element.classList.contains(localStoreClassName),
-  )
-
-  if (!scriptElement) {
-    throw new Error('未找到 LiteWiki 本地内容仓库。')
-  }
-
-  const parsedValue = JSON.parse(scriptElement.textContent ?? '{}') as LocalStoreData
-  const files = Array.isArray(parsedValue.files) ? parsedValue.files : []
+  const files = readComponentStoreEntries()
 
   return {
     components: readComponentSeeds(files),
@@ -45,10 +36,42 @@ export function readWorkspaceSeeds(): WorkspaceSeeds {
   }
 }
 
-function readDocumentSeeds(files: LocalStoreFile[]) {
-  const docsFile = files.find((file) => file.path === '$:/local/docs.json')
+export function readComponentStoreEntries(): ComponentStoreEntry[] {
+  const scriptElement = [...document.scripts].find(
+    (element) =>
+      element.type === 'application/json' && element.classList.contains(componentsStoreClassName),
+  )
+
+  if (!scriptElement) {
+    throw new Error('未找到 LiteWiki 组件仓库，无法读取本地内容种子。')
+  }
+
+  const parsedValue = JSON.parse(scriptElement.textContent ?? '[]') as unknown
+  return Array.isArray(parsedValue) ? (parsedValue as ComponentStoreEntry[]) : []
+}
+
+export function replaceManagedComponentStoreEntries(
+  entries: ComponentStoreEntry[],
+  options: {
+    documents: LiteWikiDocument[]
+    userComponents: LiteWikiUserComponentEntity[]
+    varFiles: StoredVarFile[]
+  },
+): ComponentStoreEntry[] {
+  return [
+    ...entries.filter((entry) => !isManagedComponentStoreEntry(entry.path)),
+    ...createManagedComponentStoreEntries(options),
+  ].sort((left, right) => left.path.localeCompare(right.path))
+}
+
+export function serializeComponentStoreEntries(entries: ComponentStoreEntry[]): string {
+  return JSON.stringify(entries).replace(/</g, '\\u003C')
+}
+
+function readDocumentSeeds(files: ComponentStoreEntry[]) {
+  const docsFile = files.find((file) => file.path === localDocsFilePath)
   if (!docsFile) {
-    throw new Error('未找到 $:/local/docs.json。')
+    throw new Error(`未找到 ${localDocsFilePath}。`)
   }
 
   const value = JSON.parse(docsFile.text) as { documents?: unknown }
@@ -57,9 +80,9 @@ function readDocumentSeeds(files: LocalStoreFile[]) {
   return records.map((record, index) => normalizeDocumentSeed(record, index))
 }
 
-function readComponentSeeds(files: LocalStoreFile[]) {
+function readComponentSeeds(files: ComponentStoreEntry[]) {
   return files
-    .filter((file) => file.path.startsWith('$:/local/components/'))
+    .filter((file) => file.path.startsWith(localComponentsPrefix))
     .map((file) => normalizeComponentSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
@@ -93,7 +116,7 @@ function normalizeDocumentSeed(record: unknown, index: number) {
   }
 }
 
-function normalizeComponentSeed(file: LocalStoreFile) {
+function normalizeComponentSeed(file: ComponentStoreEntry) {
   const componentReference = parseLocalComponentFilePath(file.path)
   if (!componentReference) {
     return null
@@ -114,4 +137,58 @@ function normalizeComponentSeed(file: LocalStoreFile) {
 function getComponentTitle(relativePath: string): string {
   const fileName = relativePath.split('/').at(-1) ?? relativePath
   return fileName.replace(/\.(jsx|tsx)$/i, '')
+}
+
+function createManagedComponentStoreEntries(options: {
+  documents: LiteWikiDocument[]
+  userComponents: LiteWikiUserComponentEntity[]
+  varFiles: StoredVarFile[]
+}): ComponentStoreEntry[] {
+  const documents = options.documents.map((document) => ({
+    title: document.title,
+    contentType: document.contentType,
+    parent: document.parent,
+    createdAt: document.createdAt,
+    updatedAt: document.updatedAt,
+    ...(document.system ? { system: true } : {}),
+    source: document.source,
+  }))
+  const docsUpdatedAt =
+    [...documents.map((document) => document.updatedAt), defaultSeedTimestamp].sort((left, right) =>
+      right.localeCompare(left),
+    )[0] ?? defaultSeedTimestamp
+  const docsCreatedAt =
+    [...documents.map((document) => document.createdAt), defaultSeedTimestamp].sort((left, right) =>
+      left.localeCompare(right),
+    )[0] ?? defaultSeedTimestamp
+
+  return [
+    {
+      createdAt: docsCreatedAt,
+      path: localDocsFilePath,
+      text: JSON.stringify({ documents }, null, 2),
+      type: 'application/json',
+      updatedAt: docsUpdatedAt,
+    },
+    ...options.userComponents.map((component) => ({
+      createdAt: component.createdAt,
+      path: createLocalComponentFilePath(component.path),
+      text: component.source,
+      type: component.contentType,
+      updatedAt: component.updatedAt,
+    })),
+    ...options.varFiles.map((file) => ({
+      path: file.path,
+      text: file.text,
+      type: file.type,
+    })),
+  ]
+}
+
+function isManagedComponentStoreEntry(path: string): boolean {
+  return (
+    path === localDocsFilePath ||
+    path.startsWith(localComponentsPrefix) ||
+    path.startsWith(writableVarPrefix)
+  )
 }

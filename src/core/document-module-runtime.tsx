@@ -263,16 +263,8 @@ function compileComponentSource(component: PreviewComponent): string {
 
 function collectModuleSpecifiers(source: string): string[] {
   const specifiers = new Set<string>()
-  const importPattern = /\bimport\s*(?:[^'"]*?\s+from\s*)?(['"])([^'"]+)\1/g
-  const exportPattern = /\bexport\s+[^'"]*?\s+from\s*(['"])([^'"]+)\1/g
-  let match: RegExpExecArray | null
-
-  while ((match = importPattern.exec(source)) !== null) {
-    specifiers.add(match[2])
-  }
-
-  while ((match = exportPattern.exec(source)) !== null) {
-    specifiers.add(match[2])
+  for (const statement of collectStaticImportStatements(source)) {
+    specifiers.add(statement.specifier)
   }
 
   return [...specifiers]
@@ -291,25 +283,340 @@ function collectRuntimeDependencies(source: string): string[] {
 }
 
 function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
-  return source
-    .replace(
-      /\bimport\s*(?:[^'"]*?\s+from\s*)?(['"])([^'"]+)\1/g,
-      (statement, quote: string, specifier: string) => {
-        const replacement = replacements[specifier]
-        return replacement
-          ? statement.replace(`${quote}${specifier}${quote}`, `${quote}${replacement}${quote}`)
-          : statement
-      },
+  const matches = collectStaticImportStatements(source)
+    .map((statement) => {
+      const replacement = replacements[statement.specifier]
+      return replacement
+        ? {
+            replacement,
+            specifierEnd: statement.specifierEnd,
+            specifierStart: statement.specifierStart,
+          }
+        : null
+    })
+    .filter(
+      (match): match is { replacement: string; specifierEnd: number; specifierStart: number } =>
+        Boolean(match),
     )
-    .replace(
-      /\bexport\s+[^'"]*?\s+from\s*(['"])([^'"]+)\1/g,
-      (statement, quote: string, specifier: string) => {
-        const replacement = replacements[specifier]
-        return replacement
-          ? statement.replace(`${quote}${specifier}${quote}`, `${quote}${replacement}${quote}`)
-          : statement
-      },
-    )
+
+  if (matches.length === 0) return source
+
+  let rewrittenSource = ''
+  let cursor = 0
+
+  for (const match of matches) {
+    rewrittenSource += source.slice(cursor, match.specifierStart)
+    rewrittenSource += match.replacement
+    cursor = match.specifierEnd
+  }
+
+  rewrittenSource += source.slice(cursor)
+  return rewrittenSource
+}
+
+type StaticImportStatement = {
+  specifier: string
+  specifierEnd: number
+  specifierStart: number
+  statementEnd: number
+}
+
+function collectStaticImportStatements(source: string): StaticImportStatement[] {
+  const statements: StaticImportStatement[] = []
+  let cursor = 0
+
+  while (cursor < source.length) {
+    if (source[cursor] === "'" || source[cursor] === '"') {
+      cursor = skipQuotedString(source, cursor)
+      continue
+    }
+    if (source[cursor] === '`') {
+      cursor = skipTemplateString(source, cursor)
+      continue
+    }
+    if (isLineCommentStart(source, cursor)) {
+      cursor = skipLineComment(source, cursor)
+      continue
+    }
+    if (isBlockCommentStart(source, cursor)) {
+      cursor = skipBlockComment(source, cursor)
+      continue
+    }
+    if (isLineIndentedTokenStart(source, cursor, 'import')) {
+      const statement = parseImportStatement(source, cursor)
+      if (statement) {
+        statements.push(statement)
+        cursor = statement.statementEnd
+        continue
+      }
+    }
+    if (isLineIndentedTokenStart(source, cursor, 'export')) {
+      const statement = parseExportFromStatement(source, cursor)
+      if (statement) {
+        statements.push(statement)
+        cursor = statement.statementEnd
+        continue
+      }
+    }
+
+    cursor += 1
+  }
+
+  return statements
+}
+
+function parseImportStatement(
+  source: string,
+  statementStart: number,
+): StaticImportStatement | null {
+  if (!hasTokenBoundary(source, statementStart, 'import')) return null
+
+  let cursor = skipStatementSpacing(source, statementStart + 'import'.length)
+  if (source[cursor] === '(' || source[cursor] === '.') return null
+
+  if (source[cursor] === "'" || source[cursor] === '"') {
+    return readModuleSpecifier(source, cursor)
+  }
+
+  while (cursor < source.length) {
+    if (source[cursor] === ';') return null
+    if (source[cursor] === "'" || source[cursor] === '"') {
+      cursor = skipQuotedString(source, cursor)
+      continue
+    }
+    if (source[cursor] === '`') {
+      cursor = skipTemplateString(source, cursor)
+      continue
+    }
+    if (isLineCommentStart(source, cursor)) {
+      cursor = skipLineComment(source, cursor)
+      continue
+    }
+    if (isBlockCommentStart(source, cursor)) {
+      cursor = skipBlockComment(source, cursor)
+      continue
+    }
+    if (hasTokenBoundary(source, cursor, 'from')) {
+      return readModuleSpecifier(source, skipStatementSpacing(source, cursor + 'from'.length))
+    }
+    cursor += 1
+  }
+
+  return null
+}
+
+function parseExportFromStatement(
+  source: string,
+  statementStart: number,
+): StaticImportStatement | null {
+  if (!hasTokenBoundary(source, statementStart, 'export')) return null
+
+  let cursor = skipStatementSpacing(source, statementStart + 'export'.length)
+
+  while (cursor < source.length) {
+    if (source[cursor] === ';') return null
+    if (source[cursor] === "'" || source[cursor] === '"') {
+      cursor = skipQuotedString(source, cursor)
+      continue
+    }
+    if (source[cursor] === '`') {
+      cursor = skipTemplateString(source, cursor)
+      continue
+    }
+    if (isLineCommentStart(source, cursor)) {
+      cursor = skipLineComment(source, cursor)
+      continue
+    }
+    if (isBlockCommentStart(source, cursor)) {
+      cursor = skipBlockComment(source, cursor)
+      continue
+    }
+    if (hasTokenBoundary(source, cursor, 'from')) {
+      return readModuleSpecifier(source, skipStatementSpacing(source, cursor + 'from'.length))
+    }
+    cursor += 1
+  }
+
+  return null
+}
+
+function readModuleSpecifier(source: string, quoteIndex: number): StaticImportStatement | null {
+  const quote = source[quoteIndex]
+  if (quote !== "'" && quote !== '"') return null
+
+  let cursor = quoteIndex + 1
+
+  while (cursor < source.length) {
+    if (source[cursor] === '\\') {
+      cursor += 2
+      continue
+    }
+    if (source[cursor] === quote) {
+      return {
+        specifier: source.slice(quoteIndex + 1, cursor),
+        specifierEnd: cursor,
+        specifierStart: quoteIndex + 1,
+        statementEnd: cursor + 1,
+      }
+    }
+    cursor += 1
+  }
+
+  return null
+}
+
+function skipInlineWhitespace(source: string, index: number): number {
+  let cursor = index
+  while (cursor < source.length && (source[cursor] === ' ' || source[cursor] === '\t')) {
+    cursor += 1
+  }
+  return cursor
+}
+
+function skipStatementSpacing(source: string, index: number): number {
+  let cursor = index
+
+  while (cursor < source.length) {
+    const inlineWhitespaceEnd = skipInlineWhitespace(source, cursor)
+    if (inlineWhitespaceEnd !== cursor) {
+      cursor = inlineWhitespaceEnd
+      continue
+    }
+    if (source[cursor] === '\n' || source[cursor] === '\r') {
+      cursor += 1
+      continue
+    }
+    if (isLineCommentStart(source, cursor)) {
+      cursor = skipLineComment(source, cursor)
+      continue
+    }
+    if (isBlockCommentStart(source, cursor)) {
+      cursor = skipBlockComment(source, cursor)
+      continue
+    }
+    break
+  }
+
+  return cursor
+}
+
+function skipQuotedString(source: string, quoteIndex: number): number {
+  const quote = source[quoteIndex]
+  let cursor = quoteIndex + 1
+
+  while (cursor < source.length) {
+    if (source[cursor] === '\\') {
+      cursor += 2
+      continue
+    }
+    if (source[cursor] === quote) {
+      return cursor + 1
+    }
+    cursor += 1
+  }
+
+  return source.length
+}
+
+function skipTemplateString(source: string, templateStart: number): number {
+  let cursor = templateStart + 1
+
+  while (cursor < source.length) {
+    if (source[cursor] === '\\') {
+      cursor += 2
+      continue
+    }
+    if (source[cursor] === '`') {
+      return cursor + 1
+    }
+    if (source[cursor] === '$' && source[cursor + 1] === '{') {
+      cursor = skipTemplateExpression(source, cursor + 2)
+      continue
+    }
+    cursor += 1
+  }
+
+  return source.length
+}
+
+function skipTemplateExpression(source: string, expressionStart: number): number {
+  let cursor = expressionStart
+  let depth = 1
+
+  while (cursor < source.length && depth > 0) {
+    if (source[cursor] === "'" || source[cursor] === '"') {
+      cursor = skipQuotedString(source, cursor)
+      continue
+    }
+    if (source[cursor] === '`') {
+      cursor = skipTemplateString(source, cursor)
+      continue
+    }
+    if (isLineCommentStart(source, cursor)) {
+      cursor = skipLineComment(source, cursor)
+      continue
+    }
+    if (isBlockCommentStart(source, cursor)) {
+      cursor = skipBlockComment(source, cursor)
+      continue
+    }
+    if (source[cursor] === '{') {
+      depth += 1
+      cursor += 1
+      continue
+    }
+    if (source[cursor] === '}') {
+      depth -= 1
+      cursor += 1
+      continue
+    }
+    cursor += 1
+  }
+
+  return cursor
+}
+
+function hasTokenBoundary(source: string, start: number, token: string): boolean {
+  if (!source.startsWith(token, start)) return false
+
+  const before = source[start - 1]
+  const after = source[start + token.length]
+
+  return !isIdentifierCharacter(before) && !isIdentifierCharacter(after)
+}
+
+function isIdentifierCharacter(value: string | undefined): boolean {
+  return value !== undefined && /[A-Za-z0-9_$]/.test(value)
+}
+
+function isLineIndentedTokenStart(source: string, start: number, token: string): boolean {
+  if (!hasTokenBoundary(source, start, token)) return false
+
+  let cursor = start - 1
+  while (cursor >= 0 && source[cursor] !== '\n' && source[cursor] !== '\r') {
+    if (source[cursor] !== ' ' && source[cursor] !== '\t') return false
+    cursor -= 1
+  }
+
+  return true
+}
+
+function isLineCommentStart(source: string, index: number): boolean {
+  return source[index] === '/' && source[index + 1] === '/'
+}
+
+function isBlockCommentStart(source: string, index: number): boolean {
+  return source[index] === '/' && source[index + 1] === '*'
+}
+
+function skipLineComment(source: string, commentStart: number): number {
+  const lineBreakIndex = source.indexOf('\n', commentStart + 2)
+  return lineBreakIndex === -1 ? source.length : lineBreakIndex + 1
+}
+
+function skipBlockComment(source: string, commentStart: number): number {
+  const commentEnd = source.indexOf('*/', commentStart + 2)
+  return commentEnd === -1 ? source.length : commentEnd + 2
 }
 
 function validateSupportedImports(source: string, origin: string) {

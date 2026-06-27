@@ -5,7 +5,7 @@ import {buildCodeArtifacts, type BuiltCodeArtifact} from './code-artifacts.ts'
 import {collectModuleEntries, collectSourceFiles} from './collect.ts'
 import {collectDependencyBuildPlan} from './dependencies.ts'
 import {buildHtml} from './html.ts'
-import {loadLocalStore} from './local-store.ts'
+import {loadLocalComponents} from './local-store.ts'
 import {toBootPath, toDependencyPath, toRuntimePath, toShadowCorePath, toSourcePath} from './paths.ts'
 import {createReactCompilerPlugin} from './react-compiler-plugin.ts'
 import {buildResourceComponents} from './resources.ts'
@@ -125,6 +125,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
         resourceTypes,
         { minify: mode === 'production' },
       )),
+      ...(await loadLocalComponents(rootDir)),
       ...(await buildOptionalShadowResources(shadowCoreDir, resourceTypes, mode)),
     ]).toSorted((a, b) => a.path.localeCompare(b.path))
     const dependencyStore = {
@@ -146,7 +147,6 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       buildHtml(
         components,
         dependencyStore,
-        await loadLocalStore(rootDir),
         extractBootScript(bootArtifacts),
         await readHtmlTitle(siteConfigFile),
       ),
