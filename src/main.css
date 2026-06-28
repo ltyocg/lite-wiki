@@ -1,4 +1,5 @@
 @layer reset, theme, components;
+@import 'github-markdown-css/github-markdown.css' layer(components);
 @import 'modern-normalize' layer(reset);
 @layer theme {
   :root {

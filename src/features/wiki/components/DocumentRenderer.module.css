@@ -1,0 +1,13 @@
+.markdownPreview {
+  min-width: 0;
+  color: var(--lw-text);
+  background: transparent;
+}
+
+.markdownPreview > :first-child {
+  margin-top: 0;
+}
+
+.markdownPreview > :last-child {
+  margin-bottom: 0;
+}

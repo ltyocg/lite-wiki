@@ -7,6 +7,7 @@ import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
 import type {LiteWikiDocument, LiteWikiEntity, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../types.ts'
+import classes from './DocumentRenderer.module.css'
 
 type DocumentRendererProps = {
   documents: LiteWikiDocument[]
@@ -55,17 +56,19 @@ export function DocumentRenderer({
   return (
     <div>
       {entity.kind === 'document' ? (
-        <MdxRenderer
-          documents={documents}
-          format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
-          loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
-          openDocument={openDocument}
-          path={entity.path}
-          source={entity.source}
-          title={entity.title}
-          userComponents={userComponents}
-          userStyles={userStyles}
-        />
+        <article className={`${classes.markdownPreview} markdown-body`}>
+          <MdxRenderer
+            documents={documents}
+            format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
+            loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
+            openDocument={openDocument}
+            path={entity.path}
+            source={entity.source}
+            title={entity.title}
+            userComponents={userComponents}
+            userStyles={userStyles}
+          />
+        </article>
       ) : entity.kind === 'style' ? (
         <StyleRenderer entity={entity} />
       ) : (

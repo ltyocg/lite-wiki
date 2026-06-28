@@ -69,12 +69,15 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--lw-space-2);
+    position: relative;
+    z-index: 1;
   }
 
   .sidebarSectionTitleSelectRoot {
     position: relative;
     min-width: 0;
     flex: 1 1 auto;
+    isolation: isolate;
   }
 
   .sidebarSectionTitleSelectTrigger {
@@ -119,7 +122,7 @@
   }
 
   .sidebarSectionTitleSelectPositioner {
-    z-index: 2;
+    z-index: 10;
   }
 
   .sidebarSectionTitleSelectPositioner[hidden],
@@ -190,6 +193,10 @@
     gap: calc(var(--lw-space-2) - 2px);
     color: var(--lw-subtle);
     font-size: var(--lw-font-2xs);
+    white-space: nowrap;
+  }
+
+  .sidebarSectionMetaAction {
     white-space: nowrap;
   }
 
@@ -485,10 +492,6 @@
     box-shadow: inset 0 0 0 1px var(--lw-status-dirty-border);
   }
 
-  .documentTreeNodeFocused {
-    box-shadow: inset 0 0 0 1px var(--lw-blue);
-  }
-
   .documentTreeIndicator {
     width: 0.875rem;
     height: 0.875rem;
@@ -528,11 +531,59 @@
     color: var(--lw-subtle);
   }
 
+  .documentTreeNodeContent {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--lw-space-2);
+  }
+
   .documentTreeLabel {
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .documentTreeAction {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--lw-radius-soft) - 0.25rem);
+    background: transparent;
+    color: var(--lw-subtle);
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      background-color 150ms var(--ease-3),
+      color 150ms var(--ease-3),
+      opacity 150ms var(--ease-3),
+      visibility 150ms var(--ease-3);
+  }
+
+  .documentTreeAction:hover {
+    color: var(--lw-text);
+    background: var(--lw-bg-muted);
+  }
+
+  .documentTreeNode:hover .documentTreeAction {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .documentTreeNodeSelected .documentTreeAction,
+  .documentTreeNode:hover .documentTreeAction {
+    color: var(--lw-text);
   }
 
   .workspaceBody {
@@ -583,7 +634,7 @@
     gap: 0;
     overflow: hidden;
     border: 1px solid var(--lw-border);
-    border-radius: var(--lw-radius-soft);
+    border-radius: 0;
     background: var(--lw-bg);
     transition:
       border-color 150ms var(--ease-3),
@@ -605,9 +656,9 @@
     flex: 0 1 auto;
     min-width: 1em;
     max-width: 100%;
-    padding: calc(var(--lw-space-2) - 2px) var(--lw-space-3);
+    padding: 0;
     border: 1px solid var(--lw-border);
-    border-radius: var(--lw-radius-soft);
+    border-radius: 0;
     appearance: none;
     background: var(--lw-bg);
     color: var(--lw-text);
@@ -626,7 +677,7 @@
 
   .pageTitleInputWithSuffix {
     min-width: 1em;
-    padding-inline-end: var(--lw-space-2);
+    padding-inline-end: 0;
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -682,6 +733,10 @@
     gap: var(--lw-space-2);
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+
+  .pageHeroActionsEditing {
+    margin-inline-start: auto;
   }
 
   .metaPills {

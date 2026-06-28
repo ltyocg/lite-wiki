@@ -81,6 +81,7 @@ export function createPageSnapshotSignature(options: {
 export function createNewEditorState(options: {
   id: string
   kind: LiteWikiEntity['kind']
+  parent?: LiteWikiDocumentPath | LiteWikiComponentPath | null
   t: TFunction
   title?: string
 }): EditorState {
@@ -96,7 +97,7 @@ export function createNewEditorState(options: {
     kind: options.kind,
     mode: 'new',
     originalPath: null,
-    parent: null,
+    parent: options.parent ?? null,
     path:
       options.kind === 'component'
         ? createComponentPath(options.id)
@@ -272,6 +273,17 @@ export function createNextDocumentName(documents: LiteWikiDocument[], t: TFuncti
   )
 }
 
+export function createNextDocumentNameInParent(
+  documents: LiteWikiDocument[],
+  t: TFunction,
+  parent: LiteWikiDocumentPath | null,
+): LiteWikiDocumentPath {
+  return createUniqueDocumentPath(
+    documents.map((document) => document.path),
+    parent ? `${parent}/${suggestUntitledTitle(t)}` : suggestUntitledTitle(t),
+  )
+}
+
 export function createNextComponentFileName(userComponents: LiteWikiUserComponentEntity[], t: TFunction): string {
   return getComponentFileName(
     createUniqueComponentPath(
@@ -279,6 +291,30 @@ export function createNextComponentFileName(userComponents: LiteWikiUserComponen
       suggestUntitledComponentTitle(t),
     ),
   )
+}
+
+export function createNextComponentFilePathInDirectory(
+  userComponents: LiteWikiUserComponentEntity[],
+  t: TFunction,
+  directory: string,
+): string {
+  const existingPaths = new Set(userComponents.map((component) => component.path))
+  const initialFileName = getComponentFileName(createUniqueComponentPath([], suggestUntitledComponentTitle(t)))
+  const fileNameMatch = /^(.*?)(\.(?:jsx|tsx))$/i.exec(initialFileName)
+  const baseFileName = fileNameMatch?.[1] ?? 'Component'
+  const extension = fileNameMatch?.[2] ?? '.tsx'
+
+  let candidateFileName = initialFileName
+  let candidateRelativePath = directory ? `${directory}/${candidateFileName}` : candidateFileName
+  let index = 2
+
+  while (existingPaths.has(createComponentPath(candidateRelativePath))) {
+    candidateFileName = `${baseFileName}-${index}${extension}`
+    candidateRelativePath = directory ? `${directory}/${candidateFileName}` : candidateFileName
+    index += 1
+  }
+
+  return candidateRelativePath
 }
 
 export function replaceDocumentWithPathUpdate(

@@ -114,25 +114,27 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
       rootDir,
     })
-    const components = mergeComponentsByPath([
-      ...toLiteWikiComponents(moduleArtifacts),
-      ...toLiteWikiComponents(shadowArtifacts),
-      ...(await buildResourceComponents(
+    const [resourceComponents, localComponents, shadowResources] = await Promise.all([
+      buildResourceComponents(
         await collectSourceFiles(srcDir, new Set(resourceTypes.keys()), {
           ignoredDirectories: appIgnoredDirectories,
         }),
         srcDir,
         resourceTypes,
         { minify: mode === 'production' },
-      )),
-      ...(await loadLocalComponents(rootDir)),
-      ...(await buildOptionalShadowResources(shadowCoreDir, resourceTypes, mode)),
+      ),
+      loadLocalComponents(rootDir),
+      buildOptionalShadowResources(shadowCoreDir, resourceTypes, mode),
+    ])
+    const components = mergeComponentsByPath([
+      ...toLiteWikiComponents(moduleArtifacts),
+      ...toLiteWikiComponents(shadowArtifacts),
+      ...resourceComponents,
+      ...localComponents,
+      ...shadowResources,
     ]).toSorted((a, b) => a.path.localeCompare(b.path))
     const dependencyStore = {
-      modules: [
-        ...toLiteWikiComponents(runtimeArtifacts),
-        ...toLiteWikiComponents(dependencyArtifacts),
-      ],
+      modules: [...toLiteWikiComponents(runtimeArtifacts), ...toLiteWikiComponents(dependencyArtifacts)],
       ...(Object.keys(dependencyBuildPlan.imports).length > 0
         ? { importMap: { imports: dependencyBuildPlan.imports } }
         : {}),
@@ -144,12 +146,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     await fs.mkdir(distDir, { recursive: true })
     await fs.writeFile(
       outputFile,
-      buildHtml(
-        components,
-        dependencyStore,
-        extractBootScript(bootArtifacts),
-        await readHtmlTitle(siteConfigFile),
-      ),
+      buildHtml(components, dependencyStore, extractBootScript(bootArtifacts), await readHtmlTitle(siteConfigFile)),
       'utf8',
     )
     return {
@@ -198,11 +195,7 @@ async function startWatch(
   }
   for (const dir of watchedSourceDirs) {
     const dirPath = path.join(rootDir, dir)
-    const exists = await fs
-      .stat(dirPath)
-      .then((s) => s.isDirectory())
-      .catch(() => false)
-    if (!exists) continue
+    if (!(await isExistingDirectory(dirPath))) continue
     const watcher = watchFs(dirPath, { recursive: true })
     void (async () => {
       for await (const _ of watcher) triggerRebuild()
@@ -215,8 +208,7 @@ async function readHtmlTitle(siteConfigFile: string): Promise<string> {
     const siteConfig = JSON.parse(await fs.readFile(siteConfigFile, 'utf8')) as {
       title?: unknown
     }
-    if (typeof siteConfig.title === 'string' && siteConfig.title.trim() !== '')
-      return siteConfig.title
+    if (typeof siteConfig.title === 'string' && siteConfig.title.trim() !== '') return siteConfig.title
   } catch {
     // Fall back to the default title when site config is absent or invalid.
   }
@@ -228,11 +220,7 @@ function toLiteWikiComponents(artifacts: BuiltCodeArtifact[]): LiteWikiComponent
 }
 
 async function collectOptionalModuleEntries(directory: string) {
-  const exists = await fs
-    .stat(directory)
-    .then((stat) => stat.isDirectory())
-    .catch(() => false)
-  if (!exists) return []
+  if (!(await isExistingDirectory(directory))) return []
   return collectModuleEntries(directory)
 }
 
@@ -241,11 +229,7 @@ async function buildOptionalShadowResources(
   resourceTypes: ReadonlyMap<string, string>,
   mode: LiteWikiBuildMode,
 ): Promise<LiteWikiComponent[]> {
-  const exists = await fs
-    .stat(directory)
-    .then((stat) => stat.isDirectory())
-    .catch(() => false)
-  if (!exists) return []
+  if (!(await isExistingDirectory(directory))) return []
 
   return buildResourceComponents(
     await collectSourceFiles(directory, new Set(resourceTypes.keys())),
@@ -256,6 +240,13 @@ async function buildOptionalShadowResources(
       pathMapper: toShadowCorePath,
     },
   )
+}
+
+async function isExistingDirectory(directory: string): Promise<boolean> {
+  return fs
+    .stat(directory)
+    .then((stat) => stat.isDirectory())
+    .catch(() => false)
 }
 
 function mergeComponentsByPath(components: LiteWikiComponent[]): LiteWikiComponent[] {
@@ -269,8 +260,6 @@ function extractBootScript(artifacts: BuiltCodeArtifact[]): string {
   if (!bootArtifact) throw new Error('无法生成 boot 脚本。')
   const extraArtifacts = artifacts.filter((artifact) => artifact.fileName !== bootArtifact.fileName)
   if (extraArtifacts.length > 0)
-    throw new Error(
-      `boot 脚本不能依赖额外 chunk：${extraArtifacts.map((artifact) => artifact.fileName).join(', ')}`,
-    )
+    throw new Error(`boot 脚本不能依赖额外 chunk：${extraArtifacts.map((artifact) => artifact.fileName).join(', ')}`)
   return bootArtifact.text.trim()
 }

@@ -6,15 +6,16 @@ import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
 import clsx from 'clsx'
 import type {TFunction} from 'i18next'
-import {CheckCircle2, ChevronRight, Component, FilePlus2, FileText, FolderOpen} from 'lucide-react'
+import {CheckCircle2, ChevronRight, Component, FilePlus2, FolderOpen} from 'lucide-react'
 import Button from './Button.tsx'
 
 type LayoutSidebarProps = {
   currentSidebarTreeModeOption?: SidebarTreeModeOption
   onCreateComponent: () => void
+  onCreateComponentAtNode: (node: SidebarTreeNode) => void
   onCreateDocument: () => void
+  onCreateDocumentAtNode: (node: SidebarTreeNode) => void
   sidebarTreeApi: tree.Api
-  sidebarTreeCountLabel: string
   sidebarTreeMode: SidebarTreeMode
   sidebarTreeModeOptions: SidebarTreeModeOption[]
   sidebarTreeNodes: SidebarTreeNode[]
@@ -25,9 +26,10 @@ type LayoutSidebarProps = {
 export default function LayoutSidebar({
   currentSidebarTreeModeOption,
   onCreateComponent,
+  onCreateComponentAtNode,
   onCreateDocument,
+  onCreateDocumentAtNode,
   sidebarTreeApi,
-  sidebarTreeCountLabel,
   sidebarTreeMode,
   sidebarTreeModeOptions,
   sidebarTreeNodes,
@@ -35,7 +37,6 @@ export default function LayoutSidebar({
   t,
 }: LayoutSidebarProps) {
   const SidebarTreeIcon = sidebarTreeMode === 'documents' ? FolderOpen : Component
-  const SidebarTreeMetaIcon = sidebarTreeMode === 'documents' ? FileText : Component
 
   return (
     <aside className={classes.sidebar}>
@@ -46,22 +47,11 @@ export default function LayoutSidebar({
             <h1 className={classes.sidebarTitle}>{t('appTitle')}</h1>
           </div>
         </div>
-        <Button onClick={sidebarTreeMode === 'documents' ? onCreateDocument : onCreateComponent}>
-          {sidebarTreeMode === 'documents' ? (
-            <FilePlus2 aria-hidden="true" />
-          ) : (
-            <Component aria-hidden="true" />
-          )}
-          <span>{sidebarTreeMode === 'documents' ? t('newEntry') : t('newComponent')}</span>
-        </Button>
       </div>
       <div className={classes.sidebarBody}>
         <section {...sidebarTreeApi.getRootProps()} className={classes.sidebarSection}>
           <div className={classes.sidebarSectionHeader}>
-            <div
-              {...sidebarTreeSelectApi.getRootProps()}
-              className={classes.sidebarSectionTitleSelectRoot}
-            >
+            <div {...sidebarTreeSelectApi.getRootProps()} className={classes.sidebarSectionTitleSelectRoot}>
               <label {...sidebarTreeSelectApi.getLabelProps()} className={classes.visuallyHidden}>
                 {t('sidebarTreeLabel')}
               </label>
@@ -73,9 +63,7 @@ export default function LayoutSidebar({
                 >
                   <span className={classes.sidebarSectionTitle}>
                     <SidebarTreeIcon className={classes.inlineIcon} aria-hidden="true" />
-                    <span {...sidebarTreeSelectApi.getValueTextProps()}>
-                      {currentSidebarTreeModeOption?.label}
-                    </span>
+                    <span {...sidebarTreeSelectApi.getValueTextProps()}>{currentSidebarTreeModeOption?.label}</span>
                   </span>
                   <span
                     {...sidebarTreeSelectApi.getIndicatorProps()}
@@ -93,10 +81,7 @@ export default function LayoutSidebar({
                 {...sidebarTreeSelectApi.getPositionerProps()}
                 className={classes.sidebarSectionTitleSelectPositioner}
               >
-                <div
-                  {...sidebarTreeSelectApi.getContentProps()}
-                  className={classes.sidebarSectionTitleSelectContent}
-                >
+                <div {...sidebarTreeSelectApi.getContentProps()} className={classes.sidebarSectionTitleSelectContent}>
                   <div {...sidebarTreeSelectApi.getListProps()}>
                     {sidebarTreeModeOptions.map((item) => {
                       const itemState = sidebarTreeSelectApi.getItemState({ item })
@@ -108,16 +93,13 @@ export default function LayoutSidebar({
                           {...sidebarTreeSelectApi.getItemProps({ item })}
                           className={clsx(
                             classes.sidebarSectionTitleSelectItem,
-                            itemState.highlighted &&
-                              classes.sidebarSectionTitleSelectItemHighlighted,
+                            itemState.highlighted && classes.sidebarSectionTitleSelectItemHighlighted,
                             itemState.selected && classes.sidebarSectionTitleSelectItemSelected,
                           )}
                         >
                           <span className={classes.sidebarSectionTitleSelectItemLabel}>
                             <ItemIcon className={classes.inlineIcon} aria-hidden="true" />
-                            <span {...sidebarTreeSelectApi.getItemTextProps({ item })}>
-                              {item.label}
-                            </span>
+                            <span {...sidebarTreeSelectApi.getItemTextProps({ item })}>{item.label}</span>
                           </span>
                           <span
                             {...sidebarTreeSelectApi.getItemIndicatorProps({ item })}
@@ -132,18 +114,23 @@ export default function LayoutSidebar({
                 </div>
               </div>
             </div>
-            <span className={classes.sidebarSectionMeta}>
-              <SidebarTreeMetaIcon className={classes.inlineIcon} aria-hidden="true" />
-              <span>{sidebarTreeCountLabel}</span>
-            </span>
+            <Button
+              className={classes.sidebarSectionMetaAction}
+              onClick={sidebarTreeMode === 'documents' ? onCreateDocument : onCreateComponent}
+            >
+              {sidebarTreeMode === 'documents' ? <FilePlus2 aria-hidden="true" /> : <Component aria-hidden="true" />}
+              <span>{sidebarTreeMode === 'documents' ? t('newEntry') : t('newComponent')}</span>
+            </Button>
           </div>
           <div {...sidebarTreeApi.getTreeProps()} className={classes.documentTree}>
             {sidebarTreeNodes.map((node, index) => (
               <SidebarTreeNodeView
                 key={node.value}
                 api={sidebarTreeApi}
+                createLabel={sidebarTreeMode === 'documents' ? t('newEntry') : t('newComponent')}
                 indexPath={[index]}
                 node={node}
+                onCreate={sidebarTreeMode === 'documents' ? onCreateDocumentAtNode : onCreateComponentAtNode}
               />
             ))}
           </div>

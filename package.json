@@ -18,7 +18,7 @@
     "@zag-js/select": "^1.41.2",
     "@zag-js/tree-view": "^1.41.2",
     "clsx": "^2.1.1",
-    "escape-html": "^1.0.3",
+    "github-markdown-css": "^5.9.0",
     "i18next": "^26.3.2",
     "lucide-react": "^1.21.0",
     "modern-normalize": "^3.0.1",
@@ -32,7 +32,6 @@
   "devDependencies": {
     "@babel/core": "^8.0.1",
     "@eslint/js": "^10.0.1",
-    "@types/escape-html": "^1.0.4",
     "@types/node": "^26.0.1",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",

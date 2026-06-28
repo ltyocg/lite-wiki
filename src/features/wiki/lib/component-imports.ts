@@ -195,7 +195,7 @@ function resolveLocalComponentRelativePath(fromFilePath: string, specifier: stri
 
 function parseImportStatement(source: string, statementStart: number): StaticImportStatement | null {
   if (!hasTokenBoundary(source, statementStart, 'import')) return null
-  let cursor = skipStatementSpacing(source, statementStart + 'import'.length)
+  const cursor = skipStatementSpacing(source, statementStart + 'import'.length)
   if (source[cursor] === '(' || source[cursor] === '.') return null
   if (source[cursor] === "'" || source[cursor] === '"') return readModuleSpecifier(source, cursor)
   return readFromModuleSpecifier(source, cursor)
@@ -204,7 +204,7 @@ function parseImportStatement(source: string, statementStart: number): StaticImp
 function parseExportFromStatement(source: string, statementStart: number): StaticImportStatement | null {
   if (!hasTokenBoundary(source, statementStart, 'export')) return null
 
-  let cursor = skipStatementSpacing(source, statementStart + 'export'.length)
+  const cursor = skipStatementSpacing(source, statementStart + 'export'.length)
   return readFromModuleSpecifier(source, cursor)
 }
 

@@ -145,7 +145,7 @@ export default function LayoutWorkspace({
                         </span>
                       ) : null}
                     </div>
-                    <div className={classes.pageHeroActions}>
+                    <div className={clsx(classes.pageHeroActions, classes.pageHeroActionsEditing)}>
                       <Button className={classes.ghostButton} onClick={onCancelEditing}>
                         <X aria-hidden="true" />
                         <span>{t('cancel')}</span>

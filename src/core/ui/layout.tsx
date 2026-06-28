@@ -10,7 +10,9 @@ import {
   createDraftComponentPath,
   createNewEditorState,
   createNextComponentFileName,
+  createNextComponentFilePathInDirectory,
   createNextDocumentName,
+  createNextDocumentNameInParent,
   createPageSnapshotSignature,
   findEntityByPath,
   getDraftComponentPath,
@@ -339,13 +341,15 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     userStyles,
   ])
 
-  const createDocument = (options?: { id?: string; title?: string }) => {
+  const createDocument = (options?: { id?: string; parent?: LiteWikiDocumentPath | null; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    const id = options?.id ?? createNextDocumentName(documents, t)
+    const parent = options?.parent ?? null
+    const id = options?.id ?? createNextDocumentNameInParent(documents, t, parent)
     const nextEditorState = createNewEditorState({
       id,
       kind: 'document',
+      parent,
       title: options?.title,
       t,
     })
@@ -356,11 +360,13 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
   }
 
-  const createComponent = () => {
+  const createComponent = (options?: { directory?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
     const nextEditorState = createNewEditorState({
-      id: createNextComponentFileName(userComponents, t),
+      id: options?.directory
+        ? createNextComponentFilePathInDirectory(userComponents, t, options.directory)
+        : createNextComponentFileName(userComponents, t),
       kind: 'component',
       t,
     })
@@ -395,6 +401,18 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         title: missingDocumentReference.path,
       })
     }
+  }
+
+  const createDocumentAtNode = (node: SidebarTreeNode) => {
+    createDocument({
+      parent: node.value as LiteWikiDocumentPath,
+    })
+  }
+
+  const createComponentAtNode = (node: SidebarTreeNode) => {
+    createComponent({
+      directory: getComponentCreateDirectory(node),
+    })
   }
 
   const handleOpenDocumentEvent = useEffectEvent((event: Event) => {
@@ -442,7 +460,13 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
 
       let nextPath: LiteWikiDocumentPath
       try {
-        nextPath = createDocumentPath(normalizedTitle)
+        const resolvedTitle =
+          editorState.parent &&
+          normalizedTitle !== editorState.parent &&
+          !normalizedTitle.startsWith(`${editorState.parent}/`)
+            ? `${editorState.parent}/${normalizedTitle}`
+            : normalizedTitle
+        nextPath = createDocumentPath(resolvedTitle)
       } catch (error) {
         window.alert(error instanceof Error ? error.message : String(error))
         return
@@ -462,7 +486,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         path: nextPath,
         source: editorState.source,
         ...(activeEntity?.system ? { system: true } : {}),
-        title: nextPath,
+        title: normalizedTitle,
         updatedAt: now,
       }
       const nextDocuments = replaceDocumentWithPathUpdate(
@@ -828,12 +852,6 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
   ) as SidebarTreeNode[]
   const sidebarTreeApi = sidebarTreeMode === 'documents' ? documentTreeApi : componentTreeApi
   const sidebarTreeNodes = sidebarTreeMode === 'documents' ? documentTreeNodes : componentTreeNodes
-  const sidebarTreeCountLabel =
-    sidebarTreeMode === 'documents'
-      ? t('documentCount', { count: sidebarDocuments.length })
-      : t('componentFileTreeCount', {
-          count: sidebarUserComponents.length + sidebarUserStyles.length,
-        })
   const editorPlaceholder = getEditorPlaceholder(t, editorState.contentType)
   const previewPlaceholder =
     editorState.contentType === 'text/jsx' ? t('componentPreviewPlaceholderJsx') : t('componentPreviewPlaceholderTsx')
@@ -843,9 +861,10 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       <LayoutSidebar
         currentSidebarTreeModeOption={currentSidebarTreeModeOption}
         onCreateComponent={createComponent}
+        onCreateComponentAtNode={createComponentAtNode}
         onCreateDocument={() => createDocument()}
+        onCreateDocumentAtNode={createDocumentAtNode}
         sidebarTreeApi={sidebarTreeApi}
-        sidebarTreeCountLabel={sidebarTreeCountLabel}
         sidebarTreeMode={sidebarTreeMode}
         sidebarTreeModeOptions={sidebarTreeModeOptions}
         sidebarTreeNodes={sidebarTreeNodes}
@@ -893,4 +912,26 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       />
     </main>
   )
+}
+
+function getComponentCreateDirectory(node: SidebarTreeNode): string {
+  if (node.value.startsWith('__component_dir__:')) {
+    return node.value.slice('__component_dir__:'.length)
+  }
+
+  if (node.value.startsWith('@:/')) {
+    return getRelativeDirectory(node.value.slice(3))
+  }
+
+  if (node.value.startsWith('$:/local/components/')) {
+    return getRelativeDirectory(node.value.slice('$:/local/components/'.length))
+  }
+
+  return ''
+}
+
+function getRelativeDirectory(relativePath: string): string {
+  const pathSegments = relativePath.split('/').filter(Boolean)
+  pathSegments.pop()
+  return pathSegments.join('/')
 }

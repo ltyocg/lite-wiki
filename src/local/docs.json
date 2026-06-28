@@ -7,7 +7,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在用文档绝对路径作为文档引用路径，`$:/core/` 表示内置运行时目录，`@:/...` 指向 `$:/local/components/` 下的用户组件。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 当前约束\n\n- Markdown 文档链接统一写文档绝对路径\n- 用户组件推荐通过 `@:/...` 导入\n- `$:/var/` 是统一的可变文件区\n"
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在用文档绝对路径作为文档引用路径，`$:/core/` 表示内置运行时目录，`@:/...` 指向 `$:/local/components/` 下的用户组件。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](系统首页/写作说明/GFM 测试页)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 当前约束\n\n- Markdown 文档链接统一写文档绝对路径\n- 用户组件推荐通过 `@:/...` 导入\n- `$:/var/` 是统一的可变文件区\n"
     },
     {
       "title": "写作说明",
@@ -16,7 +16,16 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 写作说明\n\nLiteWiki 当前使用文档绝对路径作为文档引用路径，因此文档名称需要稳定且唯一，且不能以 `$` 或 `@` 开头。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](系统首页/写作说明)` 这类绝对路径建立内部文档链接\n- 使用 `import Callout from '@:/Callout.tsx'` 这类方式导入 `$:/local/components/` 下的本地组件\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 MDX 示例](系统首页/写作说明/MDX 示例)\n- [查看运行时说明](系统首页/运行时说明)\n"
+      "source": "# 写作说明\n\nLiteWiki 当前使用文档绝对路径作为文档引用路径，因此文档名称需要稳定且唯一，且不能以 `$` 或 `@` 开头。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](系统首页/写作说明)` 这类绝对路径建立内部文档链接\n- 使用 `import Callout from '@:/Callout.tsx'` 这类方式导入 `$:/local/components/` 下的本地组件\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 GFM 测试页](系统首页/写作说明/GFM 测试页)\n- [查看 MDX 示例](系统首页/写作说明/MDX 示例)\n- [查看运行时说明](系统首页/运行时说明)\n"
+    },
+    {
+      "title": "GFM 测试页",
+      "contentType": "text/markdown",
+      "parent": "写作说明",
+      "createdAt": "2026-06-28T00:00:00.000Z",
+      "updatedAt": "2026-06-28T00:00:00.000Z",
+      "system": true,
+      "source": "# GFM 测试页\n\n这页用来检查 LiteWiki 当前对 GitHub Flavored Markdown 的实际支持情况。\n\n## 预计支持\n\n### 删除线\n\n这里有一段 ~~已经删除~~ 的文字。\n\n### 任务列表\n\n- [x] 表格渲染\n- [x] 任务列表渲染\n- [ ] GitHub Alerts 是否额外支持\n\n### 表格\n\n| 语法 | 示例 | 预期 |\n| --- | --- | --- |\n| 删除线 | `~~text~~` | 显示删除线 |\n| 脚注 | `[^1]` | 能跳转到文末 |\n| 自动链接 | 直接写 URL | 变成可点击链接 |\n\n### 自动链接\n\n- https://github.com\n- mailto:hello@example.com\n\n### 脚注\n\nLiteWiki 当前的 Markdown 编译链路挂了 GFM 插件。[^gfm]\n\n[^gfm]: 如果脚注标记和这里的说明都正常显示，说明脚注支持已打开。\n\n## 可能不支持或不完全等同 GitHub 页面\n\n### GitHub Alerts\n\n> [!NOTE]\n> 如果这里看起来只是普通引用块，而不是 GitHub 那种带标题的提示框，就说明当前还没有把 Alerts 语法完整做出来。\n\n> [!WARNING]\n> 这一段同样可以顺手检查警告样式是否被特殊处理。\n\n### 提及与 Issue 自动识别\n\n- @octocat\n- #123\n- GH-456\n\n如果这些内容只是普通文本，说明当前没有接 GitHub 站内那层自动链接能力。\n\n## 普通引用块对照\n\n> 这是一个普通 blockquote。\n>\n> 如果它和上面的 Alerts 看起来几乎一样，就能说明 Alerts 还没有单独增强。\n\n## 返回\n\n- [返回写作说明](系统首页/写作说明)\n- [返回首页](系统首页)\n"
     },
     {
       "title": "MDX 示例",

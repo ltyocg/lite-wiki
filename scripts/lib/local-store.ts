@@ -19,9 +19,11 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
   const localDir = path.join(rootDir, 'src', 'local')
   const files: LiteWikiComponent[] = []
   const docsFile = path.join(localDir, 'docs.json')
-  const docsStats = await fs.stat(docsFile)
-  const docsText = await fs.readFile(docsFile, 'utf8')
-  const componentMetadata = await readLocalComponentMetadata(localDir)
+  const [docsStats, docsText, componentMetadata] = await Promise.all([
+    fs.stat(docsFile),
+    fs.readFile(docsFile, 'utf8'),
+    readLocalComponentMetadata(localDir),
+  ])
 
   files.push({
     createdAt: docsStats.birthtime.toISOString(),
@@ -36,39 +38,46 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
     componentsDir,
     new Set(componentContentTypeByExtension.keys()),
   )
-  const cssModuleFiles = (
-    await collectOptionalSourceFiles(componentsDir, new Set(['.css']))
-  ).filter((absolutePath) => absolutePath.endsWith(localCssModuleSuffix))
+  const cssModuleFiles = (await collectOptionalSourceFiles(componentsDir, new Set(['.css']))).filter((absolutePath) =>
+    absolutePath.endsWith(localCssModuleSuffix),
+  )
 
-  for (const absolutePath of componentFiles) {
-    const extension = path.extname(absolutePath)
-    const type = componentContentTypeByExtension.get(extension)
-    if (!type) continue
-    const stats = await fs.stat(absolutePath)
-    const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-    const componentPath = `@:/${relativePath}`
+  const componentEntries = await Promise.all(
+    componentFiles.map(async (absolutePath): Promise<LiteWikiComponent | null> => {
+      const extension = path.extname(absolutePath)
+      const type = componentContentTypeByExtension.get(extension)
+      if (!type) return null
 
-    files.push({
-      createdAt: stats.birthtime.toISOString(),
-      path: `$:/local/components/${relativePath}`,
-      previewSource: componentMetadata.get(componentPath),
-      text: await fs.readFile(absolutePath, 'utf8'),
-      type,
-      updatedAt: stats.mtime.toISOString(),
-    })
-  }
+      const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
+      const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
+      const componentPath = `@:/${relativePath}`
 
-  for (const absolutePath of cssModuleFiles) {
-    const stats = await fs.stat(absolutePath)
+      return {
+        createdAt: stats.birthtime.toISOString(),
+        path: `$:/local/components/${relativePath}`,
+        previewSource: componentMetadata.get(componentPath),
+        text,
+        type,
+        updatedAt: stats.mtime.toISOString(),
+      } satisfies LiteWikiComponent
+    }),
+  )
+  const cssModuleEntries = await Promise.all(
+    cssModuleFiles.map(async (absolutePath) => {
+      const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
 
-    files.push({
-      createdAt: stats.birthtime.toISOString(),
-      path: `$:/local/components/${normalizePath(path.relative(componentsDir, absolutePath))}`,
-      text: await fs.readFile(absolutePath, 'utf8'),
-      type: 'text/css',
-      updatedAt: stats.mtime.toISOString(),
-    })
-  }
+      return {
+        createdAt: stats.birthtime.toISOString(),
+        path: `$:/local/components/${normalizePath(path.relative(componentsDir, absolutePath))}`,
+        text,
+        type: 'text/css',
+        updatedAt: stats.mtime.toISOString(),
+      } satisfies LiteWikiComponent
+    }),
+  )
+
+  files.push(...componentEntries.filter((entry): entry is LiteWikiComponent => entry !== null))
+  files.push(...cssModuleEntries)
 
   return files.sort((left, right) => left.path.localeCompare(right.path))
 }
@@ -86,8 +95,7 @@ async function readLocalComponentMetadata(localDir: string): Promise<Map<string,
     if (!record || typeof record !== 'object') continue
     const candidate = record as LocalComponentMetadataRecord
     const componentPath = normalizeLocalComponentMetadataPath(candidate.path)
-    const previewSource =
-      typeof candidate.previewSource === 'string' ? candidate.previewSource : null
+    const previewSource = typeof candidate.previewSource === 'string' ? candidate.previewSource : null
     if (!componentPath || previewSource === null) continue
     previewSourceByPath.set(componentPath, previewSource)
   }
@@ -95,23 +103,13 @@ async function readLocalComponentMetadata(localDir: string): Promise<Map<string,
   return previewSourceByPath
 }
 
-async function collectOptionalSourceFiles(
-  directory: string,
-  allowedExtensions: Set<string>,
-): Promise<string[]> {
-  const exists = await fs
-    .stat(directory)
-    .then((stat) => stat.isDirectory())
-    .catch(() => false)
-  if (!exists) return []
+async function collectOptionalSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
+  if (!(await isExistingDirectory(directory))) return []
 
   return collectSourceFiles(directory, allowedExtensions)
 }
 
-async function collectSourceFiles(
-  directory: string,
-  allowedExtensions: Set<string>,
-): Promise<string[]> {
+async function collectSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
   const entries = await fs.readdir(directory, { withFileTypes: true })
   const collected: string[] = []
 
@@ -141,4 +139,11 @@ function normalizeLocalComponentMetadataPath(value: unknown): string | null {
 
 function isComponentPreviewModuleFile(fileName: string): boolean {
   return /\.preview\.(jsx|tsx)$/i.test(fileName)
+}
+
+async function isExistingDirectory(directory: string): Promise<boolean> {
+  return fs
+    .stat(directory)
+    .then((stat) => stat.isDirectory())
+    .catch(() => false)
 }
