@@ -37,7 +37,6 @@ export function parseLocalComponentFilePath(value: string): {
   relativePath: string
 } | null {
   if (!value.startsWith(localComponentPrefix)) return null
-
   const relativePath = value.slice(localComponentPrefix.length)
   try {
     return {
@@ -54,7 +53,6 @@ export function parseLocalStyleFilePath(value: string): {
   relativePath: string
 } | null {
   if (!value.startsWith(localComponentPrefix)) return null
-
   const relativePath = value.slice(localComponentPrefix.length)
   try {
     return {
@@ -71,7 +69,6 @@ export function parseComponentReference(value: string): {
   relativePath: string
 } | null {
   if (!value.startsWith(componentPathPrefix)) return null
-
   const relativePath = value.slice(componentPathPrefix.length)
   try {
     return {
@@ -88,7 +85,6 @@ export function parseDocumentReference(value: string): {
   path: LiteWikiDocumentPath
 } | null {
   if (!value || value.startsWith(componentPathPrefix) || value.startsWith('$:/')) return null
-
   const [pathValue, fragment] = value.split('#', 2)
   try {
     return {
@@ -108,12 +104,10 @@ export function createUniqueDocumentPath(
   const baseName = sanitizeDocumentName(preferredName) || '未命名条目'
   let candidate = baseName
   let index = 2
-
   while (existingPaths.has(candidate)) {
     candidate = `${baseName} ${index}`
     index += 1
   }
-
   return createDocumentPath(candidate)
 }
 
@@ -126,12 +120,10 @@ export function createUniqueComponentPath(
   const baseName = sanitizeComponentFileStem(preferredTitle) || 'Component'
   let candidate = `${baseName}${extension}`
   let index = 2
-
   while (existingPaths.has(createComponentPath(candidate))) {
     candidate = `${baseName}-${index}${extension}`
     index += 1
   }
-
   return createComponentPath(candidate)
 }
 
@@ -148,15 +140,9 @@ function sanitizeDocumentName(value: string): string {
 }
 
 function assertValidDocumentName(value: string) {
-  if (value === '') {
-    throw new Error('文档名称不能为空。')
-  }
-  if (invalidDocumentPrefixPattern.test(value)) {
-    throw new Error(`文档名称不能以 $ 或 @ 开头：${value}`)
-  }
-  if (invalidDocumentCharacterPattern.test(value)) {
-    throw new Error(`文档名称不能包含 # 或换行：${value}`)
-  }
+  if (value === '') throw new Error('文档名称不能为空。')
+  if (invalidDocumentPrefixPattern.test(value)) throw new Error(`文档名称不能以 $ 或 @ 开头：${value}`)
+  if (invalidDocumentCharacterPattern.test(value)) throw new Error(`文档名称不能包含 # 或换行：${value}`)
 }
 
 function normalizeComponentRelativePath(value: string): string {
@@ -164,50 +150,27 @@ function normalizeComponentRelativePath(value: string): string {
 }
 
 function assertValidComponentRelativePath(value: string) {
-  if (value === '') {
-    throw new Error('组件路径不能为空。')
-  }
-  if (invalidComponentSegmentPattern.test(value)) {
-    throw new Error(`无效的组件路径：${value}`)
-  }
-  if (!/\.(jsx|tsx)$/.test(value)) {
-    throw new Error(`组件路径必须以 .jsx 或 .tsx 结尾：${value}`)
-  }
-  if (
-    value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment))
-  ) {
+  if (value === '') throw new Error('组件路径不能为空。')
+  if (invalidComponentSegmentPattern.test(value)) throw new Error(`无效的组件路径：${value}`)
+  if (!/\.(jsx|tsx)$/.test(value)) throw new Error(`组件路径必须以 .jsx 或 .tsx 结尾：${value}`)
+  if (value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment)))
     throw new Error(`无效的组件路径片段：${value}`)
-  }
 }
 
 function assertValidLocalStyleRelativePath(value: string) {
-  if (value === '') {
-    throw new Error('样式路径不能为空。')
-  }
-  if (invalidComponentSegmentPattern.test(value)) {
-    throw new Error(`无效的样式路径：${value}`)
-  }
-  if (!value.endsWith(localStyleSuffix)) {
-    throw new Error(`样式路径必须以 ${localStyleSuffix} 结尾：${value}`)
-  }
-  if (
-    value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment))
-  ) {
+  if (value === '') throw new Error('样式路径不能为空。')
+  if (invalidComponentSegmentPattern.test(value)) throw new Error(`无效的样式路径：${value}`)
+  if (!value.endsWith(localStyleSuffix)) throw new Error(`样式路径必须以 ${localStyleSuffix} 结尾：${value}`)
+  if (value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment)))
     throw new Error(`无效的样式路径片段：${value}`)
-  }
 }
 
 function sanitizeComponentFileStem(value: string): string {
   const compactValue = value.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   if (compactValue === '') return ''
-
   const words = compactValue.split(/\s+/)
-  const asciiWords = words
-    .map((word) => word.replace(/[^A-Za-z0-9]/g, ''))
-    .filter((word) => word !== '')
-
+  const asciiWords = words.map((word) => word.replace(/[^A-Za-z0-9]/g, '')).filter((word) => word !== '')
   if (asciiWords.length === 0) return ''
-
   return asciiWords.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join('')
 }
 

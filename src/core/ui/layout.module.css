@@ -578,24 +578,68 @@
     max-width: 100%;
   }
 
+  .pageTitleInlineGroupWithSuffix {
+    align-items: stretch;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-soft);
+    background: var(--lw-bg);
+    transition:
+      border-color 150ms var(--ease-3),
+      box-shadow 150ms var(--ease-3),
+      background-color 150ms var(--ease-3);
+  }
+
+  .pageTitleInlineGroupWithSuffix:hover {
+    border-color: var(--lw-subtle);
+  }
+
+  .pageTitleInlineGroupWithSuffix:focus-within {
+    border-color: var(--lw-blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lw-blue) 18%, transparent);
+  }
+
   .pageTitleInput {
     display: block;
     flex: 0 1 auto;
-    min-width: 1ch;
+    min-width: 1em;
     max-width: 100%;
-    height: 1lh;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
+    padding: calc(var(--lw-space-2) - 2px) var(--lw-space-3);
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-soft);
     appearance: none;
-    background: transparent;
+    background: var(--lw-bg);
     color: var(--lw-text);
+    caret-color: var(--lw-text);
     font-family: inherit;
     font-size: clamp(calc(var(--font-size-5) + 0.15rem), 5vw, 2.75rem);
     font-weight: var(--font-weight-7);
     line-height: var(--font-lineheight-1);
     letter-spacing: var(--font-letterspacing-0);
     field-sizing: content;
+    transition:
+      border-color 150ms var(--ease-3),
+      box-shadow 150ms var(--ease-3),
+      background-color 150ms var(--ease-3);
+  }
+
+  .pageTitleInputWithSuffix {
+    min-width: 1em;
+    padding-inline-end: var(--lw-space-2);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pageTitleInput:hover {
+    border-color: var(--lw-subtle);
+  }
+
+  .pageTitleInput:focus {
+    outline: none;
+    border-color: var(--lw-blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lw-blue) 18%, transparent);
   }
 
   .pageTitleSuffix {
@@ -608,6 +652,12 @@
     line-height: var(--font-lineheight-1);
     letter-spacing: var(--font-letterspacing-0);
     white-space: nowrap;
+  }
+
+  .pageTitleSuffixWithField {
+    padding: 0 var(--lw-space-3) 0 0;
+    border-left: 1px solid var(--lw-border);
+    background: var(--lw-bg-muted);
   }
 
   .pageTitleInput::placeholder {

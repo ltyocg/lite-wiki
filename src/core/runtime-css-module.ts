@@ -9,59 +9,56 @@ type CompiledLocalCssModule = {
 
 export function createLocalCssModuleSource(cssText: string, modulePath: string): string {
   const compiled = compileLocalCssModule(cssText, modulePath)
+  return `const registry = globalThis[Symbol.for(${JSON.stringify(localCssModuleRegistryKeyDescription)})] ??= new Map()
+const modulePath = ${JSON.stringify(modulePath)}
+const cssText = ${JSON.stringify(compiled.cssText)}
+const classes = ${JSON.stringify(compiled.classes)}
+let record = registry.get(modulePath)
+if (!record || record.cssText !== cssText) {
+  applyLiteWikiLocalCssModule(modulePath, cssText)
+  record = { classes, cssText }
+  registry.set(modulePath, record)
+}
+export default record.classes
 
-  return [
-    `const registry = globalThis[Symbol.for(${JSON.stringify(localCssModuleRegistryKeyDescription)})] ??= new Map();`,
-    `const modulePath = ${JSON.stringify(modulePath)};`,
-    `const cssText = ${JSON.stringify(compiled.cssText)};`,
-    `const classes = ${JSON.stringify(compiled.classes)};`,
-    'let record = registry.get(modulePath);',
-    'if (!record || record.cssText !== cssText) {',
-    '  applyLiteWikiLocalCssModule(modulePath, cssText);',
-    '  record = { classes, cssText };',
-    '  registry.set(modulePath, record);',
-    '}',
-    'export default record.classes;',
-    '',
-    'function applyLiteWikiLocalCssModule(modulePath, cssText) {',
-    '  if (supportsConstructableStylesheets()) {',
-    `    const sheets = globalThis[Symbol.for(${JSON.stringify(localCssModuleSheetMapKeyDescription)})] ??= new Map();`,
-    '    let stylesheet = sheets.get(modulePath);',
-    '    if (!(stylesheet instanceof CSSStyleSheet)) {',
-    '      stylesheet = new CSSStyleSheet();',
-    '      sheets.set(modulePath, stylesheet);',
-    '    }',
-    '    stylesheet.replaceSync(cssText);',
-    '    if (!document.adoptedStyleSheets.includes(stylesheet)) {',
-    '      document.adoptedStyleSheets = [...document.adoptedStyleSheets, stylesheet];',
-    '    }',
-    '    return;',
-    '  }',
-    '  let styleElement = null;',
-    `  for (const candidate of document.querySelectorAll('style[${localCssModuleStyleAttribute}]')) {`,
-    `    if (candidate.getAttribute(${JSON.stringify(localCssModuleStyleAttribute)}) === modulePath) {`,
-    '      styleElement = candidate;',
-    '      break;',
-    '    }',
-    '  }',
-    '  if (!(styleElement instanceof HTMLStyleElement)) {',
-    '    styleElement = document.createElement("style");',
-    `    styleElement.setAttribute(${JSON.stringify(localCssModuleStyleAttribute)}, modulePath);`,
-    '    document.head.append(styleElement);',
-    '  }',
-    '  if (styleElement.textContent !== cssText) {',
-    '    styleElement.textContent = cssText;',
-    '  }',
-    '}',
-    '',
-    'function supportsConstructableStylesheets() {',
-    '  return (',
-    '    typeof CSSStyleSheet !== "undefined" &&',
-    '    "replaceSync" in CSSStyleSheet.prototype &&',
-    '    Array.isArray(document.adoptedStyleSheets)',
-    '  );',
-    '}',
-  ].join('\n')
+function applyLiteWikiLocalCssModule(modulePath, cssText) {
+  if (supportsConstructableStylesheets()) {
+    const sheets = globalThis[Symbol.for(${JSON.stringify(localCssModuleSheetMapKeyDescription)})] ??= new Map()
+    let stylesheet = sheets.get(modulePath)
+    if (!(stylesheet instanceof CSSStyleSheet)) {
+      stylesheet = new CSSStyleSheet()
+      sheets.set(modulePath, stylesheet)
+    }
+    stylesheet.replaceSync(cssText)
+    if (!document.adoptedStyleSheets.includes(stylesheet)) {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, stylesheet]
+    }
+    return
+  }
+  let styleElement = null
+  for (const candidate of document.querySelectorAll('style[${localCssModuleStyleAttribute}]')) {
+    if (candidate.getAttribute(${JSON.stringify(localCssModuleStyleAttribute)}) === modulePath) {
+      styleElement = candidate
+      break
+    }
+  }
+  if (!(styleElement instanceof HTMLStyleElement)) {
+    styleElement = document.createElement("style")
+    styleElement.setAttribute(${JSON.stringify(localCssModuleStyleAttribute)}, modulePath)
+    document.head.append(styleElement)
+  }
+  if (styleElement.textContent !== cssText) {
+    styleElement.textContent = cssText
+  }
+}
+
+function supportsConstructableStylesheets() {
+  return (
+    typeof CSSStyleSheet !== "undefined" &&
+    "replaceSync" in CSSStyleSheet.prototype &&
+    Array.isArray(document.adoptedStyleSheets)
+  )
+}`
 }
 
 function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
@@ -74,11 +71,7 @@ function compileLocalCssModule(source: string, modulePath: string): CompiledLoca
   }
 }
 
-function transformCssBlocks(
-  source: string,
-  modulePath: string,
-  scopedClassNames: Map<string, string>,
-): string {
+function transformCssBlocks(source: string, modulePath: string, scopedClassNames: Map<string, string>): string {
   let cursor = 0
   let segmentStart = 0
   let result = ''
@@ -149,10 +142,7 @@ function transformSelectorPrelude(
       continue
     }
     if (selectorText.startsWith(':global(', cursor)) {
-      const globalEnd = findMatchingParenthesis(
-        selectorText,
-        cursor + ':global'.length,
-      )
+      const globalEnd = findMatchingParenthesis(selectorText, cursor + ':global'.length)
       if (globalEnd === -1) {
         result += selectorText.slice(cursor)
         break
@@ -194,17 +184,11 @@ function isAtRulePrelude(prelude: string): boolean {
   return prelude.trimStart().startsWith('@')
 }
 
-function getScopedClassName(
-  localName: string,
-  modulePath: string,
-  scopedClassNames: Map<string, string>,
-): string {
+function getScopedClassName(localName: string, modulePath: string, scopedClassNames: Map<string, string>): string {
   const existingClassName = scopedClassNames.get(localName)
   if (existingClassName) return existingClassName
 
-  const nextClassName = `lw_${sanitizeClassName(localName)}_${hashString(
-    `${modulePath}:${localName}`,
-  )}`
+  const nextClassName = `lw_${sanitizeClassName(localName)}_${hashString(`${modulePath}:${localName}`)}`
   scopedClassNames.set(localName, nextClassName)
   return nextClassName
 }

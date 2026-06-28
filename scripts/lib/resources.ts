@@ -156,18 +156,16 @@ async function createCssModuleResourceModule(
   )
   const importLines = [...dependencyAliases.values()].map(
     (dependency) =>
-      `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)};`,
+      `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)}`,
   )
+  const importBlock = importLines.length > 0 ? `${importLines.join('\n')}\n` : ''
   return {
-    code: [
-      ...importLines,
-      'const map = globalThis[Symbol.for("lite-wiki.cssModule")] ??= new Map();',
-      'const stylesheet = new CSSStyleSheet();',
-      `stylesheet.replaceSync(${JSON.stringify(Buffer.from(result.code).toString('utf8'))});`,
-      `map.set(${JSON.stringify(pathMapper(relativePath))}, stylesheet);`,
-      'document.adoptedStyleSheets = [...map.values()];',
-      `export default ${createCssModuleClassesSource(result.exports ?? {}, dependencyAliases)};`,
-    ].join('\n'),
+    code: `${importBlock}const map = globalThis[Symbol.for("lite-wiki.cssModule")] ??= new Map()
+const stylesheet = new CSSStyleSheet()
+stylesheet.replaceSync(${JSON.stringify(Buffer.from(result.code).toString('utf8'))})
+map.set(${JSON.stringify(pathMapper(relativePath))}, stylesheet)
+document.adoptedStyleSheets = [...map.values()]
+export default ${createCssModuleClassesSource(result.exports ?? {}, dependencyAliases)}`,
     externalSpecifiers: [...dependencyAliases.values()].map(
       (dependency) => dependency.virtualSpecifier,
     ),

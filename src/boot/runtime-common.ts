@@ -49,8 +49,8 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
     },
     openDocument(path) {
       window.dispatchEvent(
-        new CustomEvent<{path: string}>(openDocumentEventName, {
-          detail: {path},
+        new CustomEvent<{ path: string }>(openDocumentEventName, {
+          detail: { path },
         }),
       )
     },

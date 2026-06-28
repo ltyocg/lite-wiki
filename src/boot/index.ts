@@ -30,14 +30,8 @@ const runtimePackageSpecifier = '#lite-wiki/runtime'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 const writableVarPrefix = '$:/var/'
 
-const componentsStoreSelector = createScriptSelector(
-  'lite-wiki:components-store',
-  'application/json',
-)
-const dependenciesStoreSelector = createScriptSelector(
-  'lite-wiki:dependencies-store',
-  'application/json',
-)
+const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')
+const dependenciesStoreSelector = createScriptSelector('lite-wiki:dependencies-store', 'application/json')
 const bootstrapScriptSelector = createScriptSelector('lite-wiki:bootstrap', 'module')
 
 type LiteWikiDependencyStoreData = {
@@ -61,8 +55,7 @@ function resetHtml() {
     }
   }
   const bootstrapScriptElement = document.body.querySelector(bootstrapScriptSelector)
-  if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '')
-    return
+  if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '') return
   let nextSibling = bootstrapScriptElement.nextSibling
   while (nextSibling) {
     const nodeToRemove = nextSibling
@@ -79,9 +72,7 @@ async function bootstrapLiteWiki() {
   const componentStoreElement = document.querySelector(componentsStoreSelector)
   if (!componentStoreElement) throw new Error('未找到 LiteWiki 组件仓库。')
   const dependencyStoreElement = document.querySelector(dependenciesStoreSelector)
-  const componentEntries = JSON.parse(
-    componentStoreElement.textContent ?? '[]',
-  ) as LiteWikiComponent[]
+  const componentEntries = JSON.parse(componentStoreElement.textContent ?? '[]') as LiteWikiComponent[]
   const runtimeComponents = componentEntries.filter((component) => !isRuntimeFile(component.path))
   const runtimeFiles = componentEntries.filter((component) => isRuntimeFile(component.path))
   const dependencyStore = dependencyStoreElement
@@ -96,21 +87,15 @@ async function bootstrapLiteWiki() {
 
   for (const component of runtimeComponents)
     if (isImportableComponent(component))
-      componentUrls[component.path] = URL.createObjectURL(
-        new Blob([component.text], { type: component.type }),
-      )
+      componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], { type: component.type }))
 
   for (const module of dependencyStore.modules ?? [])
     if (isImportableComponent(module))
-      dependencyUrls[module.path] = URL.createObjectURL(
-        new Blob([module.text], { type: module.type }),
-      )
+      dependencyUrls[module.path] = URL.createObjectURL(new Blob([module.text], { type: module.type }))
 
-  for (const [componentPath, componentUrl] of Object.entries(componentUrls))
-    imports[componentPath] = componentUrl
+  for (const [componentPath, componentUrl] of Object.entries(componentUrls)) imports[componentPath] = componentUrl
 
-  for (const [dependencyPath, dependencyUrl] of Object.entries(dependencyUrls))
-    imports[dependencyPath] = dependencyUrl
+  for (const [dependencyPath, dependencyUrl] of Object.entries(dependencyUrls)) imports[dependencyPath] = dependencyUrl
 
   const runtimeModuleUrl = dependencyUrls[runtimeModulePath]
   if (!runtimeModuleUrl) {
@@ -137,10 +122,7 @@ async function bootstrapLiteWiki() {
   main(componentUrls)
 }
 
-function createRuntimeState(
-  components: LiteWikiComponent[],
-  files: LiteWikiFile[],
-): LiteWikiRuntimeState {
+function createRuntimeState(components: LiteWikiComponent[], files: LiteWikiFile[]): LiteWikiRuntimeState {
   const fileMap = new Map(files.map((file) => [file.path, file] as const))
   const listenersByPath = new Map<string, Set<() => void>>()
   const fileListeners = new Set<() => void>()
@@ -202,8 +184,7 @@ function isRuntimeFile(path: string): boolean {
 }
 
 function setRuntimeState(runtimeState: LiteWikiRuntimeState) {
-  ;(globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] =
-    runtimeState
+  ;(globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeStateKeyDescription)] = runtimeState
 }
 
 function isImportableComponent(component: LiteWikiComponent): boolean {

@@ -94,15 +94,11 @@ function rewriteSpecifierForComponentRename(options: {
   originPathBeforeRename?: LiteWikiComponentPath
   specifier: string
 }): string | null {
-  const componentTarget = resolveComponentDependencyPath(
-    options.specifier,
-    options.originPathBeforeRename,
-  )
+  const componentTarget = resolveComponentDependencyPath(options.specifier, options.originPathBeforeRename)
   if (componentTarget) {
     const nextTarget = componentTarget === options.oldPath ? options.newPath : componentTarget
     const shouldRebaseRelativeImport =
-      isRelativeImportSpecifier(options.specifier) &&
-      options.originPathBeforeRename !== options.originPathAfterRename
+      isRelativeImportSpecifier(options.specifier) && options.originPathBeforeRename !== options.originPathAfterRename
 
     if (nextTarget !== componentTarget || shouldRebaseRelativeImport) {
       return rewriteComponentImportSpecifier({
@@ -115,10 +111,7 @@ function rewriteSpecifierForComponentRename(options: {
     return null
   }
 
-  const styleTarget = resolveLocalCssModuleFilePath(
-    options.specifier,
-    options.originPathBeforeRename,
-  )
+  const styleTarget = resolveLocalCssModuleFilePath(options.specifier, options.originPathBeforeRename)
   if (
     styleTarget &&
     isRelativeImportSpecifier(options.specifier) &&

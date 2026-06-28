@@ -16,6 +16,7 @@ type MdxRendererState =
   | { status: 'error'; Content: MdxContentComponent | null; error: MdxErrorDetails }
 
 export function MdxRenderer({
+  documents,
   format = 'mdx',
   source,
   loadingLabel,
@@ -25,6 +26,7 @@ export function MdxRenderer({
   path,
   title,
 }: {
+  documents: Pick<LiteWikiDocument, 'parent' | 'path'>[]
   format?: 'jsx' | 'md' | 'mdx'
   loadingLabel?: string
   openDocument: (path: LiteWikiDocumentPath) => void
@@ -41,10 +43,7 @@ export function MdxRenderer({
     Content: null,
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
-  const components = useMemo(
-    () => createMdxComponents({ openDocument }),
-    [openDocument],
-  )
+  const components = useMemo(() => createMdxComponents({ documents, openDocument }), [documents, openDocument])
   const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
 
   useEffect(() => {
@@ -148,13 +147,7 @@ export function MdxRenderer({
   )
 }
 
-function MdxErrorCard({
-  error,
-  titleOverride,
-}: {
-  error: MdxErrorDetails
-  titleOverride?: string
-}) {
+function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleOverride?: string }) {
   const { t } = useTranslation()
   const meta = [
     error.line
@@ -203,11 +196,7 @@ type MdxPreviewErrorBoundaryProps = {
   resetKeys?: unknown[]
 }
 
-function MdxPreviewErrorBoundary({
-  children,
-  fallbackRender,
-  resetKeys,
-}: MdxPreviewErrorBoundaryProps) {
+function MdxPreviewErrorBoundary({ children, fallbackRender, resetKeys }: MdxPreviewErrorBoundaryProps) {
   const registeredBoundaryRef = useRef<InstanceType<typeof ErrorBoundary> | null>(null)
 
   return (

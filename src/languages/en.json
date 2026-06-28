@@ -18,6 +18,7 @@
     "edit": "Edit",
     "emptyEntry": "This entry is still empty.",
     "confirmDeleteEntry": "Delete \"{{title}}\"?",
+    "emptyDocumentTitle": "Document title cannot be empty.",
     "duplicateDocumentName": "A document with the same name already exists.",
     "duplicateComponentFileName": "A component file with the same name already exists.",
     "confirmDiscardDraft": "Replace the current unsaved draft?",

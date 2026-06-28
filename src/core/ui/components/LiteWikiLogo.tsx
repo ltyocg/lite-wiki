@@ -16,26 +16,12 @@ export default function LiteWikiLogo({ className, title }: { className?: string;
     >
       {title ? <title>{title}</title> : null}
       <defs>
-        <linearGradient
-          id={backgroundGradientId}
-          x1="10"
-          y1="8"
-          x2="54"
-          y2="56"
-          gradientUnits="userSpaceOnUse"
-        >
+        <linearGradient id={backgroundGradientId} x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
           <stop stopColor="#3B82F6" />
           <stop offset="0.54" stopColor="#2563EB" />
           <stop offset="1" stopColor="#0F8B8D" />
         </linearGradient>
-        <linearGradient
-          id={linkGradientId}
-          x1="22"
-          y1="34"
-          x2="42"
-          y2="47"
-          gradientUnits="userSpaceOnUse"
-        >
+        <linearGradient id={linkGradientId} x1="22" y1="34" x2="42" y2="47" gradientUnits="userSpaceOnUse">
           <stop stopColor="#2563EB" />
           <stop offset="1" stopColor="#0F8B8D" />
         </linearGradient>
@@ -45,10 +31,7 @@ export default function LiteWikiLogo({ className, title }: { className?: string;
         d="M22 16.5H38.5L47.5 25.5V45C47.5 48.0376 45.0376 50.5 42 50.5H22C18.9624 50.5 16.5 48.0376 16.5 45V22C16.5 18.9624 18.9624 16.5 22 16.5Z"
         fill="#F8FBFF"
       />
-      <path
-        d="M38.5 16.5V23.5C38.5 25.7091 40.2909 27.5 42.5 27.5H47.5L38.5 16.5Z"
-        fill="#C9DAFF"
-      />
+      <path d="M38.5 16.5V23.5C38.5 25.7091 40.2909 27.5 42.5 27.5H47.5L38.5 16.5Z" fill="#C9DAFF" />
       <path d="M24 29.5H34.5" stroke="#A7C5FF" strokeWidth="2.5" strokeLinecap="round" />
       <path d="M24 34.5H31.5" stroke="#D4E1FF" strokeWidth="2.5" strokeLinecap="round" />
       <path

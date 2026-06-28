@@ -24,20 +24,9 @@ export function collectStaticImportStatements(source: string): StaticImportState
   let cursor = 0
 
   while (cursor < source.length) {
-    if (source[cursor] === "'" || source[cursor] === '"') {
-      cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (source[cursor] === '`') {
-      cursor = skipTemplateString(source, cursor)
-      continue
-    }
-    if (isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
-      continue
-    }
-    if (isBlockCommentStart(source, cursor)) {
-      cursor = skipBlockComment(source, cursor)
+    const nextCursor = skipNonCodeSegment(source, cursor)
+    if (nextCursor !== cursor) {
+      cursor = nextCursor
       continue
     }
     if (hasTokenBoundary(source, cursor, 'import')) {
@@ -73,10 +62,7 @@ export function collectModuleSpecifiers(source: string): string[] {
   return [...specifiers]
 }
 
-export function rewriteModuleSpecifiers(
-  source: string,
-  replacements: Record<string, string>,
-): string {
+export function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
   const matches = collectStaticImportStatements(source)
     .map((statement) => {
       const replacement = replacements[statement.specifier]
@@ -88,22 +74,15 @@ export function rewriteModuleSpecifiers(
           }
         : null
     })
-    .filter(
-      (match): match is { replacement: string; specifierEnd: number; specifierStart: number } =>
-        Boolean(match),
-    )
-
+    .filter((match): match is { replacement: string; specifierEnd: number; specifierStart: number } => Boolean(match))
   if (matches.length === 0) return source
-
   let rewrittenSource = ''
   let cursor = 0
-
   for (const match of matches) {
     rewrittenSource += source.slice(cursor, match.specifierStart)
     rewrittenSource += match.replacement
     cursor = match.specifierEnd
   }
-
   rewrittenSource += source.slice(cursor)
   return rewrittenSource
 }
@@ -113,32 +92,22 @@ export function resolveComponentDependencyPath(
   originPath?: LiteWikiComponentPath,
 ): LiteWikiComponentPath | null {
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
-  if (relativePath) {
+  if (relativePath)
     try {
       return createComponentPath(relativePath)
     } catch {
       return null
     }
-  }
-
-  return (
-    parseComponentReference(specifier)?.path ?? parseLocalComponentFilePath(specifier)?.path ?? null
-  )
+  return parseComponentReference(specifier)?.path ?? parseLocalComponentFilePath(specifier)?.path ?? null
 }
 
 export function resolveLocalCssModuleFilePath(
   specifier: string,
   originPath?: LiteWikiComponentPath,
 ): LiteWikiLocalStylePath | null {
-  if (isAbsoluteLocalCssModuleSpecifier(specifier)) {
-    return parseLocalStyleFilePath(specifier)?.path ?? null
-  }
-
+  if (isAbsoluteLocalCssModuleSpecifier(specifier)) return parseLocalStyleFilePath(specifier)?.path ?? null
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
-  if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) {
-    return null
-  }
-
+  if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) return null
   try {
     return createLocalStylePath(relativePath)
   } catch {
@@ -157,14 +126,9 @@ export function rewriteComponentImportSpecifier(options: {
 }): string {
   if (isRelativeImportSpecifier(options.specifier)) {
     if (!options.originPath) return options.specifier
-
     return createRelativeImportSpecifier(options.originPath.slice(3), options.nextPath.slice(3))
   }
-
-  if (options.specifier.startsWith(localComponentFilePrefix)) {
-    return createLocalComponentFilePath(options.nextPath)
-  }
-
+  if (options.specifier.startsWith(localComponentFilePrefix)) return createLocalComponentFilePath(options.nextPath)
   return options.nextPath
 }
 
@@ -189,22 +153,15 @@ export function createRelativeImportSpecifier(fromFilePath: string, toFilePath: 
   const fromSegments = splitPathSegments(fromFilePath)
   const toSegments = splitPathSegments(toFilePath)
   fromSegments.pop()
-
   let sharedLength = 0
   while (
     sharedLength < fromSegments.length &&
     sharedLength < toSegments.length &&
     fromSegments[sharedLength] === toSegments[sharedLength]
-  ) {
+  )
     sharedLength += 1
-  }
-
-  const relativeSegments = [
-    ...fromSegments.slice(sharedLength).map(() => '..'),
-    ...toSegments.slice(sharedLength),
-  ]
+  const relativeSegments = [...fromSegments.slice(sharedLength).map(() => '..'), ...toSegments.slice(sharedLength)]
   const relativePath = relativeSegments.join('/')
-
   return relativePath.startsWith('.') ? relativePath : `./${relativePath}`
 }
 
@@ -212,14 +169,8 @@ function splitPathSegments(value: string): string[] {
   return value.split('/').filter(Boolean)
 }
 
-function resolveRelativeLocalComponentPath(
-  specifier: string,
-  originPath?: LiteWikiComponentPath,
-): string | null {
-  if (!originPath || !isRelativeImportSpecifier(specifier)) {
-    return null
-  }
-
+function resolveRelativeLocalComponentPath(specifier: string, originPath?: LiteWikiComponentPath): string | null {
+  if (!originPath || !isRelativeImportSpecifier(specifier)) return null
   return resolveLocalComponentRelativePath(originPath.slice(3), specifier)
 }
 
@@ -230,95 +181,31 @@ function isAbsoluteLocalCssModuleSpecifier(specifier: string): boolean {
 function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string): string | null {
   const resolvedSegments = splitPathSegments(fromFilePath)
   resolvedSegments.pop()
-
   for (const segment of specifier.split('/')) {
     if (segment === '' || segment === '.') continue
     if (segment === '..') {
-      if (resolvedSegments.length === 0) {
-        return null
-      }
+      if (resolvedSegments.length === 0) return null
       resolvedSegments.pop()
       continue
     }
     resolvedSegments.push(segment)
   }
-
   return resolvedSegments.join('/')
 }
 
-function parseImportStatement(
-  source: string,
-  statementStart: number,
-): StaticImportStatement | null {
+function parseImportStatement(source: string, statementStart: number): StaticImportStatement | null {
   if (!hasTokenBoundary(source, statementStart, 'import')) return null
-
   let cursor = skipStatementSpacing(source, statementStart + 'import'.length)
   if (source[cursor] === '(' || source[cursor] === '.') return null
-
-  if (source[cursor] === "'" || source[cursor] === '"') {
-    return readModuleSpecifier(source, cursor)
-  }
-
-  while (cursor < source.length) {
-    if (source[cursor] === ';') return null
-    if (source[cursor] === "'" || source[cursor] === '"') {
-      cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (source[cursor] === '`') {
-      cursor = skipTemplateString(source, cursor)
-      continue
-    }
-    if (isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
-      continue
-    }
-    if (isBlockCommentStart(source, cursor)) {
-      cursor = skipBlockComment(source, cursor)
-      continue
-    }
-    if (hasTokenBoundary(source, cursor, 'from')) {
-      return readModuleSpecifier(source, skipStatementSpacing(source, cursor + 'from'.length))
-    }
-    cursor += 1
-  }
-
-  return null
+  if (source[cursor] === "'" || source[cursor] === '"') return readModuleSpecifier(source, cursor)
+  return readFromModuleSpecifier(source, cursor)
 }
 
-function parseExportFromStatement(
-  source: string,
-  statementStart: number,
-): StaticImportStatement | null {
+function parseExportFromStatement(source: string, statementStart: number): StaticImportStatement | null {
   if (!hasTokenBoundary(source, statementStart, 'export')) return null
 
   let cursor = skipStatementSpacing(source, statementStart + 'export'.length)
-
-  while (cursor < source.length) {
-    if (source[cursor] === ';') return null
-    if (source[cursor] === "'" || source[cursor] === '"') {
-      cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (source[cursor] === '`') {
-      cursor = skipTemplateString(source, cursor)
-      continue
-    }
-    if (isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
-      continue
-    }
-    if (isBlockCommentStart(source, cursor)) {
-      cursor = skipBlockComment(source, cursor)
-      continue
-    }
-    if (hasTokenBoundary(source, cursor, 'from')) {
-      return readModuleSpecifier(source, skipStatementSpacing(source, cursor + 'from'.length))
-    }
-    cursor += 1
-  }
-
-  return null
+  return readFromModuleSpecifier(source, cursor)
 }
 
 function readModuleSpecifier(source: string, quoteIndex: number): StaticImportStatement | null {
@@ -381,6 +268,30 @@ function skipStatementSpacing(source: string, index: number): number {
   return cursor
 }
 
+function readFromModuleSpecifier(source: string, start: number): StaticImportStatement | null {
+  let cursor = start
+  while (cursor < source.length) {
+    if (source[cursor] === ';') return null
+    const nextCursor = skipNonCodeSegment(source, cursor)
+    if (nextCursor !== cursor) {
+      cursor = nextCursor
+      continue
+    }
+    if (hasTokenBoundary(source, cursor, 'from'))
+      return readModuleSpecifier(source, skipStatementSpacing(source, cursor + 'from'.length))
+    cursor += 1
+  }
+  return null
+}
+
+function skipNonCodeSegment(source: string, index: number): number {
+  if (source[index] === "'" || source[index] === '"') return skipQuotedString(source, index)
+  if (source[index] === '`') return skipTemplateString(source, index)
+  if (isLineCommentStart(source, index)) return skipLineComment(source, index)
+  if (isBlockCommentStart(source, index)) return skipBlockComment(source, index)
+  return index
+}
+
 function skipQuotedString(source: string, quoteIndex: number): number {
   const quote = source[quoteIndex]
   let cursor = quoteIndex + 1
@@ -425,20 +336,9 @@ function skipTemplateExpression(source: string, expressionStart: number): number
   let depth = 1
 
   while (cursor < source.length && depth > 0) {
-    if (source[cursor] === "'" || source[cursor] === '"') {
-      cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (source[cursor] === '`') {
-      cursor = skipTemplateString(source, cursor)
-      continue
-    }
-    if (isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
-      continue
-    }
-    if (isBlockCommentStart(source, cursor)) {
-      cursor = skipBlockComment(source, cursor)
+    const nextCursor = skipNonCodeSegment(source, cursor)
+    if (nextCursor !== cursor) {
+      cursor = nextCursor
       continue
     }
     if (source[cursor] === '{') {

@@ -184,8 +184,13 @@ function createDependencyEntryModule(request: {
   resolvedPath: string
 }): string {
   const importPath = JSON.stringify(request.resolvedPath)
+  let moduleSource = ''
+  const appendLine = (line: string) => {
+    if (!line) return
+    if (moduleSource) moduleSource += '\n'
+    moduleSource += line
+  }
   if (request.exportMode === 'reexport') {
-    const lines: string[] = []
     const directReexports =
       !request.needsAllExports && !request.needsDefaultExport
         ? collectDirectReexports(request.resolvedPath, request.namedExports)
@@ -199,31 +204,31 @@ function createDependencyEntryModule(request: {
       !request.needsAllExports &&
       !directReexports
     )
-      lines.push(`import ${importPath};`)
-    if (directReexports) {
+      appendLine(`import ${importPath}`)
+    if (directReexports)
       for (const [resolvedPath, specifiers] of directReexports)
-        lines.push(`export { ${specifiers.join(', ')} } from ${JSON.stringify(resolvedPath)};`)
-    } else if (reexports.length > 0)
-      lines.push(`export { ${reexports.join(', ')} } from ${importPath};`)
-    if (request.needsAllExports) lines.push(`export * from ${importPath};`)
-    return lines.join('\n')
+        appendLine(`export { ${specifiers.join(', ')} } from ${JSON.stringify(resolvedPath)}`)
+    else if (reexports.length > 0)
+      appendLine(`export { ${reexports.join(', ')} } from ${importPath}`)
+    if (request.needsAllExports) appendLine(`export * from ${importPath}`)
+    return moduleSource
   }
-  const lines = [
-    `import * as dependencyNamespace from ${importPath};`,
-    `const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespace, "default")`,
-    `  ? Reflect.get(dependencyNamespace, "default")`,
-    `  : dependencyNamespace;`,
-  ]
-  if (request.needsDefaultExport) lines.push(`export default dependencyModule;`)
+
+  moduleSource = `import * as dependencyNamespace from ${importPath}
+const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespace, "default")
+  ? Reflect.get(dependencyNamespace, "default")
+  : dependencyNamespace`
+
+  if (request.needsDefaultExport) appendLine('export default dependencyModule')
   for (const exportName of request.needsAllExports
     ? Object.keys(require(request.resolvedPath) as Record<string, unknown>).filter(isSafeExportName)
     : request.namedExports) {
-    if (!isSafeExportName(exportName)) continue
-    lines.push(
-      `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace ? dependencyNamespace.${exportName} : dependencyModule.${exportName};`,
-    )
+    if (isSafeExportName(exportName))
+      appendLine(
+        `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace ? dependencyNamespace.${exportName} : dependencyModule.${exportName}`,
+      )
   }
-  return lines.join('\n')
+  return moduleSource
 }
 
 function isSafeExportName(name: string): boolean {

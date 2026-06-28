@@ -29,10 +29,7 @@ export function downloadLiteWikiHtml(options: {
   URL.revokeObjectURL(downloadUrl)
 }
 
-function buildSavedHtmlDocument(
-  componentEntries: ReturnType<typeof readComponentStoreEntries>,
-  title: string,
-) {
+function buildSavedHtmlDocument(componentEntries: ReturnType<typeof readComponentStoreEntries>, title: string) {
   const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
 
   pruneRuntimeNodes(nextDocumentElement)
@@ -64,9 +61,7 @@ function pruneRuntimeNodes(documentElement: HTMLHtmlElement) {
     }
   }
 
-  const bootstrapScriptElement = documentElement.querySelector(
-    createScriptSelector(bootstrapScriptClassName, 'module'),
-  )
+  const bootstrapScriptElement = documentElement.querySelector(createScriptSelector(bootstrapScriptClassName, 'module'))
   if (!(bootstrapScriptElement instanceof HTMLScriptElement)) return
 
   let nextSibling = bootstrapScriptElement.nextSibling

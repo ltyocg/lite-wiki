@@ -6,9 +6,10 @@ import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} 
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
 import {getLoadingLabel} from '../lib/wiki-content.ts'
-import type {LiteWikiEntity, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../types.ts'
+import type {LiteWikiDocument, LiteWikiEntity, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../types.ts'
 
 type DocumentRendererProps = {
+  documents: LiteWikiDocument[]
   entity: LiteWikiEntity
   loadingLabel?: string
   onComponentPreviewRequirementChange?: (required: boolean | null) => void
@@ -38,6 +39,7 @@ type ComponentRendererState =
     }
 
 export function DocumentRenderer({
+  documents,
   entity,
   loadingLabel,
   onComponentPreviewRequirementChange,
@@ -54,6 +56,7 @@ export function DocumentRenderer({
     <div>
       {entity.kind === 'document' ? (
         <MdxRenderer
+          documents={documents}
           format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
           loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
           openDocument={openDocument}
@@ -78,11 +81,7 @@ export function DocumentRenderer({
   )
 }
 
-function StyleRenderer({
-  entity,
-}: {
-  entity: Extract<LiteWikiEntity, { kind: 'style' }>
-}) {
+function StyleRenderer({ entity }: { entity: Extract<LiteWikiEntity, { kind: 'style' }> }) {
   return <pre>{entity.source}</pre>
 }
 
@@ -223,14 +222,9 @@ function ComponentRenderer({
 
 function ComponentPreviewHintCard({ notice }: { notice: Exclude<ComponentPreviewNotice, null> }) {
   const { t } = useTranslation()
-  const title =
-    notice.reason === 'invalid'
-      ? t('componentPreviewInvalidTitle')
-      : t('componentPreviewMissingTitle')
+  const title = notice.reason === 'invalid' ? t('componentPreviewInvalidTitle') : t('componentPreviewMissingTitle')
   const message =
-    notice.reason === 'invalid'
-      ? t('componentPreviewInvalidMessage')
-      : t('componentPreviewMissingMessage')
+    notice.reason === 'invalid' ? t('componentPreviewInvalidMessage') : t('componentPreviewMissingMessage')
 
   return (
     <div>

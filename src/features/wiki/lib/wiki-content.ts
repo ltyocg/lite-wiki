@@ -15,9 +15,7 @@ export const COMPONENT_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserComponen
   { value: 'text/tsx' },
 ]
 
-export const STYLE_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserStyleContentType }> = [
-  { value: 'text/css' },
-]
+export const STYLE_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserStyleContentType }> = [{ value: 'text/css' }]
 
 export function normalizeDocumentContentType(value: unknown): LiteWikiDocumentContentType {
   return DOCUMENT_CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
@@ -31,15 +29,11 @@ export function normalizeComponentContentType(value: unknown): LiteWikiUserCompo
     : DEFAULT_COMPONENT_CONTENT_TYPE
 }
 
-export function getComponentContentTypeExtension(
-  contentType: LiteWikiUserComponentContentType,
-): '.jsx' | '.tsx' {
+export function getComponentContentTypeExtension(contentType: LiteWikiUserComponentContentType): '.jsx' | '.tsx' {
   return contentType === 'text/jsx' ? '.jsx' : '.tsx'
 }
 
-export function getComponentContentTypeFromExtension(
-  extension: '.jsx' | '.tsx',
-): LiteWikiUserComponentContentType {
+export function getComponentContentTypeFromExtension(extension: '.jsx' | '.tsx'): LiteWikiUserComponentContentType {
   return extension === '.jsx' ? 'text/jsx' : 'text/tsx'
 }
 

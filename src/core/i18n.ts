@@ -31,11 +31,7 @@ void i18n.use(initReactI18next).init({
 
 if (typeof window !== 'undefined') {
   i18n.on('languageChanged', (language) => {
-    document.documentElement.lang = normalizeLanguage(
-      language,
-      SUPPORTED_LANGUAGES,
-      fallbackLanguage,
-    )
+    document.documentElement.lang = normalizeLanguage(language, SUPPORTED_LANGUAGES, fallbackLanguage)
   })
   document.documentElement.lang = normalizeLanguage(
     i18n.resolvedLanguage ?? i18n.language,
@@ -77,28 +73,21 @@ function normalizeLanguage(
   const baseLanguage = normalizedLanguage.split('-')[0]
   const baseMatch = supportedLanguages.find((candidate) => {
     const normalizedCandidate = candidate.toLowerCase()
-    return (
-      normalizedCandidate === baseLanguage || normalizedCandidate.startsWith(`${baseLanguage}-`)
-    )
+    return normalizedCandidate === baseLanguage || normalizedCandidate.startsWith(`${baseLanguage}-`)
   })
   return baseMatch ?? fallbackLanguage
 }
 
-function findSupportedLanguage(
-  language: string,
-  supportedLanguages: readonly string[],
-): string | null {
+function findSupportedLanguage(language: string, supportedLanguages: readonly string[]): string | null {
   const normalizedLanguage = language.toLowerCase()
-  for (const candidate of supportedLanguages)
-    if (candidate.toLowerCase() === normalizedLanguage) return candidate
+  for (const candidate of supportedLanguages) if (candidate.toLowerCase() === normalizedLanguage) return candidate
   return null
 }
 
 function parseLanguageBundle(componentPath: string, source: string): ResourceLanguage | null {
   try {
     const value = JSON.parse(source) as unknown
-    if (isRecord(value))
-      return (isRecord(value.translation) ? value : { translation: value }) as ResourceLanguage
+    if (isRecord(value)) return (isRecord(value.translation) ? value : { translation: value }) as ResourceLanguage
   } catch (error) {
     console.warn(`无法解析语言资源 ${componentPath}，已跳过。`, error)
   }

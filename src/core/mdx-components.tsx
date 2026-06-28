@@ -1,9 +1,13 @@
+import {resolveDocumentReferencePath} from '$:/features/wiki/lib/document-links.ts'
 import {type LiteWikiDocumentPath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiDocument} from '$:/features/wiki/types.ts'
 import type {ComponentPropsWithoutRef} from 'react'
 
 export function createMdxComponents({
+  documents,
   openDocument,
 }: {
+  documents: Pick<LiteWikiDocument, 'parent' | 'path'>[]
   openDocument: (path: LiteWikiDocumentPath) => void
 }) {
   return {
@@ -11,8 +15,9 @@ export function createMdxComponents({
       const target = decodeMdxTarget(href)
       const documentReference = parseDocumentReference(target)
       if (documentReference) {
+        const resolvedPath = resolveDocumentReferencePath(documentReference.path, documents) ?? documentReference.path
         return (
-          <a href="#" onClick={() => openDocument(documentReference.path)}>
+          <a href="#" onClick={() => openDocument(resolvedPath)}>
             {children}
           </a>
         )

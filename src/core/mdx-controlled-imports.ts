@@ -22,11 +22,7 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
     getDirectNumber(record, 'column')
   const hint = getDirectString(record, 'hint')
   const reason =
-    typeof record?.reason === 'string'
-      ? record.reason
-      : error instanceof Error
-        ? error.message
-        : String(error)
+    typeof record?.reason === 'string' ? record.reason : error instanceof Error ? error.message : String(error)
   const title = getDirectString(record, 'title')
 
   return {

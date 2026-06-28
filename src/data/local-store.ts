@@ -41,8 +41,7 @@ export function readWorkspaceSeeds(): WorkspaceSeeds {
 
 export function readComponentStoreEntries(): ComponentStoreEntry[] {
   const scriptElement = [...document.scripts].find(
-    (element) =>
-      element.type === 'application/json' && element.classList.contains(componentsStoreClassName),
+    (element) => element.type === 'application/json' && element.classList.contains(componentsStoreClassName),
   )
 
   if (!scriptElement) {

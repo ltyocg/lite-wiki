@@ -7,10 +7,7 @@ export type LiteWikiEntityContentType =
   | LiteWikiDocumentContentType
   | LiteWikiUserComponentContentType
   | LiteWikiUserStyleContentType
-export type LiteWikiEntityPath =
-  | LiteWikiDocumentPath
-  | LiteWikiComponentPath
-  | LiteWikiLocalStylePath
+export type LiteWikiEntityPath = LiteWikiDocumentPath | LiteWikiComponentPath | LiteWikiLocalStylePath
 
 type LiteWikiBaseSeed = {
   createdAt: string

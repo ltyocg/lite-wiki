@@ -11,38 +11,22 @@ export function ensureDocumentStyles(targetDocument: Document = document) {
 
   if (canAdoptStyleSheet) {
     globalStyleRefresh.__liteWikiRefreshAdoptedStyleSheet ??= (stylesheet: CSSStyleSheet) => {
-      if (!document.adoptedStyleSheets.includes(stylesheet)) {
-        return
-      }
-
+      if (!document.adoptedStyleSheets.includes(stylesheet)) return
       document.adoptedStyleSheets = [...document.adoptedStyleSheets]
     }
-
     return
   }
-
-  const cssText = getDocumentStylesText()
   let styleElement = targetDocument.querySelector(`style[${styleMarkerAttribute}="app"]`)
   if (!(styleElement instanceof HTMLStyleElement)) {
     styleElement = targetDocument.createElement('style')
     styleElement.setAttribute(styleMarkerAttribute, 'app')
     getDocumentHead(targetDocument).append(styleElement)
   }
-
-  if (styleElement.textContent !== cssText) {
-    styleElement.textContent = cssText
-  }
-}
-
-export function getDocumentStylesText(): string {
-  return ''
+  styleElement.textContent = ''
 }
 
 function getDocumentHead(targetDocument: Document): HTMLHeadElement {
-  if (targetDocument.head) {
-    return targetDocument.head
-  }
-
+  if (targetDocument.head) return targetDocument.head
   const head = targetDocument.createElement('head')
   targetDocument.documentElement.prepend(head)
   return head
