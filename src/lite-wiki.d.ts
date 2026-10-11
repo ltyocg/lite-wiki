@@ -8,3 +8,8 @@ declare module '*.css' {
   const stylesheet: CSSStyleSheet
   export default stylesheet
 }
+
+declare module 'lw://style/*.module.css' {
+  const classes: CSSModuleClasses
+  export default classes
+}

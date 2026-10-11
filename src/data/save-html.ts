@@ -1,4 +1,4 @@
-import LiteWiki from '#lite-wiki/runtime'
+import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
 import {componentsStoreClassName, readComponentStoreEntries, replaceManagedComponentStoreEntries, serializeComponentStoreEntries} from './local-store.ts'
 
@@ -15,7 +15,7 @@ export function downloadLiteWikiHtml(options: {
     documents: options.documents,
     userComponents: options.userComponents,
     userStyles: options.userStyles,
-    varFiles: LiteWiki.listFiles('$:/var/'),
+    varFiles: LiteWiki.listFiles('lw://variable/'),
   })
   const serializedHtml = buildSavedHtmlDocument(componentEntries, title)
   const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))

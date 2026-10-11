@@ -1,9 +1,10 @@
-export type LiteWikiDocumentPath = string
-export type LiteWikiComponentPath = `@:/${string}`
-export type LiteWikiLocalStylePath = `$:/local/components/${string}.module.css`
+import {createComponentResourceUri, createStyleResourceUri, getResourcePath, parseResourceUri} from '../../../core/resources/resource-address.ts'
 
-const componentPathPrefix = '@:/'
-const localComponentPrefix = '$:/local/components/'
+export type LiteWikiDocumentPath = string
+export type LiteWikiComponentPath = `lw://component/${string}`
+export type LiteWikiLocalStylePath = `lw://style/${string}.module.css`
+
+const localComponentPrefix = 'lw://component/'
 const localStyleSuffix = '.module.css'
 const invalidDocumentPrefixPattern = /^[$@]/
 const invalidDocumentCharacterPattern = /[#\r\n]/
@@ -19,17 +20,18 @@ export function createDocumentPath(name: string): LiteWikiDocumentPath {
 export function createComponentPath(relativePath: string): LiteWikiComponentPath {
   const normalizedPath = normalizeComponentRelativePath(relativePath)
   assertValidComponentRelativePath(normalizedPath)
-  return `${componentPathPrefix}${normalizedPath}` as LiteWikiComponentPath
+  return createComponentResourceUri(normalizedPath) as LiteWikiComponentPath
 }
 
 export function createLocalComponentFilePath(path: LiteWikiComponentPath): string {
-  return `${localComponentPrefix}${path.slice(componentPathPrefix.length)}`
+  const relativePath = getComponentRelativePath(path)
+  return `${localComponentPrefix}${relativePath}`
 }
 
 export function createLocalStylePath(relativePath: string): LiteWikiLocalStylePath {
   const normalizedPath = normalizeComponentRelativePath(relativePath)
   assertValidLocalStyleRelativePath(normalizedPath)
-  return `${localComponentPrefix}${normalizedPath}` as LiteWikiLocalStylePath
+  return createStyleResourceUri(normalizedPath) as LiteWikiLocalStylePath
 }
 
 export function parseLocalComponentFilePath(value: string): {
@@ -37,26 +39,27 @@ export function parseLocalComponentFilePath(value: string): {
   relativePath: string
 } | null {
   if (!value.startsWith(localComponentPrefix)) return null
-  const relativePath = value.slice(localComponentPrefix.length)
-  try {
-    return {
-      path: createComponentPath(relativePath),
-      relativePath: normalizeComponentRelativePath(relativePath),
-    }
-  } catch {
-    return null
-  }
+  return parseComponentReference(value)
 }
 
 export function parseLocalStyleFilePath(value: string): {
   path: LiteWikiLocalStylePath
   relativePath: string
 } | null {
-  if (!value.startsWith(localComponentPrefix)) return null
-  const relativePath = value.slice(localComponentPrefix.length)
+  if (!value.startsWith('lw://style/')) return null
+  return parseStyleReference(value)
+}
+
+export function parseComponentReference(value: string): {
+  path: LiteWikiComponentPath
+  relativePath: string
+} | null {
+  const address = parseResourceUri(value)
+  if (!address || address.kind !== 'component') return null
+  const relativePath = address.path
   try {
     return {
-      path: createLocalStylePath(relativePath),
+      path: address.canonicalUri as LiteWikiComponentPath,
       relativePath: normalizeComponentRelativePath(relativePath),
     }
   } catch {
@@ -64,15 +67,17 @@ export function parseLocalStyleFilePath(value: string): {
   }
 }
 
-export function parseComponentReference(value: string): {
-  path: LiteWikiComponentPath
+export function parseStyleReference(value: string): {
+  path: LiteWikiLocalStylePath
   relativePath: string
 } | null {
-  if (!value.startsWith(componentPathPrefix)) return null
-  const relativePath = value.slice(componentPathPrefix.length)
+  const address = parseResourceUri(value)
+  if (!address || address.kind !== 'style') return null
+  const relativePath = address.path
   try {
+    assertValidLocalStyleRelativePath(relativePath)
     return {
-      path: createComponentPath(relativePath),
+      path: address.canonicalUri as LiteWikiLocalStylePath,
       relativePath: normalizeComponentRelativePath(relativePath),
     }
   } catch {
@@ -84,12 +89,14 @@ export function parseDocumentReference(value: string): {
   fragment: string | null
   path: LiteWikiDocumentPath
 } | null {
-  if (!value || value.startsWith(componentPathPrefix) || value.startsWith('$:/')) return null
   const [pathValue, fragment] = value.split('#', 2)
+  if (!pathValue || (pathValue.startsWith('lw://') && parseResourceUri(pathValue)?.kind !== 'document')) return null
+
+  const resourcePath = parseResourceUri(pathValue)
   try {
     return {
       fragment: fragment ? decodeFragment(fragment) : null,
-      path: createDocumentPath(pathValue),
+      path: createDocumentPath(resourcePath?.path ?? pathValue),
     }
   } catch {
     return null
@@ -128,7 +135,13 @@ export function createUniqueComponentPath(
 }
 
 export function getComponentFileName(path: LiteWikiComponentPath): string {
-  return path.slice(componentPathPrefix.length).split('/').at(-1) ?? 'Component.tsx'
+  return getComponentRelativePath(path).split('/').at(-1) ?? 'Component.tsx'
+}
+
+export function getComponentRelativePath(path: LiteWikiComponentPath): string {
+  const relativePath = getResourcePath(path, 'component')
+  if (!relativePath) throw new Error(`无效的组件资源地址：${path}`)
+  return relativePath
 }
 
 function normalizeDocumentName(value: string): string {

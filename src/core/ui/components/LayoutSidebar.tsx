@@ -1,12 +1,12 @@
-import LiteWikiLogo from '$:/core/ui/components/LiteWikiLogo.tsx'
-import SidebarTreeNodeView from '$:/core/ui/components/SidebarTreeNodeView.tsx'
-import classes from '$:/core/ui/layout.module.css'
-import type {SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode} from '$:/core/ui/layout.types.ts'
 import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
 import clsx from 'clsx'
 import type {TFunction} from 'i18next'
 import {CheckCircle2, ChevronRight, Component, FilePlus2, FolderOpen} from 'lucide-react'
+import LiteWikiLogo from 'lw://system/core/ui/components/LiteWikiLogo.tsx'
+import SidebarTreeNodeView from 'lw://system/core/ui/components/SidebarTreeNodeView.tsx'
+import classes from 'lw://system/core/ui/layout.module.css'
+import type {SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode} from 'lw://system/core/ui/layout.types.ts'
 import Button from './Button.tsx'
 
 type LayoutSidebarProps = {

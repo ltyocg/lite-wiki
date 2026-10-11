@@ -1,8 +1,8 @@
-import {normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
-import type {LiteWikiDocumentPath} from '$:/features/wiki/lib/wiki-paths.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '$:/features/wiki/types.ts'
 import * as tree from '@zag-js/tree-view'
 import type {TFunction} from 'i18next'
+import {normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
+import {getComponentRelativePath, type LiteWikiDocumentPath} from 'lw://system/features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from 'lw://system/features/wiki/types.ts'
 import type {SidebarTreeNode} from './layout.types.ts'
 
 export function buildDocumentTreeCollection(
@@ -63,7 +63,7 @@ export function buildComponentTreeData(
   const nodeByValue = new Map<string, SidebarTreeNode>([[rootNode.value, rootNode]])
 
   for (const component of [...components].sort((left, right) => left.path.localeCompare(right.path))) {
-    const relativePath = component.path.slice(3)
+    const relativePath = getComponentRelativePath(component.path)
     const { pathSegments, parentValue } = ensureComponentTreeDirectories(
       relativePath,
       nodeByValue,
@@ -82,7 +82,7 @@ export function buildComponentTreeData(
   }
 
   for (const style of [...styles].sort((left, right) => left.path.localeCompare(right.path))) {
-    const relativePath = style.path.slice('$:/local/components/'.length)
+    const relativePath = style.path.slice('lw://style/'.length)
     const { pathSegments, parentValue } = ensureComponentTreeDirectories(
       relativePath,
       nodeByValue,

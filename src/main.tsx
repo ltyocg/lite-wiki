@@ -1,5 +1,5 @@
-import LiteWiki from '#lite-wiki/runtime'
-import RootLayout from '$:/core/ui/layout.tsx'
+import RootLayout from 'lw://system/core/ui/layout.tsx'
+import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import {StrictMode} from 'react'
 import {createPortal} from 'react-dom'
 import {createRoot} from 'react-dom/client'

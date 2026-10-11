@@ -1,16 +1,17 @@
-import type {LiteWikiFile} from '#lite-wiki/runtime'
-import {createInitialDraftBody, getComponentContentTypeExtension, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
+import type {TFunction} from 'i18next'
+import {createInitialDraftBody, getComponentContentTypeExtension, normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
 import {
   createComponentPath,
   createDocumentPath,
   createUniqueComponentPath,
   createUniqueDocumentPath,
   getComponentFileName,
+  getComponentRelativePath,
   type LiteWikiComponentPath,
   type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath
-} from '$:/features/wiki/lib/wiki-paths.ts'
-import {suggestUntitledComponentTitle, suggestUntitledTitle} from '$:/features/wiki/lib/wiki-storage.ts'
+} from 'lw://system/features/wiki/lib/wiki-paths.ts'
+import {suggestUntitledComponentTitle, suggestUntitledTitle} from 'lw://system/features/wiki/lib/wiki-storage.ts'
 import type {
   EditorState,
   LiteWikiDocument,
@@ -20,8 +21,8 @@ import type {
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity
-} from '$:/features/wiki/types.ts'
-import type {TFunction} from 'i18next'
+} from 'lw://system/features/wiki/types.ts'
+import type {LiteWikiFile} from 'lw://system/runtime/lite-wiki.js'
 
 export function buildEditorState(entity: LiteWikiEntity): EditorState {
   return {
@@ -395,7 +396,7 @@ function normalizeComponentExportName(title: string): string {
 }
 
 function getComponentDirectory(path: LiteWikiComponentPath): string {
-  const relativePath = path.slice(3)
+  const relativePath = getComponentRelativePath(path)
   const pathSegments = relativePath.split('/').filter(Boolean)
   pathSegments.pop()
   return pathSegments.join('/')

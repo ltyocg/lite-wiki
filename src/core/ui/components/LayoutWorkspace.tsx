@@ -1,13 +1,13 @@
-import {CodeEditor} from '$:/core/code-editor.tsx'
-import classes from '$:/core/ui/layout.module.css'
-import type {ComponentFileTypeOption, PageMetaItem} from '$:/core/ui/layout.types.ts'
-import {DocumentRenderer} from '$:/features/wiki/components/DocumentRenderer.tsx'
-import type {EditorState, LiteWikiDocument, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '$:/features/wiki/types.ts'
 import * as editable from '@zag-js/editable'
 import * as select from '@zag-js/select'
 import clsx from 'clsx'
 import type {TFunction} from 'i18next'
 import {CheckCircle2, ChevronRight, Download, FileCode2, Trash2, X} from 'lucide-react'
+import {CodeEditor} from 'lw://system/core/code-editor.tsx'
+import classes from 'lw://system/core/ui/layout.module.css'
+import type {ComponentFileTypeOption, PageMetaItem} from 'lw://system/core/ui/layout.types.ts'
+import {DocumentRenderer} from 'lw://system/features/wiki/components/DocumentRenderer.tsx'
+import type {EditorState, LiteWikiDocument, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from 'lw://system/features/wiki/types.ts'
 import Button from './Button.tsx'
 
 type LayoutWorkspaceProps = {

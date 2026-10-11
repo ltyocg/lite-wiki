@@ -1,3 +1,4 @@
+import {resolveResourceReference} from '../../../core/resources/resource-resolver.ts'
 import type {LiteWikiDocument} from '../types.ts'
 import {createDocumentPath, type LiteWikiDocumentPath} from './wiki-paths.ts'
 
@@ -15,6 +16,15 @@ export function resolveDocumentReferencePath(
   referencePath: string,
   documents: DocumentPathNode[],
 ): LiteWikiDocumentPath | null {
+  const [referenceTarget] = referencePath.split('#', 2)
+  if (referenceTarget.startsWith('lw://document/')) {
+    return resolveResourceReference(referenceTarget, {
+      components: [],
+      documents,
+      styles: [],
+    })?.entityPath as LiteWikiDocumentPath | null
+  }
+
   let normalizedReferencePath: LiteWikiDocumentPath
   try {
     normalizedReferencePath = createDocumentPath(referencePath)

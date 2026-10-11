@@ -43,11 +43,7 @@ export async function buildResourceComponents(
   return components
 }
 
-async function bundleCssResource(
-  absolutePath: string,
-  srcDir: string,
-  minify: boolean,
-): Promise<string> {
+async function bundleCssResource(absolutePath: string, srcDir: string, minify: boolean): Promise<string> {
   const result = await bundleAsync({
     filename: absolutePath,
     minify,
@@ -95,11 +91,7 @@ async function buildCssModuleResources(
     input: Object.fromEntries(bundledEntries.map((entry) => [entry.entryName, entry.entryId])),
     external: [...new Set(bundledEntries.flatMap((entry) => entry.externalSpecifiers))],
     platform: 'browser',
-    plugins: [
-      createVirtualResourcePlugin(
-        new Map(bundledEntries.map((entry) => [entry.entryId, entry.code])),
-      ),
-    ],
+    plugins: [createVirtualResourcePlugin(new Map(bundledEntries.map((entry) => [entry.entryId, entry.code])))],
     write: false,
     output: {
       entryFileNames: '[name].js',
@@ -148,15 +140,9 @@ async function createCssModuleResourceModule(
       },
     },
   })
-  const dependencyAliases = collectCssModuleDependencyAliases(
-    result.exports,
-    absolutePath,
-    srcDir,
-    pathMapper,
-  )
+  const dependencyAliases = collectCssModuleDependencyAliases(result.exports, absolutePath, srcDir, pathMapper)
   const importLines = [...dependencyAliases.values()].map(
-    (dependency) =>
-      `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)}`,
+    (dependency) => `import ${dependency.alias} from ${JSON.stringify(dependency.virtualSpecifier)}`,
   )
   const importBlock = importLines.length > 0 ? `${importLines.join('\n')}\n` : ''
   return {
@@ -166,9 +152,7 @@ stylesheet.replaceSync(${JSON.stringify(Buffer.from(result.code).toString('utf8'
 map.set(${JSON.stringify(pathMapper(relativePath))}, stylesheet)
 document.adoptedStyleSheets = [...map.values()]
 export default ${createCssModuleClassesSource(result.exports ?? {}, dependencyAliases)}`,
-    externalSpecifiers: [...dependencyAliases.values()].map(
-      (dependency) => dependency.virtualSpecifier,
-    ),
+    externalSpecifiers: [...dependencyAliases.values()].map((dependency) => dependency.virtualSpecifier),
   }
 }
 
@@ -187,8 +171,8 @@ function createVirtualResourcePlugin(modules: ReadonlyMap<string, string>): Plug
 function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {
   if (isExternalCssImport(specifier)) throw new Error(`暂不支持外部 CSS @import: ${specifier}`)
   if (isBareCssImport(specifier)) return resolvePackageCssImport(specifier, originatingFile)
-  const resolvedPath = specifier.startsWith('$:/')
-    ? path.resolve(srcDir, specifier.slice(3))
+  const resolvedPath = specifier.startsWith('lw://system/')
+    ? path.resolve(srcDir, specifier.slice('lw://system/'.length))
     : path.resolve(path.dirname(originatingFile), specifier)
 
   assertPathInSourceTree(resolvedPath, srcDir, specifier)
@@ -199,21 +183,13 @@ function resolvePackageCssImport(specifier: string, originatingFile: string): st
   try {
     return createRequire(originatingFile).resolve(specifier)
   } catch (e) {
-    throw new Error(
-      `无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`,
-      { cause: e },
-    )
+    throw new Error(`无法解析 CSS 包导入: ${specifier}\n${e instanceof Error ? e.message : String(e)}`, { cause: e })
   }
 }
 
 function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier: string) {
   const relativePath = normalizePath(path.relative(srcDir, resolvedPath))
-  if (
-    relativePath === '' ||
-    relativePath === '.' ||
-    (!relativePath.startsWith('../') && relativePath !== '..')
-  )
-    return
+  if (relativePath === '' || relativePath === '.' || (!relativePath.startsWith('../') && relativePath !== '..')) return
   throw new Error(`CSS @import 超出 src 目录范围: ${specifier}`)
 }
 
@@ -222,7 +198,7 @@ function isExternalCssImport(specifier: string): boolean {
 }
 
 function isBareCssImport(specifier: string): boolean {
-  return !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('$:/')
+  return !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('lw://')
 }
 
 function isCssModuleFile(filePath: string): boolean {
@@ -298,13 +274,7 @@ function collectCssModuleTokens(
       const localExportName = localNameToExportName.get(reference.name)
       if (localExportName) {
         tokens.push(
-          ...collectCssModuleTokens(
-            localExportName,
-            exportsMap,
-            localNameToExportName,
-            dependencyAliases,
-            seen,
-          ),
+          ...collectCssModuleTokens(localExportName, exportsMap, localNameToExportName, dependencyAliases, seen),
         )
       } else {
         tokens.push({ kind: 'literal', value: reference.name })
@@ -340,9 +310,7 @@ function dedupeCssModuleTokens(
   return deduped
 }
 
-function serializeCssModuleTokens(
-  tokens: Array<{ kind: 'literal' | 'expression'; value: string }>,
-): string {
+function serializeCssModuleTokens(tokens: Array<{ kind: 'literal' | 'expression'; value: string }>): string {
   if (tokens.length === 0) return '""'
   if (tokens.every((token) => token.kind === 'literal'))
     return JSON.stringify(tokens.map((token) => token.value).join(' '))

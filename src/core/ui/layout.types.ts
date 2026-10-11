@@ -1,5 +1,5 @@
-import type {LiteWikiUserComponentContentType} from '$:/features/wiki/types.ts'
 import type {LucideIcon} from 'lucide-react'
+import type {LiteWikiUserComponentContentType} from 'lw://system/features/wiki/types.ts'
 
 export type SidebarTreeMode = 'documents' | 'components'
 

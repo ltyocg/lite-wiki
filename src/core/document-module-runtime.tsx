@@ -1,5 +1,5 @@
-import LiteWiki from '#lite-wiki/runtime'
 import {compile} from '@mdx-js/mdx'
+import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import type {ReactNode} from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
@@ -8,10 +8,11 @@ import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCss
 import type {LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath} from '../features/wiki/lib/wiki-paths.ts'
 import type {LiteWikiDocumentContentType, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
 import i18n from './i18n.ts'
+import {parseResourceUri} from './resources/resource-address.ts'
 import {createLocalCssModuleSource} from './runtime-css-module.ts'
 import {transpileJsxModule} from './runtime-jsx.ts'
 
-const RUNTIME_IMPORT_SPECIFIER = '#lite-wiki/runtime'
+const RUNTIME_IMPORT_SPECIFIER = 'lw://system/runtime/lite-wiki.js'
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
 
 type PreviewDocument = {
@@ -372,11 +373,16 @@ function isSupportedSpecifier(specifier: string, originPath?: LiteWikiComponentP
 }
 
 function isVarFileSpecifier(specifier: string): boolean {
-  return specifier.startsWith('$:/var/')
+  return parseResourceUri(specifier)?.kind === 'variable'
 }
 
 function createVarModuleSource(specifier: string): string {
-  const file = LiteWiki.getFile(specifier)
+  const resource = parseResourceUri(specifier)
+  if (!resource || resource.kind !== 'variable') {
+    throw createDocumentModuleError(`不是有效的变量资源地址：${specifier}`, 'lite-wiki:var-import')
+  }
+
+  const file = LiteWiki.getFile(`lw://variable/${resource.path}`)
   if (!file) {
     throw createDocumentModuleError(`未找到可导入的变量文件“${specifier}”。`, 'lite-wiki:var-import')
   }
@@ -482,7 +488,7 @@ async function resolveComponentPreview(options: {
 
   const compiledPreviewSource = compileComponentPreviewSource({
     contentType: options.contentType,
-    id: originPath.slice(3),
+    id: originPath.slice('lw://component/'.length),
     kind: 'component',
     path: originPath,
     previewSource,

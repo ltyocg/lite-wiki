@@ -27,7 +27,7 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
 
   files.push({
     createdAt: docsStats.birthtime.toISOString(),
-    path: '$:/local/docs.json',
+    path: 'lw://system/workspace/documents.json',
     text: docsText,
     type: 'application/json',
     updatedAt: docsStats.mtime.toISOString(),
@@ -50,11 +50,11 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
 
       const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-      const componentPath = `@:/${relativePath}`
+      const componentPath = `lw://component/${relativePath}`
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `$:/local/components/${relativePath}`,
+        path: `lw://component/${relativePath}`,
         previewSource: componentMetadata.get(componentPath),
         text,
         type,
@@ -68,7 +68,7 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `$:/local/components/${normalizePath(path.relative(componentsDir, absolutePath))}`,
+        path: `lw://style/${normalizePath(path.relative(componentsDir, absolutePath))}`,
         text,
         type: 'text/css',
         updatedAt: stats.mtime.toISOString(),
@@ -132,9 +132,11 @@ async function collectSourceFiles(directory: string, allowedExtensions: Set<stri
 
 function normalizeLocalComponentMetadataPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const normalizedPath = normalizePath(value.startsWith('@:/') ? value.slice(3) : value)
+  const normalizedPath = normalizePath(
+    value.startsWith('lw://component/') ? value.slice('lw://component/'.length) : value,
+  )
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
-  return `@:/${normalizedPath}`
+  return `lw://component/${normalizedPath}`
 }
 
 function isComponentPreviewModuleFile(fileName: string): boolean {

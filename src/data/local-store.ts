@@ -3,9 +3,10 @@ import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEnt
 
 export const componentsStoreClassName = 'lite-wiki:components-store'
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
-const localDocsFilePath = '$:/local/docs.json'
-const localComponentsPrefix = '$:/local/components/'
-const writableVarPrefix = '$:/var/'
+const localDocsFilePath = 'lw://system/workspace/documents.json'
+const localComponentsPrefix = 'lw://component/'
+const localStylesPrefix = 'lw://style/'
+const writableVarPrefix = 'lw://variable/'
 
 export type ComponentStoreEntry = {
   createdAt?: string
@@ -92,14 +93,14 @@ function readComponentSeeds(files: ComponentStoreEntry[]) {
 
 function readStyleSeeds(files: ComponentStoreEntry[]) {
   return files
-    .filter((file) => file.path.startsWith(localComponentsPrefix))
+    .filter((file) => file.path.startsWith(localStylesPrefix))
     .map((file) => normalizeStyleSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
 
 function normalizeDocumentSeed(record: unknown, index: number) {
   if (!record || typeof record !== 'object') {
-    throw new Error(`$:/local/docs.json 的 documents[${index}] 必须是对象。`)
+    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 必须是对象。`)
   }
 
   const candidate = record as LocalDocumentRecord
@@ -107,7 +108,7 @@ function normalizeDocumentSeed(record: unknown, index: number) {
   const source = typeof candidate.source === 'string' ? candidate.source : null
 
   if (!title || source === null) {
-    throw new Error(`$:/local/docs.json 的 documents[${index}] 缺少 title 或 source。`)
+    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 缺少 title 或 source。`)
   }
 
   const parent = typeof candidate.parent === 'string' ? createDocumentPath(candidate.parent) : null

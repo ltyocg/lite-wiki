@@ -1,8 +1,8 @@
-export const runtimeModulePath = '@runtime/lite-wiki.js'
-export const runtimePackageSpecifier = '#lite-wiki/runtime'
+import {parseResourceUri} from '../core/resources/resource-address.ts'
+
+export const runtimeModulePath = 'lw://system/runtime/lite-wiki.js'
 export const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 export const openDocumentEventName = 'lite-wiki:open-document'
-const writableVarPrefix = '$:/var/'
 
 export interface LiteWikiComponent {
   path: string
@@ -73,8 +73,8 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
       return file ? file.text : null
     },
     writeFile(file) {
-      if (!file.path.startsWith(writableVarPrefix)) {
-        throw new Error(`当前只允许写入 ${writableVarPrefix} 下的文件：${file.path}`)
+      if (!isVariableResource(file.path)) {
+        throw new Error(`当前只允许写入 lw://variable/ 下的文件：${file.path}`)
       }
       runtimeState.writeFile(file)
     },
@@ -85,4 +85,8 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
       return runtimeState.watchFiles(listener)
     },
   }
+}
+
+function isVariableResource(path: string): boolean {
+  return parseResourceUri(path)?.kind === 'variable'
 }

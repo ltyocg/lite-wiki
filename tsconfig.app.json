@@ -8,8 +8,10 @@
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "paths": {
-      "#lite-wiki/runtime": ["./src/boot/runtime-module.ts"],
-      "$:/*": ["./src/*"]
+      "lw://component/*": ["./src/local/components/*"],
+      "lw://style/*": ["./src/local/components/*"],
+      "lw://system/runtime/lite-wiki.js": ["./src/boot/runtime-module.ts"],
+      "lw://system/*": ["./src/*"]
     },
     "resolveJsonModule": true,
     "allowArbitraryExtensions": true,

@@ -1,15 +1,13 @@
 import {
   createComponentPath,
-  createLocalComponentFilePath,
   createLocalStylePath,
+  getComponentRelativePath,
   type LiteWikiComponentPath,
   type LiteWikiLocalStylePath,
   parseComponentReference,
-  parseLocalComponentFilePath,
-  parseLocalStyleFilePath
+  parseStyleReference
 } from './wiki-paths.ts'
 
-const localComponentFilePrefix = '$:/local/components/'
 const localCssModuleSuffix = '.module.css'
 
 export type StaticImportStatement = {
@@ -98,14 +96,14 @@ export function resolveComponentDependencyPath(
     } catch {
       return null
     }
-  return parseComponentReference(specifier)?.path ?? parseLocalComponentFilePath(specifier)?.path ?? null
+  return parseComponentReference(specifier)?.path ?? null
 }
 
 export function resolveLocalCssModuleFilePath(
   specifier: string,
   originPath?: LiteWikiComponentPath,
 ): LiteWikiLocalStylePath | null {
-  if (isAbsoluteLocalCssModuleSpecifier(specifier)) return parseLocalStyleFilePath(specifier)?.path ?? null
+  if (isAbsoluteStyleSpecifier(specifier)) return parseStyleReference(specifier)?.path ?? null
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
   if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) return null
   try {
@@ -126,9 +124,11 @@ export function rewriteComponentImportSpecifier(options: {
 }): string {
   if (isRelativeImportSpecifier(options.specifier)) {
     if (!options.originPath) return options.specifier
-    return createRelativeImportSpecifier(options.originPath.slice(3), options.nextPath.slice(3))
+    return createRelativeImportSpecifier(
+      getComponentRelativePath(options.originPath),
+      getComponentRelativePath(options.nextPath),
+    )
   }
-  if (options.specifier.startsWith(localComponentFilePrefix)) return createLocalComponentFilePath(options.nextPath)
   return options.nextPath
 }
 
@@ -141,8 +141,8 @@ export function rewriteLocalStyleImportSpecifier(options: {
     if (!options.originPath) return options.specifier
 
     return createRelativeImportSpecifier(
-      options.originPath.slice(3),
-      options.nextPath.slice(localComponentFilePrefix.length),
+      getComponentRelativePath(options.originPath),
+      options.nextPath.slice('lw://style/'.length),
     )
   }
 
@@ -171,11 +171,11 @@ function splitPathSegments(value: string): string[] {
 
 function resolveRelativeLocalComponentPath(specifier: string, originPath?: LiteWikiComponentPath): string | null {
   if (!originPath || !isRelativeImportSpecifier(specifier)) return null
-  return resolveLocalComponentRelativePath(originPath.slice(3), specifier)
+  return resolveLocalComponentRelativePath(getComponentRelativePath(originPath), specifier)
 }
 
-function isAbsoluteLocalCssModuleSpecifier(specifier: string): boolean {
-  return specifier.startsWith(localComponentFilePrefix) && specifier.endsWith(localCssModuleSuffix)
+function isAbsoluteStyleSpecifier(specifier: string): boolean {
+  return specifier.startsWith('lw://style/') && specifier.endsWith(localCssModuleSuffix)
 }
 
 function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string): string | null {

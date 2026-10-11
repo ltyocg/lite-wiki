@@ -25,10 +25,12 @@ type LiteWikiRuntimeState = {
   watchFiles(listener: () => void): () => void
 }
 
-const runtimeModulePath = '@runtime/lite-wiki.js'
-const runtimePackageSpecifier = '#lite-wiki/runtime'
+const runtimeModulePath = 'lw://system/runtime/lite-wiki.js'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
-const writableVarPrefix = '$:/var/'
+const variableResourcePrefix = 'lw://variable/'
+const workspaceResourcePrefix = 'lw://system/workspace/'
+const componentResourcePrefix = 'lw://component/'
+const styleResourcePrefix = 'lw://style/'
 
 const componentsStoreSelector = createScriptSelector('lite-wiki:components-store', 'application/json')
 const dependenciesStoreSelector = createScriptSelector('lite-wiki:dependencies-store', 'application/json')
@@ -102,7 +104,7 @@ async function bootstrapLiteWiki() {
     throw new Error(`未找到 LiteWiki 运行时模块 ${runtimeModulePath}`)
   }
 
-  imports[runtimePackageSpecifier] = runtimeModuleUrl
+  imports[runtimeModulePath] = runtimeModuleUrl
 
   for (const [specifier, modulePath] of Object.entries(dependencyStore.importMap?.imports ?? {})) {
     const targetUrl = dependencyUrls[modulePath]
@@ -131,8 +133,8 @@ function createRuntimeState(components: LiteWikiComponent[], files: LiteWikiFile
     componentMap: new Map(components.map((component) => [component.path, component])),
     components,
     deleteFile(path) {
-      if (!path.startsWith(writableVarPrefix)) {
-        throw new Error(`当前只允许删除 ${writableVarPrefix} 下的文件：${path}`)
+      if (!path.startsWith(variableResourcePrefix)) {
+        throw new Error(`当前只允许删除 ${variableResourcePrefix} 下的文件：${path}`)
       }
       if (!fileMap.delete(path)) return
       emitChange(path)
@@ -144,8 +146,8 @@ function createRuntimeState(components: LiteWikiComponent[], files: LiteWikiFile
         .sort((left, right) => left.path.localeCompare(right.path))
     },
     writeFile(file) {
-      if (!file.path.startsWith(writableVarPrefix)) {
-        throw new Error(`当前只允许写入 ${writableVarPrefix} 下的文件：${file.path}`)
+      if (!file.path.startsWith(variableResourcePrefix)) {
+        throw new Error(`当前只允许写入 ${variableResourcePrefix} 下的文件：${file.path}`)
       }
       fileMap.set(file.path, file)
       emitChange(file.path)
@@ -180,7 +182,12 @@ function createRuntimeState(components: LiteWikiComponent[], files: LiteWikiFile
 }
 
 function isRuntimeFile(path: string): boolean {
-  return path.startsWith('$:/local/') || path.startsWith(writableVarPrefix)
+  return (
+    path.startsWith(workspaceResourcePrefix) ||
+    path.startsWith(componentResourcePrefix) ||
+    path.startsWith(styleResourcePrefix) ||
+    path.startsWith(variableResourcePrefix)
+  )
 }
 
 function setRuntimeState(runtimeState: LiteWikiRuntimeState) {
@@ -209,7 +216,7 @@ function renderBootstrapError(error: unknown) {
 }
 
 function mainStyle(componentUrls: Record<string, string>) {
-  const entryUrl = componentUrls['$:/main.css']
+  const entryUrl = componentUrls['lw://system/main.css']
   if (!entryUrl) return
   const link = document.createElement('link')
   link.rel = 'stylesheet'
@@ -218,7 +225,7 @@ function mainStyle(componentUrls: Record<string, string>) {
 }
 
 function main(componentUrls: Record<string, string>) {
-  const entryVirtualPath = '$:/main.js'
+  const entryVirtualPath = 'lw://system/main.js'
   const entryUrl = componentUrls[entryVirtualPath]
   if (!entryUrl) throw new Error(`未找到入口模块 ${entryVirtualPath}`)
   const entryScript = document.createElement('script')

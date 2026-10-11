@@ -1,8 +1,8 @@
-import classes from '$:/core/ui/layout.module.css'
-import type {SidebarTreeNode} from '$:/core/ui/layout.types.ts'
 import * as tree from '@zag-js/tree-view'
 import clsx from 'clsx'
 import {ChevronRight, Component, FileCode2, FileText, Folder, FolderOpen, Plus} from 'lucide-react'
+import classes from 'lw://system/core/ui/layout.module.css'
+import type {SidebarTreeNode} from 'lw://system/core/ui/layout.types.ts'
 import type {CSSProperties, MouseEvent} from 'react'
 
 export default function SidebarTreeNodeView({
@@ -21,10 +21,7 @@ export default function SidebarTreeNodeView({
   const nodeProps = { indexPath, node }
   const nodeState = api.getNodeState(nodeProps)
   const depthStyle = { '--tree-depth': String(Math.max(0, nodeState.depth - 1)) } as CSSProperties
-  const rowClassName = clsx(
-    classes.documentTreeNode,
-    nodeState.selected && classes.documentTreeNodeSelected,
-  )
+  const rowClassName = clsx(classes.documentTreeNode, nodeState.selected && classes.documentTreeNodeSelected)
   const createButtonTitle = `${createLabel} · ${node.label}`
   const handleCreateClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()

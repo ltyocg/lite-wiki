@@ -11,7 +11,7 @@ import type {
   WorkspaceSeeds
 } from '../types.ts'
 import {normalizeComponentContentType, normalizeDocumentContentType, normalizeStyleContentType} from './wiki-content.ts'
-import {createDocumentPath, parseComponentReference, parseLocalStyleFilePath} from './wiki-paths.ts'
+import {createDocumentPath, getComponentRelativePath, parseComponentReference, parseLocalStyleFilePath} from './wiki-paths.ts'
 
 const legacyRuntimeIndexDocumentTitle = '运行时索引'
 
@@ -91,7 +91,7 @@ function normalizeSeedUserComponent(seed: LiteWikiUserComponentSeed): LiteWikiUs
   return {
     ...seed,
     contentType: normalizeComponentContentType(seed.contentType),
-    id: parseComponentReference(seed.path)?.relativePath ?? seed.path.slice(3),
+    id: parseComponentReference(seed.path)?.relativePath ?? getComponentRelativePath(seed.path),
     kind: 'component',
     previewSource: typeof seed.previewSource === 'string' ? seed.previewSource : '',
   }

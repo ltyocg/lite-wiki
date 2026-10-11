@@ -1,6 +1,6 @@
-import LiteWiki from '#lite-wiki/runtime'
 import type {Resource, ResourceLanguage} from 'i18next'
 import i18n from 'i18next'
+import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import {initReactI18next} from 'react-i18next'
 
 const defaultFallbackLanguage = 'zh-CN'
@@ -44,7 +44,7 @@ function readLanguageResources(): Resource {
   const resources: Resource = {}
   for (const component of LiteWiki.listComponents()) {
     if (component.type !== 'application/json') continue
-    const match = component.path.match(/^\$:\/languages\/([^/]+)\.json$/i)
+    const match = component.path.match(/^lw:\/\/system\/languages\/([^/]+)\.json$/i)
     if (!match) continue
     const language = match[1]
     const bundle = parseLanguageBundle(component.path, component.text)

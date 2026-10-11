@@ -7,11 +7,9 @@ import {parseVirtualDependencyId, virtualDependencyPrefix} from './dependencies.
 import {normalizePath, toSourcePath} from './paths.ts'
 
 const require = createRequire(import.meta.url)
-const runtimePackageSpecifier = '#lite-wiki/runtime'
-const directReexportCache = new Map<
-  string,
-  Map<string, { importedName: string; resolvedPath: string }>
->()
+const runtimePackageSpecifier = 'lw://system/runtime/lite-wiki.js'
+const systemResourcePrefix = 'lw://system/'
+const directReexportCache = new Map<string, Map<string, { importedName: string; resolvedPath: string }>>()
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
@@ -30,8 +28,8 @@ export function createLiteWikiBuildPlugin(
           return { id: outputPathMapper(relativePath), external: true }
         }
       }
-      if (!source.startsWith('$:/')) return null
-      const relativePath = source.slice(3)
+      if (!source.startsWith(systemResourcePrefix)) return null
+      const relativePath = source.slice(systemResourcePrefix.length)
       const extension = path.posix.extname(relativePath)
       if (extension === '.json' || extension === '.css') return { id: source, external: true }
       return null
@@ -41,12 +39,7 @@ export function createLiteWikiBuildPlugin(
       return dependencyRequest ? createDependencyEntryModule(dependencyRequest) : null
     },
     renderChunk(code, chunk) {
-      return rewriteChunkImportSpecifiers(
-        stripRegionComments(code),
-        chunk.fileName,
-        srcDir,
-        outputPathMapper,
-      )
+      return rewriteChunkImportSpecifiers(stripRegionComments(code), chunk.fileName, srcDir, outputPathMapper)
     },
   }
 }
@@ -58,13 +51,7 @@ function rewriteChunkImportSpecifiers(
   outputPathMapper: (relativePath: string) => string,
 ): string {
   const result = ts.transform(
-    ts.createSourceFile(
-      importerFileName,
-      sourceText,
-      ts.ScriptTarget.ESNext,
-      true,
-      ts.ScriptKind.JS,
-    ),
+    ts.createSourceFile(importerFileName, sourceText, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS),
     [
       (context: ts.TransformationContext) => {
         const { factory } = context
@@ -75,32 +62,18 @@ function rewriteChunkImportSpecifiers(
               node.modifiers,
               node.importClause,
               factory.createStringLiteral(
-                resolveOutputSpecifier(
-                  node.moduleSpecifier.text,
-                  importerFileName,
-                  srcDir,
-                  outputPathMapper,
-                ),
+                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper),
               ),
               node.attributes,
             )
-          if (
-            ts.isExportDeclaration(node) &&
-            node.moduleSpecifier &&
-            ts.isStringLiteral(node.moduleSpecifier)
-          )
+          if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
             return factory.updateExportDeclaration(
               node,
               node.modifiers,
               node.isTypeOnly,
               node.exportClause,
               factory.createStringLiteral(
-                resolveOutputSpecifier(
-                  node.moduleSpecifier.text,
-                  importerFileName,
-                  srcDir,
-                  outputPathMapper,
-                ),
+                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper),
               ),
               node.attributes,
             )
@@ -112,12 +85,7 @@ function rewriteChunkImportSpecifiers(
           )
             return factory.updateCallExpression(node, node.expression, node.typeArguments, [
               factory.createStringLiteral(
-                resolveOutputSpecifier(
-                  node.arguments[0].text,
-                  importerFileName,
-                  srcDir,
-                  outputPathMapper,
-                ),
+                resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper),
               ),
             ])
           return ts.visitEachChild(node, visit, context)
@@ -139,31 +107,29 @@ function resolveOutputSpecifier(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string,
 ): string {
-  if (specifier.startsWith('$:/')) {
+  if (specifier.startsWith(systemResourcePrefix)) {
     if (isReservedRuntimePath(specifier)) return specifier
-    return toSourcePath(specifier.slice(3))
+    return toSourcePath(specifier.slice(systemResourcePrefix.length))
   }
   if (specifier.startsWith('./') || specifier.startsWith('../'))
     return outputPathMapper(
-      path.posix.normalize(
-        path.posix.join(path.posix.dirname(normalizePath(importerFileName)), specifier),
-      ),
+      path.posix.normalize(path.posix.join(path.posix.dirname(normalizePath(importerFileName)), specifier)),
     )
   if (isAbsoluteModulePath(specifier)) {
     const relativePath = normalizePath(path.relative(srcDir, specifier))
-    if (!relativePath.startsWith('../') && relativePath !== '..')
-      return outputPathMapper(relativePath)
+    if (!relativePath.startsWith('../') && relativePath !== '..') return outputPathMapper(relativePath)
   }
   return specifier
 }
 
 function isReservedRuntimePath(specifier: string): boolean {
   return (
-    specifier.startsWith('$:/var/') ||
-    specifier.startsWith('$:/local/') ||
-    specifier.startsWith('$:/tmp/') ||
-    specifier.startsWith('$:/shadow/') ||
-    specifier.startsWith('$:/boot/')
+    specifier === runtimePackageSpecifier ||
+    specifier.startsWith('lw://system/boot/') ||
+    specifier.startsWith('lw://system/shadow/') ||
+    specifier.startsWith('lw://component/') ||
+    specifier.startsWith('lw://style/') ||
+    specifier.startsWith('lw://variable/')
   )
 }
 
@@ -198,18 +164,12 @@ function createDependencyEntryModule(request: {
     const reexports: string[] = directReexports
       ? []
       : [...(request.needsDefaultExport ? ['default'] : []), ...request.namedExports]
-    if (
-      request.hasSideEffectImport &&
-      reexports.length === 0 &&
-      !request.needsAllExports &&
-      !directReexports
-    )
+    if (request.hasSideEffectImport && reexports.length === 0 && !request.needsAllExports && !directReexports)
       appendLine(`import ${importPath}`)
     if (directReexports)
       for (const [resolvedPath, specifiers] of directReexports)
         appendLine(`export { ${specifiers.join(', ')} } from ${JSON.stringify(resolvedPath)}`)
-    else if (reexports.length > 0)
-      appendLine(`export { ${reexports.join(', ')} } from ${importPath}`)
+    else if (reexports.length > 0) appendLine(`export { ${reexports.join(', ')} } from ${importPath}`)
     if (request.needsAllExports) appendLine(`export * from ${importPath}`)
     return moduleSource
   }
@@ -235,10 +195,7 @@ function isSafeExportName(name: string): boolean {
   return name !== '__esModule' && name !== 'default' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }
 
-function collectDirectReexports(
-  resolvedPath: string,
-  exportNames: string[],
-): Map<string, string[]> | null {
+function collectDirectReexports(resolvedPath: string, exportNames: string[]): Map<string, string[]> | null {
   if (exportNames.length === 0) return null
   const reexportMap = getDirectReexportMap(resolvedPath)
   if (reexportMap.size === 0) return null
@@ -246,8 +203,7 @@ function collectDirectReexports(
   for (const exportName of exportNames) {
     const target = reexportMap.get(exportName)
     if (!target) return null
-    const specifier =
-      target.importedName === exportName ? exportName : `${target.importedName} as ${exportName}`
+    const specifier = target.importedName === exportName ? exportName : `${target.importedName} as ${exportName}`
     const currentSpecifiers = groupedReexports.get(target.resolvedPath) ?? []
     currentSpecifiers.push(specifier)
     groupedReexports.set(target.resolvedPath, currentSpecifiers)
@@ -255,9 +211,7 @@ function collectDirectReexports(
   return groupedReexports
 }
 
-function getDirectReexportMap(
-  resolvedPath: string,
-): Map<string, { importedName: string; resolvedPath: string }> {
+function getDirectReexportMap(resolvedPath: string): Map<string, { importedName: string; resolvedPath: string }> {
   const cachedMap = directReexportCache.get(resolvedPath)
   if (cachedMap) return cachedMap
   const sourceText = fs.readFileSync(resolvedPath, 'utf8')
@@ -266,9 +220,7 @@ function getDirectReexportMap(
     sourceText,
     ts.ScriptTarget.ESNext,
     true,
-    resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx')
-      ? ts.ScriptKind.TS
-      : ts.ScriptKind.JS,
+    resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx') ? ts.ScriptKind.TS : ts.ScriptKind.JS,
   )
   const reexportMap = new Map<string, { importedName: string; resolvedPath: string }>()
   for (const statement of sourceFile.statements) {
@@ -281,9 +233,7 @@ function getDirectReexportMap(
       !statement.moduleSpecifier.text.startsWith('.')
     )
       continue
-    const reexportPath = normalizePath(
-      path.resolve(path.dirname(resolvedPath), statement.moduleSpecifier.text),
-    )
+    const reexportPath = normalizePath(path.resolve(path.dirname(resolvedPath), statement.moduleSpecifier.text))
     for (const element of statement.exportClause.elements) {
       if (!isSafeExportName(element.name.text)) continue
       reexportMap.set(element.name.text, {

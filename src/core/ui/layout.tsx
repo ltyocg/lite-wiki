@@ -1,7 +1,11 @@
-import LiteWiki from '#lite-wiki/runtime'
-import {openDocumentEventName} from '$:/boot/runtime-common.ts'
-import LayoutSidebar from '$:/core/ui/components/LayoutSidebar.tsx'
-import LayoutWorkspace from '$:/core/ui/components/LayoutWorkspace.tsx'
+import * as editable from '@zag-js/editable'
+import {normalizeProps, useMachine} from '@zag-js/react'
+import * as select from '@zag-js/select'
+import * as tree from '@zag-js/tree-view'
+import {Component, FileCode2, FileText, Folder, HardDrive, Type} from 'lucide-react'
+import {openDocumentEventName} from 'lw://system/boot/runtime-common.ts'
+import LayoutSidebar from 'lw://system/core/ui/components/LayoutSidebar.tsx'
+import LayoutWorkspace from 'lw://system/core/ui/components/LayoutWorkspace.tsx'
 import {
   buildEditorPreviewEntity,
   buildEditorState,
@@ -22,15 +26,23 @@ import {
   prependUniquePath,
   replaceDocumentWithPathUpdate,
   upsertEntity
-} from '$:/core/ui/layout-helpers.ts'
-import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAncestorPaths, collectTreeAncestorValues} from '$:/core/ui/layout-tree.ts'
-import type {ComponentFileTypeOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode} from '$:/core/ui/layout.types.ts'
-import {downloadLiteWikiHtml} from '$:/data/save-html.ts'
-import {renameComponentReferencesInWorkspace} from '$:/features/wiki/lib/component-rename.ts'
-import {resolveDocumentReferencePath} from '$:/features/wiki/lib/document-links.ts'
-import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder, normalizeTitle} from '$:/features/wiki/lib/wiki-content.ts'
-import {createDocumentPath, type LiteWikiComponentPath, type LiteWikiDocumentPath, type LiteWikiLocalStylePath, parseDocumentReference} from '$:/features/wiki/lib/wiki-paths.ts'
-import {createInitialWorkspace} from '$:/features/wiki/lib/wiki-storage.ts'
+} from 'lw://system/core/ui/layout-helpers.ts'
+import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAncestorPaths, collectTreeAncestorValues} from 'lw://system/core/ui/layout-tree.ts'
+import type {ComponentFileTypeOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode} from 'lw://system/core/ui/layout.types.ts'
+import {downloadLiteWikiHtml} from 'lw://system/data/save-html.ts'
+import {renameComponentReferencesInWorkspace} from 'lw://system/features/wiki/lib/component-rename.ts'
+import {resolveDocumentReferencePath} from 'lw://system/features/wiki/lib/document-links.ts'
+import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder, normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
+import {
+  createDocumentPath,
+  getComponentRelativePath,
+  type LiteWikiComponentPath,
+  type LiteWikiDocumentPath,
+  type LiteWikiLocalStylePath,
+  parseComponentReference,
+  parseDocumentReference
+} from 'lw://system/features/wiki/lib/wiki-paths.ts'
+import {createInitialWorkspace} from 'lw://system/features/wiki/lib/wiki-storage.ts'
 import type {
   EditorState,
   LiteWikiDocument,
@@ -41,12 +53,8 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
   WorkspaceAppProps
-} from '$:/features/wiki/types.ts'
-import * as editable from '@zag-js/editable'
-import {normalizeProps, useMachine} from '@zag-js/react'
-import * as select from '@zag-js/select'
-import * as tree from '@zag-js/tree-view'
-import {Component, FileCode2, FileText, Folder, HardDrive, Type} from 'lucide-react'
+} from 'lw://system/features/wiki/types.ts'
+import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import {useEffect, useEffectEvent, useId, useMemo, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import classes from './layout.module.css'
@@ -99,13 +107,13 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
   )
   const [componentPreviewRequirement, setComponentPreviewRequirement] = useState<boolean | null>(null)
   const [, setVarFilesVersion] = useState(0)
-  const varFiles = LiteWiki.listFiles('$:/var/')
+  const varFiles = LiteWiki.listFiles('lw://variable/')
   const [savedPageSignature, setSavedPageSignature] = useState(() =>
     createPageSnapshotSignature({
       documents: initialWorkspace.documents,
       userComponents: initialWorkspace.userComponents,
       userStyles: initialWorkspace.userStyles,
-      varFiles: LiteWiki.listFiles('$:/var/'),
+      varFiles: LiteWiki.listFiles('lw://variable/'),
     }),
   )
   const entityMap = useMemo(() => {
@@ -559,7 +567,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     const nextComponent: LiteWikiUserComponentEntity = {
       contentType: editorState.contentType as LiteWikiUserComponentContentType,
       createdAt: activeEntity?.kind === 'component' ? activeEntity.createdAt : now,
-      id: nextComponentPath.slice(3),
+      id: getComponentRelativePath(nextComponentPath),
       kind: 'component',
       parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
       path: nextComponentPath,
@@ -620,7 +628,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     if (!nextState) return
 
     applyWorkspaceState(nextState)
-    const nextVarFiles = LiteWiki.listFiles('$:/var/')
+    const nextVarFiles = LiteWiki.listFiles('lw://variable/')
     downloadLiteWikiHtml({
       documents: nextState.documents,
       userComponents: nextState.userComponents,
@@ -919,12 +927,12 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
     return node.value.slice('__component_dir__:'.length)
   }
 
-  if (node.value.startsWith('@:/')) {
-    return getRelativeDirectory(node.value.slice(3))
+  if (parseComponentReference(node.value)) {
+    return getRelativeDirectory(getComponentRelativePath(node.value as LiteWikiComponentPath))
   }
 
-  if (node.value.startsWith('$:/local/components/')) {
-    return getRelativeDirectory(node.value.slice('$:/local/components/'.length))
+  if (node.value.startsWith('lw://style/')) {
+    return getRelativeDirectory(node.value.slice('lw://style/'.length))
   }
 
   return ''

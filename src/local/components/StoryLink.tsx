@@ -1,4 +1,4 @@
-import LiteWiki from '#lite-wiki/runtime'
+import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import type {ReactNode} from 'react'
 
 export default function StoryLink({ children, path }: { children?: ReactNode; path: string }) {
