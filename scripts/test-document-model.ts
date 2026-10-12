@@ -3,6 +3,8 @@ import {createInitialComponentSource, getComponentExportName} from '../src/featu
 import {buildDocumentCanonicalPathMap} from '../src/features/wiki/lib/document-model.ts'
 import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../src/features/wiki/lib/document-workspace.ts'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../src/features/wiki/types.ts'
+import {workspaceReducer} from '../src/features/wiki/workspace/workspace-reducer.ts'
+import {createWorkspaceState} from '../src/features/wiki/workspace/workspace-state.ts'
 
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({
@@ -37,6 +39,61 @@ assert.doesNotMatch(initialComponentSource, /<div><\/button>/)
 assert.throws(() => getComponentExportName('123 button'), /非法函数名/)
 assert.throws(() => getComponentExportName('新建组件'), /非法函数名/)
 assert.throws(() => getComponentExportName('default'), /非法函数名/)
+
+const reducerEditorState = {
+  contentType: 'text/mdx' as const,
+  id: 'doc_reducer',
+  kind: 'document' as const,
+  mode: 'new' as const,
+  originalPath: null,
+  parent: null,
+  path: '新建文档',
+  previewSource: '',
+  source: '# 新建文档',
+  title: '新建文档',
+}
+const reducerInitialState = createWorkspaceState({
+  activeEntityPath: null,
+  documents: [],
+  editorState: reducerEditorState,
+  isEditing: true,
+  openTabs: [],
+  savedPageSignature: 'initial',
+  sidebarTreeMode: 'documents',
+  userComponents: [],
+  userStyles: [],
+})
+const startedWorkspace = workspaceReducer(reducerInitialState, {
+  activeEntityPath: reducerEditorState.path,
+  editorState: reducerEditorState,
+  sidebarTreeMode: 'documents',
+  type: 'session/start-new',
+})
+assert.deepEqual(startedWorkspace.session.openTabs, ['新建文档'])
+assert.equal(startedWorkspace.session.navigatorState.isEditing, true)
+assert.equal(startedWorkspace.persistence.exportStatus, 'dirty')
+const editedWorkspace = workspaceReducer(startedWorkspace, {
+  patch: { source: '# 已修改' },
+  type: 'editor/update',
+})
+assert.equal(editedWorkspace.session.drafts.active.source, '# 已修改')
+const committedWorkspace = workspaceReducer(editedWorkspace, {
+  activeEntityPath: '新建文档',
+  documents: [],
+  editorState: { ...reducerEditorState, mode: 'edit' },
+  openTabs: ['新建文档'],
+  type: 'entity/commit',
+  userComponents: [],
+  userStyles: [],
+})
+assert.equal(committedWorkspace.domain.revision, 1)
+assert.equal(committedWorkspace.session.navigatorState.isEditing, false)
+const exportedWorkspace = workspaceReducer(committedWorkspace, {
+  signature: 'exported',
+  type: 'persistence/exported',
+})
+assert.equal(exportedWorkspace.persistence.savedPageSignature, 'exported')
+assert.equal(exportedWorkspace.persistence.exportStatus, 'clean')
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'

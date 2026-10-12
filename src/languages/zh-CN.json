@@ -26,6 +26,7 @@
     "confirmDiscardDraft": "要用新的草稿替换当前未保存内容吗？",
     "invalidComponentName": "组件名称必须能生成合法的函数名，且不能包含 / 或 \\。",
     "sidebarTreeLabel": "侧栏树",
+    "openTabsLabel": "已打开的实体",
     "documentsLabel": "文档",
     "componentsLabel": "组件",
     "loadingMarkdownPreview": "正在更新 Markdown 预览…",

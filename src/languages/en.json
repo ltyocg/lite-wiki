@@ -26,6 +26,7 @@
     "confirmDiscardDraft": "Replace the current unsaved draft?",
     "invalidComponentName": "The component name must produce a valid function name and cannot contain / or \\.",
     "sidebarTreeLabel": "Sidebar Tree",
+    "openTabsLabel": "Open entities",
     "documentsLabel": "Documents",
     "componentsLabel": "Components",
     "loadingMarkdownPreview": "Updating Markdown preview…",

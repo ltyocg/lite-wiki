@@ -5,7 +5,7 @@ import type {TFunction} from 'i18next'
 import {CheckCircle2, ChevronRight, Download, FileCode2, Trash2, X} from 'lucide-react'
 import {CodeEditor} from 'lw://system/core/code-editor.tsx'
 import classes from 'lw://system/core/ui/layout.module.css'
-import type {ComponentFileTypeOption, DocumentParentOption, PageMetaItem} from 'lw://system/core/ui/layout.types.ts'
+import type {ComponentFileTypeOption, DocumentParentOption, PageMetaItem, WorkspaceTab} from 'lw://system/core/ui/layout.types.ts'
 import {DocumentRenderer} from 'lw://system/features/wiki/components/DocumentRenderer.tsx'
 import type {EditorState, LiteWikiDocument, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from 'lw://system/features/wiki/types.ts'
 import Button from './Button.tsx'
@@ -28,12 +28,14 @@ type LayoutWorkspaceProps = {
   onDocumentParentChange: (parentId: string | null) => void
   onDeleteEntity: () => void
   onOpenEntity: (path: LiteWikiEntityPath) => void
+  onOpenTab: (path: LiteWikiEntityPath) => void
   onPreviewSourceChange: (value: string) => void
   onSaveEntity: () => void
   onSavePage: () => void
   onSetComponentPreviewRequirement: (value: boolean | null) => void
   onSourceChange: (value: string) => void
   onStartEditing: () => void
+  openTabs: WorkspaceTab[]
   pageMetaItems: PageMetaItem[]
   previewPlaceholder: string
   previewWorkspace: {
@@ -65,12 +67,14 @@ export default function LayoutWorkspace({
   onDocumentParentChange,
   onDeleteEntity,
   onOpenEntity,
+  onOpenTab,
   onPreviewSourceChange,
   onSaveEntity,
   onSavePage,
   onSetComponentPreviewRequirement,
   onSourceChange,
   onStartEditing,
+  openTabs,
   pageMetaItems,
   previewPlaceholder,
   previewWorkspace,
@@ -81,18 +85,37 @@ export default function LayoutWorkspace({
   return (
     <section className={classes.workspace}>
       <header className={classes.topbar}>
-        <div className={classes.breadcrumbs}>
-          <span className={classes.breadcrumb}>{t('appTitle')}</span>
-          <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
-          <span className={classes.breadcrumb}>
-            <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true" />
-            <span>{currentEntityKindLabel}</span>
-          </span>
-          <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
-          <span className={clsx(classes.breadcrumb, classes.breadcrumbCurrent)}>
-            <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true" />
-            <span>{currentTitle}</span>
-          </span>
+        <div className={classes.topbarMain}>
+          <div className={classes.breadcrumbs}>
+            <span className={classes.breadcrumb}>{t('appTitle')}</span>
+            <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
+            <span className={classes.breadcrumb}>
+              <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true" />
+              <span>{currentEntityKindLabel}</span>
+            </span>
+            <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
+            <span className={clsx(classes.breadcrumb, classes.breadcrumbCurrent)}>
+              <CurrentEntityIcon className={classes.inlineIcon} aria-hidden="true" />
+              <span>{currentTitle}</span>
+            </span>
+          </div>
+
+          {openTabs.length > 1 ? (
+            <nav aria-label={t('openTabsLabel')} className={classes.workspaceTabs}>
+              {openTabs.map((tab) => (
+                <button
+                  aria-current={tab.active ? 'page' : undefined}
+                  className={clsx(classes.workspaceTab, tab.active && classes.workspaceTabActive)}
+                  key={tab.path}
+                  onClick={() => onOpenTab(tab.path)}
+                  title={tab.label}
+                  type="button"
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </nav>
+          ) : null}
         </div>
 
         <div className={classes.topbarActions}>

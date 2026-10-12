@@ -11,33 +11,21 @@ import {
   buildEditorState,
   buildPreviewWorkspace,
   canLeaveCurrentEditor,
-  createDraftComponentPath,
   createNewEditorState,
-  createNextComponentFileName,
-  createNextComponentFilePathInDirectory,
-  createNextDocumentNameInParent,
   createPageSnapshotSignature,
   findEntityByPath,
   getDraftComponentPath,
   getEditorDisplayTitle,
   isEditorDirty,
-  normalizeComponentEditorTitle,
-  prependUniquePath,
   upsertEntity
 } from 'lw://system/core/ui/layout-helpers.ts'
 import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAncestorPaths, collectTreeAncestorValues} from 'lw://system/core/ui/layout-tree.ts'
-import type {ComponentFileTypeOption, DocumentParentOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode} from 'lw://system/core/ui/layout.types.ts'
+import type {ComponentFileTypeOption, DocumentParentOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode, WorkspaceTab} from 'lw://system/core/ui/layout.types.ts'
 import {downloadLiteWikiHtml} from 'lw://system/data/save-html.ts'
-import {renameComponentReferencesInWorkspace} from 'lw://system/features/wiki/lib/component-rename.ts'
-import {resolveDocumentReferencePath} from 'lw://system/features/wiki/lib/document-links.ts'
 import {createDocumentId, getDocumentDescendantIds} from 'lw://system/features/wiki/lib/document-model.ts'
-import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from 'lw://system/features/wiki/lib/document-workspace.ts'
-import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder, normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
+import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder} from 'lw://system/features/wiki/lib/wiki-content.ts'
 import {
-  createDocumentPath,
-  createDocumentSlug,
   getComponentRelativePath,
-  getDocumentSlug,
   type LiteWikiComponentPath,
   type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath,
@@ -45,19 +33,20 @@ import {
   parseDocumentReference
 } from 'lw://system/features/wiki/lib/wiki-paths.ts'
 import {createInitialWorkspace} from 'lw://system/features/wiki/lib/wiki-storage.ts'
-import type {
-  EditorState,
-  LiteWikiDocument,
-  LiteWikiDocumentContentType,
-  LiteWikiEntity,
-  LiteWikiEntityPath,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-  WorkspaceAppProps
-} from 'lw://system/features/wiki/types.ts'
+import type {LiteWikiEntityPath, LiteWikiUserComponentContentType, WorkspaceAppProps} from 'lw://system/features/wiki/types.ts'
+import {
+  cancelEditing as cancelEditingCommand,
+  commitEditorDraft,
+  createComponentDraft,
+  createDocumentDraft,
+  deleteActiveEntity,
+  openEntityCommand
+} from 'lw://system/features/wiki/workspace/workspace-commands.ts'
+import {workspaceReducer} from 'lw://system/features/wiki/workspace/workspace-reducer.ts'
+import {getActiveDraft, getActiveEntity, getEntityMap, getEntityPath} from 'lw://system/features/wiki/workspace/workspace-selectors.ts'
+import {createWorkspaceState} from 'lw://system/features/wiki/workspace/workspace-state.ts'
 import LiteWiki from 'lw://system/runtime/lite-wiki.js'
-import {useEffect, useEffectEvent, useId, useMemo, useRef, useState} from 'react'
+import {useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import classes from './layout.module.css'
 
@@ -65,19 +54,8 @@ const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
 export default function RootLayout({ seeds }: WorkspaceAppProps) {
   const { t } = useTranslation()
-  const [initialWorkspace] = useState(() => createInitialWorkspace(seeds))
-  const [documents, setDocuments] = useState<LiteWikiDocument[]>(initialWorkspace.documents)
-  const [userComponents, setUserComponents] = useState<LiteWikiUserComponentEntity[]>(initialWorkspace.userComponents)
-  const [userStyles, setUserStyles] = useState<LiteWikiUserStyleEntity[]>(initialWorkspace.userStyles)
-  const [openEntityPaths, setOpenEntityPaths] = useState<LiteWikiEntityPath[]>(initialWorkspace.openEntityPaths)
-  const [activeEntityPath, setActiveEntityPath] = useState<LiteWikiEntityPath | null>(initialWorkspace.activeEntityPath)
-  const [sidebarTreeMode, setSidebarTreeMode] = useState<SidebarTreeMode>(() =>
-    initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
-    initialWorkspace.userStyles.some((style) => style.path === initialWorkspace.activeEntityPath)
-      ? 'components'
-      : 'documents',
-  )
-  const [editorState, setEditorState] = useState<EditorState>(() => {
+  const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
+    const initialWorkspace = createInitialWorkspace(seeds)
     const initialEntity =
       findEntityByPath(
         initialWorkspace.activeEntityPath,
@@ -89,44 +67,47 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       initialWorkspace.userComponents[0] ??
       initialWorkspace.userStyles[0] ??
       null
-
-    return initialEntity
+    const initialEditorState = initialEntity
       ? buildEditorState(initialEntity)
       : createNewEditorState({
           id: createDocumentId(),
           kind: 'document',
           t,
         })
-  })
-  const [isEditing, setIsEditing] = useState(
-    () =>
-      findEntityByPath(
-        initialWorkspace.activeEntityPath,
-        initialWorkspace.documents,
-        initialWorkspace.userComponents,
-        initialWorkspace.userStyles,
-      ) === null,
-  )
-  const [componentPreviewRequirement, setComponentPreviewRequirement] = useState<boolean | null>(null)
-  const [, setVarFilesVersion] = useState(0)
-  const varFiles = LiteWiki.listFiles('lw://variable/')
-  const [savedPageSignature, setSavedPageSignature] = useState(() =>
-    createPageSnapshotSignature({
+
+    return createWorkspaceState({
+      activeEntityPath: initialWorkspace.activeEntityPath,
       documents: initialWorkspace.documents,
+      editorState: initialEditorState,
+      isEditing: initialEntity === null,
+      openTabs: initialWorkspace.openEntityPaths,
+      savedPageSignature: createPageSnapshotSignature({
+        documents: initialWorkspace.documents,
+        userComponents: initialWorkspace.userComponents,
+        userStyles: initialWorkspace.userStyles,
+        varFiles: LiteWiki.listFiles('lw://variable/'),
+      }),
+      sidebarTreeMode:
+        initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
+        initialWorkspace.userStyles.some((style) => style.path === initialWorkspace.activeEntityPath)
+          ? 'components'
+          : 'documents',
       userComponents: initialWorkspace.userComponents,
       userStyles: initialWorkspace.userStyles,
-      varFiles: LiteWiki.listFiles('lw://variable/'),
-    }),
-  )
+    })
+  })
+  const { documents, userComponents, userStyles } = workspace.domain
+  const { activeEntityPath } = workspace.session
+  const editorState = getActiveDraft(workspace)
+  const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
+  const { componentPreviewRequirement } = workspace.preview
+  const savedPageSignature = workspace.persistence.savedPageSignature
+  const varFiles = LiteWiki.listFiles('lw://variable/')
   const entityMap = useMemo(() => {
-    const nextMap = new Map<LiteWikiEntityPath, LiteWikiEntity>()
-    for (const document of documents) nextMap.set(document.canonicalPath, document)
-    for (const component of userComponents) nextMap.set(component.path, component)
-    for (const style of userStyles) nextMap.set(style.path, style)
-    return nextMap
-  }, [documents, userComponents, userStyles])
+    return getEntityMap(workspace)
+  }, [workspace])
 
-  const activeEntity = activeEntityPath ? (entityMap.get(activeEntityPath) ?? null) : null
+  const activeEntity = getActiveEntity(workspace)
   const isDirty = isEditorDirty(editorState, activeEntity)
   const draftComponentPath = editorState.kind === 'component' ? getDraftComponentPath(editorState, t) : null
   const componentExtension =
@@ -208,11 +189,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       selectOnFocus: false,
       submitMode: 'none',
       value: editorState.title,
-      onValueChange: ({ value }) =>
-        setEditorState((currentState) => ({
-          ...currentState,
-          title: value,
-        })),
+      onValueChange: ({ value }) => dispatch({ patch: { title: value }, type: 'editor/update' }),
     }),
     normalizeProps,
   )
@@ -266,16 +243,15 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     componentTreeData.collection.getBranchValues(),
   )
   const [documentTreeFocusedValue, setDocumentTreeFocusedValue] = useState<string>(() =>
-    initialWorkspace.activeEntityPath &&
-    initialWorkspace.documents.some((document) => document.canonicalPath === initialWorkspace.activeEntityPath)
-      ? initialWorkspace.activeEntityPath
+    activeEntityPath && documents.some((document) => document.canonicalPath === activeEntityPath)
+      ? activeEntityPath
       : noTreeFocusValue,
   )
   const [componentTreeFocusedValue, setComponentTreeFocusedValue] = useState<string>(() =>
-    initialWorkspace.activeEntityPath &&
-    (initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
-      initialWorkspace.userStyles.some((style) => style.path === initialWorkspace.activeEntityPath))
-      ? initialWorkspace.activeEntityPath
+    activeEntityPath &&
+    (userComponents.some((component) => component.path === activeEntityPath) ||
+      userStyles.some((style) => style.path === activeEntityPath))
+      ? activeEntityPath
       : noTreeFocusValue,
   )
   const previousActiveDocumentPathRef = useRef<LiteWikiDocumentPath | null>(null)
@@ -310,10 +286,19 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       label: characterCountLabel,
     },
   ]
+  const workspaceTabs = useMemo<WorkspaceTab[]>(
+    () =>
+      workspace.session.openTabs.map((path) => ({
+        active: path === activeEntityPath,
+        label: path === activeEntityPath ? currentTitle : (entityMap.get(path)?.title ?? path),
+        path,
+      })),
+    [activeEntityPath, currentTitle, entityMap, workspace.session.openTabs],
+  )
 
   useEffect(() => {
     return LiteWiki.watchFiles(() => {
-      setVarFilesVersion((currentVersion) => currentVersion + 1)
+      dispatch({ type: 'runtime/variables-changed' })
     })
   }, [])
 
@@ -325,22 +310,15 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     if (!activeEntityPath) {
       const fallbackEntity = documents[0] ?? userComponents[0] ?? userStyles[0] ?? null
       if (fallbackEntity) {
-        setIsEditing(false)
-        const fallbackPath =
-          'canonicalPath' in fallbackEntity
-            ? (fallbackEntity as LiteWikiDocument).canonicalPath
-            : (fallbackEntity as LiteWikiUserComponentEntity | LiteWikiUserStyleEntity).path
-        setActiveEntityPath(fallbackPath)
-      } else {
-        const nextDraft = createNewEditorState({
-          id: createDocumentId(),
-          kind: 'document',
-          t,
+        const fallbackPath = getEntityPath(fallbackEntity)
+        dispatch({
+          activeEntityPath: fallbackPath,
+          sidebarTreeMode: fallbackEntity.kind === 'document' ? 'documents' : 'components',
+          type: 'session/open-existing',
         })
-        setIsEditing(true)
-        setEditorState(nextDraft)
-        setActiveEntityPath(nextDraft.path)
-        setOpenEntityPaths([nextDraft.path])
+      } else {
+        const result = createDocumentDraft(workspace, undefined, t)
+        if (result?.action) dispatch(result.action)
       }
       return
     }
@@ -350,12 +328,14 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       return
     }
 
-    setEditorState((currentState) =>
-      currentState.mode === 'edit' &&
-      currentState.originalPath === (nextEntity.kind === 'document' ? nextEntity.canonicalPath : nextEntity.path)
-        ? currentState
-        : buildEditorState(nextEntity),
-    )
+    if (
+      editorState.mode === 'edit' &&
+      editorState.originalPath === (nextEntity.kind === 'document' ? nextEntity.canonicalPath : nextEntity.path)
+    ) {
+      return
+    }
+
+    dispatch({ editorState: buildEditorState(nextEntity), type: 'session/sync-editor' })
   }, [
     activeEntityPath,
     documents,
@@ -366,74 +346,40 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     t,
     userComponents,
     userStyles,
+    workspace,
   ])
 
   const createDocument = (options?: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    const parentId = options?.parentId ?? null
-    const parentDocument = parentId ? (documents.find((document) => document.id === parentId) ?? null) : null
-    const path = options?.path ?? createNextDocumentNameInParent(documents, t, parentDocument?.canonicalPath ?? null)
-    const nextEditorState = createNewEditorState({
-      id: createDocumentId(),
-      kind: 'document',
-      parent: parentId,
-      path,
-      title: options?.title ?? getDocumentSlug(path),
-      t,
-    })
-    setSidebarTreeMode('documents')
-    setIsEditing(true)
-    setEditorState(nextEditorState)
-    setActiveEntityPath(nextEditorState.path)
-    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
+    const result = createDocumentDraft(workspace, options, t)
+    if (result?.error) {
+      window.alert(result.error)
+      return
+    }
+    if (result?.action) dispatch(result.action)
   }
 
   const createComponent = (options?: { directory?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    const nextEditorState = createNewEditorState({
-      id: options?.directory
-        ? createNextComponentFilePathInDirectory(userComponents, options.directory)
-        : createNextComponentFileName(userComponents),
-      kind: 'component',
-      t,
-    })
-    setSidebarTreeMode('components')
-    setIsEditing(true)
-    setEditorState(nextEditorState)
-    setActiveEntityPath(nextEditorState.path)
-    setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, nextEditorState.path))
+    const result = createComponentDraft(workspace, options?.directory, t)
+    if (result?.error) {
+      window.alert(result.error)
+      return
+    }
+    if (result?.action) dispatch(result.action)
   }
 
   const openEntity = (path: LiteWikiEntityPath) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    if (typeof path === 'string' && !entityMap.has(path)) {
-      path = resolveDocumentReferencePath(path, documents) ?? path
-    }
-
-    const existingEntity = entityMap.get(path)
-    if (existingEntity) {
-      setSidebarTreeMode(existingEntity.kind === 'document' ? 'documents' : 'components')
-      setIsEditing(false)
-      setActiveEntityPath(path)
-      setOpenEntityPaths((currentPaths) => prependUniquePath(currentPaths, path))
+    const result = openEntityCommand(workspace, path, t)
+    if (result?.error) {
+      window.alert(result.error)
       return
     }
-
-    const missingDocumentReference = parseDocumentReference(path)
-    if (missingDocumentReference) {
-      setSidebarTreeMode('documents')
-      const referenceSegments = missingDocumentReference.path.split('/')
-      const parentPath = referenceSegments.slice(0, -1).join('/')
-      const parentDocument = documents.find((document) => document.canonicalPath === parentPath)
-      createDocument({
-        parentId: parentDocument?.id ?? null,
-        path: missingDocumentReference.path,
-        title: getDocumentSlug(missingDocumentReference.path),
-      })
-    }
+    if (result?.action) dispatch(result.action)
   }
 
   const createDocumentAtNode = (node: SidebarTreeNode) => {
@@ -468,288 +414,64 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     }
   }, [])
 
-  const applyWorkspaceState = (nextState: {
-    activeEntityPath: LiteWikiEntityPath | null
-    documents: LiteWikiDocument[]
-    editorState: EditorState
-    openEntityPaths: LiteWikiEntityPath[]
-    userComponents: LiteWikiUserComponentEntity[]
-    userStyles: LiteWikiUserStyleEntity[]
-  }) => {
-    setDocuments(nextState.documents)
-    setUserComponents(nextState.userComponents)
-    setUserStyles(nextState.userStyles)
-    setActiveEntityPath(nextState.activeEntityPath)
-    setOpenEntityPaths(nextState.openEntityPaths)
-    setEditorState(nextState.editorState)
-  }
-
-  const commitEditorState = () => {
-    const normalizedTitle = normalizeTitle(editorState.title)
-    const now = new Date().toISOString()
-
-    if (editorState.kind === 'document') {
-      if (!normalizedTitle) {
-        window.alert(t('emptyDocumentTitle'))
-        return
-      }
-
-      let nextPath: LiteWikiDocumentPath
-      let slug: string
-      const parentId = editorState.parent as string | null
-      const parentDocument = parentId ? (documents.find((document) => document.id === parentId) ?? null) : null
-      try {
-        slug = createDocumentSlug(normalizedTitle)
-        nextPath = createDocumentPath(parentDocument ? `${parentDocument.canonicalPath}/${slug}` : slug)
-      } catch (error) {
-        window.alert(error instanceof Error ? error.message : String(error))
-        return
-      }
-      const originalDocumentId = activeEntity?.kind === 'document' ? activeEntity.id : null
-      if (
-        documents.some(
-          (document) => document.canonicalPath === nextPath && document.id !== (originalDocumentId ?? editorState.id),
-        )
-      ) {
-        window.alert(t('duplicateDocumentName', { defaultValue: '文档名称已存在，请使用其他名称。' }))
-        return
-      }
-
-      const nextDocument: LiteWikiDocument = {
-        contentType: editorState.contentType as LiteWikiDocumentContentType,
-        createdAt: activeEntity?.kind === 'document' ? activeEntity.createdAt : now,
-        id: originalDocumentId ?? editorState.id,
-        kind: 'document',
-        canonicalPath: nextPath,
-        parentId,
-        slug,
-        source: editorState.source,
-        ...(activeEntity?.system ? { system: true } : {}),
-        title: normalizedTitle,
-        updatedAt: now,
-      }
-      const documentMutation = commitDocumentWorkspaceMutation({
-        nextDocuments: originalDocumentId
-          ? documents.map((document) => (document.id === originalDocumentId ? nextDocument : document))
-          : [nextDocument, ...documents],
-        previousDocuments: documents,
-        updatedAt: now,
-        userComponents,
-      })
-      const nextActivePath =
-        documentMutation.documents.find((document) => document.id === nextDocument.id)?.canonicalPath ?? nextPath
-
-      return {
-        activeEntityPath: nextActivePath,
-        documents: documentMutation.documents,
-        editorState: buildEditorState(
-          documentMutation.documents.find((document) => document.id === nextDocument.id) ?? nextDocument,
-        ),
-        openEntityPaths: prependUniquePath(
-          openEntityPaths.map((path) => {
-            const renamedDocument = documents.find((document) => document.canonicalPath === path)
-            return renamedDocument?.id === nextDocument.id
-              ? nextActivePath
-              : (documentMutation.documents.find((document) => document.id === renamedDocument?.id)?.canonicalPath ??
-                  path)
-          }) as LiteWikiEntityPath[],
-          nextActivePath,
-        ),
-        userComponents: documentMutation.userComponents,
-        userStyles,
-      }
-    }
-
-    if (editorState.kind === 'style') {
-      const title = normalizedTitle || t('untitledEntry')
-      const nextStyle: LiteWikiUserStyleEntity = {
-        contentType: 'text/css',
-        createdAt: activeEntity?.kind === 'style' ? activeEntity.createdAt : now,
-        id: editorState.id,
-        kind: 'style',
-        parent: null,
-        path: editorState.path as LiteWikiLocalStylePath,
-        source: editorState.source,
-        ...(activeEntity?.system ? { system: true } : {}),
-        title,
-        updatedAt: now,
-      }
-      const nextUserStyles =
-        editorState.mode === 'new'
-          ? [nextStyle, ...userStyles]
-          : userStyles.map((style) => (style.path === nextStyle.path ? nextStyle : style))
-
-      return {
-        activeEntityPath: nextStyle.path,
-        documents,
-        editorState: buildEditorState(nextStyle),
-        openEntityPaths: prependUniquePath(openEntityPaths, nextStyle.path),
-        userComponents,
-        userStyles: nextUserStyles,
-      }
-    }
-
-    let nextComponentPath: LiteWikiComponentPath
-    try {
-      nextComponentPath = createDraftComponentPath(editorState, t)
-    } catch (error) {
-      window.alert(error instanceof Error ? error.message : String(error))
-      return
-    }
-
-    const originalPath = editorState.originalPath as LiteWikiComponentPath | null
-    if (
-      userComponents.some(
-        (component) => component.path === nextComponentPath && component.path !== (originalPath ?? nextComponentPath),
-      )
-    ) {
-      window.alert(t('duplicateComponentFileName'))
-      return
-    }
-
-    const nextComponentTitle = normalizeComponentEditorTitle(editorState.title) || t('untitledEntry')
-    const nextComponent: LiteWikiUserComponentEntity = {
-      contentType: editorState.contentType as LiteWikiUserComponentContentType,
-      createdAt: activeEntity?.kind === 'component' ? activeEntity.createdAt : now,
-      id: getComponentRelativePath(nextComponentPath),
-      kind: 'component',
-      parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
-      path: nextComponentPath,
-      previewSource: editorState.previewSource,
-      source: editorState.source,
-      ...(activeEntity?.system ? { system: true } : {}),
-      title: nextComponentTitle,
-      updatedAt: now,
-    }
-    const previousComponentPath = originalPath ?? (editorState.path as LiteWikiUserComponentEntity['path'])
-    const nextOpenEntityPaths = prependUniquePath(
-      openEntityPaths.map((path) =>
-        path === previousComponentPath ? nextComponent.path : path,
-      ) as LiteWikiEntityPath[],
-      nextComponent.path,
-    )
-
-    if (!originalPath) {
-      return {
-        activeEntityPath: nextComponent.path,
-        documents,
-        editorState: buildEditorState(nextComponent),
-        openEntityPaths: nextOpenEntityPaths,
-        userComponents: [nextComponent, ...userComponents],
-        userStyles,
-      }
-    }
-
-    const nextUserComponents = userComponents.map((component) =>
-      component.path === originalPath ? nextComponent : component,
-    )
-    const renamedWorkspace = renameComponentReferencesInWorkspace({
-      documents,
-      newPath: nextComponent.path,
-      oldPath: originalPath,
-      userComponents: nextUserComponents,
-    })
-
-    return {
-      activeEntityPath: nextComponent.path,
-      documents: renamedWorkspace.documents,
-      editorState: buildEditorState(nextComponent),
-      openEntityPaths: nextOpenEntityPaths,
-      userComponents: renamedWorkspace.userComponents,
-      userStyles,
-    }
-  }
-
   const saveEntity = () => {
-    const nextState = commitEditorState()
-    if (!nextState) return
-    applyWorkspaceState(nextState)
-    setIsEditing(false)
+    const result = commitEditorDraft(workspace, t)
+    if (result?.error) {
+      window.alert(result.error)
+      return
+    }
+    if (result?.action) dispatch(result.action)
   }
 
   const savePage = () => {
-    const nextState = commitEditorState()
-    if (!nextState) return
+    const result = commitEditorDraft(workspace, t)
+    if (result?.error) {
+      window.alert(result.error)
+      return
+    }
+    if (!result?.action || result.action.type !== 'entity/commit') return
 
-    applyWorkspaceState(nextState)
+    dispatch(result.action)
     const nextVarFiles = LiteWiki.listFiles('lw://variable/')
     downloadLiteWikiHtml({
-      documents: nextState.documents,
-      userComponents: nextState.userComponents,
-      userStyles: nextState.userStyles,
+      documents: result.action.documents,
+      userComponents: result.action.userComponents,
+      userStyles: result.action.userStyles,
       title: document.title,
     })
-    setSavedPageSignature(
-      createPageSnapshotSignature({
-        documents: nextState.documents,
-        userComponents: nextState.userComponents,
-        userStyles: nextState.userStyles,
+    dispatch({
+      signature: createPageSnapshotSignature({
+        documents: result.action.documents,
+        userComponents: result.action.userComponents,
+        userStyles: result.action.userStyles,
         varFiles: nextVarFiles,
       }),
-    )
+      type: 'persistence/exported',
+    })
   }
 
   const cancelEditing = () => {
-    if (editorState.mode === 'new') {
-      const nextOpenPaths = openEntityPaths.filter((path) => path !== editorState.path)
-      const nextActiveEntityPath =
-        nextOpenPaths[0] ?? documents[0]?.canonicalPath ?? userComponents[0]?.path ?? userStyles[0]?.path ?? null
-      setOpenEntityPaths(nextOpenPaths)
-      setIsEditing(nextActiveEntityPath === null)
-      setActiveEntityPath(nextActiveEntityPath)
+    const result = cancelEditingCommand(workspace)
+    if (result?.error) {
+      window.alert(result.error)
       return
     }
-
-    if (activeEntity) {
-      setEditorState(buildEditorState(activeEntity))
-    }
-    setIsEditing(false)
+    if (result?.action) dispatch(result.action)
   }
 
   const deleteEntity = () => {
-    if (editorState.mode === 'new') {
-      cancelEditing()
+    if (editorState.mode !== 'new' && activeEntity) {
+      if (!window.confirm(t('confirmDeleteEntry', { title: activeEntity.title }))) return
+    }
+
+    const result = deleteActiveEntity(workspace)
+    if (result?.error) {
+      window.alert(result.error)
       return
     }
-
-    const targetEntity = activeEntity
-    if (!targetEntity) return
-
-    if (!window.confirm(t('confirmDeleteEntry', { title: targetEntity.title }))) {
-      return
-    }
-
-    const targetEntityPath = targetEntity.kind === 'document' ? targetEntity.canonicalPath : targetEntity.path
-    let nextDocuments = documents
-    if (targetEntity.kind === 'document') {
-      try {
-        nextDocuments = deleteDocumentFromWorkspace(documents, targetEntity.id)
-      } catch (error) {
-        window.alert(error instanceof Error ? error.message : String(error))
-        return
-      }
-    }
-    const nextUserComponents =
-      targetEntity.kind === 'component'
-        ? userComponents.filter((component) => component.path !== targetEntity.path)
-        : userComponents
-    const nextUserStyles =
-      targetEntity.kind === 'style' ? userStyles.filter((style) => style.path !== targetEntity.path) : userStyles
-    const nextOpenPaths = openEntityPaths.filter((path) => path !== targetEntityPath)
-
-    setDocuments(nextDocuments)
-    setUserComponents(nextUserComponents)
-    setUserStyles(nextUserStyles)
-    setOpenEntityPaths(nextOpenPaths)
-    const nextActiveEntityPath =
-      nextOpenPaths[0] ??
-      nextDocuments[0]?.canonicalPath ??
-      nextUserComponents[0]?.path ??
-      nextUserStyles[0]?.path ??
-      null
-    setIsEditing(nextActiveEntityPath === null)
-    setActiveEntityPath(nextActiveEntityPath)
+    if (result?.action) dispatch(result.action)
   }
+
   const activeDocumentPath =
     activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as LiteWikiDocumentPath)
       ? (activeEntityPath as LiteWikiDocumentPath)
@@ -761,7 +483,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       : null
 
   useEffect(() => {
-    setComponentPreviewRequirement(null)
+    dispatch({ type: 'preview/set-component-requirement', value: null })
   }, [editorState.contentType, editorState.kind, editorState.path])
 
   useEffect(() => {
@@ -881,7 +603,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       onValueChange: ({ value }) => {
         const nextMode = value[0] as SidebarTreeMode | undefined
         if (nextMode) {
-          setSidebarTreeMode(nextMode)
+          dispatch({ type: 'session/set-sidebar-mode', value: nextMode })
         }
       },
     }),
@@ -902,10 +624,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         const nextValue = value[0] as LiteWikiUserComponentContentType | undefined
         if (!nextValue) return
 
-        setEditorState((currentState) => ({
-          ...currentState,
-          contentType: nextValue,
-        }))
+        dispatch({ patch: { contentType: nextValue }, type: 'editor/update' })
       },
     }),
     normalizeProps,
@@ -952,28 +671,15 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         documentParentOptions={documentParentOptions}
         onDeleteEntity={deleteEntity}
         onOpenEntity={openEntity}
-        onDocumentParentChange={(parentId) =>
-          setEditorState((currentState) => ({
-            ...currentState,
-            parent: parentId,
-          }))
-        }
-        onPreviewSourceChange={(value) =>
-          setEditorState({
-            ...editorState,
-            previewSource: value,
-          })
-        }
+        onOpenTab={openEntity}
+        onDocumentParentChange={(parentId) => dispatch({ patch: { parent: parentId }, type: 'editor/update' })}
+        onPreviewSourceChange={(value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' })}
         onSaveEntity={saveEntity}
         onSavePage={savePage}
-        onSetComponentPreviewRequirement={setComponentPreviewRequirement}
-        onSourceChange={(value) =>
-          setEditorState({
-            ...editorState,
-            source: value,
-          })
-        }
-        onStartEditing={() => setIsEditing(true)}
+        onSetComponentPreviewRequirement={(value) => dispatch({ type: 'preview/set-component-requirement', value })}
+        onSourceChange={(value) => dispatch({ patch: { source: value }, type: 'editor/update' })}
+        onStartEditing={() => dispatch({ type: 'session/set-editing', value: true })}
+        openTabs={workspaceTabs}
         pageMetaItems={pageMetaItems}
         previewPlaceholder={previewPlaceholder}
         previewWorkspace={previewWorkspace}

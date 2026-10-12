@@ -1,5 +1,5 @@
 import type {LucideIcon} from 'lucide-react'
-import type {LiteWikiUserComponentContentType} from 'lw://system/features/wiki/types.ts'
+import type {LiteWikiEntityPath, LiteWikiUserComponentContentType} from 'lw://system/features/wiki/types.ts'
 
 export type SidebarTreeMode = 'documents' | 'components'
 
@@ -23,6 +23,12 @@ export type SidebarTreeNode = {
   icon: 'component' | 'document' | 'folder' | 'style'
   label: string
   value: string
+}
+
+export type WorkspaceTab = {
+  active: boolean
+  label: string
+  path: LiteWikiEntityPath
 }
 
 export type PageMetaItem = {

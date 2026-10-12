@@ -26,6 +26,8 @@
     "src/features/wiki/lib/document-workspace.ts",
     "src/features/wiki/lib/component-template.ts",
     "src/features/wiki/lib/wiki-paths.ts",
+    "src/features/wiki/workspace/workspace-reducer.ts",
+    "src/features/wiki/workspace/workspace-state.ts",
     "src/features/wiki/types.ts"
   ]
 }

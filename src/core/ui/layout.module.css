@@ -384,6 +384,12 @@
     border-bottom: 1px solid var(--lw-border);
   }
 
+  .topbarMain {
+    display: grid;
+    min-width: 0;
+    gap: var(--lw-space-2);
+  }
+
   .breadcrumbs {
     min-width: 0;
   }
@@ -406,6 +412,38 @@
 
   .breadcrumbSeparator {
     color: var(--lw-subtle);
+  }
+
+  .workspaceTabs {
+    display: flex;
+    min-width: 0;
+    max-width: min(72vw, 54rem);
+    gap: calc(var(--lw-space-2) - 2px);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .workspaceTab {
+    min-width: 0;
+    max-width: 15rem;
+    padding: calc(var(--lw-space-2) - 2px) var(--lw-space-2);
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: var(--lw-radius-soft);
+    color: var(--lw-muted);
+    background: transparent;
+    font: inherit;
+    font-size: var(--lw-font-2xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .workspaceTab:hover,
+  .workspaceTabActive {
+    border-color: var(--lw-border);
+    color: var(--lw-text);
+    background: var(--lw-bg-muted);
   }
 
   .topbarActions {
