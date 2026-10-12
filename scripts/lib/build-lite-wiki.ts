@@ -47,12 +47,15 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const siteConfigFile = path.join(srcDir, 'config', 'site.json')
     const bootFile = path.join(srcDir, 'boot', 'index.ts')
     const runtimeModuleFile = path.join(srcDir, 'boot', 'runtime-module.ts')
+    const previewWorkerFile = path.join(srcDir, 'core', 'preview-worker.ts')
     const shadowCoreDir = path.join(srcDir, 'shadow', 'core')
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, 'lite-wiki.html')
-    const moduleEntries = await collectModuleEntries(srcDir, {
-      ignoredDirectories: appIgnoredDirectories,
-    })
+    const moduleEntries = (
+      await collectModuleEntries(srcDir, {
+        ignoredDirectories: appIgnoredDirectories,
+      })
+    ).filter((entry) => entry.absolutePath !== previewWorkerFile)
     const shadowModuleEntries = await collectOptionalModuleEntries(shadowCoreDir)
     const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, rootDir, {
       additionalSpecifiers: ['react/compiler-runtime'],
@@ -76,6 +79,17 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       mode,
       pathMapper: toSourcePath,
       plugins: [createReactCompilerPlugin(srcDir), createLiteWikiBuildPlugin(srcDir, toSourcePath)],
+      rootDir,
+    })
+    const previewWorkerArtifacts = await buildCodeArtifacts({
+      chunkDirectory: 'worker-chunks',
+      distDir,
+      entries: [{ absolutePath: previewWorkerFile, name: 'core/preview-worker' }],
+      external: [],
+      format: 'iife',
+      codeSplitting: false,
+      mode,
+      plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
       rootDir,
     })
     const shadowArtifacts =
@@ -128,6 +142,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     ])
     const components = mergeComponentsByPath([
       ...toLiteWikiComponents(moduleArtifacts),
+      ...toLiteWikiComponents(previewWorkerArtifacts),
       ...toLiteWikiComponents(shadowArtifacts),
       ...resourceComponents,
       ...localComponents,

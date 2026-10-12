@@ -55,7 +55,7 @@ export function MdxRenderer({
       return
     }
 
-    let cancelled = false
+    const controller = new AbortController()
 
     startTransition(() => {
       setState((currentState) => ({
@@ -73,9 +73,10 @@ export function MdxRenderer({
       },
       userComponents,
       userStyles,
+      signal: controller.signal,
     })
       .then((module) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
 
         const Content = module.default as MdxContentComponent
         startTransition(() => {
@@ -86,7 +87,7 @@ export function MdxRenderer({
         })
       })
       .catch((error: unknown) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
 
         startTransition(() => {
           setState((currentState) => ({
@@ -98,7 +99,7 @@ export function MdxRenderer({
       })
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [components, deferredSource, format, path, title, userComponents, userStyles])
 
@@ -169,6 +170,7 @@ function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleO
 
 async function compileMarkup(options: {
   currentDocument: Pick<LiteWikiDocument, 'canonicalPath' | 'contentType' | 'source' | 'title'>
+  signal?: AbortSignal
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 }) {
@@ -180,6 +182,7 @@ async function compileMarkup(options: {
       source: options.currentDocument.source,
       title: options.currentDocument.title,
     },
+    signal: options.signal,
     userComponents: options.userComponents,
     userStyles: options.userStyles,
   })

@@ -12,6 +12,8 @@ export async function buildCodeArtifacts(options: {
   distDir: string
   entries: ModuleEntry[]
   external: string[]
+  format?: 'es' | 'iife'
+  codeSplitting?: boolean
   mode?: LiteWikiBuildMode
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
@@ -22,6 +24,8 @@ export async function buildCodeArtifacts(options: {
     distDir,
     entries,
     external,
+    format = 'es',
+    codeSplitting = true,
     mode = 'production',
     pathMapper = toSourcePath,
     plugins,
@@ -42,12 +46,13 @@ export async function buildCodeArtifacts(options: {
       },
     },
     output: {
-      format: 'es',
+      format,
       dir: distDir,
       entryFileNames: '[name].js',
       chunkFileNames: `${chunkDirectory}/[name]-[hash].js`,
       minify: mode === 'production',
       sourcemap: false,
+      codeSplitting,
       postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`,
     },
   })

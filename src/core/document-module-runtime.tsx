@@ -1,16 +1,13 @@
-import {compile} from '@mdx-js/mdx'
 import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import type {ReactNode} from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
-import remarkGfm from 'remark-gfm'
 import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath, rewriteModuleSpecifiers} from '../features/wiki/lib/component-imports.ts'
-import type {LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath} from '../features/wiki/lib/wiki-paths.ts'
+import type {LiteWikiComponentPath, LiteWikiDocumentPath} from '../features/wiki/lib/wiki-paths.ts'
 import type {LiteWikiDocumentContentType, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
-import i18n from './i18n.ts'
+import {getPreviewEngine} from './preview-engine.ts'
+import type {PreviewCompileEntity} from './preview-types.ts'
 import {parseResourceUri} from './resources/resource-address.ts'
-import {createLocalCssModuleSource} from './runtime-css-module.ts'
-import {transpileJsxModule} from './runtime-jsx.ts'
 
 const RUNTIME_IMPORT_SPECIFIER = 'lw://system/runtime/lite-wiki.js'
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
@@ -33,11 +30,6 @@ type PreviewStyle = Pick<LiteWikiUserStyleEntity, 'contentType' | 'path' | 'sour
 type DocumentRuntimeModule = {
   default?: unknown
   [key: string]: unknown
-}
-
-type CompiledPreviewModule = {
-  dependencies: LiteWikiComponentPath[]
-  source: string
 }
 
 type PreviewEntityModuleProps = {
@@ -89,16 +81,34 @@ let previewScopeCounter = 0
 
 export async function compileEntityForPreview(options: {
   currentEntity: PreviewEntity
+  signal?: AbortSignal
   userComponents: PreviewComponent[]
   userStyles: PreviewStyle[]
 }): Promise<CompiledEntityPreviewModule> {
   const { currentEntity, userComponents, userStyles } = options
   const currentComponentPath = currentEntity.kind === 'component' ? currentEntity.path : undefined
-  const componentMap = new Map<LiteWikiComponentPath, PreviewComponent>(
-    userComponents.map((component) => [component.path, component]),
+  const compileResult = await getPreviewEngine().compile(
+    {
+      components: userComponents.map(toPreviewCompileEntity),
+      currentEntity: toPreviewCompileEntity(currentEntity),
+      styles: userStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType })),
+      variables: LiteWiki.listFiles('lw://variable/').map((file) => ({
+        path: file.path,
+        text: file.text,
+        type: file.type,
+      })),
+    },
+    { signal: options.signal },
   )
-  const styleMap = new Map<LiteWikiLocalStylePath, PreviewStyle>(userStyles.map((style) => [style.path, style]))
-  const compiledModuleCache = new Map<LiteWikiComponentPath, Promise<CompiledPreviewModule>>()
+  const compiledModuleCache = new Map<LiteWikiComponentPath, { dependencies: LiteWikiComponentPath[]; source: string }>(
+    Object.entries(compileResult.components).map(([path, module]) => [
+      path as LiteWikiComponentPath,
+      {
+        dependencies: module.dependencies as LiteWikiComponentPath[],
+        source: module.source,
+      },
+    ]),
+  )
   const moduleUrls = new Map<LiteWikiComponentPath, string>()
   const auxiliaryModuleUrls = new Map<string, string>()
   const scopeId = registerPreviewScope()
@@ -107,16 +117,10 @@ export async function compileEntityForPreview(options: {
   let runtimeModuleUrl: string | null = null
 
   try {
-    const compiledSource = await compileEntitySource(currentEntity)
-    await Promise.all(
-      collectComponentDependencies(compiledSource, currentComponentPath).map((dependency) =>
-        ensureCompiledComponent(dependency, []),
-      ),
-    )
     reactModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'react', React))
     jsxRuntimeModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime))
     runtimeModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'runtime', LiteWiki))
-    const compiledRuntimeModuleUrl = await createRuntimeModuleUrl(compiledSource, currentComponentPath)
+    const compiledRuntimeModuleUrl = await createRuntimeModuleUrl(compileResult.current.source, currentComponentPath)
 
     try {
       const runtimeModule = (await import(compiledRuntimeModuleUrl)) as DocumentRuntimeModule
@@ -126,12 +130,12 @@ export async function compileEntityForPreview(options: {
       if (currentEntity.kind === 'component') {
         componentHasParameters = typeof runtimeModule.default === 'function' && runtimeModule.default.length > 0
         resolvedComponentPreview = await resolveComponentPreview({
-          contentType: currentEntity.contentType,
           createRuntimeModuleUrl,
           defaultExport: runtimeModule.default,
           hasParameters: componentHasParameters,
           originPath: currentEntity.path,
           previewSource: currentEntity.previewSource,
+          compiledPreviewSource: compileResult.previewSource,
         })
       }
 
@@ -185,7 +189,7 @@ export async function compileEntityForPreview(options: {
   async function ensureCompiledComponent(
     path: LiteWikiComponentPath,
     stack: LiteWikiComponentPath[],
-  ): Promise<CompiledPreviewModule> {
+  ): Promise<{ dependencies: LiteWikiComponentPath[]; source: string }> {
     if (stack.includes(path)) {
       throw createDocumentModuleError(
         `暂不支持循环组件导入：${[...stack, path].join(' -> ')}`,
@@ -196,21 +200,7 @@ export async function compileEntityForPreview(options: {
     const existingPromise = compiledModuleCache.get(path)
     if (existingPromise) return existingPromise
 
-    const nextPromise = (async () => {
-      const component = componentMap.get(path)
-      if (!component) {
-        throw createDocumentModuleError(`未找到可导入的组件“${path}”。`, 'lite-wiki:component-import')
-      }
-
-      const compiledModule = await compileComponentToEsm(component)
-      await Promise.all(
-        compiledModule.dependencies.map((dependency) => ensureCompiledComponent(dependency, [...stack, path])),
-      )
-      return compiledModule
-    })()
-
-    compiledModuleCache.set(path, nextPromise)
-    return nextPromise
+    throw createDocumentModuleError(`未找到可导入的组件“${path}”。`, 'lite-wiki:component-import')
   }
 
   async function createComponentModuleUrl(path: LiteWikiComponentPath): Promise<string> {
@@ -250,32 +240,21 @@ export async function compileEntityForPreview(options: {
     }
     const localCssModuleFilePath = resolveLocalCssModuleFilePath(specifier, originPath)
     if (localCssModuleFilePath) {
-      const styleFile = styleMap.get(localCssModuleFilePath)
-      const file = styleFile
-        ? {
-            text: styleFile.source,
-            type: styleFile.contentType,
-          }
-        : LiteWiki.getFile(localCssModuleFilePath)
-      if (!file) {
+      const compiledStyle = compileResult.styles[localCssModuleFilePath]
+      if (!compiledStyle) {
         throw createDocumentModuleError(
           `未找到可导入的 CSS Module“${localCssModuleFilePath}”。`,
           'lite-wiki:preview-import',
         )
       }
-      if (file.type !== 'text/css') {
-        throw createDocumentModuleError(
-          `本地 CSS Module 不是有效的 CSS 文件：${localCssModuleFilePath}`,
-          'lite-wiki:preview-import',
-        )
-      }
-      return createAuxiliaryModuleUrl(
-        localCssModuleFilePath,
-        createLocalCssModuleSource(file.text, localCssModuleFilePath),
-      )
+      return createAuxiliaryModuleUrl(localCssModuleFilePath, compiledStyle.source)
     }
     if (isVarFileSpecifier(specifier)) {
-      return createAuxiliaryModuleUrl(specifier, createVarModuleSource(specifier))
+      const compiledVariable = compileResult.variables[specifier]
+      if (!compiledVariable) {
+        throw createDocumentModuleError(`未找到可导入的变量文件“${specifier}”。`, 'lite-wiki:var-import')
+      }
+      return createAuxiliaryModuleUrl(specifier, compiledVariable.source)
     }
     throw createDocumentModuleError(`不支持的模块导入：${specifier}`, 'lite-wiki:preview-import')
   }
@@ -290,59 +269,6 @@ export async function compileEntityForPreview(options: {
   }
 }
 
-async function compileEntitySource(entity: PreviewEntity): Promise<string> {
-  if (entity.kind === 'component') {
-    const source = compileComponentSource(entity)
-    validateSupportedImports(source, 'lite-wiki:component-import', entity.path)
-    return source
-  }
-
-  const source = String(
-    await compile(entity.source, {
-      format: entity.contentType === 'text/markdown' ? 'md' : 'mdx',
-      jsx: false,
-      outputFormat: 'program',
-      remarkPlugins: [remarkGfm],
-    }),
-  )
-
-  validateSupportedImports(source, 'lite-wiki:document-import')
-  return source
-}
-
-async function compileComponentToEsm(component: PreviewComponent): Promise<CompiledPreviewModule> {
-  const source = compileComponentSource(component)
-  const dependencies = collectComponentDependencies(source, component.path)
-  validateSupportedImports(source, 'lite-wiki:component-import', component.path)
-
-  return {
-    dependencies,
-    source,
-  }
-}
-
-function compileComponentSource(component: PreviewComponent): string {
-  validateJsxModuleSource(component.source)
-  return transpileJsxModule(component.source, {
-    fileName: component.id,
-    typescript: component.contentType === 'text/tsx',
-  })
-}
-
-function compileComponentPreviewSource(component: PreviewComponent): string {
-  validatePreviewModuleSource(component.previewSource)
-  return transpileJsxModule(component.previewSource, {
-    fileName: `${component.id}.preview`,
-    typescript: component.contentType === 'text/tsx',
-  })
-}
-
-function collectComponentDependencies(source: string, originPath?: LiteWikiComponentPath): LiteWikiComponentPath[] {
-  return collectModuleSpecifiers(source)
-    .map((specifier) => resolveComponentDependencyPath(specifier, originPath))
-    .filter((path): path is LiteWikiComponentPath => Boolean(path))
-}
-
 function collectRuntimeDependencies(source: string, originPath?: LiteWikiComponentPath): string[] {
   return collectModuleSpecifiers(source).filter((specifier) => {
     return (
@@ -353,51 +279,8 @@ function collectRuntimeDependencies(source: string, originPath?: LiteWikiCompone
   })
 }
 
-function validateSupportedImports(source: string, origin: string, originPath?: LiteWikiComponentPath) {
-  for (const specifier of collectModuleSpecifiers(source)) {
-    if (!isSupportedSpecifier(specifier, originPath)) {
-      throw createDocumentModuleError(`不支持的模块导入：${specifier}`, origin)
-    }
-  }
-}
-
-function isSupportedSpecifier(specifier: string, originPath?: LiteWikiComponentPath): boolean {
-  return (
-    specifier === RUNTIME_IMPORT_SPECIFIER ||
-    specifier === 'react' ||
-    specifier === 'react/jsx-runtime' ||
-    resolveComponentDependencyPath(specifier, originPath) !== null ||
-    resolveLocalCssModuleFilePath(specifier, originPath) !== null ||
-    isVarFileSpecifier(specifier)
-  )
-}
-
 function isVarFileSpecifier(specifier: string): boolean {
   return parseResourceUri(specifier)?.kind === 'variable'
-}
-
-function createVarModuleSource(specifier: string): string {
-  const resource = parseResourceUri(specifier)
-  if (!resource || resource.kind !== 'variable') {
-    throw createDocumentModuleError(`不是有效的变量资源地址：${specifier}`, 'lite-wiki:var-import')
-  }
-
-  const file = LiteWiki.getFile(`lw://variable/${resource.path}`)
-  if (!file) {
-    throw createDocumentModuleError(`未找到可导入的变量文件“${specifier}”。`, 'lite-wiki:var-import')
-  }
-
-  if (file.type === 'application/json' || specifier.endsWith('.json')) {
-    try {
-      return `export default ${JSON.stringify(JSON.parse(file.text))}`
-    } catch (error) {
-      throw createDocumentModuleError(
-        `变量文件 ${specifier} 不是有效的 JSON：${error instanceof Error ? error.message : String(error)}`,
-        'lite-wiki:var-import',
-      )
-    }
-  }
-  return `export default ${JSON.stringify(file.text)}`
 }
 
 function createImportableModuleUrl(source: string): string {
@@ -464,14 +347,15 @@ function createDocumentModuleError(message: string, origin: string): LiteWikiPre
 }
 
 async function resolveComponentPreview(options: {
-  contentType: PreviewComponent['contentType']
+  compiledPreviewSource: string | null
   createRuntimeModuleUrl: (source: string, originPath?: LiteWikiComponentPath) => Promise<string>
   defaultExport: unknown
   hasParameters: boolean
   originPath: LiteWikiComponentPath
   previewSource: string
 }): Promise<ResolvedComponentPreview> {
-  const { createRuntimeModuleUrl, defaultExport, hasParameters, originPath, previewSource } = options
+  const { compiledPreviewSource, createRuntimeModuleUrl, defaultExport, hasParameters, originPath, previewSource } =
+    options
   if (typeof defaultExport !== 'function') {
     return {
       mode: 'fallback',
@@ -486,15 +370,12 @@ async function resolveComponentPreview(options: {
     }
   }
 
-  const compiledPreviewSource = compileComponentPreviewSource({
-    contentType: options.contentType,
-    id: originPath.slice('lw://component/'.length),
-    kind: 'component',
-    path: originPath,
-    previewSource,
-    source: '',
-    title: originPath,
-  })
+  if (!compiledPreviewSource) {
+    return {
+      mode: 'fallback',
+      notice: hasParameters ? { reason: 'invalid' } : null,
+    }
+  }
   const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath)
   let previewExport: unknown
 
@@ -542,48 +423,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object'
 }
 
-function validatePreviewModuleSource(source: string) {
-  if (!hasDefaultExport(source)) {
-    const error = createDocumentModuleError(
-      i18n.t('componentPreviewDefaultExportRequiredMessage'),
-      'lite-wiki:component-preview',
-    )
-    error.hint = i18n.t('componentPreviewDefaultExportRequiredHint')
-    error.title = i18n.t('componentPreviewDefaultExportRequiredTitle')
-    throw error
+function toPreviewCompileEntity(entity: PreviewEntity): PreviewCompileEntity {
+  return {
+    contentType: entity.contentType,
+    ...(entity.kind === 'component' ? { id: entity.id, previewSource: entity.previewSource } : {}),
+    kind: entity.kind,
+    path: entity.path,
+    source: entity.source,
+    title: entity.title,
   }
-
-  if (hasUnsupportedNamedExport(source)) {
-    const error = createDocumentModuleError(
-      i18n.t('componentPreviewNamedExportUnsupportedMessage'),
-      'lite-wiki:component-preview',
-    )
-    error.hint = i18n.t('componentPreviewDefaultExportRequiredHint')
-    error.title = i18n.t('componentPreviewDefaultExportRequiredTitle')
-    throw error
-  }
-}
-
-function validateJsxModuleSource(source: string) {
-  if (!hasDefaultExport(source)) {
-    const error = createDocumentModuleError(i18n.t('jsxDefaultExportRequiredMessage'), 'lite-wiki:jsx-module')
-    error.hint = i18n.t('jsxDefaultExportRequiredHint')
-    error.title = i18n.t('jsxDefaultExportRequiredTitle')
-    throw error
-  }
-
-  if (hasUnsupportedNamedExport(source)) {
-    const error = createDocumentModuleError(i18n.t('jsxNamedExportUnsupportedMessage'), 'lite-wiki:jsx-module')
-    error.hint = i18n.t('jsxDefaultExportRequiredHint')
-    error.title = i18n.t('jsxDefaultExportRequiredTitle')
-    throw error
-  }
-}
-
-function hasDefaultExport(source: string): boolean {
-  return /(^|[\n\r;])\s*export\s+default\b/.test(source)
-}
-
-function hasUnsupportedNamedExport(source: string): boolean {
-  return /(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)
 }

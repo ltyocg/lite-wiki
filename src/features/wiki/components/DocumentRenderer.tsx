@@ -120,7 +120,7 @@ function ComponentRenderer({
       return
     }
 
-    let cancelled = false
+    const controller = new AbortController()
     onComponentPreviewRequirementChange?.(null)
 
     startTransition(() => {
@@ -143,9 +143,10 @@ function ComponentRenderer({
       },
       userComponents,
       userStyles,
+      signal: controller.signal,
     })
       .then((module) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
 
         const Content = module.default as PreviewContentComponent
         onComponentPreviewRequirementChange?.(module.componentHasParameters)
@@ -158,7 +159,7 @@ function ComponentRenderer({
         })
       })
       .catch((error: unknown) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
 
         onComponentPreviewRequirementChange?.(null)
         startTransition(() => {
@@ -172,7 +173,7 @@ function ComponentRenderer({
       })
 
     return () => {
-      cancelled = true
+      controller.abort()
     }
   }, [
     componentContentType,

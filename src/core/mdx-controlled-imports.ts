@@ -12,6 +12,7 @@ export type MdxErrorDetails = {
 
 export function formatMdxError(source: string, error: unknown): MdxErrorDetails {
   const record = error as Record<string, unknown> | null
+  const diagnosticCode = getDirectString(record, 'code')
   const line =
     getNestedNumber(record, ['position', 'start', 'line']) ??
     getNestedNumber(record, ['place', 'line']) ??
@@ -20,10 +21,12 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
     getNestedNumber(record, ['position', 'start', 'column']) ??
     getNestedNumber(record, ['place', 'column']) ??
     getDirectNumber(record, 'column')
-  const hint = getDirectString(record, 'hint')
+  const localizedDiagnostic = getLocalizedDiagnostic(diagnosticCode)
+  const hint = localizedDiagnostic?.hint ?? getDirectString(record, 'hint')
   const reason =
-    typeof record?.reason === 'string' ? record.reason : error instanceof Error ? error.message : String(error)
-  const title = getDirectString(record, 'title')
+    localizedDiagnostic?.message ??
+    (typeof record?.reason === 'string' ? record.reason : error instanceof Error ? error.message : String(error))
+  const title = localizedDiagnostic?.title ?? getDirectString(record, 'title')
 
   return {
     excerpt: createExcerpt(source, line, column),
@@ -34,6 +37,38 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
     title: title ?? i18n.t('mdxCompileFailed'),
     column,
   }
+}
+
+function getLocalizedDiagnostic(code: string | null): { hint: string; message: string; title: string } | null {
+  if (code === 'jsx-default-export-required') {
+    return {
+      hint: i18n.t('jsxDefaultExportRequiredHint'),
+      message: i18n.t('jsxDefaultExportRequiredMessage'),
+      title: i18n.t('jsxDefaultExportRequiredTitle'),
+    }
+  }
+  if (code === 'jsx-named-export-unsupported') {
+    return {
+      hint: i18n.t('jsxDefaultExportRequiredHint'),
+      message: i18n.t('jsxNamedExportUnsupportedMessage'),
+      title: i18n.t('jsxDefaultExportRequiredTitle'),
+    }
+  }
+  if (code === 'component-preview-default-export-required') {
+    return {
+      hint: i18n.t('componentPreviewDefaultExportRequiredHint'),
+      message: i18n.t('componentPreviewDefaultExportRequiredMessage'),
+      title: i18n.t('componentPreviewDefaultExportRequiredTitle'),
+    }
+  }
+  if (code === 'component-preview-named-export-unsupported') {
+    return {
+      hint: i18n.t('componentPreviewDefaultExportRequiredHint'),
+      message: i18n.t('componentPreviewNamedExportUnsupportedMessage'),
+      title: i18n.t('componentPreviewDefaultExportRequiredTitle'),
+    }
+  }
+  return null
 }
 
 export function formatMdxRuntimeError(source: string, error: unknown): MdxErrorDetails {

@@ -1,0 +1,36 @@
+if (typeof document === 'undefined') {
+  const workerDocument = {
+    createElement() {
+      let innerHtml = ''
+      return {
+        get innerHTML() {
+          return innerHtml
+        },
+        set innerHTML(value: string) {
+          innerHtml = value
+        },
+        get textContent() {
+          return decodeHtmlCharacterReferences(innerHtml)
+        },
+      }
+    },
+  }
+
+  ;(globalThis as Record<string, unknown>).document = workerDocument
+}
+
+function decodeHtmlCharacterReferences(value: string): string {
+  return value.replace(/&(#x[\da-f]+|#\d+|amp|apos|gt|lt|nbsp|quot);/gi, (match, reference: string) => {
+    if (reference.toLowerCase() === 'amp') return '&'
+    if (reference.toLowerCase() === 'apos') return "'"
+    if (reference.toLowerCase() === 'gt') return '>'
+    if (reference.toLowerCase() === 'lt') return '<'
+    if (reference.toLowerCase() === 'nbsp') return '\u00a0'
+    if (reference.toLowerCase() === 'quot') return '"'
+
+    const value = reference.toLowerCase().startsWith('#x')
+      ? Number.parseInt(reference.slice(2), 16)
+      : Number.parseInt(reference.slice(1), 10)
+    return Number.isFinite(value) ? String.fromCodePoint(value) : match
+  })
+}
