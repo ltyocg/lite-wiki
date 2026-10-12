@@ -1,21 +1,26 @@
 import {parseResourceUri} from '../core/resources/resource-address.ts'
+import type {CompositeResourceStore, ResourceMetadata} from '../core/resources/resource-store.ts'
 
 export const runtimeModulePath = 'lw://system/runtime/lite-wiki.js'
 export const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 export const openDocumentEventName = 'lite-wiki:open-document'
 
 export interface LiteWikiComponent {
+  createdAt?: string
   path: string
   previewSource?: string
   title?: string
   type: string
   text: string
+  updatedAt?: string
 }
 
 export interface LiteWikiFile {
+  createdAt?: string
   path: string
   type: string
   text: string
+  updatedAt?: string
 }
 
 export type LiteWikiRuntime = {
@@ -33,10 +38,9 @@ export type LiteWikiRuntime = {
 
 export type LiteWikiRuntimeState = {
   components: LiteWikiComponent[]
-  componentMap: Map<string, LiteWikiComponent>
   deleteFile(path: string): void
-  fileMap: Map<string, LiteWikiFile>
   listFiles(prefix?: string): LiteWikiFile[]
+  resourceStore: CompositeResourceStore
   writeFile(file: LiteWikiFile): void
   watchFile(path: string, listener: () => void): () => void
   watchFiles(listener: () => void): () => void
@@ -58,19 +62,20 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
       return [...runtimeState.components]
     },
     listFiles(prefix) {
-      return runtimeState.listFiles(prefix)
+      return runtimeState.resourceStore
+        .list(prefix ? { prefix } : {})
+        .map((metadata) => createRuntimeFile(runtimeState.resourceStore, metadata))
+        .filter((file): file is LiteWikiFile => file !== null)
     },
     getComponent(componentPath) {
-      return runtimeState.componentMap.get(componentPath) ?? null
+      return createRuntimeComponent(runtimeState.resourceStore, componentPath)
     },
     getFile(path) {
-      return runtimeState.fileMap.get(path) ?? null
+      return createRuntimeFileByPath(runtimeState.resourceStore, path)
     },
     getText(path) {
-      const component = runtimeState.componentMap.get(path)
-      if (component) return component.text
-      const file = runtimeState.fileMap.get(path)
-      return file ? file.text : null
+      const content = runtimeState.resourceStore.read(path)
+      return content?.kind === 'text' ? content.text : null
     },
     writeFile(file) {
       if (!isVariableResource(file.path)) {
@@ -89,4 +94,37 @@ export function createRuntimeApi(runtimeState: LiteWikiRuntimeState): LiteWikiRu
 
 function isVariableResource(path: string): boolean {
   return parseResourceUri(path)?.kind === 'variable'
+}
+
+function createRuntimeFileByPath(store: CompositeResourceStore, path: string): LiteWikiFile | null {
+  const address = parseResourceUri(path)
+  if (!address) return null
+  const metadata = store.stat(address)
+  return metadata ? createRuntimeFile(store, metadata) : null
+}
+
+function createRuntimeComponent(store: CompositeResourceStore, path: string): LiteWikiComponent | null {
+  const file = createRuntimeFileByPath(store, path)
+  if (!file) return null
+  const metadata = store.stat(path)
+  const title = metadata?.attributes.title
+  const previewSource = metadata?.attributes.previewSource
+  return {
+    ...file,
+    ...(typeof title === 'string' ? { title } : {}),
+    ...(typeof previewSource === 'string' ? { previewSource } : {}),
+  }
+}
+
+function createRuntimeFile(store: CompositeResourceStore, metadata: ResourceMetadata): LiteWikiFile | null {
+  const content = store.read(metadata.address)
+  if (!content || content.kind !== 'text') return null
+
+  return {
+    createdAt: metadata.createdAt,
+    path: metadata.address.canonicalUri,
+    text: content.text,
+    type: content.mimeType,
+    updatedAt: metadata.updatedAt,
+  }
 }

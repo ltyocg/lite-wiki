@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore} from '../src/core/resources/resource-store.ts'
 import {createInitialComponentSource, getComponentExportName} from '../src/features/wiki/lib/component-template.ts'
 import {buildDocumentCanonicalPathMap} from '../src/features/wiki/lib/document-model.ts'
 import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../src/features/wiki/lib/document-workspace.ts'
@@ -94,6 +95,50 @@ const exportedWorkspace = workspaceReducer(committedWorkspace, {
 })
 assert.equal(exportedWorkspace.persistence.savedPageSignature, 'exported')
 assert.equal(exportedWorkspace.persistence.exportStatus, 'clean')
+
+const resourceEvents: string[] = []
+const resourceStore = new CompositeResourceStore({
+  drafts: new DraftOverlayResourceStore(),
+  runtime: new MemoryResourceStore('runtime'),
+  system: new MemoryResourceStore(
+    'system',
+    [createTextResourceRecord('lw://system/core/readonly.js', 'system', 'application/javascript')],
+    true,
+  ),
+  vendor: new MemoryResourceStore('vendor'),
+  workspace: new MemoryResourceStore('workspace', [
+    createTextResourceRecord('lw://component/Button.tsx', '旧组件', 'text/tsx'),
+  ]),
+})
+resourceStore.subscribe({ kind: 'component' }, (event) => {
+  resourceEvents.push(`${event.layer}:${event.changes.length}`)
+})
+
+assert.equal(resourceStore.read('lw://component/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.resolve('lw://component/Button.tsx')?.layer, 'workspace')
+await resourceStore.transaction((transaction) => {
+  transaction.write('lw://component/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
+})
+assert.equal(resourceStore.read('lw://component/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.resolve('lw://component/Button.tsx')?.layer, 'drafts')
+assert.equal(resourceStore.stat('lw://component/Button.tsx')?.readonly, false)
+await resourceStore.commitDrafts()
+assert.equal(resourceStore.resolve('lw://component/Button.tsx')?.layer, 'workspace')
+assert.equal(resourceStore.read('lw://component/Button.tsx')?.kind, 'text')
+assert.ok(resourceEvents.length > 0)
+
+await resourceStore.transaction((transaction) => {
+  transaction.delete('lw://component/Button.tsx')
+})
+assert.equal(resourceStore.read('lw://component/Button.tsx'), null)
+resourceStore.discardDrafts()
+assert.equal(resourceStore.read('lw://component/Button.tsx')?.kind, 'text')
+await assert.rejects(
+  resourceStore.getLayer('system').transaction((transaction) => {
+    transaction.write('lw://system/core/readonly.js', { kind: 'text', mimeType: 'text/javascript', text: '禁止' })
+  }),
+  /只读/,
+)
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'

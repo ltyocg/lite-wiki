@@ -1,3 +1,6 @@
+import {parseResourceUri} from '../core/resources/resource-address.ts'
+import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore, type ResourceRecord} from '../core/resources/resource-store.ts'
+
 type LiteWikiComponent = {
   createdAt?: string
   path: string
@@ -9,17 +12,18 @@ type LiteWikiComponent = {
 }
 
 type LiteWikiFile = {
+  createdAt?: string
   path: string
   text: string
   type: string
+  updatedAt?: string
 }
 
 type LiteWikiRuntimeState = {
-  componentMap: Map<string, LiteWikiComponent>
   components: LiteWikiComponent[]
   deleteFile(path: string): void
-  fileMap: Map<string, LiteWikiFile>
   listFiles(prefix?: string): LiteWikiFile[]
+  resourceStore: CompositeResourceStore
   writeFile(file: LiteWikiFile): void
   watchFile(path: string, listener: () => void): () => void
   watchFiles(listener: () => void): () => void
@@ -80,7 +84,7 @@ async function bootstrapLiteWiki() {
   const dependencyStore = dependencyStoreElement
     ? (JSON.parse(dependencyStoreElement.textContent ?? '{}') as LiteWikiDependencyStoreData)
     : {}
-  const runtimeState = createRuntimeState(runtimeComponents, runtimeFiles)
+  const runtimeState = createRuntimeState(runtimeComponents, runtimeFiles, dependencyStore.modules ?? [])
   const componentUrls: Record<string, string> = {}
   const dependencyUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
@@ -124,61 +128,114 @@ async function bootstrapLiteWiki() {
   main(componentUrls)
 }
 
-function createRuntimeState(components: LiteWikiComponent[], files: LiteWikiFile[]): LiteWikiRuntimeState {
-  const fileMap = new Map(files.map((file) => [file.path, file] as const))
-  const listenersByPath = new Map<string, Set<() => void>>()
-  const fileListeners = new Set<() => void>()
+function createRuntimeState(
+  components: LiteWikiComponent[],
+  files: LiteWikiFile[],
+  vendorModules: LiteWikiComponent[],
+): LiteWikiRuntimeState {
+  const layers = {
+    drafts: new DraftOverlayResourceStore(),
+    runtime: new MemoryResourceStore('runtime', toResourceRecords(files, 'runtime')),
+    system: new MemoryResourceStore('system', toResourceRecords(components, 'system'), true),
+    vendor: new MemoryResourceStore('vendor', toResourceRecords(vendorModules, 'vendor'), true),
+    workspace: new MemoryResourceStore('workspace', toResourceRecords(files, 'workspace')),
+  }
+  const resourceStore = new CompositeResourceStore(layers)
 
   return {
-    componentMap: new Map(components.map((component) => [component.path, component])),
     components,
     deleteFile(path) {
-      if (!path.startsWith(variableResourcePrefix)) {
+      if (!isVariableResource(path)) {
         throw new Error(`当前只允许删除 ${variableResourcePrefix} 下的文件：${path}`)
       }
-      if (!fileMap.delete(path)) return
-      emitChange(path)
+      layers.runtime.deleteNow(path)
     },
-    fileMap,
     listFiles(prefix) {
-      return [...fileMap.values()]
-        .filter((file) => (prefix ? file.path.startsWith(prefix) : true))
-        .sort((left, right) => left.path.localeCompare(right.path))
+      return resourceStore
+        .list(prefix ? { prefix } : {})
+        .map((metadata) => resourceToFile(resourceStore, metadata.address.canonicalUri))
+        .filter((file): file is LiteWikiFile => file !== null)
     },
+    resourceStore,
     writeFile(file) {
-      if (!file.path.startsWith(variableResourcePrefix)) {
+      if (!isVariableResource(file.path)) {
         throw new Error(`当前只允许写入 ${variableResourcePrefix} 下的文件：${file.path}`)
       }
-      fileMap.set(file.path, file)
-      emitChange(file.path)
+      layers.runtime.writeNow(
+        file.path,
+        {
+          kind: 'text',
+          mimeType: file.type,
+          text: file.text,
+        },
+        fileMetadata(file),
+      )
     },
     watchFile(path, listener) {
-      const listeners = listenersByPath.get(path) ?? new Set<() => void>()
-      listeners.add(listener)
-      listenersByPath.set(path, listeners)
-      return () => {
-        listeners.delete(listener)
-        if (listeners.size === 0) {
-          listenersByPath.delete(path)
-        }
-      }
+      return resourceStore.subscribe({ paths: [path] }, listenerFromResourceEvent(listener))
     },
     watchFiles(listener) {
-      fileListeners.add(listener)
-      return () => {
-        fileListeners.delete(listener)
-      }
+      return resourceStore.subscribe({}, listenerFromResourceEvent(listener))
     },
   }
+}
 
-  function emitChange(path: string) {
-    for (const listener of listenersByPath.get(path) ?? []) {
-      listener()
-    }
-    for (const listener of fileListeners) {
-      listener()
-    }
+function toResourceRecords(
+  entries: readonly (LiteWikiComponent | LiteWikiFile)[],
+  targetLayer: 'runtime' | 'system' | 'vendor' | 'workspace',
+): ResourceRecord[] {
+  return entries
+    .filter((entry) => getResourceLayer(entry.path) === targetLayer)
+    .map((entry) => {
+      const component = entry as LiteWikiComponent
+      return createTextResourceRecord(entry.path, entry.text, entry.type, {
+        attributes: {
+          ...(typeof component.title === 'string' ? { title: component.title } : {}),
+          ...(typeof component.previewSource === 'string' ? { previewSource: component.previewSource } : {}),
+        },
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+      })
+    })
+}
+
+function getResourceLayer(path: string): 'runtime' | 'system' | 'vendor' | 'workspace' | null {
+  const address = parseResourceUri(path)
+  if (!address) return null
+  if (address.kind === 'variable') return 'runtime'
+  if (address.kind === 'vendor') return 'vendor'
+  if (address.kind === 'component' || address.kind === 'style') return 'workspace'
+  return address.path.startsWith('workspace/') ? 'workspace' : 'system'
+}
+
+function resourceToFile(store: CompositeResourceStore, path: string): LiteWikiFile | null {
+  const address = parseResourceUri(path)
+  if (!address) return null
+  const content = store.read(address)
+  const metadata = store.stat(address)
+  if (!metadata || !content || content.kind !== 'text') return null
+  return {
+    createdAt: metadata.createdAt,
+    path: address.canonicalUri,
+    text: content.text,
+    type: content.mimeType,
+    updatedAt: metadata.updatedAt,
   }
+}
+
+function fileMetadata(file: LiteWikiFile) {
+  return {
+    createdAt: file.createdAt,
+    updatedAt: file.updatedAt,
+  }
+}
+
+function listenerFromResourceEvent(listener: () => void) {
+  return () => listener()
+}
+
+function isVariableResource(path: string): boolean {
+  return parseResourceUri(path)?.kind === 'variable'
 }
 
 function isRuntimeFile(path: string): boolean {

@@ -4,6 +4,8 @@ import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
 import {Component, FileCode2, FileText, Folder, HardDrive, Type} from 'lucide-react'
 import {openDocumentEventName} from 'lw://system/boot/runtime-common.ts'
+import {createDocumentResourceUri} from 'lw://system/core/resources/resource-address.ts'
+import {DraftOverlayResourceStore} from 'lw://system/core/resources/resource-store.ts'
 import LayoutSidebar from 'lw://system/core/ui/components/LayoutSidebar.tsx'
 import LayoutWorkspace from 'lw://system/core/ui/components/LayoutWorkspace.tsx'
 import {
@@ -21,6 +23,7 @@ import {
 } from 'lw://system/core/ui/layout-helpers.ts'
 import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAncestorPaths, collectTreeAncestorValues} from 'lw://system/core/ui/layout-tree.ts'
 import type {ComponentFileTypeOption, DocumentParentOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode, WorkspaceTab} from 'lw://system/core/ui/layout.types.ts'
+import {createDraftPersistenceAdapter} from 'lw://system/data/resource-adapters.ts'
 import {downloadLiteWikiHtml} from 'lw://system/data/save-html.ts'
 import {createDocumentId, getDocumentDescendantIds} from 'lw://system/features/wiki/lib/document-model.ts'
 import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder} from 'lw://system/features/wiki/lib/wiki-content.ts'
@@ -33,7 +36,7 @@ import {
   parseDocumentReference
 } from 'lw://system/features/wiki/lib/wiki-paths.ts'
 import {createInitialWorkspace} from 'lw://system/features/wiki/lib/wiki-storage.ts'
-import type {LiteWikiEntityPath, LiteWikiUserComponentContentType, WorkspaceAppProps} from 'lw://system/features/wiki/types.ts'
+import type {EditorState, LiteWikiEntityPath, LiteWikiUserComponentContentType, WorkspaceAppProps} from 'lw://system/features/wiki/types.ts'
 import {
   cancelEditing as cancelEditingCommand,
   commitEditorDraft,
@@ -96,6 +99,9 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       userStyles: initialWorkspace.userStyles,
     })
   })
+  const draftOverlay = useMemo(() => new DraftOverlayResourceStore(), [])
+  const draftPersistence = useMemo(() => createDraftPersistenceAdapter(), [])
+  const draftSaveQueue = useRef(Promise.resolve())
   const { documents, userComponents, userStyles } = workspace.domain
   const { activeEntityPath } = workspace.session
   const editorState = getActiveDraft(workspace)
@@ -301,6 +307,39 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       dispatch({ type: 'runtime/variables-changed' })
     })
   }, [])
+
+  useEffect(() => {
+    draftOverlay.clear()
+    if (!isDirty) {
+      draftSaveQueue.current = draftSaveQueue.current.then(() => draftPersistence.clear()).catch(() => undefined)
+      return
+    }
+
+    const address = getEditorDraftResourceAddress(editorState, t)
+    draftOverlay.writeNow(
+      address,
+      {
+        kind: 'text',
+        mimeType: editorState.contentType,
+        text: editorState.source,
+      },
+      {
+        attributes: {
+          contentType: editorState.contentType,
+          id: editorState.id,
+          kind: editorState.kind,
+          mode: editorState.mode,
+          originalPath: editorState.originalPath,
+          parent: editorState.parent,
+          path: editorState.path,
+          previewSource: editorState.previewSource,
+          title: editorState.title,
+        },
+      },
+    )
+    const snapshot = draftOverlay.snapshot()
+    draftSaveQueue.current = draftSaveQueue.current.then(() => draftPersistence.save(snapshot)).catch(() => undefined)
+  }, [draftOverlay, draftPersistence, editorState, isDirty, t])
 
   useEffect(() => {
     if (activeEntityPath === editorState.path && editorState.mode === 'new') {
@@ -705,6 +744,12 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
   }
 
   return ''
+}
+
+function getEditorDraftResourceAddress(editorState: EditorState, t: ReturnType<typeof useTranslation>['t']): string {
+  if (editorState.kind === 'document') return createDocumentResourceUri(editorState.path)
+  if (editorState.kind === 'component') return getDraftComponentPath(editorState, t)
+  return editorState.path
 }
 
 function getRelativeDirectory(relativePath: string): string {

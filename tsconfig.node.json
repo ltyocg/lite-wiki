@@ -21,6 +21,7 @@
     "vite.config.ts",
     "scripts",
     "src/core/resources/resource-address.ts",
+    "src/core/resources/resource-store.ts",
     "src/features/wiki/lib/document-model.ts",
     "src/features/wiki/lib/document-rename.ts",
     "src/features/wiki/lib/document-workspace.ts",
