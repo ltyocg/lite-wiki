@@ -5,7 +5,7 @@ import type {TFunction} from 'i18next'
 import {CheckCircle2, ChevronRight, Download, FileCode2, Trash2, X} from 'lucide-react'
 import {CodeEditor} from 'lw://system/core/code-editor.tsx'
 import classes from 'lw://system/core/ui/layout.module.css'
-import type {ComponentFileTypeOption, PageMetaItem} from 'lw://system/core/ui/layout.types.ts'
+import type {ComponentFileTypeOption, DocumentParentOption, PageMetaItem} from 'lw://system/core/ui/layout.types.ts'
 import {DocumentRenderer} from 'lw://system/features/wiki/components/DocumentRenderer.tsx'
 import type {EditorState, LiteWikiDocument, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from 'lw://system/features/wiki/types.ts'
 import Button from './Button.tsx'
@@ -19,11 +19,13 @@ type LayoutWorkspaceProps = {
   currentEntityKindLabel: string
   currentTitle: string
   CurrentEntityIcon: PageMetaItem['icon']
+  documentParentOptions: DocumentParentOption[]
   editorPlaceholder: string
   editorState: EditorState
   hasPageChanges: boolean
   isEditing: boolean
   onCancelEditing: () => void
+  onDocumentParentChange: (parentId: string | null) => void
   onDeleteEntity: () => void
   onOpenEntity: (path: LiteWikiEntityPath) => void
   onPreviewSourceChange: (value: string) => void
@@ -54,11 +56,13 @@ export default function LayoutWorkspace({
   currentEntityKindLabel,
   currentTitle,
   CurrentEntityIcon,
+  documentParentOptions,
   editorPlaceholder,
   editorState,
   hasPageChanges,
   isEditing,
   onCancelEditing,
+  onDocumentParentChange,
   onDeleteEntity,
   onOpenEntity,
   onPreviewSourceChange,
@@ -182,6 +186,23 @@ export default function LayoutWorkspace({
           </div>
 
           <div className={classes.metaPills}>
+            {editorState.kind === 'document' && isEditing ? (
+              <label className={classes.documentParentControl}>
+                <span className={classes.visuallyHidden}>{t('documentParentLabel')}</span>
+                <select
+                  aria-label={t('documentParentLabel')}
+                  className={classes.documentParentSelect}
+                  value={typeof editorState.parent === 'string' ? editorState.parent : ''}
+                  onChange={(event) => onDocumentParentChange(event.target.value || null)}
+                >
+                  {documentParentOptions.map((option) => (
+                    <option key={option.id ?? 'root'} value={option.id ?? ''}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             {pageMetaItems.map(({ icon: Icon, key, label }) =>
               key === 'content-type' && editorState.kind === 'component' && isEditing ? (
                 <div

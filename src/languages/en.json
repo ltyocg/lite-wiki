@@ -5,6 +5,8 @@
     "workspaceReady": "Ready",
     "workspaceDirty": "Unsaved",
     "titleLabel": "Title",
+    "documentParentLabel": "Parent document",
+    "documentRootLabel": "Workspace root",
     "titlePlaceholder": "Enter a title",
     "componentNameLabel": "Component Name",
     "componentNamePlaceholder": "Enter a component name",

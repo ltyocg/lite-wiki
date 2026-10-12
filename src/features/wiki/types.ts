@@ -19,7 +19,9 @@ type LiteWikiBaseSeed = {
 
 export type LiteWikiDocumentSeed = LiteWikiBaseSeed & {
   contentType?: string
-  parent: LiteWikiDocumentPath | null
+  id: string
+  parentId: string | null
+  slug: string
 }
 
 export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
@@ -47,8 +49,9 @@ type LiteWikiBaseEntity = {
 export type LiteWikiDocument = LiteWikiBaseEntity & {
   contentType: LiteWikiDocumentContentType
   kind: 'document'
-  parent: LiteWikiDocumentPath | null
-  path: LiteWikiDocumentPath
+  canonicalPath: LiteWikiDocumentPath
+  parentId: string | null
+  slug: string
 }
 
 export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
@@ -74,7 +77,7 @@ export type EditorState = {
   kind: LiteWikiEntity['kind']
   mode: 'new' | 'edit'
   originalPath: LiteWikiEntityPath | null
-  parent: LiteWikiDocumentPath | LiteWikiComponentPath | null
+  parent: string | LiteWikiComponentPath | null
   path: LiteWikiEntityPath
   previewSource: string
   source: string

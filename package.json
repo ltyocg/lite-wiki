@@ -9,6 +9,7 @@
     "build": "pnpm typecheck && node ./scripts/build.ts",
     "lint": "eslint .",
     "preview": "node ./scripts/preview.ts",
+    "test": "node --experimental-strip-types ./scripts/test-document-model.ts",
     "fmt": "oxfmt"
   },
   "dependencies": {

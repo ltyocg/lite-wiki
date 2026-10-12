@@ -26,7 +26,7 @@ export function MdxRenderer({
   path,
   title,
 }: {
-  documents: Pick<LiteWikiDocument, 'parent' | 'path'>[]
+  documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
   format?: 'jsx' | 'md' | 'mdx'
   loadingLabel?: string
   openDocument: (path: LiteWikiDocumentPath) => void
@@ -67,7 +67,7 @@ export function MdxRenderer({
     void compileMarkup({
       currentDocument: {
         contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
-        path,
+        canonicalPath: path,
         source: deferredSource,
         title,
       },
@@ -168,14 +168,17 @@ function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleO
 }
 
 async function compileMarkup(options: {
-  currentDocument: Pick<LiteWikiDocument, 'contentType' | 'path' | 'source' | 'title'>
+  currentDocument: Pick<LiteWikiDocument, 'canonicalPath' | 'contentType' | 'source' | 'title'>
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 }) {
   return compileEntityForPreview({
     currentEntity: {
-      ...options.currentDocument,
+      contentType: options.currentDocument.contentType,
       kind: 'document',
+      path: options.currentDocument.canonicalPath,
+      source: options.currentDocument.source,
+      title: options.currentDocument.title,
     },
     userComponents: options.userComponents,
     userStyles: options.userStyles,

@@ -5,6 +5,8 @@
     "workspaceReady": "就绪",
     "workspaceDirty": "未保存",
     "titleLabel": "标题",
+    "documentParentLabel": "父文档",
+    "documentRootLabel": "根目录",
     "titlePlaceholder": "输入标题",
     "componentNameLabel": "组件名",
     "componentNamePlaceholder": "输入组件名",

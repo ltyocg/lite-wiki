@@ -1,4 +1,13 @@
-import {createComponentPath, createDocumentPath, createLocalComponentFilePath, createLocalStylePath, parseLocalComponentFilePath, parseLocalStyleFilePath} from '../features/wiki/lib/wiki-paths.ts'
+import {assertDocumentId} from '../features/wiki/lib/document-model.ts'
+import {
+  createComponentPath,
+  createDocumentSlug,
+  createLocalComponentFilePath,
+  createLocalStylePath,
+  normalizeDocumentTitle,
+  parseLocalComponentFilePath,
+  parseLocalStyleFilePath
+} from '../features/wiki/lib/wiki-paths.ts'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity, WorkspaceSeeds} from '../features/wiki/types.ts'
 
 export const componentsStoreClassName = 'lite-wiki:components-store'
@@ -7,6 +16,8 @@ const localDocsFilePath = 'lw://system/workspace/documents.json'
 const localComponentsPrefix = 'lw://component/'
 const localStylesPrefix = 'lw://style/'
 const writableVarPrefix = 'lw://variable/'
+const workspaceFormat = 'lite-wiki'
+const workspaceSchemaVersion = 2
 
 export type ComponentStoreEntry = {
   createdAt?: string
@@ -23,11 +34,13 @@ type StoredVarFile = Pick<ComponentStoreEntry, 'path' | 'text' | 'type'>
 type LocalDocumentRecord = {
   contentType?: unknown
   createdAt?: unknown
-  parent?: unknown
+  id?: unknown
+  parentId?: unknown
   source?: unknown
   system?: unknown
   title?: unknown
   updatedAt?: unknown
+  slug?: unknown
 }
 
 export function readWorkspaceSeeds(): WorkspaceSeeds {
@@ -78,7 +91,10 @@ function readDocumentSeeds(files: ComponentStoreEntry[]) {
     throw new Error(`未找到 ${localDocsFilePath}。`)
   }
 
-  const value = JSON.parse(docsFile.text) as { documents?: unknown }
+  const value = JSON.parse(docsFile.text) as { documents?: unknown; format?: unknown; schemaVersion?: unknown }
+  if (value.format !== workspaceFormat || value.schemaVersion !== workspaceSchemaVersion) {
+    throw new Error(`文档仓库必须使用 ${workspaceFormat} schema v${workspaceSchemaVersion}。`)
+  }
   const records = Array.isArray(value.documents) ? value.documents : []
 
   return records.map((record, index) => normalizeDocumentSeed(record, index))
@@ -104,14 +120,23 @@ function normalizeDocumentSeed(record: unknown, index: number) {
   }
 
   const candidate = record as LocalDocumentRecord
-  const title = typeof candidate.title === 'string' ? createDocumentPath(candidate.title) : null
+  assertDocumentId(candidate.id, `documents[${index}]`)
+  const slug = typeof candidate.slug === 'string' ? createDocumentSlug(candidate.slug) : null
+  const title = typeof candidate.title === 'string' ? normalizeDocumentTitle(candidate.title) : null
   const source = typeof candidate.source === 'string' ? candidate.source : null
 
-  if (!title || source === null) {
-    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 缺少 title 或 source。`)
+  if (!slug || !title || source === null) {
+    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 缺少 title、slug 或 source。`)
   }
 
-  const parent = typeof candidate.parent === 'string' ? createDocumentPath(candidate.parent) : null
+  const parentId =
+    candidate.parentId === null ? null : typeof candidate.parentId === 'string' ? candidate.parentId : undefined
+  if (parentId !== null && parentId !== undefined) {
+    assertDocumentId(parentId, `documents[${index}].parentId`)
+  }
+  if (parentId === undefined) {
+    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 缺少 parentId。`)
+  }
 
   return {
     contentType:
@@ -119,11 +144,13 @@ function normalizeDocumentSeed(record: unknown, index: number) {
         ? candidate.contentType
         : undefined,
     createdAt: typeof candidate.createdAt === 'string' ? candidate.createdAt : defaultSeedTimestamp,
-    parent,
+    id: candidate.id,
+    parentId,
     source,
     ...(candidate.system === true ? { system: true } : {}),
     title,
     updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : defaultSeedTimestamp,
+    slug,
   }
 }
 
@@ -184,9 +211,11 @@ function createManagedComponentStoreEntries(options: {
   varFiles: StoredVarFile[]
 }): ComponentStoreEntry[] {
   const documents = options.documents.map((document) => ({
+    id: document.id,
     title: document.title,
+    slug: document.slug,
     contentType: document.contentType,
-    parent: document.parent,
+    parentId: document.parentId,
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
     ...(document.system ? { system: true } : {}),
@@ -205,7 +234,7 @@ function createManagedComponentStoreEntries(options: {
     {
       createdAt: docsCreatedAt,
       path: localDocsFilePath,
-      text: JSON.stringify({ documents }, null, 2),
+      text: JSON.stringify({ format: workspaceFormat, schemaVersion: workspaceSchemaVersion, documents }, null, 2),
       type: 'application/json',
       updatedAt: docsUpdatedAt,
     },

@@ -7,7 +7,7 @@ export type LiteWikiLocalStylePath = `lw://style/${string}.module.css`
 const localComponentPrefix = 'lw://component/'
 const localStyleSuffix = '.module.css'
 const invalidDocumentPrefixPattern = /^[$@]/
-const invalidDocumentCharacterPattern = /[#\r\n]/
+const invalidDocumentCharacterPattern = /[#?\\\r\n]/
 const invalidComponentSegmentPattern = /(^\/|\/$|\/\/|(?:^|\/)\.\.?(?:\/|$))/
 const invalidFileCharacterPattern = /[\\:*?"<>|]/
 
@@ -15,6 +15,27 @@ export function createDocumentPath(name: string): LiteWikiDocumentPath {
   const normalizedName = normalizeDocumentName(name)
   assertValidDocumentName(normalizedName)
   return normalizedName
+}
+
+export function createDocumentSlug(name: string): string {
+  const normalizedName = normalizeDocumentName(name)
+  assertValidDocumentName(normalizedName)
+  if (normalizedName.includes('/')) {
+    throw new Error(`文档 slug 不能包含路径分隔符：${normalizedName}`)
+  }
+  return normalizedName
+}
+
+export function normalizeDocumentTitle(title: string): string {
+  const normalizedTitle = title.trim()
+  if (normalizedTitle === '') {
+    throw new Error('文档标题不能为空。')
+  }
+  return normalizedTitle
+}
+
+export function getDocumentSlug(path: LiteWikiDocumentPath): string {
+  return path.split('/').at(-1) ?? path
 }
 
 export function createComponentPath(relativePath: string): LiteWikiComponentPath {

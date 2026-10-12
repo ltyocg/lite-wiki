@@ -10,8 +10,10 @@ import {
 } from './resource-address.ts'
 
 export type ResourceDocumentNode = {
-  parent: string | null
-  path: string
+  canonicalPath: string
+  id: string
+  parentId: string | null
+  slug: string
 }
 
 export type ResourceComponentNode = {
@@ -90,31 +92,8 @@ function resolveDocumentResource(
   documents: readonly ResourceDocumentNode[],
   address: ResourceAddress,
 ): ResolvedResource | null {
-  const documentsByPath = new Map(documents.map((document) => [document.path, document] as const))
-  const directMatch = documentsByPath.get(absolutePath)
-  if (directMatch) return { address, entityPath: directMatch.path }
-
-  for (const document of documents) {
-    if (buildAbsoluteDocumentPath(document.path, documentsByPath) === absolutePath) {
-      return { address, entityPath: document.path }
-    }
-  }
-
-  return { address, entityPath: null }
-}
-
-function buildAbsoluteDocumentPath(
-  path: string,
-  documentsByPath: Map<string, ResourceDocumentNode>,
-  visiting = new Set<string>(),
-): string {
-  const document = documentsByPath.get(path)
-  if (!document || !document.parent || document.parent === path || visiting.has(path)) return path
-
-  visiting.add(path)
-  const parentPath = buildAbsoluteDocumentPath(document.parent, documentsByPath, visiting)
-  visiting.delete(path)
-  return `${parentPath}/${path}`
+  const directMatch = documents.find((document) => document.canonicalPath === absolutePath)
+  return { address, entityPath: directMatch?.canonicalPath ?? null }
 }
 
 function normalizeStoredPath(path: string): string {

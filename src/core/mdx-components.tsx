@@ -7,7 +7,7 @@ export function createMdxComponents({
   documents,
   openDocument,
 }: {
-  documents: Pick<LiteWikiDocument, 'parent' | 'path'>[]
+  documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
   openDocument: (path: LiteWikiDocumentPath) => void
 }) {
   return {

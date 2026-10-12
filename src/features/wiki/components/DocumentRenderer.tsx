@@ -62,7 +62,7 @@ export function DocumentRenderer({
             format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
             loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
             openDocument={openDocument}
-            path={entity.path}
+            path={entity.canonicalPath}
             source={entity.source}
             title={entity.title}
             userComponents={userComponents}

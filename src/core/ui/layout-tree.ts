@@ -15,11 +15,11 @@ export function buildDocumentTreeCollection(
     label: '__root__',
     children: [],
   }
-  const nodeByPath = new Map<LiteWikiDocumentPath, SidebarTreeNode>()
+  const nodeById = new Map<string, SidebarTreeNode>()
 
   for (const document of documents) {
-    nodeByPath.set(document.path, {
-      value: document.path,
+    nodeById.set(document.id, {
+      value: document.canonicalPath,
       icon: 'document',
       label: normalizeTitle(document.title) || t('untitledEntry'),
       children: [],
@@ -27,13 +27,12 @@ export function buildDocumentTreeCollection(
   }
 
   for (const document of documents) {
-    const node = nodeByPath.get(document.path)
+    const node = nodeById.get(document.id)
     if (!node) {
       continue
     }
 
-    const parentNode =
-      document.parent && document.parent !== document.path ? (nodeByPath.get(document.parent) ?? null) : null
+    const parentNode = document.parentId ? (nodeById.get(document.parentId) ?? null) : null
 
     if (parentNode) {
       parentNode.children = [...(parentNode.children ?? []), node]
@@ -110,21 +109,28 @@ export function buildComponentTreeData(
 
 export function collectDocumentAncestorPaths(
   path: LiteWikiDocumentPath,
-  documentsByPath: Map<LiteWikiDocumentPath, LiteWikiDocument>,
+  documents: LiteWikiDocument[],
 ): LiteWikiDocumentPath[] {
   const ancestorPaths: LiteWikiDocumentPath[] = []
   const visitedPaths = new Set<LiteWikiDocumentPath>()
+  const documentsByPath = new Map(documents.map((document) => [document.canonicalPath, document] as const))
+  const documentsById = new Map(documents.map((document) => [document.id, document] as const))
   let currentPath = path
 
   while (!visitedPaths.has(currentPath)) {
     visitedPaths.add(currentPath)
     const currentDocument = documentsByPath.get(currentPath)
-    if (!currentDocument?.parent) {
+    if (!currentDocument?.parentId) {
       break
     }
 
-    ancestorPaths.unshift(currentDocument.parent)
-    currentPath = currentDocument.parent
+    const parentDocument = documentsById.get(currentDocument.parentId)
+    if (!parentDocument) {
+      break
+    }
+
+    ancestorPaths.unshift(parentDocument.canonicalPath)
+    currentPath = parentDocument.canonicalPath
   }
 
   return ancestorPaths

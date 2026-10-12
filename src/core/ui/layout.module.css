@@ -748,6 +748,27 @@
     border: 1px solid var(--lw-border);
   }
 
+  .documentParentControl {
+    align-items: center;
+    background: transparent;
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-full);
+    display: inline-flex;
+    max-width: min(100%, 18rem);
+    padding: 0 var(--lw-space-2);
+  }
+
+  .documentParentSelect {
+    background: transparent;
+    border: 0;
+    color: var(--lw-muted);
+    font: inherit;
+    max-width: 100%;
+    min-height: 2rem;
+    outline: 0;
+    padding: 0 var(--lw-space-1);
+  }
+
   .metaPill.isClean {
     color: var(--lw-success);
   }

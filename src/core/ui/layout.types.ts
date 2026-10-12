@@ -13,6 +13,11 @@ export type ComponentFileTypeOption = {
   value: LiteWikiUserComponentContentType
 }
 
+export type DocumentParentOption = {
+  id: string | null
+  label: string
+}
+
 export type SidebarTreeNode = {
   children?: SidebarTreeNode[]
   icon: 'component' | 'document' | 'folder' | 'style'

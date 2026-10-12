@@ -1,12 +1,15 @@
 import type {TFunction} from 'i18next'
+import {buildDocumentCanonicalPathMap} from 'lw://system/features/wiki/lib/document-model.ts'
 import {createInitialDraftBody, getComponentContentTypeExtension, normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
 import {
   createComponentPath,
   createDocumentPath,
+  createDocumentSlug,
   createUniqueComponentPath,
   createUniqueDocumentPath,
   getComponentFileName,
   getComponentRelativePath,
+  getDocumentSlug,
   type LiteWikiComponentPath,
   type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath
@@ -25,14 +28,17 @@ import type {
 import type {LiteWikiFile} from 'lw://system/runtime/lite-wiki.js'
 
 export function buildEditorState(entity: LiteWikiEntity): EditorState {
+  const path = entity.kind === 'document' ? entity.canonicalPath : entity.path
+  const parent = entity.kind === 'document' ? entity.parentId : entity.parent
+
   return {
     contentType: entity.contentType,
     id: entity.id,
     kind: entity.kind,
     mode: 'edit',
-    originalPath: entity.path,
-    parent: entity.parent,
-    path: entity.path,
+    originalPath: path,
+    parent,
+    path,
     previewSource: entity.kind === 'component' ? entity.previewSource : '',
     source: entity.source,
     title: entity.title,
@@ -48,8 +54,10 @@ export function createPageSnapshotSignature(options: {
   return JSON.stringify({
     documents: options.documents.map((document) => ({
       contentType: document.contentType,
-      parent: document.parent ?? null,
-      path: document.path,
+      id: document.id,
+      parentId: document.parentId,
+      slug: document.slug,
+      canonicalPath: document.canonicalPath,
       source: document.source,
       system: document.system === true,
       title: document.title,
@@ -82,7 +90,8 @@ export function createPageSnapshotSignature(options: {
 export function createNewEditorState(options: {
   id: string
   kind: LiteWikiEntity['kind']
-  parent?: LiteWikiDocumentPath | LiteWikiComponentPath | null
+  parent?: string | LiteWikiComponentPath | null
+  path?: LiteWikiEntityPath
   t: TFunction
   title?: string
 }): EditorState {
@@ -100,11 +109,12 @@ export function createNewEditorState(options: {
     originalPath: null,
     parent: options.parent ?? null,
     path:
-      options.kind === 'component'
+      options.path ??
+      (options.kind === 'component'
         ? createComponentPath(options.id)
         : options.kind === 'style'
           ? (options.id as LiteWikiLocalStylePath)
-          : createDocumentPath(options.id),
+          : createDocumentPath(title)),
     previewSource: '',
     source:
       options.kind === 'component'
@@ -164,13 +174,21 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
   const now = new Date().toISOString()
 
   if (editorState.kind === 'document') {
+    let slug: string
+    try {
+      slug = createDocumentSlug(title)
+    } catch {
+      slug = getDocumentSlug(editorState.path as LiteWikiDocumentPath)
+    }
+
     return {
       contentType: editorState.contentType as LiteWikiDocumentContentType,
       createdAt: now,
       id: editorState.id,
       kind: 'document',
-      parent: editorState.parent as LiteWikiDocumentPath | null,
-      path: editorState.path as LiteWikiDocumentPath,
+      canonicalPath: editorState.path as LiteWikiDocumentPath,
+      parentId: editorState.parent as string | null,
+      slug,
       source: editorState.source,
       title,
       updatedAt: now,
@@ -257,7 +275,9 @@ export function createDraftComponentPath(
 export function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEntity | null): boolean {
   if (editorState.mode === 'new') return true
   if (!activeEntity) return false
+  const activeParent = activeEntity.kind === 'document' ? activeEntity.parentId : activeEntity.parent
   return (
+    editorState.parent !== activeParent ||
     editorState.title !== activeEntity.title ||
     editorState.source !== activeEntity.source ||
     (editorState.kind === 'component' &&
@@ -269,7 +289,7 @@ export function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEn
 
 export function createNextDocumentName(documents: LiteWikiDocument[], t: TFunction): LiteWikiDocumentPath {
   return createUniqueDocumentPath(
-    documents.map((document) => document.path),
+    documents.map((document) => document.canonicalPath),
     suggestUntitledTitle(t),
   )
 }
@@ -280,7 +300,7 @@ export function createNextDocumentNameInParent(
   parent: LiteWikiDocumentPath | null,
 ): LiteWikiDocumentPath {
   return createUniqueDocumentPath(
-    documents.map((document) => document.path),
+    documents.map((document) => document.canonicalPath),
     parent ? `${parent}/${suggestUntitledTitle(t)}` : suggestUntitledTitle(t),
   )
 }
@@ -321,24 +341,17 @@ export function createNextComponentFilePathInDirectory(
 export function replaceDocumentWithPathUpdate(
   documents: LiteWikiDocument[],
   nextDocument: LiteWikiDocument,
-  originalPath: LiteWikiDocumentPath | null,
+  originalId: string | null,
 ): LiteWikiDocument[] {
-  if (!originalPath) {
-    return [nextDocument, ...documents]
-  }
+  const nextDocuments = originalId
+    ? documents.map((document) => (document.id === originalId ? nextDocument : document))
+    : [nextDocument, ...documents]
+  const canonicalPathById = buildDocumentCanonicalPathMap(nextDocuments)
 
-  return documents.map((document) => {
-    if (document.path === originalPath) {
-      return nextDocument
-    }
-    if (document.parent === originalPath) {
-      return {
-        ...document,
-        parent: nextDocument.path,
-      }
-    }
-    return document
-  })
+  return nextDocuments.map((document) => ({
+    ...document,
+    canonicalPath: canonicalPathById.get(document.id) as LiteWikiDocumentPath,
+  }))
 }
 
 export function canLeaveCurrentEditor(isDirty: boolean, t: TFunction): boolean {
@@ -357,7 +370,7 @@ export function findEntityByPath(
 ): LiteWikiEntity | null {
   if (!path) return null
   return (
-    documents.find((document) => document.path === path) ??
+    documents.find((document) => document.canonicalPath === path) ??
     userComponents.find((component) => component.path === path) ??
     userStyles.find((style) => style.path === path) ??
     null
@@ -365,7 +378,9 @@ export function findEntityByPath(
 }
 
 export function upsertEntity<T extends LiteWikiEntity>(entities: T[], entity: T): T[] {
-  const existingIndex = entities.findIndex((currentEntity) => currentEntity.path === entity.path)
+  const getEntityPath = (currentEntity: LiteWikiEntity) =>
+    currentEntity.kind === 'document' ? currentEntity.canonicalPath : currentEntity.path
+  const existingIndex = entities.findIndex((currentEntity) => getEntityPath(currentEntity) === getEntityPath(entity))
   if (existingIndex === -1) {
     return [entity, ...entities]
   }
