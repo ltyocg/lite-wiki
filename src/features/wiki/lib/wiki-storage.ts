@@ -40,8 +40,8 @@ export function suggestUntitledTitle(t: TFunction): string {
   return t('newEntryTitleBase')
 }
 
-export function suggestUntitledComponentTitle(t: TFunction): string {
-  return t('newComponentTitleBase')
+export function suggestUntitledComponentTitle(): string {
+  return 'UserComponent'
 }
 
 function buildSeedWorkspace(seeds: WorkspaceSeeds): {

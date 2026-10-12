@@ -394,8 +394,8 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
 
     const nextEditorState = createNewEditorState({
       id: options?.directory
-        ? createNextComponentFilePathInDirectory(userComponents, t, options.directory)
-        : createNextComponentFileName(userComponents, t),
+        ? createNextComponentFilePathInDirectory(userComponents, options.directory)
+        : createNextComponentFileName(userComponents),
       kind: 'component',
       t,
     })

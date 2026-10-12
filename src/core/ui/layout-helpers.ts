@@ -1,4 +1,5 @@
 import type {TFunction} from 'i18next'
+import {createInitialComponentSource, getComponentExportName} from 'lw://system/features/wiki/lib/component-template.ts'
 import {buildDocumentCanonicalPathMap} from 'lw://system/features/wiki/lib/document-model.ts'
 import {createInitialDraftBody, getComponentContentTypeExtension, normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
 import {
@@ -98,7 +99,7 @@ export function createNewEditorState(options: {
   const title =
     normalizeTitle(
       options.title ??
-        (options.kind === 'component' ? suggestUntitledComponentTitle(options.t) : suggestUntitledTitle(options.t)),
+        (options.kind === 'component' ? suggestUntitledComponentTitle() : suggestUntitledTitle(options.t)),
     ) || options.t('untitledEntry')
 
   return {
@@ -262,6 +263,11 @@ export function createDraftComponentPath(
   if (/[\\/]/.test(componentTitle)) {
     throw new Error(t('invalidComponentName'))
   }
+  try {
+    getComponentExportName(componentTitle)
+  } catch {
+    throw new Error(t('invalidComponentName'))
+  }
 
   const componentDirectory = getComponentDirectory(editorState.path as LiteWikiComponentPath)
   const extension = getComponentContentTypeExtension(editorState.contentType as LiteWikiUserComponentContentType)
@@ -305,22 +311,21 @@ export function createNextDocumentNameInParent(
   )
 }
 
-export function createNextComponentFileName(userComponents: LiteWikiUserComponentEntity[], t: TFunction): string {
+export function createNextComponentFileName(userComponents: LiteWikiUserComponentEntity[]): string {
   return getComponentFileName(
     createUniqueComponentPath(
       userComponents.map((component) => component.path),
-      suggestUntitledComponentTitle(t),
+      suggestUntitledComponentTitle(),
     ),
   )
 }
 
 export function createNextComponentFilePathInDirectory(
   userComponents: LiteWikiUserComponentEntity[],
-  t: TFunction,
   directory: string,
 ): string {
   const existingPaths = new Set(userComponents.map((component) => component.path))
-  const initialFileName = getComponentFileName(createUniqueComponentPath([], suggestUntitledComponentTitle(t)))
+  const initialFileName = getComponentFileName(createUniqueComponentPath([], suggestUntitledComponentTitle()))
   const fileNameMatch = /^(.*?)(\.(?:jsx|tsx))$/i.exec(initialFileName)
   const baseFileName = fileNameMatch?.[1] ?? 'Component'
   const extension = fileNameMatch?.[2] ?? '.tsx'
@@ -388,26 +393,6 @@ export function upsertEntity<T extends LiteWikiEntity>(entities: T[], entity: T)
   const nextEntities = [...entities]
   nextEntities[existingIndex] = entity
   return nextEntities
-}
-
-function createInitialComponentSource(title: string): string {
-  return `export default function ${normalizeComponentExportName(title)}() {
-  return (
-    <div></button>
-  )
-}`
-}
-
-function normalizeComponentExportName(title: string): string {
-  return (
-    title
-      .replace(/[^A-Za-z0-9]+/g, ' ')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
-      .join('') || 'UserComponent'
-  )
 }
 
 function getComponentDirectory(path: LiteWikiComponentPath): string {

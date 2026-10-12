@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {createInitialComponentSource, getComponentExportName} from '../src/features/wiki/lib/component-template.ts'
 import {buildDocumentCanonicalPathMap} from '../src/features/wiki/lib/document-model.ts'
 import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../src/features/wiki/lib/document-workspace.ts'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../src/features/wiki/types.ts'
@@ -29,14 +30,36 @@ const previousDocuments: LiteWikiDocument[] = [
 
 const referenceComponent = createComponent('[子页](<lw://document/旧首页/子页>)')
 
+const initialComponentSource = createInitialComponentSource('UserComponent')
+assert.match(initialComponentSource, /export default function UserComponent\(\)/)
+assert.match(initialComponentSource, /<div \/>/)
+assert.doesNotMatch(initialComponentSource, /<div><\/button>/)
+assert.throws(() => getComponentExportName('123 button'), /非法函数名/)
+assert.throws(() => getComponentExportName('新建组件'), /非法函数名/)
+assert.throws(() => getComponentExportName('default'), /非法函数名/)
+
 const renamedDocuments = previousDocuments.map((document) =>
-  document.id === 'doc_root' ? { ...document, slug: '新首页', title: '新首页' } : document,
+  document.id === 'doc_root'
+    ? { ...document, slug: '新首页', title: '新首页' }
+    : document.id === 'doc_child'
+      ? { ...document, source: '[返回](lw://document/旧首页#顶部)' }
+      : document,
+)
+const boundaryReferenceComponent = createComponent(
+  [
+    '[精确](lw://document/旧首页/子页#章节)',
+    '[带空格](<lw://document/旧首页/子页>)',
+    'notlw://document/旧首页/子页',
+    'lw://document/旧首页/子页-extra',
+    'lw://component/旧首页/子页',
+  ].join('\n'),
+  '<lw://document/旧首页/子页>',
 )
 const renamedWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: renamedDocuments,
   previousDocuments,
   updatedAt: '2026-10-12T00:00:00.000Z',
-  userComponents: [referenceComponent],
+  userComponents: [referenceComponent, boundaryReferenceComponent],
 })
 
 assert.deepEqual(
@@ -44,6 +67,42 @@ assert.deepEqual(
   ['新首页', '新首页/子页', '新首页/子页/更深一层'],
 )
 assert.equal(renamedWorkspace.userComponents[0]?.source, '[子页](<lw://document/新首页/子页>)')
+assert.equal(renamedWorkspace.documents[1]?.source, '[返回](lw://document/新首页#顶部)')
+assert.equal(
+  renamedWorkspace.userComponents[1]?.source,
+  [
+    '[精确](lw://document/新首页/子页#章节)',
+    '[带空格](<lw://document/新首页/子页>)',
+    'notlw://document/旧首页/子页',
+    'lw://document/旧首页/子页-extra',
+    'lw://component/旧首页/子页',
+  ].join('\n'),
+)
+assert.equal(renamedWorkspace.userComponents[1]?.previewSource, '<lw://document/新首页/子页>')
+
+const spacedPreviousDocuments = previousDocuments.map((document) => {
+  if (document.id === 'doc_root') return { ...document, canonicalPath: '旧 首页', slug: '旧 首页' }
+  if (document.id === 'doc_child') return { ...document, canonicalPath: '旧 首页/子页' }
+  return { ...document, canonicalPath: '旧 首页/子页/更深一层' }
+})
+const spacedNextDocuments = spacedPreviousDocuments.map((document) =>
+  document.id === 'doc_root' ? { ...document, slug: '新 首页', title: '新 首页' } : document,
+)
+const encodedReferenceComponent = createComponent(
+  '<lw://document/%E6%97%A7%20%E9%A6%96%E9%A1%B5/子页>',
+  '<lw://document/旧 首页/子页>',
+)
+const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
+  nextDocuments: spacedNextDocuments,
+  previousDocuments: spacedPreviousDocuments,
+  updatedAt: '2026-10-12T00:00:00.000Z',
+  userComponents: [encodedReferenceComponent],
+})
+assert.equal(
+  spacedRenameWorkspace.userComponents[0]?.source,
+  '<lw://document/%E6%96%B0%20%E9%A6%96%E9%A1%B5/%E5%AD%90%E9%A1%B5>',
+)
+assert.equal(spacedRenameWorkspace.userComponents[0]?.previewSource, '<lw://document/新 首页/子页>')
 
 const movedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_child' ? { ...document, parentId: null } : document,
@@ -109,7 +168,7 @@ function createDocument(options: {
   }
 }
 
-function createComponent(source: string): LiteWikiUserComponentEntity {
+function createComponent(source: string, previewSource = ''): LiteWikiUserComponentEntity {
   return {
     contentType: 'text/tsx',
     createdAt: '2026-10-12T00:00:00.000Z',
@@ -117,7 +176,7 @@ function createComponent(source: string): LiteWikiUserComponentEntity {
     kind: 'component',
     parent: null,
     path: 'lw://component/Button.tsx',
-    previewSource: '',
+    previewSource,
     source,
     title: 'Button',
     updatedAt: '2026-10-12T00:00:00.000Z',

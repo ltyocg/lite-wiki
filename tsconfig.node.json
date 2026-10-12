@@ -24,6 +24,7 @@
     "src/features/wiki/lib/document-model.ts",
     "src/features/wiki/lib/document-rename.ts",
     "src/features/wiki/lib/document-workspace.ts",
+    "src/features/wiki/lib/component-template.ts",
     "src/features/wiki/lib/wiki-paths.ts",
     "src/features/wiki/types.ts"
   ]

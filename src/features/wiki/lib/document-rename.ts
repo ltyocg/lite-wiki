@@ -1,5 +1,7 @@
-import {parseResourceUri} from '../../../core/resources/resource-address.ts'
+import {createDocumentResourceUri, parseResourceUri} from '../../../core/resources/resource-address.ts'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../types.ts'
+
+const documentResourcePrefix = 'lw://document/'
 
 export function renameDocumentReferencesInWorkspace(options: {
   documents: LiteWikiDocument[]
@@ -43,7 +45,7 @@ export function renameDocumentReferencesInWorkspace(options: {
 }
 
 function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<string, string>): string {
-  const rewriteReference = (reference: string): string => {
+  const rewriteReference = (reference: string, isAngleReference: boolean): string => {
     const hashIndex = reference.indexOf('#')
     const target = hashIndex === -1 ? reference : reference.slice(0, hashIndex)
     const fragment = hashIndex === -1 ? '' : reference.slice(hashIndex)
@@ -51,10 +53,62 @@ function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<str
     if (!address || address.kind !== 'document') return reference
 
     const nextPath = changedPaths.get(address.path)
-    return nextPath ? `lw://document/${nextPath}${fragment}` : reference
+    if (!nextPath) return reference
+
+    const rawPath = target.slice(documentResourcePrefix.length)
+    const isEncodedReference = rawPath !== address.path
+    const shouldEncodePath =
+      isEncodedReference || (isAngleReference ? /[<>]/.test(nextPath) : /[\s"'<>`()\x5B\x5D{}]/.test(nextPath))
+    const nextReference = shouldEncodePath
+      ? createDocumentResourceUri(nextPath)
+      : `${documentResourcePrefix}${nextPath}`
+    return `${nextReference}${fragment}`
   }
 
-  return source
-    .replace(/<(lw:\/\/document\/[^>]+)>/g, (_match, reference: string) => `<${rewriteReference(reference)}>`)
-    .replace(/lw:\/\/document\/[^\s"'<>`()\x5b\x5d{}]+/g, rewriteReference)
+  let rewrittenSource = ''
+  let cursor = 0
+
+  while (cursor < source.length) {
+    const referenceStart = source.indexOf(documentResourcePrefix, cursor)
+    if (referenceStart === -1) {
+      rewrittenSource += source.slice(cursor)
+      break
+    }
+
+    if (!hasReferenceBoundary(source, referenceStart)) {
+      rewrittenSource += source.slice(cursor, referenceStart + documentResourcePrefix.length)
+      cursor = referenceStart + documentResourcePrefix.length
+      continue
+    }
+
+    let isAngleReference = source[referenceStart - 1] === '<'
+    let referenceEnd = isAngleReference
+      ? source.indexOf('>', referenceStart + documentResourcePrefix.length)
+      : findBareReferenceEnd(source, referenceStart + documentResourcePrefix.length)
+
+    if (referenceEnd === -1) {
+      isAngleReference = false
+      referenceEnd = findBareReferenceEnd(source, referenceStart + documentResourcePrefix.length)
+    }
+
+    const reference = source.slice(referenceStart, referenceEnd)
+    rewrittenSource += source.slice(cursor, referenceStart)
+    rewrittenSource += rewriteReference(reference, isAngleReference)
+    cursor = referenceEnd
+  }
+
+  return rewrittenSource
+}
+
+function hasReferenceBoundary(source: string, referenceStart: number): boolean {
+  const previousCharacter = source[referenceStart - 1]
+  return previousCharacter === undefined || !/[\p{L}\p{N}_$.-]/u.test(previousCharacter)
+}
+
+function findBareReferenceEnd(source: string, start: number): number {
+  let cursor = start
+  while (cursor < source.length && !/[\s"'<>`()\x5B\x5D{}]/.test(source[cursor] ?? '')) {
+    cursor += 1
+  }
+  return cursor
 }
