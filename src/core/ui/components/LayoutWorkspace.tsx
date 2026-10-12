@@ -30,8 +30,8 @@ type LayoutWorkspaceProps = {
   onOpenEntity: (path: LiteWikiEntityPath) => void
   onOpenTab: (path: LiteWikiEntityPath) => void
   onPreviewSourceChange: (value: string) => void
-  onSaveEntity: () => void
-  onSavePage: () => void
+  onSaveEntry: () => void
+  onSaveWorkspace: () => void
   onSetComponentPreviewRequirement: (value: boolean | null) => void
   onSourceChange: (value: string) => void
   onStartEditing: () => void
@@ -69,8 +69,8 @@ export default function LayoutWorkspace({
   onOpenEntity,
   onOpenTab,
   onPreviewSourceChange,
-  onSaveEntity,
-  onSavePage,
+  onSaveEntry,
+  onSaveWorkspace,
   onSetComponentPreviewRequirement,
   onSourceChange,
   onStartEditing,
@@ -120,14 +120,14 @@ export default function LayoutWorkspace({
 
         <div className={classes.topbarActions}>
           <Button
-            aria-label={`${t('savePage')} (${workspaceStatusLabel})`}
+            aria-label={`${t('saveWorkspace')} (${workspaceStatusLabel})`}
             className={clsx(
               classes.primaryButton,
               classes.pageSaveButton,
               hasPageChanges && classes.pageSaveButtonDirty,
             )}
-            onClick={onSavePage}
-            title={`${t('savePage')} (${workspaceStatusLabel})`}
+            onClick={onSaveWorkspace}
+            title={`${t('saveWorkspace')} (${workspaceStatusLabel})`}
           >
             <Download aria-hidden="true" />
             <span
@@ -137,7 +137,7 @@ export default function LayoutWorkspace({
               )}
               aria-hidden="true"
             />
-            <span>{t('savePage')}</span>
+            <span>{t('saveWorkspace')}</span>
             <span className={classes.visuallyHidden}>{workspaceStatusLabel}</span>
           </Button>
         </div>
@@ -181,9 +181,9 @@ export default function LayoutWorkspace({
                         <Trash2 aria-hidden="true" />
                         <span>{t('delete')}</span>
                       </Button>
-                      <Button className={classes.primaryButton} onClick={onSaveEntity}>
+                      <Button className={classes.primaryButton} onClick={onSaveEntry}>
                         <CheckCircle2 aria-hidden="true" />
-                        <span>{t('confirm')}</span>
+                        <span>{t('saveEntry')}</span>
                       </Button>
                     </div>
                   </div>

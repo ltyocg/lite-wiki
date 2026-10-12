@@ -28,9 +28,9 @@ export type WorkspacePreviewState = {
 }
 
 export type WorkspacePersistenceState = {
-  exportStatus: 'clean' | 'dirty'
-  lastExportedRevision: number
+  lastSavedRevision: number
   localDraftRevision: number | null
+  saveStatus: 'clean' | 'dirty'
   savedPageSignature: string
   varFilesVersion: number
 }
@@ -61,9 +61,9 @@ export function createWorkspaceState(options: {
       userStyles: options.userStyles,
     },
     persistence: {
-      exportStatus: 'clean',
-      lastExportedRevision: 0,
+      lastSavedRevision: 0,
       localDraftRevision: null,
+      saveStatus: 'clean',
       savedPageSignature: options.savedPageSignature,
       varFilesVersion: 0,
     },

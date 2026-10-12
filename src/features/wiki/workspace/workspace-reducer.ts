@@ -26,7 +26,7 @@ export type WorkspaceAction =
       userStyles: LiteWikiUserStyleEntity[]
     }
   | {
-      type: 'persistence/exported'
+      type: 'persistence/saved'
       signature: string
     }
   | {
@@ -74,7 +74,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          exportStatus: 'dirty',
+          saveStatus: 'dirty',
           localDraftRevision: state.domain.revision,
         },
         session: {
@@ -100,7 +100,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         },
         persistence: {
           ...state.persistence,
-          exportStatus: 'dirty',
+          saveStatus: 'dirty',
           localDraftRevision: revision,
         },
         preview: {
@@ -135,7 +135,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         },
         persistence: {
           ...state.persistence,
-          exportStatus: 'dirty',
+          saveStatus: 'dirty',
           localDraftRevision: revision,
         },
         preview: {
@@ -158,14 +158,14 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       }
     }
 
-    case 'persistence/exported':
+    case 'persistence/saved':
       return {
         ...state,
         persistence: {
           ...state.persistence,
-          exportStatus: 'clean',
-          lastExportedRevision: state.domain.revision,
+          lastSavedRevision: state.domain.revision,
           localDraftRevision: null,
+          saveStatus: 'clean',
           savedPageSignature: action.signature,
         },
       }
@@ -184,7 +184,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          exportStatus: 'dirty',
+          saveStatus: 'dirty',
           varFilesVersion: state.persistence.varFilesVersion + 1,
         },
       }
@@ -255,7 +255,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          exportStatus: 'dirty',
+          saveStatus: 'dirty',
           localDraftRevision: state.domain.revision,
         },
         session: {
@@ -292,10 +292,10 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
 }
 
 function getPersistenceAfterDiscard(state: WorkspaceState): WorkspaceState['persistence'] {
-  const hasUnexportedDomainRevision = state.domain.revision !== state.persistence.lastExportedRevision
+  const hasUnsavedDomainRevision = state.domain.revision !== state.persistence.lastSavedRevision
   return {
     ...state.persistence,
-    exportStatus: hasUnexportedDomainRevision ? 'dirty' : 'clean',
-    localDraftRevision: hasUnexportedDomainRevision ? state.domain.revision : null,
+    localDraftRevision: hasUnsavedDomainRevision ? state.domain.revision : null,
+    saveStatus: hasUnsavedDomainRevision ? 'dirty' : 'clean',
   }
 }

@@ -24,7 +24,7 @@ import {
 import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAncestorPaths, collectTreeAncestorValues} from 'lw://system/core/ui/layout-tree.ts'
 import type {ComponentFileTypeOption, DocumentParentOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode, WorkspaceTab} from 'lw://system/core/ui/layout.types.ts'
 import {createDraftPersistenceAdapter} from 'lw://system/data/resource-adapters.ts'
-import {downloadLiteWikiHtml} from 'lw://system/data/save-html.ts'
+import {saveLiteWikiHtml} from 'lw://system/data/save-html.ts'
 import {createDocumentId, getDocumentDescendantIds} from 'lw://system/features/wiki/lib/document-model.ts'
 import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder} from 'lw://system/features/wiki/lib/wiki-content.ts'
 import {
@@ -453,7 +453,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     }
   }, [])
 
-  const saveEntity = () => {
+  const saveEntry = () => {
     const result = commitEditorDraft(workspace, t)
     if (result?.error) {
       window.alert(result.error)
@@ -462,30 +462,40 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     if (result?.action) dispatch(result.action)
   }
 
-  const savePage = () => {
-    const result = commitEditorDraft(workspace, t)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (!result?.action || result.action.type !== 'entity/commit') return
+  const saveWorkspace = () => {
+    let nextDocuments = documents
+    let nextUserComponents = userComponents
+    let nextUserStyles = userStyles
 
-    dispatch(result.action)
+    if (isDirty) {
+      const result = commitEditorDraft(workspace, t)
+      if (result?.error) {
+        window.alert(result.error)
+        return
+      }
+      if (!result?.action || result.action.type !== 'entity/commit') return
+
+      dispatch(result.action)
+      nextDocuments = result.action.documents
+      nextUserComponents = result.action.userComponents
+      nextUserStyles = result.action.userStyles
+    }
+
     const nextVarFiles = LiteWiki.listFiles('lw://variable/')
-    downloadLiteWikiHtml({
-      documents: result.action.documents,
-      userComponents: result.action.userComponents,
-      userStyles: result.action.userStyles,
+    saveLiteWikiHtml({
+      documents: nextDocuments,
+      userComponents: nextUserComponents,
+      userStyles: nextUserStyles,
       title: document.title,
     })
     dispatch({
       signature: createPageSnapshotSignature({
-        documents: result.action.documents,
-        userComponents: result.action.userComponents,
-        userStyles: result.action.userStyles,
+        documents: nextDocuments,
+        userComponents: nextUserComponents,
+        userStyles: nextUserStyles,
         varFiles: nextVarFiles,
       }),
-      type: 'persistence/exported',
+      type: 'persistence/saved',
     })
   }
 
@@ -713,8 +723,8 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         onOpenTab={openEntity}
         onDocumentParentChange={(parentId) => dispatch({ patch: { parent: parentId }, type: 'editor/update' })}
         onPreviewSourceChange={(value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' })}
-        onSaveEntity={saveEntity}
-        onSavePage={savePage}
+        onSaveEntry={saveEntry}
+        onSaveWorkspace={saveWorkspace}
         onSetComponentPreviewRequirement={(value) => dispatch({ type: 'preview/set-component-requirement', value })}
         onSourceChange={(value) => dispatch({ patch: { source: value }, type: 'editor/update' })}
         onStartEditing={() => dispatch({ type: 'session/set-editing', value: true })}

@@ -2,7 +2,7 @@ import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../features/wiki/types.ts'
 import {HtmlManifestAdapter} from './resource-adapters.ts'
 
-export function downloadLiteWikiHtml(options: {
+export function saveLiteWikiHtml(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
