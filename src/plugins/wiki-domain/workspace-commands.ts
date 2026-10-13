@@ -8,26 +8,20 @@ import {
   createNextDocumentNameInParent,
   normalizeComponentEditorTitle,
   prependUniquePath
-} from '../../../core/ui/layout-helpers.ts'
-import {renameComponentReferencesInWorkspace} from '../lib/component-rename.ts'
-import {resolveDocumentReferencePath} from '../lib/document-links.ts'
-import {createDocumentId} from '../lib/document-model.ts'
-import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../lib/document-workspace.ts'
-import {normalizeTitle} from '../lib/wiki-content.ts'
-import {
-  createDocumentPath,
-  createDocumentSlug,
-  getComponentRelativePath,
-  getDocumentSlug,
-  type LiteWikiComponentPath,
-  type LiteWikiDocumentPath,
-  type LiteWikiLocalStylePath,
-  parseDocumentReference
-} from '../lib/wiki-paths.ts'
-import type {LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntityPath, LiteWikiUserComponentContentType, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../types.ts'
-import type {WorkspaceAction} from './workspace-reducer.ts'
-import {getActiveDraft, getActiveEntity, getEntityMap} from './workspace-selectors.ts'
-import type {WorkspaceState} from './workspace-state.ts'
+} from '../../core/ui/layout-helpers.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity
+} from '../../features/wiki/types.ts'
+import type {WorkspaceAction} from '../../features/wiki/workspace/workspace-reducer.ts'
+import {getActiveDraft, getActiveEntity, getEntityMap} from '../../features/wiki/workspace/workspace-selectors.ts'
+import type {WorkspaceState} from '../../features/wiki/workspace/workspace-state.ts'
+import type {WikiDomainServices} from './services.ts'
+import {getDocumentSlug, type LiteWikiComponentPath, type LiteWikiDocumentPath, type LiteWikiLocalStylePath} from './wiki-paths.ts'
 
 export type WorkspaceCommandResult =
   | { action: WorkspaceAction; error?: undefined }
@@ -38,13 +32,14 @@ export function createDocumentDraft(
   state: WorkspaceState,
   options: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string } | undefined,
   t: TFunction,
+  domain: WikiDomainServices,
 ): WorkspaceCommandResult {
   const parentId = options?.parentId ?? null
   const parentDocument = parentId ? (state.domain.documents.find((document) => document.id === parentId) ?? null) : null
   const path =
     options?.path ?? createNextDocumentNameInParent(state.domain.documents, t, parentDocument?.canonicalPath ?? null)
   const editorState = createNewEditorState({
-    id: createDocumentId(),
+    id: domain.createDocumentId(),
     kind: 'document',
     parent: parentId,
     path,
@@ -89,8 +84,9 @@ export function openEntityCommand(
   state: WorkspaceState,
   path: LiteWikiEntityPath,
   t: TFunction,
+  domain: WikiDomainServices,
 ): WorkspaceCommandResult {
-  const resolvedPath = resolveDocumentReferencePath(path, state.domain.documents) ?? path
+  const resolvedPath = domain.resolveDocumentReferencePath(path, state.domain.documents) ?? path
   const existingEntity = getEntityMap(state).get(resolvedPath)
   if (existingEntity) {
     return {
@@ -102,7 +98,7 @@ export function openEntityCommand(
     }
   }
 
-  const missingDocumentReference = parseDocumentReference(resolvedPath)
+  const missingDocumentReference = domain.parseDocumentReference(resolvedPath)
   if (!missingDocumentReference) return null
 
   const referenceSegments = missingDocumentReference.path.split('/')
@@ -116,17 +112,19 @@ export function openEntityCommand(
       title: getDocumentSlug(missingDocumentReference.path),
     },
     t,
+    domain,
   )
 }
 
 export function commitEditorDraft(
   state: WorkspaceState,
   t: TFunction,
+  domain: WikiDomainServices,
   now = new Date().toISOString(),
 ): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   const activeEntity = getActiveEntity(state)
-  const normalizedTitle = normalizeTitle(editorState.title)
+  const normalizedTitle = domain.normalizeTitle(editorState.title)
 
   if (editorState.kind === 'document') {
     if (!normalizedTitle) return { error: t('emptyDocumentTitle') }
@@ -138,8 +136,8 @@ export function commitEditorDraft(
       ? (state.domain.documents.find((document) => document.id === parentId) ?? null)
       : null
     try {
-      slug = createDocumentSlug(normalizedTitle)
-      nextPath = createDocumentPath(parentDocument ? `${parentDocument.canonicalPath}/${slug}` : slug)
+      slug = domain.createDocumentSlug(normalizedTitle)
+      nextPath = domain.createDocumentPath(parentDocument ? `${parentDocument.canonicalPath}/${slug}` : slug)
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) }
     }
@@ -168,7 +166,7 @@ export function commitEditorDraft(
     }
 
     try {
-      const documentMutation = commitDocumentWorkspaceMutation({
+      const documentMutation = domain.commitDocumentWorkspaceMutation({
         nextDocuments: originalDocumentId
           ? state.domain.documents.map((document) => (document.id === originalDocumentId ? nextDocument : document))
           : [nextDocument, ...state.domain.documents],
@@ -254,7 +252,7 @@ export function commitEditorDraft(
   const nextComponent: LiteWikiUserComponentEntity = {
     contentType: editorState.contentType as LiteWikiUserComponentContentType,
     createdAt: activeEntity?.kind === 'component' ? activeEntity.createdAt : now,
-    id: getComponentRelativePath(nextComponentPath),
+    id: domain.getComponentRelativePath(nextComponentPath),
     kind: 'component',
     parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
     path: nextComponentPath,
@@ -288,7 +286,7 @@ export function commitEditorDraft(
     const nextUserComponents = state.domain.userComponents.map((component) =>
       component.path === originalPath ? nextComponent : component,
     )
-    const renamedWorkspace = renameComponentReferencesInWorkspace({
+    const renamedWorkspace = domain.renameComponentReferencesInWorkspace({
       documents: state.domain.documents,
       newPath: nextComponent.path,
       oldPath: originalPath,
@@ -347,7 +345,7 @@ export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
   }
 }
 
-export function deleteActiveEntity(state: WorkspaceState): WorkspaceCommandResult {
+export function deleteActiveEntity(state: WorkspaceState, domain: WikiDomainServices): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   if (editorState.mode === 'new') return cancelEditing(state)
 
@@ -357,7 +355,7 @@ export function deleteActiveEntity(state: WorkspaceState): WorkspaceCommandResul
   let documents = state.domain.documents
   try {
     if (targetEntity.kind === 'document') {
-      documents = deleteDocumentFromWorkspace(state.domain.documents, targetEntity.id)
+      documents = domain.deleteDocumentFromWorkspace(state.domain.documents, targetEntity.id)
     }
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) }

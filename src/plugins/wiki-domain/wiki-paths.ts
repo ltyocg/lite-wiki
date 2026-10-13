@@ -1,4 +1,4 @@
-import {createComponentResourceUri, createStyleResourceUri, getResourcePath, parseResourceUri} from '../../../core/resources/resource-address.ts'
+import {createComponentResourceUri, createStyleResourceUri, getResourcePath, parseResourceUri} from '../../core/resources/resource-address.ts'
 
 export type LiteWikiDocumentPath = string
 export type LiteWikiComponentPath = `lw://component/${string}`

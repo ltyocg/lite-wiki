@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore} from '../src/core/resources/resource-store.ts'
-import {createInitialComponentSource, getComponentExportName} from '../src/features/wiki/lib/component-template.ts'
-import {buildDocumentCanonicalPathMap} from '../src/features/wiki/lib/document-model.ts'
-import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../src/features/wiki/lib/document-workspace.ts'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../src/features/wiki/types.ts'
 import {workspaceReducer} from '../src/features/wiki/workspace/workspace-reducer.ts'
 import {createWorkspaceState} from '../src/features/wiki/workspace/workspace-state.ts'
+import {createInitialComponentSource, getComponentExportName} from '../src/plugins/wiki-domain/component-template.ts'
+import {buildDocumentCanonicalPathMap} from '../src/plugins/wiki-domain/document-model.ts'
+import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../src/plugins/wiki-domain/document-workspace.ts'
 
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({

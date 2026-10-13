@@ -9,7 +9,7 @@ import type {
   LiteWikiUserStyleEntity,
   LiteWikiUserStyleSeed,
   WorkspaceSeeds
-} from '../types.ts'
+} from '../../features/wiki/types.ts'
 import {buildDocumentCanonicalPathMap} from './document-model.ts'
 import {normalizeComponentContentType, normalizeDocumentContentType, normalizeStyleContentType} from './wiki-content.ts'
 import {createDocumentSlug, getComponentRelativePath, normalizeDocumentTitle, parseComponentReference, parseLocalStyleFilePath} from './wiki-paths.ts'

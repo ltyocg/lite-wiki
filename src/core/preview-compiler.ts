@@ -1,5 +1,5 @@
-import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath} from '../features/wiki/lib/component-imports.ts'
-import type {LiteWikiComponentPath} from '../features/wiki/lib/wiki-paths.ts'
+import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath} from '../plugins/wiki-domain/component-imports.ts'
+import type {LiteWikiComponentPath} from '../plugins/wiki-domain/wiki-paths.ts'
 import {getPreviewCompilerDependencies} from './preview-compiler-dependencies.ts'
 import type {CompiledPreviewModule, CompiledPreviewResource, PreviewCompileEntity, PreviewCompileRequest, PreviewCompileResource, PreviewCompileResult, PreviewDiagnostic} from './preview-types.ts'
 import {parseResourceUri} from './resources/resource-address.ts'

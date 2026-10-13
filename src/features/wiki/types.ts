@@ -1,4 +1,4 @@
-import type {LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath} from './lib/wiki-paths.ts'
+import type {LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath} from '../../plugins/wiki-domain/wiki-paths.ts'
 
 export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
 export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'

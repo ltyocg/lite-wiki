@@ -1,94 +1,43 @@
-import {parseResourceUri, type ResourceAddress, type ResourceKind} from './resource-address.ts'
+import {parseResourceUri, type ResourceAddress} from '../../kernel/resources/resource-address.ts'
+import type {
+  CommitResult,
+  ResourceAttributes,
+  ResourceChange,
+  ResourceContent,
+  ResourceEvent,
+  ResourceLayerName,
+  ResourceLayerStore,
+  ResourceListener,
+  ResourceMetadata,
+  ResourceQuery,
+  ResourceRecord,
+  ResourceRecordMetadata,
+  ResourceResolution,
+  ResourceSnapshot,
+  ResourceStore,
+  ResourceStoreLayers,
+  ResourceTransaction
+} from '../../kernel/resources/resource-types.ts'
 
-export type ResourceContent =
-  | {
-      kind: 'text'
-      mimeType: string
-      text: string
-    }
-  | {
-      kind: 'binary'
-      mimeType: string
-      bytes: Uint8Array
-    }
-
-export type ResourceAttributes = Readonly<Record<string, unknown>>
-
-export type ResourceRecord = {
-  address: string | ResourceAddress
-  content: ResourceContent
-  attributes?: ResourceAttributes
-  createdAt?: string
-  updatedAt?: string
-}
-
-export type ResourceMetadata = {
-  address: ResourceAddress
-  attributes: ResourceAttributes
-  byteLength: number
-  createdAt?: string
-  kind: ResourceContent['kind']
-  mimeType: string
-  readonly: boolean
-  revision: number
-  updatedAt?: string
-}
-
-export type ResourceQuery = {
-  kind?: ResourceKind
-  paths?: readonly string[]
-  prefix?: string
-}
-
-export type ResourceChange = {
-  address: ResourceAddress
-  next?: ResourceMetadata
-  previous?: ResourceMetadata
-  type: 'create' | 'delete' | 'rename' | 'update'
-}
-
-export type ResourceEvent = {
-  changes: readonly ResourceChange[]
-  layer: string
-  revision: number
-}
-
-export type ResourceListener = (event: ResourceEvent) => void
-
-export type ResourceSnapshot = {
-  entries: ResourceRecord[]
-  revision: number
-}
-
-export type ResourceResolution = {
-  address: ResourceAddress
-  exists: boolean
-  layer: string | null
-}
-
-export type ResourceTransaction = {
-  delete(address: string | ResourceAddress): void
-  rename(from: string | ResourceAddress, to: string | ResourceAddress): void
-  write(address: string | ResourceAddress, content: ResourceContent, metadata?: ResourceRecordMetadata): void
-}
-
-export type ResourceRecordMetadata = Pick<ResourceRecord, 'attributes' | 'createdAt' | 'updatedAt'>
-
-export type ResourceStore = {
-  list(query?: ResourceQuery): ResourceMetadata[]
-  read(address: string | ResourceAddress): ResourceContent | null
-  resolve(reference: string): ResourceResolution | null
-  snapshot(): ResourceSnapshot
-  stat(address: string | ResourceAddress): ResourceMetadata | null
-  subscribe(query: ResourceQuery, listener: ResourceListener): () => void
-  transaction<T>(callback: (transaction: ResourceTransaction) => T | Promise<T>): Promise<CommitResult<T>>
-}
-
-export type CommitResult<T = void> = {
-  changes: ResourceChange[]
-  revision: number
-  value: T
-}
+export type {
+  CommitResult,
+  ResourceAttributes,
+  ResourceChange,
+  ResourceContent,
+  ResourceEvent,
+  ResourceLayerName,
+  ResourceLayerStore,
+  ResourceListener,
+  ResourceMetadata,
+  ResourceQuery,
+  ResourceRecord,
+  ResourceRecordMetadata,
+  ResourceResolution,
+  ResourceSnapshot,
+  ResourceStore,
+  ResourceStoreLayers,
+  ResourceTransaction,
+} from '../../kernel/resources/resource-types.ts'
 
 type StoredResource = {
   address: ResourceAddress
@@ -115,18 +64,7 @@ type ResourceOperation =
       type: 'rename'
     }
 
-type InternalResourceStore = ResourceStore & {
-  clear(): void
-  deleteNow(address: string | ResourceAddress): ResourceChange[]
-  getLayerName(): string
-  hasTombstone(address: ResourceAddress): boolean
-  isReadOnly(): boolean
-  writeNow(
-    address: string | ResourceAddress,
-    content: ResourceContent,
-    metadata?: ResourceRecordMetadata,
-  ): ResourceChange[]
-}
+type InternalResourceStore = ResourceLayerStore
 
 export class MemoryResourceStore implements InternalResourceStore {
   protected readonly records = new Map<string, StoredResource>()
@@ -429,16 +367,6 @@ export class DraftOverlayResourceStore extends MemoryResourceStore {
     }
     return changes
   }
-}
-
-export type ResourceLayerName = 'system' | 'vendor' | 'workspace' | 'runtime' | 'drafts'
-
-export type ResourceStoreLayers = {
-  drafts: DraftOverlayResourceStore
-  runtime: MemoryResourceStore
-  system: MemoryResourceStore
-  vendor: MemoryResourceStore
-  workspace: MemoryResourceStore
 }
 
 export class CompositeResourceStore implements ResourceStore {

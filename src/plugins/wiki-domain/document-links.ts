@@ -1,5 +1,5 @@
-import {resolveResourceReference} from '../../../core/resources/resource-resolver.ts'
-import type {LiteWikiDocument} from '../types.ts'
+import {resolveResourceReference} from '../../core/resources/resource-resolver.ts'
+import type {LiteWikiDocument} from '../../features/wiki/types.ts'
 import {createDocumentPath, type LiteWikiDocumentPath} from './wiki-paths.ts'
 
 type DocumentPathNode = Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>

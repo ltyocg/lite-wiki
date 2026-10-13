@@ -1,8 +1,8 @@
 import * as tree from '@zag-js/tree-view'
 import type {TFunction} from 'i18next'
-import {normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
-import {getComponentRelativePath, type LiteWikiDocumentPath} from 'lw://system/features/wiki/lib/wiki-paths.ts'
 import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from 'lw://system/features/wiki/types.ts'
+import {normalizeTitle} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
+import {getComponentRelativePath, type LiteWikiDocumentPath} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
 import type {SidebarTreeNode} from './layout.types.ts'
 
 export function buildDocumentTreeCollection(

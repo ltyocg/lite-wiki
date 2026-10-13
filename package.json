@@ -9,7 +9,7 @@
     "build": "pnpm typecheck && node ./scripts/build.ts",
     "lint": "eslint .",
     "preview": "node ./scripts/preview.ts",
-    "test": "node --experimental-strip-types ./scripts/test-document-model.ts && node --experimental-strip-types ./scripts/test-preview-engine.ts && node --experimental-strip-types ./scripts/test-quality-matrix.ts",
+    "test": "node --experimental-strip-types ./scripts/test-document-model.ts && node --experimental-strip-types ./scripts/test-preview-engine.ts && node --experimental-strip-types ./scripts/test-plugin-system.ts && node --experimental-strip-types ./scripts/test-resource-store-contract.ts && node --experimental-strip-types ./scripts/test-wiki-domain-plugin.ts && node --experimental-strip-types ./scripts/test-quality-matrix.ts",
     "fmt": "oxfmt"
   },
   "dependencies": {

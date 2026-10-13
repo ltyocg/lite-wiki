@@ -1,11 +1,11 @@
 import {compileEntityForPreview, type ComponentPreviewNotice} from 'lw://system/core/document-module-runtime.tsx'
 import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from 'lw://system/core/mdx-controlled-imports.ts'
 import {MdxRenderer} from 'lw://system/core/mdx-renderer.tsx'
-import type {LiteWikiDocumentPath} from 'lw://system/features/wiki/lib/wiki-paths.ts'
+import {getLoadingLabel} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
+import type {LiteWikiDocumentPath} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
 import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
 import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
 import {useTranslation} from 'react-i18next'
-import {getLoadingLabel} from '../lib/wiki-content.ts'
 import type {LiteWikiDocument, LiteWikiEntity, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../types.ts'
 import classes from './DocumentRenderer.module.css'
 

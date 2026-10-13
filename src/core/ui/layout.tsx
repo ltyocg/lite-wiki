@@ -25,8 +25,12 @@ import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAnce
 import type {ComponentFileTypeOption, DocumentParentOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode, WorkspaceTab} from 'lw://system/core/ui/layout.types.ts'
 import {createDraftPersistenceAdapter} from 'lw://system/data/resource-adapters.ts'
 import {saveLiteWikiHtml} from 'lw://system/data/save-html.ts'
-import {createDocumentId, getDocumentDescendantIds} from 'lw://system/features/wiki/lib/document-model.ts'
-import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder} from 'lw://system/features/wiki/lib/wiki-content.ts'
+import type {EditorState, LiteWikiEntityPath, LiteWikiUserComponentContentType, WorkspaceAppProps} from 'lw://system/features/wiki/types.ts'
+import {workspaceReducer} from 'lw://system/features/wiki/workspace/workspace-reducer.ts'
+import {getActiveDraft, getActiveEntity, getEntityMap, getEntityPath} from 'lw://system/features/wiki/workspace/workspace-selectors.ts'
+import {createWorkspaceState} from 'lw://system/features/wiki/workspace/workspace-state.ts'
+import type {WikiDomainServices} from 'lw://system/plugins/wiki-domain/services.ts'
+import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
 import {
   getComponentRelativePath,
   type LiteWikiComponentPath,
@@ -34,9 +38,7 @@ import {
   type LiteWikiLocalStylePath,
   parseComponentReference,
   parseDocumentReference
-} from 'lw://system/features/wiki/lib/wiki-paths.ts'
-import {createInitialWorkspace} from 'lw://system/features/wiki/lib/wiki-storage.ts'
-import type {EditorState, LiteWikiEntityPath, LiteWikiUserComponentContentType, WorkspaceAppProps} from 'lw://system/features/wiki/types.ts'
+} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
 import {
   cancelEditing as cancelEditingCommand,
   commitEditorDraft,
@@ -44,10 +46,7 @@ import {
   createDocumentDraft,
   deleteActiveEntity,
   openEntityCommand
-} from 'lw://system/features/wiki/workspace/workspace-commands.ts'
-import {workspaceReducer} from 'lw://system/features/wiki/workspace/workspace-reducer.ts'
-import {getActiveDraft, getActiveEntity, getEntityMap, getEntityPath} from 'lw://system/features/wiki/workspace/workspace-selectors.ts'
-import {createWorkspaceState} from 'lw://system/features/wiki/workspace/workspace-state.ts'
+} from 'lw://system/plugins/wiki-domain/workspace-commands.ts'
 import LiteWiki from 'lw://system/runtime/lite-wiki.js'
 import {useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
@@ -55,10 +54,14 @@ import classes from './layout.module.css'
 
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
-export default function RootLayout({ seeds }: WorkspaceAppProps) {
+type RootLayoutProps = WorkspaceAppProps & {
+  wikiDomain: WikiDomainServices
+}
+
+export default function RootLayout({ seeds, wikiDomain }: RootLayoutProps) {
   const { t } = useTranslation()
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
-    const initialWorkspace = createInitialWorkspace(seeds)
+    const initialWorkspace = wikiDomain.createInitialWorkspace(seeds)
     const initialEntity =
       findEntityByPath(
         initialWorkspace.activeEntityPath,
@@ -73,7 +76,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     const initialEditorState = initialEntity
       ? buildEditorState(initialEntity)
       : createNewEditorState({
-          id: createDocumentId(),
+          id: wikiDomain.createDocumentId(),
           kind: 'document',
           t,
         })
@@ -160,7 +163,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
   const documentParentOptions = useMemo<DocumentParentOption[]>(() => {
     if (editorState.kind !== 'document') return []
 
-    const descendantIds = getDocumentDescendantIds(documents, editorState.id)
+    const descendantIds = wikiDomain.getDocumentDescendantIds(documents, editorState.id)
     return [
       { id: null, label: t('documentRootLabel') },
       ...documents
@@ -168,7 +171,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
         .toSorted((left, right) => left.canonicalPath.localeCompare(right.canonicalPath))
         .map((document) => ({ id: document.id, label: document.canonicalPath })),
     ]
-  }, [documents, editorState.id, editorState.kind, t])
+  }, [documents, editorState.id, editorState.kind, t, wikiDomain])
   const sidebarComponentTreePaths = useMemo<Set<LiteWikiComponentPath | LiteWikiLocalStylePath>>(
     () => new Set([...sidebarUserComponents, ...sidebarUserStyles].map((entity) => entity.path)),
     [sidebarUserComponents, sidebarUserStyles],
@@ -356,7 +359,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
           type: 'session/open-existing',
         })
       } else {
-        const result = createDocumentDraft(workspace, undefined, t)
+        const result = createDocumentDraft(workspace, undefined, t, wikiDomain)
         if (result?.action) dispatch(result.action)
       }
       return
@@ -385,13 +388,14 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     t,
     userComponents,
     userStyles,
+    wikiDomain,
     workspace,
   ])
 
   const createDocument = (options?: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    const result = createDocumentDraft(workspace, options, t)
+    const result = createDocumentDraft(workspace, options, t, wikiDomain)
     if (result?.error) {
       window.alert(result.error)
       return
@@ -413,7 +417,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
   const openEntity = (path: LiteWikiEntityPath) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
-    const result = openEntityCommand(workspace, path, t)
+    const result = openEntityCommand(workspace, path, t, wikiDomain)
     if (result?.error) {
       window.alert(result.error)
       return
@@ -454,7 +458,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
   }, [])
 
   const saveEntry = () => {
-    const result = commitEditorDraft(workspace, t)
+    const result = commitEditorDraft(workspace, t, wikiDomain)
     if (result?.error) {
       window.alert(result.error)
       return
@@ -468,7 +472,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
     let nextUserStyles = userStyles
 
     if (isDirty) {
-      const result = commitEditorDraft(workspace, t)
+      const result = commitEditorDraft(workspace, t, wikiDomain)
       if (result?.error) {
         window.alert(result.error)
         return
@@ -513,7 +517,7 @@ export default function RootLayout({ seeds }: WorkspaceAppProps) {
       if (!window.confirm(t('confirmDeleteEntry', { title: activeEntity.title }))) return
     }
 
-    const result = deleteActiveEntity(workspace)
+    const result = deleteActiveEntity(workspace, wikiDomain)
     if (result?.error) {
       window.alert(result.error)
       return

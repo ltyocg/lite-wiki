@@ -1,7 +1,17 @@
 import type {TFunction} from 'i18next'
-import {createInitialComponentSource, getComponentExportName} from 'lw://system/features/wiki/lib/component-template.ts'
-import {buildDocumentCanonicalPathMap} from 'lw://system/features/wiki/lib/document-model.ts'
-import {createInitialDraftBody, getComponentContentTypeExtension, normalizeTitle} from 'lw://system/features/wiki/lib/wiki-content.ts'
+import type {
+  EditorState,
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiEntity,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity
+} from 'lw://system/features/wiki/types.ts'
+import {createInitialComponentSource, getComponentExportName} from 'lw://system/plugins/wiki-domain/component-template.ts'
+import {buildDocumentCanonicalPathMap} from 'lw://system/plugins/wiki-domain/document-model.ts'
+import {createInitialDraftBody, getComponentContentTypeExtension, normalizeTitle} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
 import {
   createComponentPath,
   createDocumentPath,
@@ -14,18 +24,8 @@ import {
   type LiteWikiComponentPath,
   type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath
-} from 'lw://system/features/wiki/lib/wiki-paths.ts'
-import {suggestUntitledComponentTitle, suggestUntitledTitle} from 'lw://system/features/wiki/lib/wiki-storage.ts'
-import type {
-  EditorState,
-  LiteWikiDocument,
-  LiteWikiDocumentContentType,
-  LiteWikiEntity,
-  LiteWikiEntityPath,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity
-} from 'lw://system/features/wiki/types.ts'
+} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
+import {suggestUntitledComponentTitle, suggestUntitledTitle} from 'lw://system/plugins/wiki-domain/wiki-storage.ts'
 import type {LiteWikiFile} from 'lw://system/runtime/lite-wiki.js'
 
 export function buildEditorState(entity: LiteWikiEntity): EditorState {

@@ -1,4 +1,5 @@
-import {assertDocumentId} from '../features/wiki/lib/document-model.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity, WorkspaceSeeds} from '../features/wiki/types.ts'
+import {assertDocumentId} from '../plugins/wiki-domain/document-model.ts'
 import {
   createComponentPath,
   createDocumentSlug,
@@ -7,8 +8,7 @@ import {
   normalizeDocumentTitle,
   parseLocalComponentFilePath,
   parseLocalStyleFilePath
-} from '../features/wiki/lib/wiki-paths.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity, WorkspaceSeeds} from '../features/wiki/types.ts'
+} from '../plugins/wiki-domain/wiki-paths.ts'
 
 export const componentsStoreClassName = 'lite-wiki:components-store'
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'

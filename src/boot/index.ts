@@ -1,5 +1,6 @@
 import {parseResourceUri} from '../core/resources/resource-address.ts'
 import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore, type ResourceRecord} from '../core/resources/resource-store.ts'
+import {createRuntimePluginHost} from './runtime-plugin.ts'
 
 type LiteWikiComponent = {
   createdAt?: string
@@ -91,6 +92,8 @@ async function bootstrapLiteWiki() {
   const imports: Record<string, string> = {}
 
   setRuntimeState(runtimeState)
+  const pluginHost = createRuntimePluginHost(runtimeState)
+  await pluginHost.start()
 
   for (const component of runtimeComponents)
     if (isImportableComponent(component))

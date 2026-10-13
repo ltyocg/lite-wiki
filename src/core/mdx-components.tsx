@@ -1,6 +1,6 @@
-import {resolveDocumentReferencePath} from 'lw://system/features/wiki/lib/document-links.ts'
-import {type LiteWikiDocumentPath, parseDocumentReference} from 'lw://system/features/wiki/lib/wiki-paths.ts'
 import type {LiteWikiDocument} from 'lw://system/features/wiki/types.ts'
+import {resolveDocumentReferencePath} from 'lw://system/plugins/wiki-domain/document-links.ts'
+import {type LiteWikiDocumentPath, parseDocumentReference} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
 import type {ComponentPropsWithoutRef} from 'react'
 
 export function createMdxComponents({

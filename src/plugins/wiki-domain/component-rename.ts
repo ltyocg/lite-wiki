@@ -1,4 +1,4 @@
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../types.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../../features/wiki/types.ts'
 import {
   collectModuleSpecifiers,
   isRelativeImportSpecifier,
