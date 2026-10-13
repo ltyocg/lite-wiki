@@ -16,7 +16,7 @@ type LocalComponentMetadataRecord = {
 }
 
 export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComponent[]> {
-  const localDir = path.join(rootDir, 'src', 'local')
+  const localDir = path.join(rootDir, 'src', 'plugins', 'wiki-domain', 'content')
   const files: LiteWikiComponent[] = []
   const docsFile = path.join(localDir, 'docs.json')
   const [docsStats, docsText, componentMetadata] = await Promise.all([

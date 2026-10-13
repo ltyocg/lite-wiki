@@ -1,5 +1,6 @@
 import fs, {watch as watchFs} from 'node:fs/promises'
 import path from 'node:path'
+import {applicationManifestPath, createApplicationManifest} from './application-manifest.ts'
 import {createLiteWikiBuildReport, type LiteWikiBuildReport} from './build-report.ts'
 import {assertNoDuplicateVirtualPaths} from './checks.ts'
 import {buildCodeArtifacts, type BuiltCodeArtifact} from './code-artifacts.ts'
@@ -39,7 +40,9 @@ export type LiteWikiBuildOptions = {
   onError?: (error: unknown) => void
 }
 
-const appIgnoredDirectories = new Set(['boot', 'local', 'shadow', 'var', 'tmp'])
+const appIgnoredDirectories = new Set(['content', 'shadow', 'var', 'tmp'])
+const appIgnoredResourceDirectories = new Set(['shadow', 'var', 'tmp'])
+const appIgnoredRelativeDirectories = new Set(['platform/browser', 'plugins/wiki-domain/content'])
 const watchedSourceDirs = ['src']
 const watchDebounceMs = 100
 
@@ -50,10 +53,10 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const startedAt = performance.now()
     const srcDir = path.join(rootDir, 'src')
     const siteConfigFile = path.join(srcDir, 'config', 'site.json')
-    const bootFile = path.join(srcDir, 'boot', 'index.ts')
-    const runtimeModuleFile = path.join(srcDir, 'boot', 'runtime-module.ts')
-    const previewWorkerFile = path.join(srcDir, 'core', 'preview-worker.ts')
-    const previewCompilerVendorFile = path.join(srcDir, 'core', 'preview-compiler-vendor.ts')
+    const bootFile = path.join(srcDir, 'platform', 'browser', 'index.ts')
+    const runtimeModuleFile = path.join(srcDir, 'platform', 'browser', 'runtime-module.ts')
+    const previewWorkerFile = path.join(srcDir, 'plugins', 'preview', 'preview-worker.ts')
+    const previewCompilerVendorFile = path.join(srcDir, 'plugins', 'preview', 'preview-compiler-vendor.ts')
     const shadowCoreDir = path.join(srcDir, 'shadow', 'core')
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, 'lite-wiki.html')
@@ -61,6 +64,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const moduleEntries = (
       await collectModuleEntries(srcDir, {
         ignoredDirectories: appIgnoredDirectories,
+        ignoredRelativeDirectories: appIgnoredRelativeDirectories,
       })
     ).filter((entry) => entry.absolutePath !== previewWorkerFile && entry.absolutePath !== previewCompilerVendorFile)
     const shadowModuleEntries = await collectOptionalModuleEntries(shadowCoreDir)
@@ -91,7 +95,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const previewWorkerArtifacts = await buildCodeArtifacts({
       chunkDirectory: 'worker-chunks',
       distDir,
-      entries: [{ absolutePath: previewWorkerFile, name: 'core/preview-worker' }],
+      entries: [{ absolutePath: previewWorkerFile, name: 'plugins/preview/preview-worker' }],
       external: [],
       format: 'iife',
       codeSplitting: false,
@@ -102,7 +106,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const previewCompilerVendorArtifacts = await buildCodeArtifacts({
       chunkDirectory: 'worker-chunks',
       distDir,
-      entries: [{ absolutePath: previewCompilerVendorFile, name: 'core/preview-compiler-vendor' }],
+      entries: [{ absolutePath: previewCompilerVendorFile, name: 'plugins/preview/preview-compiler-vendor' }],
       external: [],
       format: 'iife',
       codeSplitting: false,
@@ -149,7 +153,8 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const [resourceComponents, localComponents, shadowResources] = await Promise.all([
       buildResourceComponents(
         await collectSourceFiles(srcDir, new Set(resourceTypes.keys()), {
-          ignoredDirectories: appIgnoredDirectories,
+          ignoredDirectories: appIgnoredResourceDirectories,
+          ignoredRelativeDirectories: appIgnoredRelativeDirectories,
         }),
         srcDir,
         resourceTypes,
@@ -167,6 +172,12 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ...localComponents,
       ...shadowResources,
     ]).toSorted((a, b) => a.path.localeCompare(b.path))
+    const applicationManifest = createApplicationManifest(components)
+    components.push({
+      path: applicationManifestPath,
+      text: JSON.stringify(applicationManifest),
+      type: 'application/json',
+    })
     const dependencyStore = {
       modules: [...toLiteWikiComponents(runtimeArtifacts), ...toLiteWikiComponents(dependencyArtifacts)],
       ...(Object.keys(dependencyBuildPlan.imports).length > 0

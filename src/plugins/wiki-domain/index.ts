@@ -1,7 +1,8 @@
 import type {LiteWikiPlugin} from '../../kernel/index.ts'
+import {wikiDomainPluginDefinition} from './manifest.ts'
 import {wikiDomainServices, type WikiDomainServices} from './services.ts'
 
-export const wikiDomainPluginId = 'lite-wiki.wiki-domain'
+export const wikiDomainPluginId = wikiDomainPluginDefinition.id
 export const wikiDomainServicesContributionType = 'wiki-domain.services'
 export const wikiDomainServicesContributionId = 'default'
 
@@ -12,7 +13,7 @@ type DeleteDocumentDocuments = Parameters<WikiDomainServices['deleteDocumentFrom
 export function createWikiDomainPlugin(): LiteWikiPlugin {
   return {
     id: wikiDomainPluginId,
-    version: '1.0.0',
+    version: wikiDomainPluginDefinition.version,
     register(context) {
       context.registerContribution(
         wikiDomainServicesContributionType,
@@ -45,3 +46,5 @@ export function createWikiDomainPlugin(): LiteWikiPlugin {
 }
 
 export type { WikiDomainServices } from './services.ts'
+
+export default createWikiDomainPlugin()

@@ -7,6 +7,7 @@ export async function collectModuleEntries(
   srcDir: string,
   options?: {
     ignoredDirectories?: Set<string>
+    ignoredRelativeDirectories?: Set<string>
   },
 ): Promise<ModuleEntry[]> {
   const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']), options)
@@ -21,15 +22,20 @@ export async function collectSourceFiles(
   allowedExtensions: Set<string>,
   options?: {
     ignoredDirectories?: Set<string>
+    ignoredRelativeDirectories?: Set<string>
   },
+  rootDirectory = directory,
 ): Promise<string[]> {
+  const relativeDirectory = normalizePath(path.relative(rootDirectory, directory))
+  if (options?.ignoredRelativeDirectories?.has(relativeDirectory)) return []
+
   const entries = await fs.readdir(directory, { withFileTypes: true })
   const collected: string[] = []
   for (const entry of entries) {
     const absolutePath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
       if (options?.ignoredDirectories?.has(entry.name)) continue
-      collected.push(...(await collectSourceFiles(absolutePath, allowedExtensions, options)))
+      collected.push(...(await collectSourceFiles(absolutePath, allowedExtensions, options, rootDirectory)))
       continue
     }
     if (!entry.isFile()) continue

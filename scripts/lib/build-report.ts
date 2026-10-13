@@ -39,8 +39,11 @@ export function createLiteWikiBuildReport(options: {
     },
     { bytes: 0, path: '' },
   )
-  const previewWorkerBytes = getModuleBytes(allModules, 'lw://system/core/preview-worker.js')
-  const previewCompilerVendorBytes = getModuleBytes(allModules, 'lw://system/core/preview-compiler-vendor.js')
+  const previewWorkerBytes = getModuleBytes(allModules, 'lw://system/plugins/preview/preview-worker.js')
+  const previewCompilerVendorBytes = getModuleBytes(
+    allModules,
+    'lw://system/plugins/preview/preview-compiler-vendor.js',
+  )
 
   return {
     applicationBytes: sumBytes(allModules.filter(isApplicationModule)),

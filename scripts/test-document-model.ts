@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore} from '../src/core/resources/resource-store.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../src/features/wiki/types.ts'
-import {workspaceReducer} from '../src/features/wiki/workspace/workspace-reducer.ts'
-import {createWorkspaceState} from '../src/features/wiki/workspace/workspace-state.ts'
+import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore} from '../src/platform/resources/resource-store.ts'
 import {createInitialComponentSource, getComponentExportName} from '../src/plugins/wiki-domain/component-template.ts'
 import {buildDocumentCanonicalPathMap} from '../src/plugins/wiki-domain/document-model.ts'
 import {commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace} from '../src/plugins/wiki-domain/document-workspace.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../src/plugins/wiki-domain/types.ts'
+import {workspaceReducer} from '../src/plugins/workspace-ui/workspace-reducer.ts'
+import {createWorkspaceState} from '../src/plugins/workspace-ui/workspace-state.ts'
 
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({
@@ -102,7 +102,7 @@ const resourceStore = new CompositeResourceStore({
   runtime: new MemoryResourceStore('runtime'),
   system: new MemoryResourceStore(
     'system',
-    [createTextResourceRecord('lw://system/core/readonly.js', 'system', 'application/javascript')],
+    [createTextResourceRecord('lw://system/platform/readonly.js', 'system', 'application/javascript')],
     true,
   ),
   vendor: new MemoryResourceStore('vendor'),
@@ -135,7 +135,7 @@ resourceStore.discardDrafts()
 assert.equal(resourceStore.read('lw://component/Button.tsx')?.kind, 'text')
 await assert.rejects(
   resourceStore.getLayer('system').transaction((transaction) => {
-    transaction.write('lw://system/core/readonly.js', { kind: 'text', mimeType: 'text/javascript', text: '禁止' })
+    transaction.write('lw://system/platform/readonly.js', { kind: 'text', mimeType: 'text/javascript', text: '禁止' })
   }),
   /只读/,
 )

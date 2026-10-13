@@ -1,13 +1,5 @@
 import type {TFunction} from 'i18next'
-import type {
-  EditorState,
-  LiteWikiDocument,
-  LiteWikiDocumentContentType,
-  LiteWikiEntity,
-  LiteWikiEntityContentType,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserStyleContentType
-} from '../../features/wiki/types.ts'
+import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityContentType, LiteWikiUserComponentContentType, LiteWikiUserStyleContentType} from './types.ts'
 
 export const DEFAULT_DOCUMENT_CONTENT_TYPE: LiteWikiDocumentContentType = 'text/mdx'
 export const DEFAULT_COMPONENT_CONTENT_TYPE: LiteWikiUserComponentContentType = 'text/tsx'

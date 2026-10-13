@@ -1,4 +1,3 @@
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../../features/wiki/types.ts'
 import {
   collectModuleSpecifiers,
   isRelativeImportSpecifier,
@@ -8,6 +7,7 @@ import {
   rewriteLocalStyleImportSpecifier,
   rewriteModuleSpecifiers
 } from './component-imports.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity} from './types.ts'
 import type {LiteWikiComponentPath} from './wiki-paths.ts'
 
 export function renameComponentReferencesInWorkspace(options: {

@@ -18,3 +18,19 @@ export type {
   PluginId,
 } from './plugin-types.ts'
 export * from './resources/index.ts'
+export * from './locales/index.ts'
+export type {
+  ApplicationAssetManifest,
+  ApplicationLocaleManifest,
+  ApplicationManifest,
+  ApplicationPluginDefinition,
+  ApplicationPluginManifest,
+  ApplicationShellContext,
+  ApplicationShellContribution,
+  ApplicationShellManifest,
+  DraftPersistenceAdapter,
+  WorkspaceHtmlSaveOptions,
+  WorkspaceUiPlatformServices,
+} from './application-types.ts'
+export { applicationManifestPath } from './application-types.ts'
+export { openDocumentEventName } from './runtime-protocol.ts'

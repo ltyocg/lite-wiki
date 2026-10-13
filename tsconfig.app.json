@@ -8,9 +8,9 @@
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "paths": {
-      "lw://component/*": ["./src/local/components/*"],
-      "lw://style/*": ["./src/local/components/*"],
-      "lw://system/runtime/lite-wiki.js": ["./src/boot/runtime-module.ts"],
+      "lw://component/*": ["./src/plugins/wiki-domain/content/components/*"],
+      "lw://style/*": ["./src/plugins/wiki-domain/content/components/*"],
+      "lw://system/runtime/lite-wiki.js": ["./src/platform/browser/runtime-module.ts"],
       "lw://system/*": ["./src/*"]
     },
     "resolveJsonModule": true,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore} from '../src/core/resources/resource-store.ts'
 import {createResourceUri as createKernelResourceUri, parseResourceUri as parseKernelResourceUri} from '../src/kernel/resources/resource-address.ts'
 import type {ResourceStore, ResourceStoreLayers} from '../src/kernel/resources/resource-types.ts'
+import {CompositeResourceStore, createTextResourceRecord, DraftOverlayResourceStore, MemoryResourceStore} from '../src/platform/resources/resource-store.ts'
 
 const layers: ResourceStoreLayers = {
   drafts: new DraftOverlayResourceStore(),

@@ -1,4 +1,5 @@
 import type {TFunction} from 'i18next'
+import {buildDocumentCanonicalPathMap} from './document-model.ts'
 import type {
   InitialWorkspaceState,
   LiteWikiDocument,
@@ -9,8 +10,7 @@ import type {
   LiteWikiUserStyleEntity,
   LiteWikiUserStyleSeed,
   WorkspaceSeeds
-} from '../../features/wiki/types.ts'
-import {buildDocumentCanonicalPathMap} from './document-model.ts'
+} from './types.ts'
 import {normalizeComponentContentType, normalizeDocumentContentType, normalizeStyleContentType} from './wiki-content.ts'
 import {createDocumentSlug, getComponentRelativePath, normalizeDocumentTitle, parseComponentReference, parseLocalStyleFilePath} from './wiki-paths.ts'
 

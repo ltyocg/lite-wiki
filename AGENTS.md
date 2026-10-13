@@ -10,9 +10,20 @@
 ## 项目结构
 
 - `src/` 是主要业务代码目录，改动优先落在这里。
-- `src/core/` 放运行时和通用能力；`src/features/` 放功能模块；`src/languages/` 放多语言内容。
-- `scripts/` 放构建和开发辅助脚本；如需调整构建流程，优先复用这里的现有脚本。
+- `src/kernel/` 放与 React、浏览器和 Node 无关的内核契约：插件生命周期、Capability、Command、Event、Resource Store、Locale Registry 和 Application Manifest 类型。
+- `src/platform/` 放宿主平台实现：`browser/` 负责 HTML 启动、Runtime API 和 Application Host；`persistence/` 负责 HTML/OPFS/本地资源适配；`localization/` 负责 i18n；`resources/` 负责 Resource Store 实现。
+- `src/plugins/` 放第一方插件：`wiki-domain/` 放文档、组件、样式和内容种子；`preview/` 放 MDX/TSX/CSS Module 预览；`workspace-ui/` 放 React Shell、Workspace 状态和编辑交互；`lite-wiki/locales/` 放官方语言资源。
+- `scripts/` 放 Node Build Host、Manifest 生成、资源收集和测试脚本；如需调整构建流程，优先复用这里的现有脚本。
 - `dist/` 是产物目录，除非用户明确要求，否则不要手改构建产物。
+
+插件边界约定：
+
+- 第一方和外部插件使用同一套公开 Plugin API 和 capability 模型；
+- `src/kernel/` 不得依赖 `src/platform/`、`src/plugins/`、React 或 Node；
+- `src/plugins/wiki-domain/` 不得依赖 Platform、Preview、Workspace UI 或 `scripts/`；
+- `src/plugins/preview/` 不得依赖 Persistence、Workspace UI 或 `scripts/`；
+- `src/plugins/workspace-ui/` 通过 Application Host capability 使用 Runtime、Resource Store 和 Persistence；
+- Application Manifest 由 `src/plugins/*/manifest.ts` 的插件定义聚合生成，不在构建脚本中重复维护插件身份。
 
 ## 开发与验证
 
@@ -34,6 +45,10 @@
 | ------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | 文档模型、路径和父子关系 | `scripts/test-document-model.ts`：ID、中文标题、重命名、移动、循环、删除保护、引用重写                     |
 | 预览编译链路             | `scripts/test-preview-engine.ts`：MDX/TSX、缓存、取消、CSS/变量依赖、结构化诊断                            |
+| 插件宿主与领域插件       | `scripts/test-plugin-system.ts`、`scripts/test-wiki-domain-plugin.ts`、`scripts/test-workspace-ui-plugin.ts` |
+| Resource Store 契约      | `scripts/test-resource-store-contract.ts`：地址、分层 Store、事务和兼容实现                              |
+| Locale Registry           | `scripts/test-locale-registry.ts`：注册、切换、订阅和重复检测                                             |
+| 架构依赖边界             | `scripts/test-architecture-boundaries.ts`：Kernel、Platform、Preview、Wiki Domain、Workspace UI 依赖方向 |
 | 导入解析和资源地址       | `scripts/test-quality-matrix.ts`：引号、注释、模板字符串、`export from`、动态 import 边界、编码地址        |
 | CSS Module               | `scripts/test-quality-matrix.ts`：`@media`、`@supports`、属性选择器、`:global`、keyframes、本地 `composes` |
 | 构建态/运行态一致性      | `scripts/test-quality-matrix.ts`：CSS Module 类名、动画名和导出映射一致                                    |

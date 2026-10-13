@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import path from 'node:path'
 import {build, type Plugin} from 'rolldown'
-import {createCssModuleScopeHash} from '../../src/core/css-module-naming.ts'
+import {createCssModuleScopeHash} from '../../src/plugins/preview/css-module-naming.ts'
 import {normalizePath, toSourcePath} from './paths.ts'
 import type {LiteWikiComponent} from './types.ts'
 

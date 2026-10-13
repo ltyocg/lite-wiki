@@ -1,5 +1,5 @@
-import {createDocumentResourceUri, parseResourceUri} from '../../core/resources/resource-address.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../../features/wiki/types.ts'
+import {createDocumentResourceUri, parseResourceUri} from '../../kernel/resources/resource-address.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity} from './types.ts'
 
 const documentResourcePrefix = 'lw://document/'
 

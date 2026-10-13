@@ -1,6 +1,6 @@
-import type {LiteWikiDocument, LiteWikiUserComponentEntity} from '../../features/wiki/types.ts'
 import {buildDocumentCanonicalPathMap, getDocumentDescendantIds} from './document-model.ts'
 import {renameDocumentReferencesInWorkspace} from './document-rename.ts'
+import type {LiteWikiDocument, LiteWikiUserComponentEntity} from './types.ts'
 
 export type DocumentWorkspaceMutationResult = {
   documents: LiteWikiDocument[]
