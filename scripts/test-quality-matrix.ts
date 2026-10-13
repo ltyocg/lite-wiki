@@ -1,0 +1,362 @@
+import assert from 'node:assert/strict'
+import '../src/core/preview-compiler-vendor.ts'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import {compilePreviewRequest, createPreviewCompilerCache} from '../src/core/preview-compiler.ts'
+import {createComponentResourceUri, createResourceUri, parseResourceUri} from '../src/core/resources/resource-address.ts'
+import {createLocalCssModuleSource} from '../src/core/runtime-css-module.ts'
+import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath} from '../src/features/wiki/lib/component-imports.ts'
+import {createLiteWikiBuildReport} from './lib/build-report.ts'
+import {buildHtml} from './lib/html.ts'
+import {checkPerformanceBudget, defaultPerformanceBudget} from './lib/performance-budget.ts'
+import {buildResourceComponents} from './lib/resources.ts'
+import type {LiteWikiComponent, LiteWikiDependencyStore} from './lib/types.ts'
+
+testImportMatrix()
+testResourceAddressMatrix()
+testHtmlExportMatrix()
+await testCssModuleMatrix()
+await testPreviewMatrix()
+testPerformanceBudgetMatrix()
+
+console.log('完整测试矩阵和性能预算测试通过。')
+
+function testImportMatrix() {
+  const cases = [
+    {
+      name: '单引号 import',
+      source: "import Button from './Button.tsx'",
+      expected: ['./Button.tsx'],
+    },
+    {
+      name: '双引号 import',
+      source: 'import styles from "./Panel.module.css"',
+      expected: ['./Panel.module.css'],
+    },
+    {
+      name: '注释中的 import 不应匹配',
+      source:
+        "// import Broken from './Broken.tsx'\n/* import AlsoBroken from './AlsoBroken.tsx' */\nimport Good from './Good.tsx'",
+      expected: ['./Good.tsx'],
+    },
+    {
+      name: '模板字符串中的 import 不应匹配',
+      source: "const text = `import Fake from './Fake.tsx'`; import Good from './Good.tsx'",
+      expected: ['./Good.tsx'],
+    },
+    {
+      name: 'export from',
+      source: "export { default as Button } from './Button.tsx'",
+      expected: ['./Button.tsx'],
+    },
+    {
+      name: '动态 import 不在静态依赖闭包内',
+      source: "const load = () => import('./Lazy.tsx')",
+      expected: [],
+    },
+  ]
+
+  for (const testCase of cases) {
+    assert.deepEqual(collectModuleSpecifiers(testCase.source), testCase.expected, testCase.name)
+  }
+
+  assert.equal(
+    resolveComponentDependencyPath('../shared/Button.tsx', 'lw://component/forms/Panel.tsx'),
+    'lw://component/shared/Button.tsx',
+  )
+  assert.equal(
+    resolveLocalCssModuleFilePath('./Panel.module.css', 'lw://component/forms/Panel.tsx'),
+    'lw://style/forms/Panel.module.css',
+  )
+}
+
+function testResourceAddressMatrix() {
+  const address = createResourceUri('document', '中文 页面/第一章')
+  assert.equal(address, 'lw://document/%E4%B8%AD%E6%96%87%20%E9%A1%B5%E9%9D%A2/%E7%AC%AC%E4%B8%80%E7%AB%A0')
+  assert.deepEqual(parseResourceUri(address), {
+    canonicalUri: address,
+    kind: 'document',
+    path: '中文 页面/第一章',
+  })
+  assert.equal(parseResourceUri('lw://document/../secret'), null)
+  assert.equal(parseResourceUri('lw://unknown/value'), null)
+  assert.equal(createComponentResourceUri('Button.tsx'), 'lw://component/Button.tsx')
+}
+
+function testHtmlExportMatrix() {
+  const components: LiteWikiComponent[] = [
+    {
+      path: 'lw://document/特殊内容',
+      text: '<script>const value = "<script>"</script> & 内容',
+      type: 'text/markdown',
+    },
+  ]
+  const dependencies: LiteWikiDependencyStore = {
+    modules: [
+      {
+        path: 'lw://system/runtime/test.js',
+        text: 'export default 1',
+        type: 'application/javascript',
+      },
+    ],
+  }
+  const html = buildHtml(components, dependencies, 'console.log("boot")', '标题 <测试> & "引号"')
+  assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
+  assert.match(html, /\\u003Cscript>const value/)
+
+  const componentsStore = html.match(/class="lite-wiki:components-store"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  const dependenciesStore = html.match(/class="lite-wiki:dependencies-store"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  assert.deepEqual(JSON.parse(componentsStore ?? ''), components)
+  assert.deepEqual(JSON.parse(dependenciesStore ?? ''), dependencies)
+}
+
+async function testCssModuleMatrix() {
+  const source = `
+@keyframes pulse { from { opacity: 0; } to { opacity: 1; } }
+:global(.page) .root,
+[data-state="open"] .label { animation: pulse 1s; }
+.button { composes: root; padding: 4px; }
+@media (min-width: 400px) { .root { color: red; } }
+@supports (display: grid) { .label { display: grid; } }
+`
+  const runtimeModule = createLocalCssModuleSource(source, 'lw://style/Panel.module.css')
+  const classNames = [...runtimeModule.matchAll(/"([A-Za-z0-9_-]+)":"(lw_[A-Za-z0-9_-]+)"/g)].map((match) => match[2])
+  assert.equal(classNames.length, 2)
+  assert.match(runtimeModule, /@keyframes lw_pulse_/)
+  assert.match(runtimeModule, /@media \(min-width: 400px\)/)
+  assert.match(runtimeModule, /\.page\s+\.lw_root_/)
+  assert.match(runtimeModule, /"button":"lw_button_[A-Za-z0-9_-]+ lw_root_[A-Za-z0-9_-]+"/)
+  assert.doesNotMatch(runtimeModule, /\.global_/)
+  assert.throws(
+    () =>
+      createLocalCssModuleSource(
+        '.button { composes: root from "./Other.module.css"; }',
+        'lw://style/Panel.module.css',
+      ),
+    /跨文件 composes/,
+  )
+
+  const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-matrix-'))
+  try {
+    const sourceDirectory = path.join(temporaryRoot, 'src')
+    await fs.mkdir(sourceDirectory, { recursive: true })
+    const cssFile = path.join(sourceDirectory, 'Panel.module.css')
+    await fs.writeFile(cssFile, source, 'utf8')
+    const builtResources = await buildResourceComponents([cssFile], sourceDirectory, new Map([['.css', 'text/css']]), {
+      minify: false,
+      pathMapper: (relativePath) => `lw://style/${relativePath}`,
+    })
+    const builtModule = builtResources.find((resource) => resource.path === 'lw://style/Panel.module.css')
+    assert.ok(builtModule)
+    for (const className of classNames) assert.match(builtModule.text, new RegExp(className))
+    assert.match(builtModule.text, /@keyframes lw_pulse_/)
+    assert.match(builtModule.text, /@media/)
+    assert.match(builtModule.text, /lw_button_[A-Za-z0-9_-]+ lw_root_[A-Za-z0-9_-]+/)
+  } finally {
+    await fs.rm(temporaryRoot, { recursive: true, force: true })
+  }
+}
+
+async function testPreviewMatrix() {
+  const baseRequest = {
+    components: [
+      {
+        contentType: 'text/tsx' as const,
+        id: 'Button.tsx',
+        kind: 'component' as const,
+        path: 'lw://component/Button.tsx',
+        source: 'export default function Button() { return <button>Button</button> }',
+        title: 'Button',
+      },
+    ],
+    styles: [],
+    variables: [],
+  }
+
+  const markdown = await compilePreviewRequest({
+    ...baseRequest,
+    currentEntity: {
+      contentType: 'text/markdown',
+      kind: 'document',
+      path: 'lw://document/Markdown',
+      source: '# Markdown\n\n- one\n- two',
+      title: 'Markdown',
+    },
+  })
+  assert.match(markdown.current.source, /react\/jsx-runtime/)
+
+  const mdx = await compilePreviewRequest({
+    ...baseRequest,
+    currentEntity: {
+      contentType: 'text/mdx',
+      kind: 'document',
+      path: 'lw://document/MDX',
+      source: "import Button from 'lw://component/Button.tsx'\n\n<Button />",
+      title: 'MDX',
+    },
+  })
+  assert.deepEqual(mdx.current.dependencies, ['lw://component/Button.tsx'])
+
+  for (const contentType of ['text/jsx', 'text/tsx'] as const) {
+    const component = await compilePreviewRequest({
+      ...baseRequest,
+      currentEntity: {
+        contentType,
+        id: `Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
+        kind: 'component',
+        path: `lw://component/Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
+        source: 'export default function Panel() { return <section /> }',
+        title: 'Panel',
+      },
+    })
+    assert.match(component.current.source, /react\/jsx-runtime/)
+  }
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        currentEntity: {
+          contentType: 'text/tsx',
+          id: 'Named.tsx',
+          kind: 'component',
+          path: 'lw://component/Named.tsx',
+          previewSource: 'export default {}; export const props = {}',
+          source: 'export default function Named() { return <div /> }',
+          title: 'Named',
+        },
+      }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'component-preview-named-export-unsupported')
+      return true
+    },
+  )
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        currentEntity: {
+          contentType: 'text/tsx',
+          id: 'Missing.tsx',
+          kind: 'component',
+          path: 'lw://component/Missing.tsx',
+          source: "import Missing from 'lw://component/Nope.tsx'\nexport default Missing",
+          title: 'Missing',
+        },
+      }),
+    /未找到可导入的组件/,
+  )
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        currentEntity: {
+          contentType: 'text/tsx',
+          id: 'Unsupported.tsx',
+          kind: 'component',
+          path: 'lw://component/Unsupported.tsx',
+          source: "import React from 'some-package'\nexport default React.Fragment",
+          title: 'Unsupported',
+        },
+      }),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'unsupported-import')
+      return true
+    },
+  )
+
+  const cycleRequest = {
+    ...baseRequest,
+    components: [
+      {
+        contentType: 'text/tsx' as const,
+        id: 'A.tsx',
+        kind: 'component' as const,
+        path: 'lw://component/A.tsx',
+        source: "import B from './B.tsx'\nexport default B",
+        title: 'A',
+      },
+      {
+        contentType: 'text/tsx' as const,
+        id: 'B.tsx',
+        kind: 'component' as const,
+        path: 'lw://component/B.tsx',
+        source: "import A from './A.tsx'\nexport default A",
+        title: 'B',
+      },
+    ],
+    currentEntity: {
+      contentType: 'text/mdx' as const,
+      kind: 'document' as const,
+      path: 'lw://document/Cycle',
+      source: "import A from 'lw://component/A.tsx'\n\n<A />",
+      title: 'Cycle',
+    },
+  }
+  await assert.rejects(() => compilePreviewRequest(cycleRequest), /循环组件导入/)
+
+  const cancelledCache = createPreviewCompilerCache()
+  await assert.rejects(
+    () =>
+      compilePreviewRequest(
+        {
+          ...baseRequest,
+          currentEntity: {
+            contentType: 'text/mdx',
+            kind: 'document',
+            path: 'lw://document/Cancelled',
+            source: '# Cancelled',
+            title: 'Cancelled',
+          },
+        },
+        { cache: cancelledCache, isCancelled: () => true },
+      ),
+    (error: unknown) => {
+      assert.equal((error as { code?: string }).code, 'cancelled')
+      return true
+    },
+  )
+}
+
+function testPerformanceBudgetMatrix() {
+  const components: LiteWikiComponent[] = [
+    {
+      path: 'lw://system/main.js',
+      text: 'x'.repeat(100),
+      type: 'application/javascript',
+    },
+    {
+      path: 'lw://system/workspace/documents.json',
+      text: 'x'.repeat(50),
+      type: 'application/json',
+    },
+    {
+      path: 'lw://component/Button.tsx',
+      text: 'x'.repeat(20),
+      type: 'text/tsx',
+    },
+  ]
+  const dependencies: LiteWikiDependencyStore = {
+    modules: [
+      {
+        path: 'lw://vendor/packages/react.js',
+        text: 'x'.repeat(80),
+        type: 'application/javascript',
+      },
+    ],
+  }
+  const report = createLiteWikiBuildReport({
+    bootScript: 'x'.repeat(10),
+    components,
+    dependencies,
+    html: '<!doctype html>',
+  })
+  assert.equal(report.totalComponentCount, 3)
+  assert.equal(report.userComponentCount, 1)
+  assert.equal(report.largestModule.path, 'lw://system/main.js')
+  assert.deepEqual(checkPerformanceBudget(report), [])
+  assert.equal(checkPerformanceBudget(report, { ...defaultPerformanceBudget, htmlBytes: 1 }).length, 1)
+}

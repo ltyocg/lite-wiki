@@ -3,6 +3,7 @@ import fs from 'node:fs/promises'
 import {createRequire} from 'node:module'
 import path from 'node:path'
 import {build, type Plugin} from 'rolldown'
+import {createCssModuleScopeHash} from '../../src/core/css-module-naming.ts'
 import {normalizePath, toSourcePath} from './paths.ts'
 import type {LiteWikiComponent} from './types.ts'
 
@@ -125,9 +126,7 @@ async function createCssModuleResourceModule(
   externalSpecifiers: string[]
 }> {
   const result = await bundleAsync({
-    cssModules: {
-      pattern: 'lw_[local]_[hash]',
-    },
+    cssModules: { pattern: `lw_[local]_${createCssModuleScopeHash(pathMapper(relativePath))}` },
     filename: absolutePath,
     minify,
     projectRoot: srcDir,

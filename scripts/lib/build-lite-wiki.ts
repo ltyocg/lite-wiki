@@ -1,5 +1,6 @@
 import fs, {watch as watchFs} from 'node:fs/promises'
 import path from 'node:path'
+import {createLiteWikiBuildReport, type LiteWikiBuildReport} from './build-report.ts'
 import {assertNoDuplicateVirtualPaths} from './checks.ts'
 import {buildCodeArtifacts, type BuiltCodeArtifact} from './code-artifacts.ts'
 import {collectModuleEntries, collectSourceFiles} from './collect.ts'
@@ -7,6 +8,7 @@ import {collectDependencyBuildPlan} from './dependencies.ts'
 import {buildHtml} from './html.ts'
 import {loadLocalComponents} from './local-store.ts'
 import {toBootPath, toDependencyPath, toRuntimePath, toShadowCorePath, toSourcePath} from './paths.ts'
+import {assertPerformanceBudget, checkPerformanceBudget, defaultPerformanceBudget} from './performance-budget.ts'
 import {createReactCompilerPlugin} from './react-compiler-plugin.ts'
 import {buildResourceComponents} from './resources.ts'
 import {createLiteWikiBuildPlugin} from './rolldown-plugin.ts'
@@ -23,6 +25,9 @@ export type LiteWikiBuildMode = 'development' | 'production'
 export type LiteWikiBuildResult = {
   componentCount: number
   durationMs: number
+  performanceBudgetViolations: ReturnType<typeof checkPerformanceBudget>
+  report: LiteWikiBuildReport
+  reportFile: string
   outputFile: string
 }
 
@@ -48,14 +53,16 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const bootFile = path.join(srcDir, 'boot', 'index.ts')
     const runtimeModuleFile = path.join(srcDir, 'boot', 'runtime-module.ts')
     const previewWorkerFile = path.join(srcDir, 'core', 'preview-worker.ts')
+    const previewCompilerVendorFile = path.join(srcDir, 'core', 'preview-compiler-vendor.ts')
     const shadowCoreDir = path.join(srcDir, 'shadow', 'core')
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, 'lite-wiki.html')
+    const reportFile = path.join(distDir, 'lite-wiki.build-report.json')
     const moduleEntries = (
       await collectModuleEntries(srcDir, {
         ignoredDirectories: appIgnoredDirectories,
       })
-    ).filter((entry) => entry.absolutePath !== previewWorkerFile)
+    ).filter((entry) => entry.absolutePath !== previewWorkerFile && entry.absolutePath !== previewCompilerVendorFile)
     const shadowModuleEntries = await collectOptionalModuleEntries(shadowCoreDir)
     const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, rootDir, {
       additionalSpecifiers: ['react/compiler-runtime'],
@@ -85,6 +92,17 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       chunkDirectory: 'worker-chunks',
       distDir,
       entries: [{ absolutePath: previewWorkerFile, name: 'core/preview-worker' }],
+      external: [],
+      format: 'iife',
+      codeSplitting: false,
+      mode,
+      plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
+      rootDir,
+    })
+    const previewCompilerVendorArtifacts = await buildCodeArtifacts({
+      chunkDirectory: 'worker-chunks',
+      distDir,
+      entries: [{ absolutePath: previewCompilerVendorFile, name: 'core/preview-compiler-vendor' }],
       external: [],
       format: 'iife',
       codeSplitting: false,
@@ -143,6 +161,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const components = mergeComponentsByPath([
       ...toLiteWikiComponents(moduleArtifacts),
       ...toLiteWikiComponents(previewWorkerArtifacts),
+      ...toLiteWikiComponents(previewCompilerVendorArtifacts),
       ...toLiteWikiComponents(shadowArtifacts),
       ...resourceComponents,
       ...localComponents,
@@ -159,14 +178,40 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ...dependencyStore.modules.map((module) => module.path),
     ])
     await fs.mkdir(distDir, { recursive: true })
-    await fs.writeFile(
-      outputFile,
-      buildHtml(components, dependencyStore, extractBootScript(bootArtifacts), await readHtmlTitle(siteConfigFile)),
-      'utf8',
-    )
+    const bootScript = extractBootScript(bootArtifacts)
+    const html = buildHtml(components, dependencyStore, bootScript, await readHtmlTitle(siteConfigFile))
+    const report = createLiteWikiBuildReport({
+      bootScript,
+      components,
+      dependencies: dependencyStore,
+      html,
+    })
+    const performanceBudgetViolations = checkPerformanceBudget(report, defaultPerformanceBudget)
+    if (mode === 'production') assertPerformanceBudget(report, defaultPerformanceBudget)
+    await Promise.all([
+      fs.writeFile(outputFile, html, 'utf8'),
+      fs.writeFile(
+        reportFile,
+        `${JSON.stringify(
+          {
+            ...report,
+            performanceBudget: {
+              limits: defaultPerformanceBudget,
+              violations: performanceBudgetViolations,
+            },
+          },
+          null,
+          2,
+        )}\n`,
+        'utf8',
+      ),
+    ])
     return {
       componentCount: components.length,
       durationMs: performance.now() - startedAt,
+      performanceBudgetViolations,
+      report,
+      reportFile,
       outputFile,
     }
   }

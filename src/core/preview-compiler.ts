@@ -1,7 +1,6 @@
-import {compile} from '@mdx-js/mdx'
-import remarkGfm from 'remark-gfm'
 import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath} from '../features/wiki/lib/component-imports.ts'
 import type {LiteWikiComponentPath} from '../features/wiki/lib/wiki-paths.ts'
+import {getPreviewCompilerDependencies} from './preview-compiler-dependencies.ts'
 import type {CompiledPreviewModule, CompiledPreviewResource, PreviewCompileEntity, PreviewCompileRequest, PreviewCompileResource, PreviewCompileResult, PreviewDiagnostic} from './preview-types.ts'
 import {parseResourceUri} from './resources/resource-address.ts'
 import {createLocalCssModuleSource} from './runtime-css-module.ts'
@@ -54,10 +53,19 @@ export async function compilePreviewRequest(
     compiledComponents.set(request.currentEntity.path as LiteWikiComponentPath, current)
   }
 
-  await ensureDependencies(current)
+  if (request.currentEntity.kind === 'component') {
+    componentStack.push(request.currentEntity.path as LiteWikiComponentPath)
+    try {
+      await ensureDependencies(current)
+    } finally {
+      componentStack.pop()
+    }
+  } else {
+    await ensureDependencies(current)
+  }
 
   let previewSource: string | null = null
-  if (request.currentEntity.kind === 'component' && request.currentEntity.previewSource?.trim() !== '') {
+  if (request.currentEntity.kind === 'component' && (request.currentEntity.previewSource?.trim() ?? '') !== '') {
     previewSource = compileComponentPreviewSource(request.currentEntity)
   }
 
@@ -292,13 +300,9 @@ function setBoundedCacheValue<T>(cache: Map<string, T>, maxEntries: number, key:
 }
 
 async function compileDocumentSource(entity: PreviewCompileEntity): Promise<string> {
-  const source = String(
-    await compile(entity.source, {
-      format: entity.contentType === 'text/markdown' ? 'md' : 'mdx',
-      jsx: false,
-      outputFormat: 'program',
-      remarkPlugins: [remarkGfm],
-    }),
+  const source = await getPreviewCompilerDependencies().compileMdx(
+    entity.source,
+    entity.contentType === 'text/markdown' ? 'md' : 'mdx',
   )
   validateSupportedImports(source, 'lite-wiki:document-import')
   return source

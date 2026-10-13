@@ -15,7 +15,7 @@ export function buildHtml(
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title}</title>
+  <title>${escapeHtml(title)}</title>
 </head>
 <body>
   <script class="lite-wiki:components-store" type="application/json">${serializedComponents}</script>
@@ -24,4 +24,17 @@ export function buildHtml(
 </body>
 </html>
 `
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      "'": '&#39;',
+      '"': '&quot;',
+      '<': '&lt;',
+      '>': '&gt;',
+    }
+    return entities[character] ?? character
+  })
 }

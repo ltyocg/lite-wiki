@@ -1,4 +1,6 @@
-if (typeof document === 'undefined') {
+const globalScope = globalThis as Record<string, unknown>
+
+if (typeof globalScope.document === 'undefined') {
   const workerDocument = {
     createElement() {
       let innerHtml = ''
@@ -16,7 +18,7 @@ if (typeof document === 'undefined') {
     },
   }
 
-  ;(globalThis as Record<string, unknown>).document = workerDocument
+  globalScope.document = workerDocument
 }
 
 function decodeHtmlCharacterReferences(value: string): string {

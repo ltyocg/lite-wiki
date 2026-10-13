@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import '../src/core/preview-compiler-vendor.ts'
 import {compilePreviewRequest, createPreviewCompilerCache} from '../src/core/preview-compiler.ts'
 
 const cache = createPreviewCompilerCache()

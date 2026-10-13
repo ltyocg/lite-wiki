@@ -26,6 +26,49 @@
 - 涉及类型、接口或模块边界的改动，至少验证 `pnpm typecheck`。
 - 如果做了代码改动，回复时要说明实际执行过哪些验证；没执行的也要明确说明原因。
 
+### 质量矩阵
+
+质量矩阵是本项目的协作验证约定，代码改动完成后按改动范围执行：
+
+| 改动范围                 | 必须覆盖的验证                                                                                             |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| 文档模型、路径和父子关系 | `scripts/test-document-model.ts`：ID、中文标题、重命名、移动、循环、删除保护、引用重写                     |
+| 预览编译链路             | `scripts/test-preview-engine.ts`：MDX/TSX、缓存、取消、CSS/变量依赖、结构化诊断                            |
+| 导入解析和资源地址       | `scripts/test-quality-matrix.ts`：引号、注释、模板字符串、`export from`、动态 import 边界、编码地址        |
+| CSS Module               | `scripts/test-quality-matrix.ts`：`@media`、`@supports`、属性选择器、`:global`、keyframes、本地 `composes` |
+| 构建态/运行态一致性      | `scripts/test-quality-matrix.ts`：CSS Module 类名、动画名和导出映射一致                                    |
+| HTML 保存和恢复边界      | `scripts/test-quality-matrix.ts`：标题转义、`<script>` 内容转义、JSON store 重新解析                       |
+
+默认完整验证顺序为：
+
+```text
+pnpm fmt       # 仅在本次改动需要格式化时执行
+pnpm typecheck
+pnpm test
+pnpm lint
+pnpm build
+```
+
+`pnpm test` 必须运行完整质量矩阵；不要只运行单个测试脚本后宣称整体验证通过。涉及页面渲染、Worker、运行时 CSS 或构建产物时，还要启动 `pnpm dev` 或 `pnpm preview` 做浏览器冒烟测试，至少确认系统首页、MDX 示例、组件预览和控制台错误状态。
+
+### 性能预算
+
+性能数据用于建立和追踪基线，不设置强制上限，也不因为体积或模块大小超过历史基线而阻止构建。生产构建仍由 `scripts/lib/build-report.ts` 生成 `dist/lite-wiki.build-report.json`，用于观察 HTML、应用代码、vendor、内容种子、最大模块和预览运行时的变化。
+
+当前记录的指标包括：
+
+- HTML 总大小；
+- 应用代码大小；
+- vendor 大小；
+- 内置非代码资源大小；
+- 内容种子大小；
+- 最大单模块大小；
+- Preview Worker 大小；
+- 预览运行时总大小；
+- 重复资源数量。
+
+每次涉及构建链路、运行时依赖、Worker、编译器、样式或资源的改动，都要对比最后一次可用基线。指标有变化时必须在回复中通知用户，至少说明变化的指标、变化前后数值和变化原因；指标没有变化也应说明已检查。不要手改 `dist/`，体积判断以最后一次生产构建生成的报告为准。
+
 ## 修改原则
 
 - 保持产物尽可能小。实现功能时，持续关注编译后 HTML 的体积，不要为了小功能引入过重依赖或冗余运行时代码。

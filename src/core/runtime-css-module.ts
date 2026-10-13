@@ -1,3 +1,5 @@
+import {createCssModuleClassName} from './css-module-naming.ts'
+
 const localCssModuleRegistryKeyDescription = 'lite-wiki.local-css-module-registry'
 const localCssModuleSheetMapKeyDescription = 'lite-wiki.local-css-module-sheet-map'
 const localCssModuleStyleAttribute = 'data-lite-wiki-local-css-module'
@@ -63,15 +65,39 @@ function supportsConstructableStylesheets() {
 
 function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
   const scopedClassNames = new Map<string, string>()
-  const transformedCssText = transformCssBlocks(source, modulePath, scopedClassNames)
+  const composedClassNames = new Map<string, string[]>()
+  const scopedAnimationNames = collectAnimationNames(source, modulePath)
+  const transformedCssText = transformCssBlocks(
+    source,
+    modulePath,
+    scopedClassNames,
+    composedClassNames,
+    scopedAnimationNames,
+  )
 
   return {
-    classes: Object.fromEntries(scopedClassNames),
+    classes: Object.fromEntries(
+      [...scopedClassNames].map(([localName, scopedName]) => [
+        localName,
+        [
+          scopedName,
+          ...(composedClassNames.get(localName) ?? []).map((name) =>
+            getScopedClassName(name, modulePath, scopedClassNames),
+          ),
+        ].join(' '),
+      ]),
+    ),
     cssText: transformedCssText,
   }
 }
 
-function transformCssBlocks(source: string, modulePath: string, scopedClassNames: Map<string, string>): string {
+function transformCssBlocks(
+  source: string,
+  modulePath: string,
+  scopedClassNames: Map<string, string>,
+  composedClassNames: Map<string, string[]>,
+  scopedAnimationNames: Map<string, string>,
+): string {
   let cursor = 0
   let segmentStart = 0
   let result = ''
@@ -100,10 +126,23 @@ function transformCssBlocks(source: string, modulePath: string, scopedClassNames
       break
     }
     const body = source.slice(cursor + 1, blockEnd)
-    const nextBody = transformCssBlocks(body, modulePath, scopedClassNames)
+    const { body: bodyWithoutComposes, names: compositionNames } = isAtRulePrelude(prelude)
+      ? { body, names: [] }
+      : extractComposes(body)
+    const nextBody = replaceAnimationNames(
+      transformCssBlocks(bodyWithoutComposes, modulePath, scopedClassNames, composedClassNames, scopedAnimationNames),
+      scopedAnimationNames,
+    )
+
+    if (compositionNames.length > 0) {
+      for (const className of readLocalClassNames(prelude)) {
+        const existingNames = composedClassNames.get(className) ?? []
+        composedClassNames.set(className, [...existingNames, ...compositionNames])
+      }
+    }
 
     result += isAtRulePrelude(prelude)
-      ? `${prelude}{${nextBody}}`
+      ? `${transformAtRulePrelude(prelude, modulePath, scopedAnimationNames)}{${nextBody}}`
       : `${transformSelectorPrelude(prelude, modulePath, scopedClassNames)}{${nextBody}}`
 
     cursor = blockEnd + 1
@@ -111,6 +150,25 @@ function transformCssBlocks(source: string, modulePath: string, scopedClassNames
   }
 
   return `${result}${source.slice(segmentStart)}`
+}
+
+function extractComposes(body: string): { body: string; names: string[] } {
+  const names: string[] = []
+  const nextBody = body.replace(/(^\s*|[;\r\n]\s*)composes\s*:\s*([^;{}]+);?/gi, (_match, prefix, value) => {
+    const tokens = String(value).trim().split(/\s+/)
+    if (tokens.length === 0 || tokens.some((token) => token === 'from' || token.includes('/'))) {
+      throw new Error('实时 CSS Module 暂不支持跨文件 composes。')
+    }
+    names.push(...tokens)
+    return prefix
+  })
+  return { body: nextBody, names }
+}
+
+function readLocalClassNames(prelude: string): string[] {
+  return [...prelude.matchAll(/\.([A-Za-z0-9_-]+)/g)]
+    .map((match) => match[1])
+    .filter((name): name is string => Boolean(name))
 }
 
 function transformSelectorPrelude(
@@ -184,28 +242,55 @@ function isAtRulePrelude(prelude: string): boolean {
   return prelude.trimStart().startsWith('@')
 }
 
+function transformAtRulePrelude(
+  prelude: string,
+  modulePath: string,
+  scopedAnimationNames: Map<string, string>,
+): string {
+  return prelude.replace(
+    /(^|\s)(@(?:-webkit-)?keyframes\s+)([A-Za-z_][A-Za-z0-9_-]*)/g,
+    (_match, prefix, rule, name) => {
+      const scopedName = scopedAnimationNames.get(name) ?? createCssModuleClassName(modulePath, name)
+      scopedAnimationNames.set(name, scopedName)
+      return `${prefix}${rule}${scopedName}`
+    },
+  )
+}
+
+function collectAnimationNames(source: string, modulePath: string): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const match of source.matchAll(/(?:^|\s)@(?:-webkit-)?keyframes\s+([A-Za-z_][A-Za-z0-9_-]*)/g)) {
+    const name = match[1]
+    if (name) names.set(name, createCssModuleClassName(modulePath, name))
+  }
+  return names
+}
+
+function replaceAnimationNames(source: string, scopedAnimationNames: Map<string, string>): string {
+  if (scopedAnimationNames.size === 0) return source
+  return source.replace(
+    /(^\s*|[;{]\s*|[\r\n]\s*)(animation(?:-name)?\s*:\s*)([^;{}]+)/gi,
+    (_match, prefix, property, value) => {
+      let nextValue = value
+      for (const [name, scopedName] of scopedAnimationNames) {
+        nextValue = nextValue.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'g'), scopedName)
+      }
+      return `${prefix}${property}${nextValue}`
+    },
+  )
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 function getScopedClassName(localName: string, modulePath: string, scopedClassNames: Map<string, string>): string {
   const existingClassName = scopedClassNames.get(localName)
   if (existingClassName) return existingClassName
 
-  const nextClassName = `lw_${sanitizeClassName(localName)}_${hashString(`${modulePath}:${localName}`)}`
+  const nextClassName = createCssModuleClassName(modulePath, localName)
   scopedClassNames.set(localName, nextClassName)
   return nextClassName
-}
-
-function sanitizeClassName(value: string): string {
-  return value.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'class'
-}
-
-function hashString(value: string): string {
-  let hash = 2166136261
-
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-
-  return (hash >>> 0).toString(36)
 }
 
 function readCssIdentifier(source: string, start: number): string {

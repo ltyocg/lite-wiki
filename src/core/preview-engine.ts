@@ -3,6 +3,7 @@ import {compilePreviewRequest, createPreviewCompilerCache} from './preview-compi
 import type {PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse} from './preview-types.ts'
 
 const previewWorkerPath = 'lw://system/core/preview-worker.js'
+const previewCompilerVendorPath = 'lw://system/core/preview-compiler-vendor.js'
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -89,6 +90,7 @@ export function createPreviewEngine(): PreviewEngine {
       pendingRequests.clear()
       if (workerState) {
         URL.revokeObjectURL(workerState.url)
+        URL.revokeObjectURL(workerState.vendorUrl)
         workerState.worker.terminate()
       }
     },
@@ -119,15 +121,22 @@ export function getPreviewEngine(): PreviewEngine {
   return defaultPreviewEngine
 }
 
-function createPreviewWorkerState(): { url: string; worker: Worker } | null {
+function createPreviewWorkerState(): { url: string; vendorUrl: string; worker: Worker } | null {
   if (typeof Worker === 'undefined') return null
   const workerFile = LiteWiki.getFile(previewWorkerPath)
-  if (!workerFile) return null
+  const vendorFile = LiteWiki.getFile(previewCompilerVendorPath)
+  if (!workerFile || !vendorFile) return null
 
   try {
-    const url = URL.createObjectURL(new Blob([workerFile.text], { type: 'application/javascript' }))
+    const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:'
+    const vendorUrl = URL.createObjectURL(new Blob([vendorFile.text], { type: 'application/javascript' }))
+    const workerSource = isFileProtocol
+      ? `${vendorFile.text}\n${workerFile.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', '')}`
+      : workerFile.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
+    const url = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
     return {
       url,
+      vendorUrl,
       worker: new Worker(url, { name: 'lite-wiki-preview', type: 'classic' }),
     }
   } catch {

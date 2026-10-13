@@ -30,6 +30,7 @@ type LiteWikiRuntimeState = {
 }
 
 const runtimeModulePath = 'lw://system/runtime/lite-wiki.js'
+const previewCompilerVendorPath = 'lw://system/core/preview-compiler-vendor.js'
 const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 const variableResourcePrefix = 'lw://variable/'
 const workspaceResourcePrefix = 'lw://system/workspace/'
@@ -124,8 +125,33 @@ async function bootstrapLiteWiki() {
   importMapElement.textContent = JSON.stringify({ imports })
   document.head.appendChild(importMapElement)
   document.head.removeChild(importMapElement)
+  const previewCompilerVendor = runtimeComponents.find((component) => component.path === previewCompilerVendorPath)
+  await loadClassicScript(componentUrls[previewCompilerVendorPath], previewCompilerVendor?.text)
   mainStyle(componentUrls)
   main(componentUrls)
+}
+
+async function loadClassicScript(url: string | undefined, source: string | undefined): Promise<void> {
+  if (!url) throw new Error(`未找到 LiteWiki 预览编译器依赖 ${previewCompilerVendorPath}`)
+
+  await new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    if (location.protocol === 'file:') {
+      if (!source) {
+        reject(new Error('无法读取 LiteWiki 预览编译器依赖源码。'))
+        return
+      }
+      script.textContent = source
+      document.head.appendChild(script)
+      resolve()
+      return
+    } else {
+      script.src = url
+    }
+    script.onload = () => resolve()
+    script.onerror = () => reject(new Error('无法加载 LiteWiki 预览编译器依赖。'))
+    document.head.appendChild(script)
+  })
 }
 
 function createRuntimeState(

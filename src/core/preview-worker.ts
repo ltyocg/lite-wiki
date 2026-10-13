@@ -2,10 +2,17 @@ import './preview-worker-dom-shim.ts'
 import {compilePreviewRequest, createPreviewCompilerCache, serializePreviewDiagnostic} from './preview-compiler.ts'
 import type {PreviewWorkerRequest, PreviewWorkerResponse} from './preview-types.ts'
 
+const previewCompilerVendorUrl = '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__'
 const workerScope = globalThis as unknown as {
+  importScripts?: (url: string) => void
   onmessage: ((event: MessageEvent<PreviewWorkerRequest>) => void) | null
   postMessage(message: PreviewWorkerResponse): void
 }
+
+if (previewCompilerVendorUrl && previewCompilerVendorUrl !== '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__') {
+  workerScope.importScripts?.(previewCompilerVendorUrl)
+}
+
 const cache = createPreviewCompilerCache()
 const cancelledRequests = new Set<number>()
 
