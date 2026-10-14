@@ -93,7 +93,7 @@ type RootLayoutProps = WorkspaceAppProps & {
   workspaceUi: WorkspaceUiCommands
 }
 
-export async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
+export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
   const wikiDomain = context.host.contributions.get<WikiDomainServices>('wiki-domain.services', 'default')
   if (!wikiDomain) throw new Error('未找到 Wiki Domain 插件服务。')
   const workspaceUi = context.host.contributions.get<WorkspaceUiCommands>('workspace-ui.commands', 'default')
@@ -149,14 +149,7 @@ export async function mountWorkspaceUi(context: ApplicationShellContext): Promis
   )
 }
 
-export default function RootLayout({
-  platform,
-  previewProvider,
-  resourceStore,
-  seeds,
-  wikiDomain,
-  workspaceUi,
-}: RootLayoutProps) {
+function RootLayout({ platform, previewProvider, resourceStore, seeds, wikiDomain, workspaceUi }: RootLayoutProps) {
   const { t } = useTranslation()
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
     const initialWorkspace = wikiDomain.createInitialWorkspace(seeds)

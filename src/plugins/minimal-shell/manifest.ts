@@ -7,7 +7,6 @@ export const minimalShellPluginDefinition = {
   resourceNamespace: 'minimal-shell',
   shell: {
     entry: createPluginResourcePath('minimal-shell', 'layout.js'),
-    exportName: 'mountMinimalShell',
   },
   sourceDirectory: 'plugins/minimal-shell',
   version: '1.0.0',

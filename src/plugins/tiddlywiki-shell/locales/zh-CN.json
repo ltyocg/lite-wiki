@@ -1,0 +1,17 @@
+{
+  "translation": {
+    "allTiddlers": "所有条目",
+    "collapseAll": "收起全部",
+    "emptySearch": "没有匹配的条目。",
+    "emptyStory": "从左侧选择一个条目开始阅读。",
+    "externalLink": "外部链接",
+    "recentTiddlers": "最近更新",
+    "searchPlaceholder": "搜索条目、路径或正文…",
+    "shellDescription": "基于 LiteWiki 内核能力的只读 Shell",
+    "shellTitle": "LiteWiki 条目",
+    "sourceOnly": "此内容类型在当前 Shell 中以源码形式展示。",
+    "systemTiddler": "系统条目",
+    "tiddlerCount": "{{count}} 个条目",
+    "updatedAt": "更新于"
+  }
+}

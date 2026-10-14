@@ -40,7 +40,6 @@ export type ApplicationLocaleManifest = {
 
 export type ApplicationShellManifest = {
   entry: string
-  exportName: string
   pluginId: string
 }
 

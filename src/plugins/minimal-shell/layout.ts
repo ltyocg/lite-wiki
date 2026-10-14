@@ -1,6 +1,6 @@
 import type { ApplicationShellContext } from '../../kernel/index.ts'
 
-export function mountMinimalShell({ container, host }: ApplicationShellContext): void {
+export default function mountMinimalShell({ container, host }: ApplicationShellContext): void {
   if (!(container instanceof HTMLElement)) {
     throw new Error('Minimal Shell 需要挂载到 HTMLElement。')
   }

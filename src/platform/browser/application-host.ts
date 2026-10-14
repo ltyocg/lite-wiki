@@ -33,7 +33,9 @@ type PluginModule = {
   plugin?: LiteWikiPlugin
 }
 
-type ShellModule = Record<string, unknown>
+type ShellModule = {
+  default?: ApplicationShellContribution['mount']
+}
 
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
   const resourceStore = getApplicationResourceStore()
@@ -62,11 +64,10 @@ export async function startApplication(container: unknown = document.body): Prom
   await host.start()
 
   const shellModule = (await import(manifest.shell.entry)) as ShellModule
-  const mount = shellModule[manifest.shell.exportName]
-  if (typeof mount !== 'function') {
-    throw new Error(`应用 Shell 没有导出 ${manifest.shell.exportName}：${manifest.shell.entry}`)
+  if (typeof shellModule.default !== 'function') {
+    throw new Error(`应用 Shell 必须提供默认导出：${manifest.shell.entry}`)
   }
-  await (mount as ApplicationShellContribution['mount'])({ container, host })
+  await shellModule.default({ container, host })
 
   return { host, manifest }
 }

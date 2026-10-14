@@ -1,4 +1,4 @@
-import { build, type Plugin } from 'rolldown'
+import { build, type Plugin, type RolldownLog } from 'rolldown'
 import type { LiteWikiBuildMode } from './build-lite-wiki.ts'
 import { toSourcePath } from './paths.ts'
 import type { LiteWikiResourceEntry, ModuleEntry } from './types.ts'
@@ -40,6 +40,10 @@ export async function buildCodeArtifacts(options: {
     write: false,
     platform: 'browser',
     plugins,
+    onLog(level, log, defaultHandler) {
+      if (level === 'warn' && isExternalModuleDirectiveWarning(log)) return
+      defaultHandler(level, log)
+    },
     transform: {
       define: {
         'process.env.NODE_ENV': JSON.stringify(mode),
@@ -68,4 +72,12 @@ export async function buildCodeArtifacts(options: {
     })
   }
   return artifacts
+}
+
+function isExternalModuleDirectiveWarning(log: RolldownLog): boolean {
+  return (
+    log.code === 'MODULE_LEVEL_DIRECTIVE' &&
+    typeof log.id === 'string' &&
+    /(?:^|[\\/])node_modules(?:[\\/]|$)/.test(log.id)
+  )
 }

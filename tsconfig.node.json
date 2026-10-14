@@ -32,6 +32,7 @@
     "src/kernel/**/*.ts",
     "src/plugins/application-manifests.ts",
     "src/plugins/minimal-shell/manifest.ts",
+    "src/plugins/tiddlywiki-shell/manifest.ts",
     "src/plugins/preview/manifest.ts",
     "src/plugins/wiki-domain/index.ts",
     "src/plugins/wiki-domain/manifest.ts",

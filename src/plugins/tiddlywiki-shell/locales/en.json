@@ -1,0 +1,17 @@
+{
+  "translation": {
+    "allTiddlers": "All tiddlers",
+    "collapseAll": "Collapse all",
+    "emptySearch": "No matching tiddlers.",
+    "emptyStory": "Select a tiddler from the sidebar to start reading.",
+    "externalLink": "External link",
+    "recentTiddlers": "Recently updated",
+    "searchPlaceholder": "Search tiddlers, paths, or text…",
+    "shellDescription": "A read-only shell built on LiteWiki kernel capabilities",
+    "shellTitle": "LiteWiki Tiddlers",
+    "sourceOnly": "This content type is shown as source text in the current shell.",
+    "systemTiddler": "System tiddler",
+    "tiddlerCount": "{{count}} tiddlers",
+    "updatedAt": "Updated"
+  }
+}

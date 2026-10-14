@@ -32,7 +32,6 @@ export const workspaceUiPluginDefinition = {
   },
   shell: {
     entry: createPluginResourcePath('workspace-ui', 'layout.js'),
-    exportName: 'mountWorkspaceUi',
   },
   sourceDirectory: 'plugins/workspace-ui',
   version: '1.0.0',
