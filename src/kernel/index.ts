@@ -19,13 +19,13 @@ export type {
 } from './plugin-types.ts'
 export * from './resources/index.ts'
 export * from './locales/index.ts'
-export type { LiteWikiComponent, LiteWikiFile, LiteWikiRuntime } from './runtime-types.ts'
 export type {
   ApplicationAssetManifest,
   ApplicationLocaleManifest,
   ApplicationManifest,
   ApplicationPluginDefinition,
   ApplicationPluginManifest,
+  ApplicationResourceEntry,
   ApplicationShellContext,
   ApplicationShellContribution,
   ApplicationShellManifest,
@@ -33,5 +33,17 @@ export type {
   WorkspaceHtmlSaveOptions,
   WorkspaceUiPlatformServices,
 } from './application-types.ts'
-export { applicationManifestPath } from './application-types.ts'
+export {
+  applicationManifestPath,
+  applicationResourcesSchemaVersion,
+  applicationResourcesStoreName,
+  localizationCapabilityId,
+  modulePackSchemaVersion,
+  modulePackStoreName,
+  resourceStoreCapabilityId,
+  systemMainPath,
+  workspaceSeedsCapabilityId,
+  workspaceUiPlatformCapabilityId,
+} from './application.ts'
+export { createPluginResourcePath } from './resources/resource-address.ts'
 export { openDocumentEventName } from './runtime-protocol.ts'

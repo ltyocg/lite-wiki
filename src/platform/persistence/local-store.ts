@@ -1,3 +1,8 @@
+import {
+  type ApplicationResourceEntry,
+  applicationResourcesSchemaVersion,
+  applicationResourcesStoreName,
+} from '../../kernel/index.ts'
 import { assertDocumentId } from '../../plugins/wiki-domain/document-model.ts'
 import type {
   LiteWikiDocument,
@@ -15,26 +20,15 @@ import {
   parseLocalStyleFilePath,
 } from '../../plugins/wiki-domain/wiki-paths.ts'
 
-export const componentsStoreClassName = 'lite-wiki:components-store'
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
 const localDocsFilePath = 'lw://system/workspace/documents.json'
-const localComponentsPrefix = 'lw://component/'
-const localStylesPrefix = 'lw://style/'
-const writableVarPrefix = 'lw://variable/'
+const localResourcePrefix = 'lw://resource/'
 const workspaceFormat = 'lite-wiki'
 const workspaceSchemaVersion = 2
 
-export type ComponentStoreEntry = {
-  createdAt?: string
-  path: string
-  previewSource?: string
-  title?: string
-  text: string
-  type: string
-  updatedAt?: string
-}
+export type { ApplicationResourceEntry } from '../../kernel/index.ts'
 
-type StoredVarFile = Pick<ComponentStoreEntry, 'path' | 'text' | 'type'>
+type StoredVarFile = Pick<ApplicationResourceEntry, 'attributes' | 'path' | 'text' | 'type'>
 
 type LocalDocumentRecord = {
   contentType?: unknown
@@ -49,7 +43,7 @@ type LocalDocumentRecord = {
 }
 
 export function readWorkspaceSeeds(): WorkspaceSeeds {
-  const files = readComponentStoreEntries()
+  const files = readApplicationResourceEntries()
   const docsFile = files.find((file) => file.path === localDocsFilePath)
   if (!docsFile) {
     return {
@@ -66,39 +60,45 @@ export function readWorkspaceSeeds(): WorkspaceSeeds {
   }
 }
 
-export function readComponentStoreEntries(): ComponentStoreEntry[] {
+export function readApplicationResourceEntries(): ApplicationResourceEntry[] {
   const scriptElement = [...document.scripts].find(
-    (element) => element.type === 'application/json' && element.classList.contains(componentsStoreClassName),
+    (element) => element.type === 'application/json' && element.dataset.liteWikiStore === applicationResourcesStoreName,
   )
 
-  if (!scriptElement) {
-    throw new Error('未找到 LiteWiki 组件仓库，无法读取本地内容种子。')
+  if (!scriptElement) throw new Error('未找到 LiteWiki 应用资源包，无法读取本地内容种子。')
+  if (scriptElement.dataset.schemaVersion !== String(applicationResourcesSchemaVersion)) {
+    throw new Error(`不支持的 LiteWiki 应用资源包版本：${scriptElement.dataset.schemaVersion ?? 'unknown'}`)
   }
 
-  const parsedValue = JSON.parse(scriptElement.textContent ?? '[]') as unknown
-  return Array.isArray(parsedValue) ? (parsedValue as ComponentStoreEntry[]) : []
+  const parsedValue = JSON.parse(scriptElement.textContent ?? '{}') as unknown
+  if (!parsedValue || typeof parsedValue !== 'object') throw new Error('LiteWiki 应用资源包格式无效。')
+  const candidate = parsedValue as { entries?: unknown; schemaVersion?: unknown }
+  if (candidate.schemaVersion !== applicationResourcesSchemaVersion || !Array.isArray(candidate.entries)) {
+    throw new Error('LiteWiki 应用资源包内容无效。')
+  }
+  return candidate.entries as ApplicationResourceEntry[]
 }
 
-export function replaceManagedComponentStoreEntries(
-  entries: ComponentStoreEntry[],
+export function replaceManagedApplicationResourceEntries(
+  entries: ApplicationResourceEntry[],
   options: {
     documents: LiteWikiDocument[]
     userComponents: LiteWikiUserComponentEntity[]
     userStyles: LiteWikiUserStyleEntity[]
     varFiles: StoredVarFile[]
   },
-): ComponentStoreEntry[] {
+): ApplicationResourceEntry[] {
   return [
-    ...entries.filter((entry) => !isManagedComponentStoreEntry(entry.path)),
-    ...createManagedComponentStoreEntries(options),
+    ...entries.filter((entry) => !isManagedApplicationResourceEntry(entry.path)),
+    ...createManagedApplicationResourceEntries(options),
   ].sort((left, right) => left.path.localeCompare(right.path))
 }
 
-export function serializeComponentStoreEntries(entries: ComponentStoreEntry[]): string {
-  return JSON.stringify(entries).replace(/</g, '\\u003C')
+export function serializeApplicationResources(entries: ApplicationResourceEntry[]): string {
+  return JSON.stringify({ entries, schemaVersion: applicationResourcesSchemaVersion }).replace(/</g, '\\u003C')
 }
 
-function readDocumentSeeds(files: ComponentStoreEntry[]) {
+function readDocumentSeeds(files: ApplicationResourceEntry[]) {
   const docsFile = files.find((file) => file.path === localDocsFilePath)
   if (!docsFile) {
     throw new Error(`未找到 ${localDocsFilePath}。`)
@@ -113,16 +113,16 @@ function readDocumentSeeds(files: ComponentStoreEntry[]) {
   return records.map((record, index) => normalizeDocumentSeed(record, index))
 }
 
-function readComponentSeeds(files: ComponentStoreEntry[]) {
+function readComponentSeeds(files: ApplicationResourceEntry[]) {
   return files
-    .filter((file) => file.path.startsWith(localComponentsPrefix))
+    .filter((file) => file.path.startsWith(localResourcePrefix) && /\.(jsx|tsx)$/i.test(file.path))
     .map((file) => normalizeComponentSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
 
-function readStyleSeeds(files: ComponentStoreEntry[]) {
+function readStyleSeeds(files: ApplicationResourceEntry[]) {
   return files
-    .filter((file) => file.path.startsWith(localStylesPrefix))
+    .filter((file) => file.path.startsWith(localResourcePrefix) && file.type === 'text/css')
     .map((file) => normalizeStyleSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
@@ -167,7 +167,7 @@ function normalizeDocumentSeed(record: unknown, index: number) {
   }
 }
 
-function normalizeComponentSeed(file: ComponentStoreEntry) {
+function normalizeComponentSeed(file: ApplicationResourceEntry) {
   const componentReference = parseLocalComponentFilePath(file.path)
   if (!componentReference) {
     return null
@@ -179,12 +179,12 @@ function normalizeComponentSeed(file: ComponentStoreEntry) {
     createdAt: file.createdAt ?? defaultSeedTimestamp,
     parent: null,
     path: componentPath,
-    previewSource: typeof file.previewSource === 'string' ? file.previewSource : '',
+    previewSource: typeof file.attributes?.previewSource === 'string' ? file.attributes.previewSource : '',
     source: file.text,
     system: true,
     title:
-      typeof file.title === 'string' && file.title.trim() !== ''
-        ? file.title
+      typeof file.attributes?.title === 'string' && file.attributes.title.trim() !== ''
+        ? file.attributes.title
         : getComponentTitle(componentReference.relativePath),
     updatedAt: file.updatedAt ?? defaultSeedTimestamp,
   }
@@ -195,7 +195,7 @@ function getComponentTitle(relativePath: string): string {
   return fileName.replace(/\.(jsx|tsx)$/i, '')
 }
 
-function normalizeStyleSeed(file: ComponentStoreEntry) {
+function normalizeStyleSeed(file: ApplicationResourceEntry) {
   const styleReference = parseLocalStyleFilePath(file.path)
   if (!styleReference || file.type !== 'text/css') {
     return null
@@ -217,12 +217,12 @@ function getStyleTitle(relativePath: string): string {
   return relativePath.split('/').at(-1) ?? relativePath
 }
 
-function createManagedComponentStoreEntries(options: {
+function createManagedApplicationResourceEntries(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
   varFiles: StoredVarFile[]
-}): ComponentStoreEntry[] {
+}): ApplicationResourceEntry[] {
   const documents = options.documents.map((document) => ({
     id: document.id,
     title: document.title,
@@ -247,6 +247,7 @@ function createManagedComponentStoreEntries(options: {
     {
       createdAt: docsCreatedAt,
       path: localDocsFilePath,
+      attributes: { resourceType: 'document' },
       text: JSON.stringify({ format: workspaceFormat, schemaVersion: workspaceSchemaVersion, documents }, null, 2),
       type: 'application/json',
       updatedAt: docsUpdatedAt,
@@ -254,8 +255,11 @@ function createManagedComponentStoreEntries(options: {
     ...options.userComponents.map((component) => ({
       createdAt: component.createdAt,
       path: createLocalComponentFilePath(component.path),
-      previewSource: component.previewSource.trim() !== '' ? component.previewSource : undefined,
-      title: component.title,
+      attributes: {
+        resourceType: 'component',
+        ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
+        title: component.title,
+      },
       text: component.source,
       type: component.contentType,
       updatedAt: component.updatedAt,
@@ -263,23 +267,25 @@ function createManagedComponentStoreEntries(options: {
     ...options.userStyles.map((style) => ({
       createdAt: style.createdAt,
       path: style.path,
+      attributes: { resourceType: 'style', title: style.title },
       text: style.source,
       type: style.contentType,
       updatedAt: style.updatedAt,
     })),
     ...options.varFiles.map((file) => ({
       path: file.path,
+      attributes: { ...(file.attributes ?? {}), resourceType: file.attributes?.resourceType ?? 'variable' },
       text: file.text,
       type: file.type,
     })),
   ]
 }
 
-function isManagedComponentStoreEntry(path: string): boolean {
+function isManagedApplicationResourceEntry(path: string): boolean {
   return (
     path === localDocsFilePath ||
     parseLocalComponentFilePath(path) !== null ||
     parseLocalStyleFilePath(path) !== null ||
-    path.startsWith(writableVarPrefix)
+    (path.startsWith(localResourcePrefix) && path.endsWith('.json'))
   )
 }

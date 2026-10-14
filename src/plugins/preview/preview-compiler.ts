@@ -366,12 +366,12 @@ function isSupportedSpecifier(specifier: string, originPath?: LiteWikiComponentP
 }
 
 function isVarFileSpecifier(specifier: string): boolean {
-  return parseResourceUri(specifier)?.kind === 'variable'
+  return parseResourceUri(specifier)?.namespace === 'resource' && specifier.endsWith('.json')
 }
 
 function canonicalVariablePath(specifier: string): string {
   const resource = parseResourceUri(specifier)
-  if (!resource || resource.kind !== 'variable') {
+  if (!resource || resource.namespace !== 'resource' || !specifier.endsWith('.json')) {
     throw createPreviewCompileError(`不是有效的变量资源地址：${specifier}`, 'lite-wiki:var-import')
   }
   return resource.canonicalUri

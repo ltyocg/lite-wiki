@@ -1,37 +1,15 @@
-import {
-  createComponentResourceUri,
-  createDocumentResourceUri,
-  createStyleResourceUri,
-  createVariableResourceUri,
-  createVendorResourceUri,
-  parseResourceUri,
-  type ResourceAddress,
-  type ResourceKind
-} from './resource-address.ts'
+import { createResourceUri, parseResourceUri, type ResourceAddress } from './resource-address.ts'
 
-export type ResourceDocumentNode = {
-  canonicalPath: string
-  id: string
-  parentId: string | null
-  slug: string
-}
-
-export type ResourceComponentNode = {
-  path: string
-}
-
-export type ResourceStyleNode = {
+export type ResourceNode = {
   path: string
 }
 
 export type ResourceCatalog = {
-  components: readonly ResourceComponentNode[]
-  documents: readonly ResourceDocumentNode[]
-  styles: readonly ResourceStyleNode[]
+  resources: readonly ResourceNode[]
 }
 
 export type ResourceResolveContext = {
-  currentComponentPath?: string
+  currentResourcePath?: string
 }
 
 export type ResolvedResource = {
@@ -48,58 +26,26 @@ export function resolveResourceReference(
   const address = canonicalReference ? parseResourceUri(canonicalReference) : null
   if (!address) return null
 
-  if (address.kind === 'document') {
-    return resolveDocumentResource(address.path, catalog.documents, address)
-  }
-
-  if (address.kind === 'component') {
-    const entity = catalog.components.find((component) => normalizeStoredPath(component.path) === address.path)
-    return entity ? { address, entityPath: entity.path } : { address, entityPath: null }
-  }
-
-  if (address.kind === 'style') {
-    const entity = catalog.styles.find((style) => normalizeStoredPath(style.path) === address.path)
-    return entity ? { address, entityPath: entity.path } : { address, entityPath: null }
-  }
-
-  return { address, entityPath: null }
+  const entity = catalog.resources.find((resource) => normalizeStoredPath(resource.path) === address.path)
+  return { address, entityPath: entity?.path ?? null }
 }
 
-export function createResourceReference(kind: ResourceKind, path: string): string {
-  if (kind === 'document') return createDocumentResourceUri(path)
-  if (kind === 'component') return createComponentResourceUri(path)
-  if (kind === 'style') return createStyleResourceUri(path)
-  if (kind === 'variable') return createVariableResourceUri(path)
-  if (kind === 'vendor') return createVendorResourceUri(path)
-  return `lw://system/${path}`
+export function createResourceReference(path: string): string {
+  return createResourceUri(path)
 }
 
 function resolveCanonicalReference(reference: string, context?: ResourceResolveContext): string | null {
   if (reference.startsWith('lw://')) return reference
-  if (!context?.currentComponentPath || !isRelativeSpecifier(reference)) return null
+  if (!context?.currentResourcePath || !isRelativeSpecifier(reference)) return null
 
-  const componentPath = normalizeStoredPath(context.currentComponentPath)
-  const relativePath = resolveRelativePath(componentPath, reference)
-  if (!relativePath) return null
-
-  return relativePath.endsWith('.module.css')
-    ? createStyleResourceUri(relativePath)
-    : createComponentResourceUri(relativePath)
-}
-
-function resolveDocumentResource(
-  absolutePath: string,
-  documents: readonly ResourceDocumentNode[],
-  address: ResourceAddress,
-): ResolvedResource | null {
-  const directMatch = documents.find((document) => document.canonicalPath === absolutePath)
-  return { address, entityPath: directMatch?.canonicalPath ?? null }
+  const resourcePath = normalizeStoredPath(context.currentResourcePath)
+  const relativePath = resolveRelativePath(resourcePath, reference)
+  return relativePath ? createResourceUri(relativePath) : null
 }
 
 function normalizeStoredPath(path: string): string {
-  if (path.startsWith('lw://component/')) return path.slice('lw://component/'.length)
-  if (path.startsWith('lw://style/')) return path.slice('lw://style/'.length)
-  return path
+  const address = parseResourceUri(path)
+  return address?.namespace === 'resource' ? address.path : path
 }
 
 function isRelativeSpecifier(value: string): boolean {

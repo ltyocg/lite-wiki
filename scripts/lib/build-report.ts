@@ -1,12 +1,13 @@
-import type { LiteWikiComponent, LiteWikiDependencyStore } from './types.ts'
+import { createPluginResourcePath } from '../../src/kernel/index.ts'
+import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './types.ts'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
   bootstrapBytes: number
   builtInResourceBytes: number
-  componentsStoreBytes: number
+  applicationResourcesBytes: number
   contentSeedBytes: number
-  dependenciesStoreBytes: number
+  modulePackBytes: number
   duplicateResourceCount: number
   htmlBytes: number
   largestModule: {
@@ -16,7 +17,7 @@ export type LiteWikiBuildReport = {
   previewCompilerVendorBytes: number
   previewRuntimeBytes: number
   previewWorkerBytes: number
-  totalComponentCount: number
+  totalResourceCount: number
   userComponentCount: number
   userDocumentCount: number
   userStyleCount: number
@@ -26,11 +27,11 @@ export type LiteWikiBuildReport = {
 
 export function createLiteWikiBuildReport(options: {
   bootScript: string
-  components: LiteWikiComponent[]
-  dependencies: LiteWikiDependencyStore
+  applicationResources: LiteWikiApplicationResources
+  modulePack: LiteWikiModulePack
   html: string
 }): LiteWikiBuildReport {
-  const allModules = [...options.components, ...options.dependencies.modules]
+  const allModules = [...options.applicationResources.entries, ...options.modulePack.modules]
   const contentSeedEntries = allModules.filter(isContentSeed)
   const largestModule = allModules.reduce(
     (largest, entry) => {
@@ -39,63 +40,61 @@ export function createLiteWikiBuildReport(options: {
     },
     { bytes: 0, path: '' },
   )
-  const previewWorkerBytes = getModuleBytes(allModules, 'lw://system/plugins/preview/preview-worker.js')
+  const previewWorkerBytes = getModuleBytes(allModules, createPluginResourcePath('preview', 'preview-worker.js'))
   const previewCompilerVendorBytes = getModuleBytes(
     allModules,
-    'lw://system/plugins/preview/preview-compiler-vendor.js',
+    createPluginResourcePath('preview', 'preview-compiler-vendor.js'),
   )
 
   return {
     applicationBytes: sumBytes(allModules.filter(isApplicationModule)),
     bootstrapBytes: byteLength(options.bootScript),
     builtInResourceBytes: sumBytes(allModules.filter(isBuiltInResource)),
-    componentsStoreBytes: byteLength(serializeJson(options.components)),
+    applicationResourcesBytes: byteLength(serializeJson(options.applicationResources)),
     contentSeedBytes: sumBytes(contentSeedEntries),
-    dependenciesStoreBytes: byteLength(serializeJson(options.dependencies)),
+    modulePackBytes: byteLength(serializeJson(options.modulePack)),
     duplicateResourceCount: allModules.length - new Set(allModules.map((entry) => entry.path)).size,
     htmlBytes: byteLength(options.html),
     largestModule,
     previewCompilerVendorBytes,
     previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
     previewWorkerBytes,
-    totalComponentCount: options.components.length,
-    userComponentCount: options.components.filter((entry) => entry.path.startsWith('lw://component/')).length,
-    userDocumentCount: countDocumentSeeds(options.components),
-    userStyleCount: options.components.filter((entry) => entry.path.startsWith('lw://style/')).length,
-    variableCount: options.components.filter((entry) => entry.path.startsWith('lw://variable/')).length,
+    totalResourceCount: options.applicationResources.entries.length,
+    userComponentCount: options.applicationResources.entries.filter(
+      (entry) => entry.attributes?.resourceType === 'component',
+    ).length,
+    userDocumentCount: countDocumentSeeds(options.applicationResources.entries),
+    userStyleCount: options.applicationResources.entries.filter((entry) => entry.attributes?.resourceType === 'style')
+      .length,
+    variableCount: options.applicationResources.entries.filter((entry) => entry.attributes?.resourceType === 'variable')
+      .length,
     vendorBytes: sumBytes(allModules.filter((entry) => entry.path.startsWith('lw://vendor/'))),
   }
 }
 
-function getModuleBytes(entries: readonly LiteWikiComponent[], path: string): number {
+function getModuleBytes(entries: readonly LiteWikiResourceEntry[], path: string): number {
   const entry = entries.find((candidate) => candidate.path === path)
   return entry ? byteLength(entry.text) : 0
 }
 
-function isApplicationModule(entry: LiteWikiComponent): boolean {
+function isApplicationModule(entry: LiteWikiResourceEntry): boolean {
   return (
     entry.path.startsWith('lw://system/') &&
     (entry.type === 'application/javascript' || entry.type === 'text/javascript')
   )
 }
 
-function isBuiltInResource(entry: LiteWikiComponent): boolean {
+function isBuiltInResource(entry: LiteWikiResourceEntry): boolean {
   return entry.path.startsWith('lw://system/') && !isApplicationModule(entry)
 }
 
-function isContentSeed(entry: LiteWikiComponent): boolean {
-  return (
-    entry.path.startsWith('lw://document/') ||
-    entry.path.startsWith('lw://component/') ||
-    entry.path.startsWith('lw://style/') ||
-    entry.path.startsWith('lw://variable/') ||
-    entry.path === 'lw://system/workspace/documents.json'
-  )
+function isContentSeed(entry: LiteWikiResourceEntry): boolean {
+  return entry.path.startsWith('lw://resource/') || entry.path === 'lw://system/workspace/documents.json'
 }
 
-function countDocumentSeeds(entries: readonly LiteWikiComponent[]): number {
+function countDocumentSeeds(entries: readonly LiteWikiResourceEntry[]): number {
   const documentsEntry = entries.find((entry) => entry.path === 'lw://system/workspace/documents.json')
-  if (!documentsEntry) return entries.filter((entry) => entry.path.startsWith('lw://document/')).length
+  if (!documentsEntry) return entries.filter((entry) => entry.attributes?.resourceType === 'document').length
 
   try {
     const value = JSON.parse(documentsEntry.text) as { documents?: unknown }
@@ -105,7 +104,7 @@ function countDocumentSeeds(entries: readonly LiteWikiComponent[]): number {
   }
 }
 
-function sumBytes(entries: readonly LiteWikiComponent[]): number {
+function sumBytes(entries: readonly LiteWikiResourceEntry[]): number {
   return entries.reduce((total, entry) => total + byteLength(entry.text), 0)
 }
 

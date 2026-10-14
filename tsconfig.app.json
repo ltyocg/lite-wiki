@@ -7,10 +7,6 @@
     "module": "esnext",
     "jsx": "react-jsx",
     "jsxImportSource": "react",
-    "paths": {
-      "lw://component/*": ["./src/plugins/wiki-domain/content/components/*"],
-      "lw://style/*": ["./src/plugins/wiki-domain/content/components/*"]
-    },
     "resolveJsonModule": true,
     "allowArbitraryExtensions": true,
     "strict": true,

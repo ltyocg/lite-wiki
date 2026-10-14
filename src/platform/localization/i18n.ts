@@ -6,7 +6,7 @@ import {
   createLocaleRegistry,
   type LocaleMessages,
 } from '../../kernel/index.ts'
-import LiteWiki from '../browser/runtime-module.ts'
+import { getApplicationResourceStore } from '../browser/application-resource-context.ts'
 
 const defaultFallbackLanguage = 'zh-CN'
 export const localeRegistry = createLocaleRegistry({ defaultLocale: defaultFallbackLanguage })
@@ -57,12 +57,12 @@ function detectInitialLanguage(): string {
 
 function readLocaleResources(): Resource {
   const resources: Resource = {}
-  const manifestText = LiteWiki.getText(applicationManifestPath)
+  const manifestText = readText(applicationManifestPath)
   if (!manifestText) return resources
 
   const manifest = JSON.parse(manifestText) as ApplicationManifest
   for (const localeManifest of manifest.locales) {
-    const source = LiteWiki.getText(localeManifest.path)
+    const source = readText(localeManifest.path)
     if (!source) continue
     const messages = parseLocaleMessages(localeManifest.path, source)
     if (!messages) continue
@@ -79,6 +79,11 @@ function readLocaleResources(): Resource {
     languageResources[namespace] = messages as ResourceLanguage
   }
   return resources
+}
+
+function readText(path: string): string | null {
+  const content = getApplicationResourceStore().read(path)
+  return content?.kind === 'text' ? content.text : null
 }
 
 function resolveFallbackLanguage(locales: readonly string[]): string {

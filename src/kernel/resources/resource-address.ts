@@ -1,43 +1,40 @@
 export const resourceUriPrefix = 'lw://'
 
-export type ResourceKind = 'document' | 'component' | 'style' | 'system' | 'variable' | 'vendor'
+export type ResourceNamespace = 'resource' | 'system' | 'vendor'
 
 export type ResourceAddress = {
   canonicalUri: string
-  kind: ResourceKind
+  namespace: ResourceNamespace
   path: string
 }
 
-const resourceKinds = new Set<ResourceKind>(['document', 'component', 'style', 'system', 'variable', 'vendor'])
+const resourceNamespaces = new Set<ResourceNamespace>(['resource', 'system', 'vendor'])
+const pluginResourceNamespacePattern = /^[a-z][a-z0-9-]*$/
 
-export function createResourceUri(kind: ResourceKind, path: string): string {
-  const normalizedPath = normalizeResourcePath(path)
-  assertResourcePath(normalizedPath)
-  return `${resourceUriPrefix}${kind}/${encodeResourcePath(normalizedPath)}`
-}
-
-export function createDocumentResourceUri(path: string): string {
-  return createResourceUri('document', path)
-}
-
-export function createComponentResourceUri(path: string): string {
-  return createResourceUri('component', path)
-}
-
-export function createStyleResourceUri(path: string): string {
-  return createResourceUri('style', path)
+export function createResourceUri(path: string): string {
+  return createNamespacedResourceUri('resource', path)
 }
 
 export function createSystemResourceUri(path: string): string {
-  return createResourceUri('system', path)
-}
-
-export function createVariableResourceUri(path: string): string {
-  return createResourceUri('variable', path)
+  return createNamespacedResourceUri('system', path)
 }
 
 export function createVendorResourceUri(path: string): string {
-  return createResourceUri('vendor', path)
+  return createNamespacedResourceUri('vendor', path)
+}
+
+export function createPluginResourcePath(resourceNamespace: string, relativePath: string): string {
+  if (!pluginResourceNamespacePattern.test(resourceNamespace)) {
+    throw new Error(`插件资源命名空间格式非法：${resourceNamespace}`)
+  }
+  const normalizedPath = normalizeRelativeResourcePath(relativePath, '插件资源相对路径')
+  return createSystemResourceUri(`plugins/${resourceNamespace}/${normalizedPath}`)
+}
+
+export function createNamespacedResourceUri(namespace: ResourceNamespace, path: string): string {
+  const normalizedPath = normalizeResourcePath(path)
+  assertResourcePath(normalizedPath)
+  return `${resourceUriPrefix}${namespace}/${encodeResourcePath(normalizedPath)}`
 }
 
 export function parseResourceUri(value: string): ResourceAddress | null {
@@ -47,41 +44,52 @@ export function parseResourceUri(value: string): ResourceAddress | null {
   const separatorIndex = remainder.indexOf('/')
   if (separatorIndex <= 0) return null
 
-  const kind = remainder.slice(0, separatorIndex)
-  if (!resourceKinds.has(kind as ResourceKind)) return null
+  const namespace = remainder.slice(0, separatorIndex)
+  if (!resourceNamespaces.has(namespace as ResourceNamespace)) return null
 
   let path: string
   try {
     path = normalizeResourcePath(decodeResourcePath(remainder.slice(separatorIndex + 1)))
-  } catch {
-    return null
-  }
-  try {
     assertResourcePath(path)
   } catch {
     return null
   }
 
   return {
-    canonicalUri: createResourceUri(kind as ResourceKind, path),
-    kind: kind as ResourceKind,
+    canonicalUri: createNamespacedResourceUri(namespace as ResourceNamespace, path),
+    namespace: namespace as ResourceNamespace,
     path,
   }
 }
 
-export function getResourcePath(value: string, expectedKind?: ResourceKind): string | null {
+export function getResourcePath(value: string, expectedNamespace?: ResourceNamespace): string | null {
   const address = parseResourceUri(value)
-  if (!address || (expectedKind && address.kind !== expectedKind)) return null
+  if (!address || (expectedNamespace && address.namespace !== expectedNamespace)) return null
   return address.path
 }
 
-export function isResourceUri(value: string, expectedKind?: ResourceKind): boolean {
+export function isResourceUri(value: string, expectedNamespace?: ResourceNamespace): boolean {
   const address = parseResourceUri(value)
-  return address !== null && (expectedKind === undefined || address.kind === expectedKind)
+  return address !== null && (expectedNamespace === undefined || address.namespace === expectedNamespace)
 }
 
 export function normalizeResourcePath(value: string): string {
   return value.trim().replace(/\\/g, '/')
+}
+
+function normalizeRelativeResourcePath(value: string, label: string): string {
+  const normalizedPath = value.replace(/^\/+/, '')
+  const pathSegments = normalizedPath.split('/')
+  if (
+    normalizedPath === '' ||
+    normalizedPath.includes('?') ||
+    normalizedPath.includes('#') ||
+    normalizedPath.includes('\\') ||
+    pathSegments.some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw new Error(`${label}格式非法：${value}`)
+  }
+  return normalizedPath
 }
 
 function assertResourcePath(value: string): void {

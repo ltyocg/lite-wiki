@@ -1,4 +1,5 @@
-import LiteWiki from '../../platform/browser/runtime-module.ts'
+import { createPluginResourcePath } from '../../kernel/resources/resource-address.ts'
+import type { ResourceStore } from '../../kernel/resources/resource-types.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
 import type {
   PreviewCompileRequest,
@@ -8,8 +9,8 @@ import type {
   PreviewWorkerResponse,
 } from './preview-types.ts'
 
-const previewWorkerPath = 'lw://system/plugins/preview/preview-worker.js'
-const previewCompilerVendorPath = 'lw://system/plugins/preview/preview-compiler-vendor.js'
+const previewWorkerPath = createPluginResourcePath('preview', 'preview-worker.js')
+const previewCompilerVendorPath = createPluginResourcePath('preview', 'preview-compiler-vendor.js')
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -29,9 +30,9 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(): PreviewEngine {
+export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine {
   const fallbackCache = createPreviewCompilerCache()
-  const workerState = createPreviewWorkerState()
+  const workerState = createPreviewWorkerState(resourceStore)
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
 
@@ -120,25 +121,20 @@ export function createPreviewEngine(): PreviewEngine {
   }
 }
 
-let defaultPreviewEngine: PreviewEngine | null = null
-
-export function getPreviewEngine(): PreviewEngine {
-  defaultPreviewEngine ??= createPreviewEngine()
-  return defaultPreviewEngine
-}
-
-function createPreviewWorkerState(): { url: string; vendorUrl: string; worker: Worker } | null {
+function createPreviewWorkerState(
+  resourceStore: ResourceStore,
+): { url: string; vendorUrl: string; worker: Worker } | null {
   if (typeof Worker === 'undefined') return null
-  const workerFile = LiteWiki.getFile(previewWorkerPath)
-  const vendorFile = LiteWiki.getFile(previewCompilerVendorPath)
-  if (!workerFile || !vendorFile) return null
+  const workerContent = resourceStore.read(previewWorkerPath)
+  const vendorContent = resourceStore.read(previewCompilerVendorPath)
+  if (!workerContent || workerContent.kind !== 'text' || !vendorContent || vendorContent.kind !== 'text') return null
 
   try {
     const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:'
-    const vendorUrl = URL.createObjectURL(new Blob([vendorFile.text], { type: 'application/javascript' }))
+    const vendorUrl = URL.createObjectURL(new Blob([vendorContent.text], { type: 'application/javascript' }))
     const workerSource = isFileProtocol
-      ? `${vendorFile.text}\n${workerFile.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', '')}`
-      : workerFile.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
+      ? `${vendorContent.text}\n${workerContent.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', '')}`
+      : workerContent.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
     const url = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
     return {
       url,

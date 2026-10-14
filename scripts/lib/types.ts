@@ -1,21 +1,25 @@
-export type LiteWikiComponent = {
-  createdAt?: string
-  path: string
-  previewSource?: string
-  title?: string
-  type: string
-  text: string
-  updatedAt?: string
-}
+import {
+  type ApplicationResourceEntry,
+  applicationResourcesSchemaVersion,
+  modulePackSchemaVersion,
+} from '../../src/kernel/index.ts'
+
+export type LiteWikiResourceEntry = ApplicationResourceEntry
 
 export type LiteWikiImportAliases = Record<string, string>
 export type LiteWikiImportMap = {
   imports?: LiteWikiImportAliases
 }
 
-export type LiteWikiDependencyStore = {
-  modules: LiteWikiComponent[]
+export type LiteWikiApplicationResources = {
+  entries: LiteWikiResourceEntry[]
+  schemaVersion: typeof applicationResourcesSchemaVersion
+}
+
+export type LiteWikiModulePack = {
+  modules: LiteWikiResourceEntry[]
   importMap?: LiteWikiImportMap
+  schemaVersion: typeof modulePackSchemaVersion
 }
 
 export type ModuleEntry = {

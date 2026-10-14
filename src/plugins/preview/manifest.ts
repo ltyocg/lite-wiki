@@ -1,10 +1,11 @@
-import type { ApplicationPluginDefinition } from '../../kernel/index.ts'
+import type { ApplicationPluginDefinition } from '../../kernel/application-types.ts'
+import { createPluginResourcePath } from '../../kernel/resources/resource-address.ts'
 
 export const previewPluginDefinition = {
   assets: [
     {
       kind: 'classic-script',
-      path: 'lw://system/plugins/preview/preview-compiler-vendor.js',
+      path: createPluginResourcePath('preview', 'preview-compiler-vendor.js'),
     },
   ],
   dependencies: {
@@ -15,7 +16,9 @@ export const previewPluginDefinition = {
     'remark-gfm': '^4.0.1',
     sucrase: '^3.35.1',
   },
-  entry: 'lw://system/plugins/preview/index.js',
+  entry: createPluginResourcePath('preview', 'index.js'),
   id: 'lite-wiki.preview',
+  resourceNamespace: 'preview',
+  sourceDirectory: 'plugins/preview',
   version: '1.0.0',
 } satisfies ApplicationPluginDefinition

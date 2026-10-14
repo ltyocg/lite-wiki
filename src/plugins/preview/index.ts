@@ -1,6 +1,6 @@
-import type {LiteWikiPlugin} from '../../kernel/index.ts'
-import {previewPluginDefinition} from './manifest.ts'
-import {createPreviewProvider} from './preview-provider.ts'
+import { type LiteWikiPlugin, type ResourceStore, resourceStoreCapabilityId } from '../../kernel/index.ts'
+import { previewPluginDefinition } from './manifest.ts'
+import { createPreviewProvider } from './preview-provider.ts'
 
 export const previewPluginId = previewPluginDefinition.id
 export const previewProviderContributionType = 'preview.provider'
@@ -11,13 +11,14 @@ export function createPreviewPlugin(): LiteWikiPlugin {
     id: previewPluginId,
     version: previewPluginDefinition.version,
     register(context) {
+      const resourceStore = context.capabilities.get<ResourceStore>(resourceStoreCapabilityId)
       context.registerContribution('preview.runtime', 'default', {
         compilerVersion: 'preview-compiler-v1',
       })
       context.registerContribution(
         previewProviderContributionType,
         previewProviderContributionId,
-        createPreviewProvider(),
+        createPreviewProvider(resourceStore),
       )
     },
   }

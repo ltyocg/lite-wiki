@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { LiteWikiFile } from '../../kernel/runtime-types.ts'
+import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
 import { buildDocumentCanonicalPathMap } from '../wiki-domain/document-model.ts'
 import type {
   EditorState,
@@ -38,7 +38,7 @@ export function createPageSnapshotSignature(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
-  varFiles: LiteWikiFile[]
+  varFiles: Pick<ApplicationResourceEntry, 'path' | 'text' | 'type'>[]
 }): string {
   return JSON.stringify({
     documents: options.documents.map((document) => ({

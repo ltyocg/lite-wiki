@@ -1,4 +1,4 @@
-import {parseResourceUri, type ResourceAddress} from '../../kernel/resources/resource-address.ts'
+import { parseResourceUri, type ResourceAddress } from '../../kernel/resources/resource-address.ts'
 import type {
   CommitResult,
   ResourceAttributes,
@@ -16,7 +16,7 @@ import type {
   ResourceSnapshot,
   ResourceStore,
   ResourceStoreLayers,
-  ResourceTransaction
+  ResourceTransaction,
 } from '../../kernel/resources/resource-types.ts'
 
 export type {
@@ -118,7 +118,7 @@ export class MemoryResourceStore implements InternalResourceStore {
 
   list(query?: ResourceQuery): ResourceMetadata[] {
     return [...this.records.values()]
-      .filter((record) => matchesQuery(record.address, query))
+      .filter((record) => matchesQuery(record.address, query, record.content.mimeType))
       .map((record) => this.createMetadata(record))
       .sort((left, right) => left.address.canonicalUri.localeCompare(right.address.canonicalUri))
   }
@@ -277,7 +277,7 @@ export class MemoryResourceStore implements InternalResourceStore {
       attributes: record.attributes,
       byteLength: getByteLength(record.content),
       createdAt: record.createdAt,
-      kind: record.content.kind,
+      contentKind: record.content.kind,
       mimeType: record.content.mimeType,
       readonly: this.readOnly,
       revision: this.revision,
@@ -287,7 +287,13 @@ export class MemoryResourceStore implements InternalResourceStore {
 
   protected emit(event: ResourceEvent): void {
     for (const { listener, query } of this.listeners) {
-      if (event.changes.some((change) => matchesQuery(change.address, query))) listener(event)
+      if (
+        event.changes.some((change) => {
+          const metadata = change.next ?? change.previous
+          return matchesQuery(change.address, query, metadata?.mimeType)
+        })
+      )
+        listener(event)
     }
   }
 }
@@ -539,11 +545,12 @@ function getByteLength(content: ResourceContent): number {
   return content.kind === 'text' ? new TextEncoder().encode(content.text).byteLength : content.bytes.byteLength
 }
 
-function matchesQuery(address: ResourceAddress, query?: ResourceQuery): boolean {
+function matchesQuery(address: ResourceAddress, query?: ResourceQuery, mimeType?: string): boolean {
   if (!query) return true
-  if (query.kind && address.kind !== query.kind) return false
+  if (query.namespace && address.namespace !== query.namespace) return false
   if (query.prefix && !address.canonicalUri.startsWith(query.prefix)) return false
   if (query.paths && !query.paths.includes(address.canonicalUri)) return false
+  if (query.mimeType && mimeType !== query.mimeType) return false
   return true
 }
 
@@ -557,8 +564,7 @@ function cloneContent(content: ResourceContent): ResourceContent {
 }
 
 function getWritableLayerName(address: ResourceAddress): Exclude<ResourceLayerName, 'system' | 'vendor' | 'drafts'> {
-  if (address.kind === 'variable') return 'runtime'
-  if (address.kind === 'system' && !address.path.startsWith('workspace/')) {
+  if (address.namespace === 'system' && !address.path.startsWith('workspace/')) {
     throw new Error(`系统资源不可写入：${address.canonicalUri}`)
   }
   return 'workspace'

@@ -12,7 +12,7 @@ export function resolveFirstPartyPluginDefinitions(
   const definitionsByName = new Map<string, ApplicationPluginDefinition>()
   for (const definition of availableFirstPartyPluginDefinitions) {
     definitionsByName.set(definition.id, definition)
-    definitionsByName.set(getPluginDirectoryName(definition.entry), definition)
+    definitionsByName.set(definition.resourceNamespace, definition)
   }
 
   const selectedIds = new Set<string>()
@@ -22,7 +22,7 @@ export function resolveFirstPartyPluginDefinitions(
     if (!definition) {
       throw new Error(
         `未知插件：${name}。可选插件：${availableFirstPartyPluginDefinitions
-          .map((plugin) => getPluginDirectoryName(plugin.entry))
+          .map((plugin) => plugin.resourceNamespace)
           .join(', ')}`,
       )
     }
@@ -55,10 +55,4 @@ export function resolveFirstPartyPluginDefinitions(
   }
 
   return selectedDefinitions
-}
-
-function getPluginDirectoryName(entry: string): string {
-  const match = /^lw:\/\/system\/plugins\/([^/]+)\//.exec(entry)
-  if (!match) throw new Error(`插件入口不是有效的系统插件地址：${entry}`)
-  return match[1]
 }

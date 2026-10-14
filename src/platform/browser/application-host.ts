@@ -1,11 +1,27 @@
-import {type ApplicationManifest, applicationManifestPath, type ApplicationShellContribution, type LiteWikiPlugin, PluginHost, type WorkspaceUiPlatformServices} from '../../kernel/index.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../../plugins/wiki-domain/types.ts'
+import {
+  type ApplicationManifest,
+  applicationManifestPath,
+  type ApplicationShellContribution,
+  type LiteWikiPlugin,
+  localizationCapabilityId,
+  PluginHost,
+  type ResourceStore,
+  resourceStoreCapabilityId,
+  workspaceSeedsCapabilityId,
+  workspaceUiPlatformCapabilityId,
+  type WorkspaceUiPlatformServices,
+} from '../../kernel/index.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '../../plugins/wiki-domain/types.ts'
 import i18n from '../localization/i18n.ts'
-import {readWorkspaceSeeds} from '../persistence/local-store.ts'
-import {createDraftPersistenceAdapter} from '../persistence/resource-adapters.ts'
-import {saveLiteWikiHtml} from '../persistence/save-html.ts'
-import {DraftOverlayResourceStore} from '../resources/resource-store.ts'
-import {getRuntimeApi} from './runtime-plugin.ts'
+import { readWorkspaceSeeds } from '../persistence/local-store.ts'
+import { createDraftPersistenceAdapter } from '../persistence/resource-adapters.ts'
+import { saveLiteWikiHtml } from '../persistence/save-html.ts'
+import { DraftOverlayResourceStore } from '../resources/resource-store.ts'
+import { getApplicationResourceStore } from './application-resource-context.ts'
 
 export type ApplicationRuntime = {
   host: PluginHost
@@ -20,20 +36,20 @@ type PluginModule = {
 type ShellModule = Record<string, unknown>
 
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
-  const runtime = getRuntimeApi()
-  const manifestText = runtime.getText(applicationManifestPath)
+  const resourceStore = getApplicationResourceStore()
+  const manifestText = readText(resourceStore, applicationManifestPath)
   if (!manifestText) throw new Error(`未找到应用 Manifest：${applicationManifestPath}`)
   const manifest = JSON.parse(manifestText) as ApplicationManifest
   if (manifest.schemaVersion !== 1) throw new Error(`不支持的应用 Manifest 版本：${manifest.schemaVersion}`)
 
-  const workspaceUiPlatform = createWorkspaceUiPlatform()
+  const workspaceUiPlatform = createWorkspaceUiPlatform(resourceStore)
   const host = new PluginHost({
     kernelVersion: manifest.kernelVersion,
     capabilities: {
-      'lite-wiki.runtime-api': runtime,
-      'lite-wiki.localization': i18n,
-      'lite-wiki.workspace-seeds': readWorkspaceSeeds(),
-      'lite-wiki.workspace-ui-platform': workspaceUiPlatform,
+      [localizationCapabilityId]: i18n,
+      [resourceStoreCapabilityId]: resourceStore,
+      [workspaceSeedsCapabilityId]: readWorkspaceSeeds(),
+      [workspaceUiPlatformCapabilityId]: workspaceUiPlatform,
     },
   })
 
@@ -55,19 +71,27 @@ export async function startApplication(container: unknown = document.body): Prom
   return { host, manifest }
 }
 
-function createWorkspaceUiPlatform(): WorkspaceUiPlatformServices {
+function createWorkspaceUiPlatform(resourceStore: ResourceStore): WorkspaceUiPlatformServices {
   return {
     createDraftOverlay() {
       return new DraftOverlayResourceStore()
     },
     createDraftPersistenceAdapter,
     saveWorkspaceHtml(options) {
-      saveLiteWikiHtml({
-        documents: options.documents as LiteWikiDocument[],
-        title: options.title,
-        userComponents: options.userComponents as LiteWikiUserComponentEntity[],
-        userStyles: options.userStyles as LiteWikiUserStyleEntity[],
-      })
+      saveLiteWikiHtml(
+        {
+          documents: options.documents as LiteWikiDocument[],
+          title: options.title,
+          userComponents: options.userComponents as LiteWikiUserComponentEntity[],
+          userStyles: options.userStyles as LiteWikiUserStyleEntity[],
+        },
+        resourceStore,
+      )
     },
   }
+}
+
+function readText(store: ResourceStore, path: string): string | null {
+  const content = store.read(path)
+  return content?.kind === 'text' ? content.text : null
 }

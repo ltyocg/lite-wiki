@@ -1,12 +1,13 @@
-import {spawn} from 'node:child_process'
+import { spawn } from 'node:child_process'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import { fileURLToPath } from 'node:url'
 
 const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const testScripts = [
   'test-document-model.ts',
   'test-preview-engine.ts',
   'test-plugin-system.ts',
+  'test-plugin-addresses.ts',
   'test-resource-store-contract.ts',
   'test-wiki-domain-plugin.ts',
   'test-workspace-ui-plugin.ts',

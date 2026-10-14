@@ -1,4 +1,4 @@
-import type {ResourceAddress, ResourceKind} from './resource-address.ts'
+import type { ResourceAddress, ResourceNamespace } from './resource-address.ts'
 
 export type ResourceContent =
   | {
@@ -12,7 +12,11 @@ export type ResourceContent =
       bytes: Uint8Array
     }
 
-export type ResourceAttributes = Readonly<Record<string, unknown>>
+export type ResourceAttributes = Readonly<{
+  tags?: readonly string[]
+  title?: string
+  [key: string]: unknown
+}>
 
 export type ResourceRecord = {
   address: string | ResourceAddress
@@ -29,7 +33,7 @@ export type ResourceMetadata = {
   attributes: ResourceAttributes
   byteLength: number
   createdAt?: string
-  kind: ResourceContent['kind']
+  contentKind: ResourceContent['kind']
   mimeType: string
   readonly: boolean
   revision: number
@@ -37,7 +41,8 @@ export type ResourceMetadata = {
 }
 
 export type ResourceQuery = {
-  kind?: ResourceKind
+  mimeType?: string
+  namespace?: ResourceNamespace
   paths?: readonly string[]
   prefix?: string
 }

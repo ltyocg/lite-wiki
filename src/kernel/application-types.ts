@@ -1,12 +1,20 @@
 import type { PluginHost } from './plugin-host.ts'
-import type { ResourceLayerStore, ResourceSnapshot } from './resources/resource-types.ts'
+import type { ResourceAttributes, ResourceLayerStore, ResourceSnapshot } from './resources/resource-types.ts'
 
-export const applicationManifestPath = 'lw://system/manifest/application.json'
+export type ApplicationResourceEntry = {
+  attributes?: ResourceAttributes
+  createdAt?: string
+  path: string
+  type: string
+  text: string
+  updatedAt?: string
+}
 
 export type ApplicationPluginManifest = {
   dependencies?: Readonly<Record<string, string>>
   entry: string
   id: string
+  resourceNamespace: string
   requires?: Readonly<Record<string, string>>
   version: string
 }
@@ -14,6 +22,7 @@ export type ApplicationPluginManifest = {
 export type ApplicationPluginDefinition = ApplicationPluginManifest & {
   assets?: readonly Pick<ApplicationAssetManifest, 'kind' | 'path'>[]
   shell?: Omit<ApplicationShellManifest, 'pluginId'>
+  sourceDirectory: string
 }
 
 export type ApplicationAssetManifest = {

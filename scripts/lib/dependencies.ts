@@ -18,15 +18,15 @@ export type DependencyBuildPlan = {
 }
 
 export type DependencyDeclarations = {
-  pluginIdsByDirectory: Readonly<Record<string, string>>
+  pluginIdsBySourceDirectory: Readonly<Record<string, string>>
   plugins: Readonly<Record<string, Readonly<Record<string, string>>>>
   system: Readonly<Record<string, string>>
 }
 
 export type DependencyPluginDefinition = {
   dependencies?: Readonly<Record<string, string>>
-  entry: string
   id: string
+  sourceDirectory: string
 }
 
 export type DependencyBuildOptions = {
@@ -40,8 +40,8 @@ export function createDependencyDeclarations(
   systemDependencies: Readonly<Record<string, string>>,
 ): DependencyDeclarations {
   return {
-    pluginIdsByDirectory: Object.fromEntries(
-      pluginDefinitions.map((plugin) => [getPluginDirectoryName(plugin.entry), plugin.id]),
+    pluginIdsBySourceDirectory: Object.fromEntries(
+      pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id]),
     ),
     plugins: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.dependencies ?? {}])),
     system: systemDependencies,
@@ -406,16 +406,12 @@ function tryResolvePackageJson(resolveFromRoot: NodeJS.Require, packageName: str
 
 function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDeclarations): string | null {
   if (!declarations) return null
-  const pluginDirectory = /^plugins\/([^/]+)/.exec(entry.name)?.[1]
-  if (!pluginDirectory) return 'system'
-  const pluginId = declarations.pluginIdsByDirectory[pluginDirectory]
-  return pluginId ?? 'system'
-}
-
-export function getPluginDirectoryName(entry: string): string {
-  const match = /^lw:\/\/system\/plugins\/([^/]+)\//.exec(entry)
-  if (!match) throw new Error(`插件入口不是有效的系统插件地址：${entry}`)
-  return match[1]
+  const normalizedEntryName = normalizePath(entry.name)
+  const sourceDirectory = Object.keys(declarations.pluginIdsBySourceDirectory)
+    .sort((left, right) => right.length - left.length)
+    .find((candidate) => normalizedEntryName === candidate || normalizedEntryName.startsWith(`${candidate}/`))
+  if (!sourceDirectory) return 'system'
+  return declarations.pluginIdsBySourceDirectory[sourceDirectory] ?? 'system'
 }
 
 function getOwnerDependencies(

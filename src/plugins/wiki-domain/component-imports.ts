@@ -5,7 +5,7 @@ import {
   type LiteWikiComponentPath,
   type LiteWikiLocalStylePath,
   parseComponentReference,
-  parseStyleReference
+  parseStyleReference,
 } from './wiki-paths.ts'
 
 const localCssModuleSuffix = '.module.css'
@@ -142,7 +142,7 @@ export function rewriteLocalStyleImportSpecifier(options: {
 
     return createRelativeImportSpecifier(
       getComponentRelativePath(options.originPath),
-      options.nextPath.slice('lw://style/'.length),
+      options.nextPath.slice('lw://resource/'.length),
     )
   }
 
@@ -175,7 +175,7 @@ function resolveRelativeLocalComponentPath(specifier: string, originPath?: LiteW
 }
 
 function isAbsoluteStyleSpecifier(specifier: string): boolean {
-  return specifier.startsWith('lw://style/') && specifier.endsWith(localCssModuleSuffix)
+  return specifier.startsWith('lw://resource/') && specifier.endsWith(localCssModuleSuffix)
 }
 
 function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string): string | null {

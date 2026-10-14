@@ -1,9 +1,10 @@
-import {compileEntityForPreview} from './document-module-runtime.tsx'
+import type { ResourceStore } from '../../kernel/resources/resource-types.ts'
+import { createEntityPreviewCompiler } from './document-module-runtime.tsx'
 
 export type PreviewProvider = {
-  compileEntityForPreview: typeof compileEntityForPreview
+  compileEntityForPreview: ReturnType<typeof createEntityPreviewCompiler>
 }
 
-export function createPreviewProvider(): PreviewProvider {
-  return { compileEntityForPreview }
+export function createPreviewProvider(resourceStore: ResourceStore): PreviewProvider {
+  return { compileEntityForPreview: createEntityPreviewCompiler(resourceStore) }
 }

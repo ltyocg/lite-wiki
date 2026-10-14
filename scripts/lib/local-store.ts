@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import {normalizePath} from './paths.ts'
-import type {LiteWikiComponent} from './types.ts'
+import { normalizePath } from './paths.ts'
+import type { LiteWikiResourceEntry } from './types.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
@@ -15,9 +15,9 @@ type LocalComponentMetadataRecord = {
   previewSource?: unknown
 }
 
-export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComponent[]> {
+export async function loadLocalComponents(rootDir: string): Promise<LiteWikiResourceEntry[]> {
   const localDir = path.join(rootDir, 'src', 'plugins', 'wiki-domain', 'content')
-  const files: LiteWikiComponent[] = []
+  const files: LiteWikiResourceEntry[] = []
   const docsFile = path.join(localDir, 'docs.json')
   const [docsStats, docsText, componentMetadata] = await Promise.all([
     fs.stat(docsFile),
@@ -43,23 +43,27 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
   )
 
   const componentEntries = await Promise.all(
-    componentFiles.map(async (absolutePath): Promise<LiteWikiComponent | null> => {
+    componentFiles.map(async (absolutePath): Promise<LiteWikiResourceEntry | null> => {
       const extension = path.extname(absolutePath)
       const type = componentContentTypeByExtension.get(extension)
       if (!type) return null
 
       const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-      const componentPath = `lw://component/${relativePath}`
+      const componentPath = `lw://resource/${relativePath}`
+      const previewSource = componentMetadata.get(componentPath)
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `lw://component/${relativePath}`,
-        previewSource: componentMetadata.get(componentPath),
+        path: `lw://resource/${relativePath}`,
+        attributes: {
+          resourceType: 'component',
+          ...(previewSource ? { previewSource } : {}),
+        },
         text,
         type,
         updatedAt: stats.mtime.toISOString(),
-      } satisfies LiteWikiComponent
+      } satisfies LiteWikiResourceEntry
     }),
   )
   const cssModuleEntries = await Promise.all(
@@ -68,15 +72,16 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiComp
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `lw://style/${normalizePath(path.relative(componentsDir, absolutePath))}`,
+        path: `lw://resource/${normalizePath(path.relative(componentsDir, absolutePath))}`,
+        attributes: { resourceType: 'style' },
         text,
         type: 'text/css',
         updatedAt: stats.mtime.toISOString(),
-      } satisfies LiteWikiComponent
+      } satisfies LiteWikiResourceEntry
     }),
   )
 
-  files.push(...componentEntries.filter((entry): entry is LiteWikiComponent => entry !== null))
+  files.push(...componentEntries.filter((entry): entry is LiteWikiResourceEntry => entry !== null))
   files.push(...cssModuleEntries)
 
   return files.sort((left, right) => left.path.localeCompare(right.path))
@@ -133,10 +138,10 @@ async function collectSourceFiles(directory: string, allowedExtensions: Set<stri
 function normalizeLocalComponentMetadataPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const normalizedPath = normalizePath(
-    value.startsWith('lw://component/') ? value.slice('lw://component/'.length) : value,
+    value.startsWith('lw://resource/') ? value.slice('lw://resource/'.length) : value,
   )
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
-  return `lw://component/${normalizedPath}`
+  return `lw://resource/${normalizedPath}`
 }
 
 function isComponentPreviewModuleFile(fileName: string): boolean {

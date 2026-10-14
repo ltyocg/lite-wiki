@@ -1,11 +1,11 @@
-import {createHash} from 'node:crypto'
-import {watch as watchFs} from 'node:fs/promises'
-import type {IncomingMessage, Server} from 'node:http'
-import type {Socket} from 'node:net'
+import { createHash } from 'node:crypto'
+import { watch as watchFs } from 'node:fs/promises'
+import type { IncomingMessage, Server } from 'node:http'
+import type { Socket } from 'node:net'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
-import {buildLiteWiki} from './lib/build-lite-wiki.ts'
-import {startPreviewServer} from './preview.ts'
+import { fileURLToPath } from 'node:url'
+import { buildLiteWiki } from './lib/build-lite-wiki.ts'
+import { startPreviewServer } from './preview.ts'
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(rootDir, 'dist')
@@ -25,17 +25,13 @@ const firstResult = await buildLiteWiki({
   rootDir,
   watch: true,
   onRebuild: (result) => {
-    console.log(
-      `重新构建完成: ${result.componentCount} 个组件 (${Math.round(result.durationMs)}ms)`,
-    )
+    console.log(`重新构建完成: ${result.resourceCount} 个资源条目 (${Math.round(result.durationMs)}ms)`)
   },
   onError: (error) => {
     console.error('重新构建失败:', error instanceof Error ? error.message : error)
   },
 })
-console.log(
-  `初次构建完成: ${firstResult.componentCount} 个组件 (${Math.round(firstResult.durationMs)}ms)`,
-)
+console.log(`初次构建完成: ${firstResult.resourceCount} 个资源条目 (${Math.round(firstResult.durationMs)}ms)`)
 
 const server = await startPreviewServer({
   distDir,

@@ -1,7 +1,17 @@
-import {parseResourceUri} from '../../kernel/resources/resource-address.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../../plugins/wiki-domain/types.ts'
-import {createTextResourceRecord, type ResourceRecord, type ResourceSnapshot} from '../resources/resource-store.ts'
-import {componentsStoreClassName, type ComponentStoreEntry, readComponentStoreEntries, replaceManagedComponentStoreEntries, serializeComponentStoreEntries} from './local-store.ts'
+import { applicationResourcesStoreName } from '../../kernel/index.ts'
+import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '../../plugins/wiki-domain/types.ts'
+import { createTextResourceRecord, type ResourceRecord, type ResourceSnapshot } from '../resources/resource-store.ts'
+import {
+  type ApplicationResourceEntry,
+  readApplicationResourceEntries,
+  replaceManagedApplicationResourceEntries,
+  serializeApplicationResources,
+} from './local-store.ts'
 
 export type OpfsDraftAdapterOptions = {
   directoryName?: string
@@ -14,24 +24,24 @@ export type DraftPersistenceAdapter = {
   save(snapshot: ResourceSnapshot): Promise<void>
 }
 
-export type HtmlManifestExportOptions = {
+export type HtmlApplicationResourcesExportOptions = {
   documents: LiteWikiDocument[]
   title: string
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
-  varFiles: ComponentStoreEntry[]
+  varFiles: ApplicationResourceEntry[]
 }
 
-export class HtmlManifestAdapter {
+export class HtmlApplicationResourcesAdapter {
   load(): ResourceSnapshot {
     return {
-      entries: readComponentStoreEntries().map(toResourceRecord),
+      entries: readApplicationResourceEntries().map(toResourceRecord),
       revision: 0,
     }
   }
 
-  createManagedEntries(options: HtmlManifestExportOptions): ComponentStoreEntry[] {
-    return replaceManagedComponentStoreEntries(readComponentStoreEntries(), {
+  createManagedEntries(options: HtmlApplicationResourcesExportOptions): ApplicationResourceEntry[] {
+    return replaceManagedApplicationResourceEntries(readApplicationResourceEntries(), {
       documents: options.documents,
       userComponents: options.userComponents,
       userStyles: options.userStyles,
@@ -39,20 +49,21 @@ export class HtmlManifestAdapter {
     })
   }
 
-  createHtmlDocument(entries: ComponentStoreEntry[], title: string): string {
+  createHtmlDocument(entries: ApplicationResourceEntry[], title: string): string {
     const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
     pruneRuntimeNodes(nextDocumentElement)
 
     const titleElement = nextDocumentElement.querySelector('head > title')
     if (titleElement) titleElement.textContent = title
 
-    const componentStoreScript = nextDocumentElement.querySelector(
-      createScriptSelector(componentsStoreClassName, 'application/json'),
+    const applicationResourcesScript = [...nextDocumentElement.querySelectorAll('script')].find(
+      (element) =>
+        element.type === 'application/json' && element.dataset.liteWikiStore === applicationResourcesStoreName,
     )
-    if (!(componentStoreScript instanceof HTMLScriptElement)) {
-      throw new Error('未找到 LiteWiki 组件仓库脚本，无法导出当前页面。')
+    if (!(applicationResourcesScript instanceof HTMLScriptElement)) {
+      throw new Error('未找到 LiteWiki 应用资源包脚本，无法导出当前页面。')
     }
-    componentStoreScript.textContent = serializeComponentStoreEntries(entries)
+    applicationResourcesScript.textContent = serializeApplicationResources(entries)
     return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
   }
 }
@@ -113,14 +124,11 @@ export function createDraftPersistenceAdapter(): DraftPersistenceAdapter {
   return new OpfsDraftAdapter()
 }
 
-function toResourceRecord(entry: ComponentStoreEntry): ResourceRecord {
+function toResourceRecord(entry: ApplicationResourceEntry): ResourceRecord {
   const address = parseResourceUri(entry.path)
   if (!address) throw new Error(`HTML manifest 中包含非法资源地址：${entry.path}`)
   return createTextResourceRecord(address, entry.text, entry.type, {
-    attributes: {
-      ...(entry.title ? { title: entry.title } : {}),
-      ...(entry.previewSource ? { previewSource: entry.previewSource } : {}),
-    },
+    attributes: entry.attributes,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
   })
@@ -211,7 +219,7 @@ function pruneRuntimeNodes(documentElement: HTMLHtmlElement) {
     }
   }
 
-  const bootstrapScriptElement = documentElement.querySelector(createScriptSelector('lite-wiki:bootstrap', 'module'))
+  const bootstrapScriptElement = documentElement.querySelector('script[data-lite-wiki-bootstrap][type="module"]')
   if (!(bootstrapScriptElement instanceof HTMLScriptElement)) return
 
   let nextSibling = bootstrapScriptElement.nextSibling
@@ -220,10 +228,6 @@ function pruneRuntimeNodes(documentElement: HTMLHtmlElement) {
     nextSibling = nextSibling.nextSibling
     nodeToRemove.parentNode?.removeChild(nodeToRemove)
   }
-}
-
-function createScriptSelector(className: string, type: string): string {
-  return `script.${CSS.escape(className)}[type="${type}"]`
 }
 
 function isNotFoundError(error: unknown): boolean {

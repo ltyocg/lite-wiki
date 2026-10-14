@@ -1,6 +1,6 @@
-import {resolveResourceReference} from '../../kernel/resources/resource-resolver.ts'
-import type {LiteWikiDocument} from './types.ts'
-import {createDocumentPath, type LiteWikiDocumentPath} from './wiki-paths.ts'
+import { resolveResourceReference } from '../../kernel/resources/resource-resolver.ts'
+import type { LiteWikiDocument } from './types.ts'
+import { createDocumentPath, type LiteWikiDocumentPath } from './wiki-paths.ts'
 
 type DocumentPathNode = Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 
@@ -16,11 +16,9 @@ export function resolveDocumentReferencePath(
   documents: DocumentPathNode[],
 ): LiteWikiDocumentPath | null {
   const [referenceTarget] = referencePath.split('#', 2)
-  if (referenceTarget.startsWith('lw://document/')) {
+  if (referenceTarget.startsWith('lw://resource/')) {
     return resolveResourceReference(referenceTarget, {
-      components: [],
-      documents,
-      styles: [],
+      resources: documents.map((document) => ({ path: document.canonicalPath })),
     })?.entityPath as LiteWikiDocumentPath | null
   }
 

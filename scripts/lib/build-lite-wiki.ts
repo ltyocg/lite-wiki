@@ -1,6 +1,10 @@
 import fs, { watch as watchFs } from 'node:fs/promises'
 import path from 'node:path'
-import type { ApplicationPluginDefinition } from '../../src/kernel/index.ts'
+import {
+  type ApplicationPluginDefinition,
+  applicationResourcesSchemaVersion,
+  modulePackSchemaVersion,
+} from '../../src/kernel/index.ts'
 import { firstPartyPluginDefinitions } from '../../src/plugins/application-manifests.ts'
 import { applicationManifestPath, createApplicationManifest } from './application-manifest.ts'
 import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
@@ -11,16 +15,15 @@ import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
   createDependencyDeclarations,
-  getPluginDirectoryName,
 } from './dependencies.ts'
 import { buildHtml } from './html.ts'
 import { loadLocalComponents } from './local-store.ts'
-import { normalizePath, toBootPath, toDependencyPath, toRuntimePath, toSourcePath } from './paths.ts'
+import { normalizePath, toBootPath, toDependencyPath, toSourcePath } from './paths.ts'
 import { assertPerformanceBudget, checkPerformanceBudget, defaultPerformanceBudget } from './performance-budget.ts'
 import { createReactCompilerPlugin } from './react-compiler-plugin.ts'
 import { buildResourceComponents } from './resources.ts'
 import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
-import type { LiteWikiComponent } from './types.ts'
+import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './types.ts'
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
@@ -31,11 +34,11 @@ const resourceTypes = new Map<string, string>([
 export type LiteWikiBuildMode = 'development' | 'production'
 
 export type LiteWikiBuildResult = {
-  componentCount: number
   durationMs: number
   performanceBudgetViolations: ReturnType<typeof checkPerformanceBudget>
   report: LiteWikiBuildReport
   reportFile: string
+  resourceCount: number
   outputFile: string
 }
 
@@ -65,15 +68,17 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const srcDir = path.join(rootDir, 'src')
     const siteConfigFile = path.join(srcDir, 'config', 'site.json')
     const bootFile = path.join(srcDir, 'platform', 'browser', 'index.ts')
-    const runtimeModuleFile = path.join(srcDir, 'platform', 'browser', 'runtime-module.ts')
     const previewWorkerFile = path.join(srcDir, 'plugins', 'preview', 'preview-worker.ts')
     const previewCompilerVendorFile = path.join(srcDir, 'plugins', 'preview', 'preview-compiler-vendor.ts')
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, outputFileName)
     const reportFile = path.join(distDir, createBuildReportFileName(outputFileName))
-    const selectedPluginDirectories = new Set(pluginDefinitions.map((plugin) => getPluginDirectoryName(plugin.entry)))
-    const includesPreview = selectedPluginDirectories.has('preview')
-    const includesWikiDomain = selectedPluginDirectories.has('wiki-domain')
+    const selectedPluginSourceDirectories = new Set(
+      pluginDefinitions.map((plugin) => normalizePath(plugin.sourceDirectory)),
+    )
+    const selectedPluginIds = new Set(pluginDefinitions.map((plugin) => plugin.id))
+    const includesPreview = selectedPluginIds.has('lite-wiki.preview')
+    const includesWikiDomain = selectedPluginIds.has('lite-wiki.wiki-domain')
     const moduleEntries = (
       await collectModuleEntries(srcDir, {
         ignoredDirectories: appIgnoredDirectories,
@@ -83,7 +88,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       (entry) =>
         entry.absolutePath !== previewWorkerFile &&
         entry.absolutePath !== previewCompilerVendorFile &&
-        isSelectedModuleEntry(entry.name, selectedPluginDirectories),
+        isSelectedModuleEntry(entry.name, selectedPluginSourceDirectories),
     )
     const dependencyDeclarations = createDependencyDeclarations(pluginDefinitions, {
       i18next: '^26.4.3',
@@ -111,7 +116,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     )
     const reactPluginDirectories = pluginDefinitions
       .filter((plugin) => plugin.dependencies?.react)
-      .map((plugin) => getPluginDirectoryName(plugin.entry))
+      .map((plugin) => normalizePath(plugin.sourceDirectory))
     const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, rootDir, {
       compilerRuntimeByPlugin,
       dependencyDeclarations,
@@ -176,16 +181,6 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
       rootDir,
     })
-    const runtimeArtifacts = await buildCodeArtifacts({
-      chunkDirectory: 'chunks',
-      distDir,
-      entries: [{ absolutePath: runtimeModuleFile, name: 'lite-wiki' }],
-      external: [],
-      mode,
-      pathMapper: toRuntimePath,
-      plugins: [createLiteWikiBuildPlugin(srcDir, toRuntimePath)],
-      rootDir,
-    })
     const [resourceComponents, localComponents] = await Promise.all([
       buildResourceComponents(
         (
@@ -194,7 +189,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
             ignoredRelativeDirectories: appIgnoredRelativeDirectories,
           })
         ).filter((absolutePath) =>
-          isSelectedModuleEntry(normalizePath(path.relative(srcDir, absolutePath)), selectedPluginDirectories),
+          isSelectedModuleEntry(normalizePath(path.relative(srcDir, absolutePath)), selectedPluginSourceDirectories),
         ),
         srcDir,
         resourceTypes,
@@ -202,36 +197,41 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ),
       includesWikiDomain ? loadLocalComponents(rootDir) : Promise.resolve([]),
     ])
-    const components = mergeComponentsByPath([
-      ...toLiteWikiComponents(moduleArtifacts),
-      ...toLiteWikiComponents(previewWorkerArtifacts),
-      ...toLiteWikiComponents(previewCompilerVendorArtifacts),
+    const applicationResourceEntries = mergeResourcesByPath([
+      ...toResourceEntries(moduleArtifacts),
+      ...toResourceEntries(previewWorkerArtifacts),
+      ...toResourceEntries(previewCompilerVendorArtifacts),
       ...resourceComponents,
       ...localComponents,
     ]).toSorted((a, b) => a.path.localeCompare(b.path))
-    const applicationManifest = createApplicationManifest(components, pluginDefinitions)
-    components.push({
+    const applicationManifest = createApplicationManifest(applicationResourceEntries, pluginDefinitions)
+    applicationResourceEntries.push({
       path: applicationManifestPath,
       text: JSON.stringify(applicationManifest),
       type: 'application/json',
     })
-    const dependencyStore = {
-      modules: [...toLiteWikiComponents(runtimeArtifacts), ...toLiteWikiComponents(dependencyArtifacts)],
+    const applicationResources: LiteWikiApplicationResources = {
+      entries: applicationResourceEntries,
+      schemaVersion: applicationResourcesSchemaVersion,
+    }
+    const modulePack: LiteWikiModulePack = {
+      modules: toResourceEntries(dependencyArtifacts),
+      schemaVersion: modulePackSchemaVersion,
       ...(Object.keys(dependencyBuildPlan.imports).length > 0
         ? { importMap: { imports: dependencyBuildPlan.imports } }
         : {}),
     }
     assertNoDuplicateVirtualPaths([
-      ...components.map((component) => component.path),
-      ...dependencyStore.modules.map((module) => module.path),
+      ...applicationResources.entries.map((entry) => entry.path),
+      ...modulePack.modules.map((module) => module.path),
     ])
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(components, dependencyStore, bootScript, await readHtmlTitle(siteConfigFile))
+    const html = buildHtml(applicationResources, modulePack, bootScript, await readHtmlTitle(siteConfigFile))
     const report = createLiteWikiBuildReport({
       bootScript,
-      components,
-      dependencies: dependencyStore,
+      applicationResources,
+      modulePack,
       html,
     })
     const performanceBudgetViolations = checkPerformanceBudget(report, defaultPerformanceBudget)
@@ -255,11 +255,11 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ),
     ])
     return {
-      componentCount: components.length,
       durationMs: performance.now() - startedAt,
       performanceBudgetViolations,
       report,
       reportFile,
+      resourceCount: applicationResources.entries.length,
       outputFile,
     }
   }
@@ -283,12 +283,19 @@ function createBuildReportFileName(outputFileName: string): string {
   return `${outputFileName.slice(0, -path.extname(outputFileName).length)}.build-report.json`
 }
 
-function isSelectedModuleEntry(entryName: string, selectedPluginDirectories: ReadonlySet<string>): boolean {
+function isSelectedModuleEntry(entryName: string, selectedPluginSourceDirectories: ReadonlySet<string>): boolean {
   const normalizedName = normalizePath(entryName)
-  const match = /^plugins\/([^/]+)(?:\/|$)/.exec(normalizedName)
-  if (!match) return true
-  if (match[1] === 'application-manifests') return false
-  return selectedPluginDirectories.has(match[1])
+  if (
+    normalizedName === 'plugins/application-manifests.ts' ||
+    normalizedName === 'plugins/application-manifests' ||
+    normalizedName.startsWith('plugins/application-manifests/')
+  )
+    return false
+  const pluginSourceDirectory = [...selectedPluginSourceDirectories].find(
+    (directory) => normalizedName === directory || normalizedName.startsWith(`${directory}/`),
+  )
+  if (pluginSourceDirectory) return true
+  return !normalizedName.startsWith('plugins/')
 }
 
 async function startWatch(
@@ -353,14 +360,14 @@ async function isExistingDirectory(directory: string): Promise<boolean> {
     .catch(() => false)
 }
 
-function toLiteWikiComponents(artifacts: BuiltCodeArtifact[]): LiteWikiComponent[] {
+function toResourceEntries(artifacts: BuiltCodeArtifact[]): LiteWikiResourceEntry[] {
   return artifacts.map(({ fileName: _, ...component }) => component)
 }
 
-function mergeComponentsByPath(components: LiteWikiComponent[]): LiteWikiComponent[] {
-  const mergedComponents = new Map<string, LiteWikiComponent>()
-  for (const component of components) mergedComponents.set(component.path, component)
-  return [...mergedComponents.values()]
+function mergeResourcesByPath(entries: LiteWikiResourceEntry[]): LiteWikiResourceEntry[] {
+  const resourcesByPath = new Map<string, LiteWikiResourceEntry>()
+  for (const entry of entries) resourcesByPath.set(entry.path, entry)
+  return [...resourcesByPath.values()]
 }
 
 function extractBootScript(artifacts: BuiltCodeArtifact[]): string {

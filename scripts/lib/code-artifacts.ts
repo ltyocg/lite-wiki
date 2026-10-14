@@ -1,9 +1,9 @@
-import {build, type Plugin} from 'rolldown'
-import type {LiteWikiBuildMode} from './build-lite-wiki.ts'
-import {toSourcePath} from './paths.ts'
-import type {LiteWikiComponent, ModuleEntry} from './types.ts'
+import { build, type Plugin } from 'rolldown'
+import type { LiteWikiBuildMode } from './build-lite-wiki.ts'
+import { toSourcePath } from './paths.ts'
+import type { LiteWikiResourceEntry, ModuleEntry } from './types.ts'
 
-export type BuiltCodeArtifact = LiteWikiComponent & {
+export type BuiltCodeArtifact = LiteWikiResourceEntry & {
   fileName: string
 }
 

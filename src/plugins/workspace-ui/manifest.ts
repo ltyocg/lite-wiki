@@ -1,10 +1,11 @@
-import type { ApplicationPluginDefinition } from '../../kernel/index.ts'
+import type { ApplicationPluginDefinition } from '../../kernel/application-types.ts'
+import { createPluginResourcePath } from '../../kernel/resources/resource-address.ts'
 
 export const workspaceUiPluginDefinition = {
   assets: [
     {
       kind: 'stylesheet',
-      path: 'lw://system/plugins/workspace-ui/main.css',
+      path: createPluginResourcePath('workspace-ui', 'main.css'),
     },
   ],
   dependencies: {
@@ -22,15 +23,17 @@ export const workspaceUiPluginDefinition = {
     'react-error-boundary': '^6.1.6',
     'react-i18next': '^17.0.16',
   },
-  entry: 'lw://system/plugins/workspace-ui/index.js',
+  entry: createPluginResourcePath('workspace-ui', 'index.js'),
   id: 'lite-wiki.workspace-ui',
+  resourceNamespace: 'workspace-ui',
   requires: {
     'lite-wiki.preview': '^1.0.0',
     'lite-wiki.wiki-domain': '^1.0.0',
   },
   shell: {
-    entry: 'lw://system/plugins/workspace-ui/layout.js',
+    entry: createPluginResourcePath('workspace-ui', 'layout.js'),
     exportName: 'mountWorkspaceUi',
   },
+  sourceDirectory: 'plugins/workspace-ui',
   version: '1.0.0',
 } satisfies ApplicationPluginDefinition

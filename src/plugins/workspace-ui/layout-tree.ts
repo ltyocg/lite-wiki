@@ -81,7 +81,7 @@ export function buildComponentTreeData(
   }
 
   for (const style of [...styles].sort((left, right) => left.path.localeCompare(right.path))) {
-    const relativePath = style.path.slice('lw://style/'.length)
+    const relativePath = style.path.slice('lw://resource/'.length)
     const { pathSegments, parentValue } = ensureComponentTreeDirectories(
       relativePath,
       nodeByValue,

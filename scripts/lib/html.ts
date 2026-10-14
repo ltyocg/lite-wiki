@@ -1,13 +1,19 @@
-import type {LiteWikiComponent, LiteWikiDependencyStore} from './types.ts'
+import {
+  applicationResourcesSchemaVersion,
+  applicationResourcesStoreName,
+  modulePackSchemaVersion,
+  modulePackStoreName,
+} from '../../src/kernel/index.ts'
+import type { LiteWikiApplicationResources, LiteWikiModulePack } from './types.ts'
 
 export function buildHtml(
-  components: LiteWikiComponent[],
-  dependencyStore: LiteWikiDependencyStore,
+  applicationResources: LiteWikiApplicationResources,
+  modulePack: LiteWikiModulePack,
   bootScript: string,
   title = 'LiteWiki MVP',
 ): string {
-  const serializedComponents = JSON.stringify(components).replace(/</g, '\\u003C')
-  const serializedDependencies = JSON.stringify(dependencyStore).replace(/</g, '\\u003C')
+  const serializedResources = JSON.stringify(applicationResources).replace(/</g, '\\u003C')
+  const serializedModulePack = JSON.stringify(modulePack).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
@@ -18,9 +24,9 @@ export function buildHtml(
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <script class="lite-wiki:components-store" type="application/json">${serializedComponents}</script>
-  <script class="lite-wiki:dependencies-store" type="application/json">${serializedDependencies}</script>
-  <script class="lite-wiki:bootstrap" type="module">${inlinedBootScript}</script>
+  <script data-lite-wiki-store="${applicationResourcesStoreName}" data-schema-version="${applicationResourcesSchemaVersion}" type="application/json">${serializedResources}</script>
+  <script data-lite-wiki-store="${modulePackStoreName}" data-schema-version="${modulePackSchemaVersion}" type="application/json">${serializedModulePack}</script>
+  <script data-lite-wiki-bootstrap data-schema-version="1" type="module">${inlinedBootScript}</script>
 </body>
 </html>
 `

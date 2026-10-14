@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import '../src/plugins/preview/preview-compiler-vendor.ts'
-import {compilePreviewRequest, createPreviewCompilerCache} from '../src/plugins/preview/preview-compiler.ts'
+import { compilePreviewRequest, createPreviewCompilerCache } from '../src/plugins/preview/preview-compiler.ts'
 
 const cache = createPreviewCompilerCache()
 const request = {
@@ -9,7 +9,7 @@ const request = {
       contentType: 'text/tsx' as const,
       id: 'Button.tsx',
       kind: 'component' as const,
-      path: 'lw://component/Button.tsx',
+      path: 'lw://resource/Button.tsx',
       source:
         "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
       title: 'Button',
@@ -18,13 +18,13 @@ const request = {
   currentEntity: {
     contentType: 'text/mdx' as const,
     kind: 'document' as const,
-    path: 'lw://document/测试',
-    source: "import Button from 'lw://component/Button.tsx'\n\n# 测试\n\n<Button />",
+    path: 'lw://resource/测试',
+    source: "import Button from 'lw://resource/Button.tsx'\n\n# 测试\n\n<Button />",
     title: '测试',
   },
   styles: [
     {
-      path: 'lw://style/Button.module.css',
+      path: 'lw://resource/Button.module.css',
       text: '.root { color: red; }',
       type: 'text/css',
     },
@@ -34,8 +34,8 @@ const request = {
 
 const firstResult = await compilePreviewRequest(request, { cache })
 assert.match(firstResult.current.source, /react\/jsx-runtime/)
-assert.equal(firstResult.components['lw://component/Button.tsx']?.dependencies[0], undefined)
-assert.ok(firstResult.styles['lw://style/Button.module.css'])
+assert.equal(firstResult.components['lw://resource/Button.tsx']?.dependencies[0], undefined)
+assert.ok(firstResult.styles['lw://resource/Button.module.css'])
 assert.ok(firstResult.cache.misses >= 3)
 
 const secondResult = await compilePreviewRequest(request, { cache })
@@ -50,7 +50,7 @@ await assert.rejects(
         contentType: 'text/tsx',
         id: 'Broken.tsx',
         kind: 'component',
-        path: 'lw://component/Broken.tsx',
+        path: 'lw://resource/Broken.tsx',
         source: '<div />',
         title: 'Broken',
       },

@@ -8,7 +8,7 @@ const result = await buildLiteWiki({ mode: 'production', outputFileName, pluginD
 console.log(`生成完成: ${result.outputFile}`)
 console.log(`插件组合: ${pluginDefinitions.map((plugin) => plugin.id).join(', ')}`)
 console.log(`构建报告: ${result.reportFile}`)
-console.log(`组件数量: ${result.componentCount}`)
+console.log(`资源条目数量: ${result.resourceCount}`)
 console.log(`HTML 大小: ${result.report.htmlBytes} bytes`)
 console.log(`最大模块: ${result.report.largestModule.path} (${result.report.largestModule.bytes} bytes)`)
 console.log(`Preview Worker: ${result.report.previewWorkerBytes} bytes`)

@@ -1,11 +1,11 @@
-import {bundleAsync, type CSSModuleExports} from 'lightningcss'
+import { bundleAsync, type CSSModuleExports } from 'lightningcss'
 import fs from 'node:fs/promises'
-import {createRequire} from 'node:module'
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import {build, type Plugin} from 'rolldown'
-import {createCssModuleScopeHash} from '../../src/plugins/preview/css-module-naming.ts'
-import {normalizePath, toSourcePath} from './paths.ts'
-import type {LiteWikiComponent} from './types.ts'
+import { build, type Plugin } from 'rolldown'
+import { createCssModuleScopeHash } from '../../src/plugins/preview/css-module-naming.ts'
+import { normalizePath, toSourcePath } from './paths.ts'
+import type { LiteWikiResourceEntry } from './types.ts'
 
 export async function buildResourceComponents(
   absolutePaths: string[],
@@ -15,8 +15,8 @@ export async function buildResourceComponents(
     minify?: boolean
     pathMapper?: (relativePath: string) => string
   },
-): Promise<LiteWikiComponent[]> {
-  const components: LiteWikiComponent[] = []
+): Promise<LiteWikiResourceEntry[]> {
+  const components: LiteWikiResourceEntry[] = []
   const cssModuleFiles: Array<{ absolutePath: string; relativePath: string }> = []
   const minify = options?.minify ?? true
   const pathMapper = options?.pathMapper ?? toSourcePath
@@ -65,7 +65,7 @@ async function buildCssModuleResources(
   srcDir: string,
   minify: boolean,
   pathMapper: (relativePath: string) => string,
-): Promise<LiteWikiComponent[]> {
+): Promise<LiteWikiResourceEntry[]> {
   const bundledEntries = await Promise.all(
     files.map(async ({ absolutePath, relativePath }, index) => {
       const { code, externalSpecifiers } = await createCssModuleResourceModule(
@@ -101,7 +101,7 @@ async function buildCssModuleResources(
       sourcemap: false,
     },
   })
-  const components: LiteWikiComponent[] = []
+  const components: LiteWikiResourceEntry[] = []
   for (const output of buildResult.output ?? []) {
     if (output.type !== 'chunk') continue
     const componentPath = componentPathByOutputFile.get(output.fileName)

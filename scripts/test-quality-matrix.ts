@@ -3,15 +3,19 @@ import '../src/plugins/preview/preview-compiler-vendor.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import {createComponentResourceUri, createResourceUri, parseResourceUri} from '../src/kernel/resources/resource-address.ts'
-import {compilePreviewRequest, createPreviewCompilerCache} from '../src/plugins/preview/preview-compiler.ts'
-import {createLocalCssModuleSource} from '../src/plugins/preview/runtime-css-module.ts'
-import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath} from '../src/plugins/wiki-domain/component-imports.ts'
-import {createLiteWikiBuildReport} from './lib/build-report.ts'
-import {buildHtml} from './lib/html.ts'
-import {checkPerformanceBudget, defaultPerformanceBudget} from './lib/performance-budget.ts'
-import {buildResourceComponents} from './lib/resources.ts'
-import type {LiteWikiComponent, LiteWikiDependencyStore} from './lib/types.ts'
+import { createResourceUri, parseResourceUri } from '../src/kernel/resources/resource-address.ts'
+import { compilePreviewRequest, createPreviewCompilerCache } from '../src/plugins/preview/preview-compiler.ts'
+import { createLocalCssModuleSource } from '../src/plugins/preview/runtime-css-module.ts'
+import {
+  collectModuleSpecifiers,
+  resolveComponentDependencyPath,
+  resolveLocalCssModuleFilePath,
+} from '../src/plugins/wiki-domain/component-imports.ts'
+import { createLiteWikiBuildReport } from './lib/build-report.ts'
+import { buildHtml } from './lib/html.ts'
+import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
+import { buildResourceComponents } from './lib/resources.ts'
+import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './lib/types.ts'
 
 testImportMatrix()
 testResourceAddressMatrix()
@@ -62,37 +66,37 @@ function testImportMatrix() {
   }
 
   assert.equal(
-    resolveComponentDependencyPath('../shared/Button.tsx', 'lw://component/forms/Panel.tsx'),
-    'lw://component/shared/Button.tsx',
+    resolveComponentDependencyPath('../shared/Button.tsx', 'lw://resource/forms/Panel.tsx'),
+    'lw://resource/shared/Button.tsx',
   )
   assert.equal(
-    resolveLocalCssModuleFilePath('./Panel.module.css', 'lw://component/forms/Panel.tsx'),
-    'lw://style/forms/Panel.module.css',
+    resolveLocalCssModuleFilePath('./Panel.module.css', 'lw://resource/forms/Panel.tsx'),
+    'lw://resource/forms/Panel.module.css',
   )
 }
 
 function testResourceAddressMatrix() {
-  const address = createResourceUri('document', '中文 页面/第一章')
-  assert.equal(address, 'lw://document/%E4%B8%AD%E6%96%87%20%E9%A1%B5%E9%9D%A2/%E7%AC%AC%E4%B8%80%E7%AB%A0')
+  const address = createResourceUri('中文 页面/第一章')
+  assert.equal(address, 'lw://resource/%E4%B8%AD%E6%96%87%20%E9%A1%B5%E9%9D%A2/%E7%AC%AC%E4%B8%80%E7%AB%A0')
   assert.deepEqual(parseResourceUri(address), {
     canonicalUri: address,
-    kind: 'document',
+    namespace: 'resource',
     path: '中文 页面/第一章',
   })
-  assert.equal(parseResourceUri('lw://document/../secret'), null)
+  assert.equal(parseResourceUri('lw://resource/../secret'), null)
   assert.equal(parseResourceUri('lw://unknown/value'), null)
-  assert.equal(createComponentResourceUri('Button.tsx'), 'lw://component/Button.tsx')
+  assert.equal(createResourceUri('Button.tsx'), 'lw://resource/Button.tsx')
 }
 
 function testHtmlExportMatrix() {
-  const components: LiteWikiComponent[] = [
+  const entries: LiteWikiResourceEntry[] = [
     {
-      path: 'lw://document/特殊内容',
+      path: 'lw://resource/特殊内容',
       text: '<script>const value = "<script>"</script> & 内容',
       type: 'text/markdown',
     },
   ]
-  const dependencies: LiteWikiDependencyStore = {
+  const modulePack: LiteWikiModulePack = {
     modules: [
       {
         path: 'lw://system/runtime/test.js',
@@ -100,15 +104,20 @@ function testHtmlExportMatrix() {
         type: 'application/javascript',
       },
     ],
+    schemaVersion: 1,
   }
-  const html = buildHtml(components, dependencies, 'console.log("boot")', '标题 <测试> & "引号"')
+  const applicationResources: LiteWikiApplicationResources = {
+    entries,
+    schemaVersion: 1,
+  }
+  const html = buildHtml(applicationResources, modulePack, 'console.log("boot")', '标题 <测试> & "引号"')
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
   assert.match(html, /\\u003Cscript>const value/)
 
-  const componentsStore = html.match(/class="lite-wiki:components-store"[^>]*>([\s\S]*?)<\/script>/)?.[1]
-  const dependenciesStore = html.match(/class="lite-wiki:dependencies-store"[^>]*>([\s\S]*?)<\/script>/)?.[1]
-  assert.deepEqual(JSON.parse(componentsStore ?? ''), components)
-  assert.deepEqual(JSON.parse(dependenciesStore ?? ''), dependencies)
+  const resourcesStore = html.match(/data-lite-wiki-store="application-resources"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  const modulePackStore = html.match(/data-lite-wiki-store="module-pack"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  assert.deepEqual(JSON.parse(resourcesStore ?? ''), applicationResources)
+  assert.deepEqual(JSON.parse(modulePackStore ?? ''), modulePack)
 }
 
 async function testCssModuleMatrix() {
@@ -120,7 +129,7 @@ async function testCssModuleMatrix() {
 @media (min-width: 400px) { .root { color: red; } }
 @supports (display: grid) { .label { display: grid; } }
 `
-  const runtimeModule = createLocalCssModuleSource(source, 'lw://style/Panel.module.css')
+  const runtimeModule = createLocalCssModuleSource(source, 'lw://resource/Panel.module.css')
   const classNames = [...runtimeModule.matchAll(/"([A-Za-z0-9_-]+)":"(lw_[A-Za-z0-9_-]+)"/g)].map((match) => match[2])
   assert.equal(classNames.length, 2)
   assert.match(runtimeModule, /@keyframes lw_pulse_/)
@@ -132,7 +141,7 @@ async function testCssModuleMatrix() {
     () =>
       createLocalCssModuleSource(
         '.button { composes: root from "./Other.module.css"; }',
-        'lw://style/Panel.module.css',
+        'lw://resource/Panel.module.css',
       ),
     /跨文件 composes/,
   )
@@ -145,9 +154,9 @@ async function testCssModuleMatrix() {
     await fs.writeFile(cssFile, source, 'utf8')
     const builtResources = await buildResourceComponents([cssFile], sourceDirectory, new Map([['.css', 'text/css']]), {
       minify: false,
-      pathMapper: (relativePath) => `lw://style/${relativePath}`,
+      pathMapper: (relativePath) => `lw://resource/${relativePath}`,
     })
-    const builtModule = builtResources.find((resource) => resource.path === 'lw://style/Panel.module.css')
+    const builtModule = builtResources.find((resource) => resource.path === 'lw://resource/Panel.module.css')
     assert.ok(builtModule)
     for (const className of classNames) assert.match(builtModule.text, new RegExp(className))
     assert.match(builtModule.text, /@keyframes lw_pulse_/)
@@ -165,7 +174,7 @@ async function testPreviewMatrix() {
         contentType: 'text/tsx' as const,
         id: 'Button.tsx',
         kind: 'component' as const,
-        path: 'lw://component/Button.tsx',
+        path: 'lw://resource/Button.tsx',
         source: 'export default function Button() { return <button>Button</button> }',
         title: 'Button',
       },
@@ -179,7 +188,7 @@ async function testPreviewMatrix() {
     currentEntity: {
       contentType: 'text/markdown',
       kind: 'document',
-      path: 'lw://document/Markdown',
+      path: 'lw://resource/Markdown',
       source: '# Markdown\n\n- one\n- two',
       title: 'Markdown',
     },
@@ -191,12 +200,12 @@ async function testPreviewMatrix() {
     currentEntity: {
       contentType: 'text/mdx',
       kind: 'document',
-      path: 'lw://document/MDX',
-      source: "import Button from 'lw://component/Button.tsx'\n\n<Button />",
+      path: 'lw://resource/MDX',
+      source: "import Button from 'lw://resource/Button.tsx'\n\n<Button />",
       title: 'MDX',
     },
   })
-  assert.deepEqual(mdx.current.dependencies, ['lw://component/Button.tsx'])
+  assert.deepEqual(mdx.current.dependencies, ['lw://resource/Button.tsx'])
 
   for (const contentType of ['text/jsx', 'text/tsx'] as const) {
     const component = await compilePreviewRequest({
@@ -205,7 +214,7 @@ async function testPreviewMatrix() {
         contentType,
         id: `Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
         kind: 'component',
-        path: `lw://component/Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
+        path: `lw://resource/Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
         source: 'export default function Panel() { return <section /> }',
         title: 'Panel',
       },
@@ -221,7 +230,7 @@ async function testPreviewMatrix() {
           contentType: 'text/tsx',
           id: 'Named.tsx',
           kind: 'component',
-          path: 'lw://component/Named.tsx',
+          path: 'lw://resource/Named.tsx',
           previewSource: 'export default {}; export const props = {}',
           source: 'export default function Named() { return <div /> }',
           title: 'Named',
@@ -241,8 +250,8 @@ async function testPreviewMatrix() {
           contentType: 'text/tsx',
           id: 'Missing.tsx',
           kind: 'component',
-          path: 'lw://component/Missing.tsx',
-          source: "import Missing from 'lw://component/Nope.tsx'\nexport default Missing",
+          path: 'lw://resource/Missing.tsx',
+          source: "import Missing from 'lw://resource/Nope.tsx'\nexport default Missing",
           title: 'Missing',
         },
       }),
@@ -257,7 +266,7 @@ async function testPreviewMatrix() {
           contentType: 'text/tsx',
           id: 'Unsupported.tsx',
           kind: 'component',
-          path: 'lw://component/Unsupported.tsx',
+          path: 'lw://resource/Unsupported.tsx',
           source: "import React from 'some-package'\nexport default React.Fragment",
           title: 'Unsupported',
         },
@@ -275,7 +284,7 @@ async function testPreviewMatrix() {
         contentType: 'text/tsx' as const,
         id: 'A.tsx',
         kind: 'component' as const,
-        path: 'lw://component/A.tsx',
+        path: 'lw://resource/A.tsx',
         source: "import B from './B.tsx'\nexport default B",
         title: 'A',
       },
@@ -283,7 +292,7 @@ async function testPreviewMatrix() {
         contentType: 'text/tsx' as const,
         id: 'B.tsx',
         kind: 'component' as const,
-        path: 'lw://component/B.tsx',
+        path: 'lw://resource/B.tsx',
         source: "import A from './A.tsx'\nexport default A",
         title: 'B',
       },
@@ -291,8 +300,8 @@ async function testPreviewMatrix() {
     currentEntity: {
       contentType: 'text/mdx' as const,
       kind: 'document' as const,
-      path: 'lw://document/Cycle',
-      source: "import A from 'lw://component/A.tsx'\n\n<A />",
+      path: 'lw://resource/Cycle',
+      source: "import A from 'lw://resource/A.tsx'\n\n<A />",
       title: 'Cycle',
     },
   }
@@ -307,7 +316,7 @@ async function testPreviewMatrix() {
           currentEntity: {
             contentType: 'text/mdx',
             kind: 'document',
-            path: 'lw://document/Cancelled',
+            path: 'lw://resource/Cancelled',
             source: '# Cancelled',
             title: 'Cancelled',
           },
@@ -322,7 +331,7 @@ async function testPreviewMatrix() {
 }
 
 function testPerformanceBudgetMatrix() {
-  const components: LiteWikiComponent[] = [
+  const entries: LiteWikiResourceEntry[] = [
     {
       path: 'lw://system/main.js',
       text: 'x'.repeat(100),
@@ -334,12 +343,13 @@ function testPerformanceBudgetMatrix() {
       type: 'application/json',
     },
     {
-      path: 'lw://component/Button.tsx',
+      path: 'lw://resource/Button.tsx',
+      attributes: { resourceType: 'component' },
       text: 'x'.repeat(20),
       type: 'text/tsx',
     },
   ]
-  const dependencies: LiteWikiDependencyStore = {
+  const modulePack: LiteWikiModulePack = {
     modules: [
       {
         path: 'lw://vendor/packages/react.js',
@@ -347,14 +357,15 @@ function testPerformanceBudgetMatrix() {
         type: 'application/javascript',
       },
     ],
+    schemaVersion: 1,
   }
   const report = createLiteWikiBuildReport({
     bootScript: 'x'.repeat(10),
-    components,
-    dependencies,
+    applicationResources: { entries, schemaVersion: 1 },
+    modulePack,
     html: '<!doctype html>',
   })
-  assert.equal(report.totalComponentCount, 3)
+  assert.equal(report.totalResourceCount, 3)
   assert.equal(report.userComponentCount, 1)
   assert.equal(report.largestModule.path, 'lw://system/main.js')
   assert.deepEqual(checkPerformanceBudget(report), [])
