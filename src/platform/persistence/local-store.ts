@@ -1,5 +1,10 @@
-import {assertDocumentId} from '../../plugins/wiki-domain/document-model.ts'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity, WorkspaceSeeds} from '../../plugins/wiki-domain/types.ts'
+import { assertDocumentId } from '../../plugins/wiki-domain/document-model.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+  WorkspaceSeeds,
+} from '../../plugins/wiki-domain/types.ts'
 import {
   createComponentPath,
   createDocumentSlug,
@@ -7,7 +12,7 @@ import {
   createLocalStylePath,
   normalizeDocumentTitle,
   parseLocalComponentFilePath,
-  parseLocalStyleFilePath
+  parseLocalStyleFilePath,
 } from '../../plugins/wiki-domain/wiki-paths.ts'
 
 export const componentsStoreClassName = 'lite-wiki:components-store'
@@ -45,6 +50,14 @@ type LocalDocumentRecord = {
 
 export function readWorkspaceSeeds(): WorkspaceSeeds {
   const files = readComponentStoreEntries()
+  const docsFile = files.find((file) => file.path === localDocsFilePath)
+  if (!docsFile) {
+    return {
+      components: [],
+      documents: [],
+      styles: [],
+    }
+  }
 
   return {
     components: readComponentSeeds(files),

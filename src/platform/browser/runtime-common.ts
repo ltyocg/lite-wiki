@@ -3,8 +3,6 @@ import { openDocumentEventName } from '../../kernel/runtime-protocol.ts'
 import type { LiteWikiComponent, LiteWikiFile, LiteWikiRuntime } from '../../kernel/runtime-types.ts'
 import type { CompositeResourceStore, ResourceMetadata } from '../resources/resource-store.ts'
 
-export const runtimeModulePath = 'lw://system/runtime/lite-wiki.js'
-
 export type { LiteWikiComponent, LiteWikiFile, LiteWikiRuntime } from '../../kernel/runtime-types.ts'
 
 export type LiteWikiRuntimeState = {

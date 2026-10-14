@@ -15,7 +15,7 @@ import {
 } from './dependencies.ts'
 import { buildHtml } from './html.ts'
 import { loadLocalComponents } from './local-store.ts'
-import { toBootPath, toDependencyPath, toRuntimePath, toSourcePath } from './paths.ts'
+import { normalizePath, toBootPath, toDependencyPath, toRuntimePath, toSourcePath } from './paths.ts'
 import { assertPerformanceBudget, checkPerformanceBudget, defaultPerformanceBudget } from './performance-budget.ts'
 import { createReactCompilerPlugin } from './react-compiler-plugin.ts'
 import { buildResourceComponents } from './resources.ts'
@@ -41,6 +41,7 @@ export type LiteWikiBuildResult = {
 
 export type LiteWikiBuildOptions = {
   mode?: LiteWikiBuildMode
+  outputFileName?: string
   pluginDefinitions?: readonly ApplicationPluginDefinition[]
   rootDir?: string
   watch?: boolean
@@ -57,6 +58,7 @@ const watchDebounceMs = 100
 export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<LiteWikiBuildResult> {
   const mode = options?.mode ?? 'production'
   const rootDir = options?.rootDir ?? process.cwd()
+  const outputFileName = normalizeOutputFileName(options?.outputFileName)
   const pluginDefinitions = options?.pluginDefinitions ?? firstPartyPluginDefinitions
   const runBuild = async (): Promise<LiteWikiBuildResult> => {
     const startedAt = performance.now()
@@ -67,22 +69,34 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const previewWorkerFile = path.join(srcDir, 'plugins', 'preview', 'preview-worker.ts')
     const previewCompilerVendorFile = path.join(srcDir, 'plugins', 'preview', 'preview-compiler-vendor.ts')
     const distDir = path.join(rootDir, 'dist')
-    const outputFile = path.join(distDir, 'lite-wiki.html')
-    const reportFile = path.join(distDir, 'lite-wiki.build-report.json')
+    const outputFile = path.join(distDir, outputFileName)
+    const reportFile = path.join(distDir, createBuildReportFileName(outputFileName))
+    const selectedPluginDirectories = new Set(pluginDefinitions.map((plugin) => getPluginDirectoryName(plugin.entry)))
+    const includesPreview = selectedPluginDirectories.has('preview')
+    const includesWikiDomain = selectedPluginDirectories.has('wiki-domain')
     const moduleEntries = (
       await collectModuleEntries(srcDir, {
         ignoredDirectories: appIgnoredDirectories,
         ignoredRelativeDirectories: appIgnoredRelativeDirectories,
       })
-    ).filter((entry) => entry.absolutePath !== previewWorkerFile && entry.absolutePath !== previewCompilerVendorFile)
+    ).filter(
+      (entry) =>
+        entry.absolutePath !== previewWorkerFile &&
+        entry.absolutePath !== previewCompilerVendorFile &&
+        isSelectedModuleEntry(entry.name, selectedPluginDirectories),
+    )
     const dependencyDeclarations = createDependencyDeclarations(pluginDefinitions, {
       i18next: '^26.4.3',
     })
     await assertDependencyDeclarations(
       [
         ...moduleEntries,
-        { absolutePath: previewWorkerFile, name: 'plugins/preview/preview-worker' },
-        { absolutePath: previewCompilerVendorFile, name: 'plugins/preview/preview-compiler-vendor' },
+        ...(includesPreview
+          ? [
+              { absolutePath: previewWorkerFile, name: 'plugins/preview/preview-worker' },
+              { absolutePath: previewCompilerVendorFile, name: 'plugins/preview/preview-compiler-vendor' },
+            ]
+          : []),
       ],
       rootDir,
       dependencyDeclarations,
@@ -126,28 +140,32 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ],
       rootDir,
     })
-    const previewWorkerArtifacts = await buildCodeArtifacts({
-      chunkDirectory: 'worker-chunks',
-      distDir,
-      entries: [{ absolutePath: previewWorkerFile, name: 'plugins/preview/preview-worker' }],
-      external: [],
-      format: 'iife',
-      codeSplitting: false,
-      mode,
-      plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
-      rootDir,
-    })
-    const previewCompilerVendorArtifacts = await buildCodeArtifacts({
-      chunkDirectory: 'worker-chunks',
-      distDir,
-      entries: [{ absolutePath: previewCompilerVendorFile, name: 'plugins/preview/preview-compiler-vendor' }],
-      external: [],
-      format: 'iife',
-      codeSplitting: false,
-      mode,
-      plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
-      rootDir,
-    })
+    const previewWorkerArtifacts = includesPreview
+      ? await buildCodeArtifacts({
+          chunkDirectory: 'worker-chunks',
+          distDir,
+          entries: [{ absolutePath: previewWorkerFile, name: 'plugins/preview/preview-worker' }],
+          external: [],
+          format: 'iife',
+          codeSplitting: false,
+          mode,
+          plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
+          rootDir,
+        })
+      : []
+    const previewCompilerVendorArtifacts = includesPreview
+      ? await buildCodeArtifacts({
+          chunkDirectory: 'worker-chunks',
+          distDir,
+          entries: [{ absolutePath: previewCompilerVendorFile, name: 'plugins/preview/preview-compiler-vendor' }],
+          external: [],
+          format: 'iife',
+          codeSplitting: false,
+          mode,
+          plugins: [createLiteWikiBuildPlugin(srcDir, toSourcePath)],
+          rootDir,
+        })
+      : []
     const dependencyArtifacts = await buildCodeArtifacts({
       chunkDirectory: 'vendor-chunks',
       distDir,
@@ -170,15 +188,19 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     })
     const [resourceComponents, localComponents] = await Promise.all([
       buildResourceComponents(
-        await collectSourceFiles(srcDir, new Set(resourceTypes.keys()), {
-          ignoredDirectories: appIgnoredResourceDirectories,
-          ignoredRelativeDirectories: appIgnoredRelativeDirectories,
-        }),
+        (
+          await collectSourceFiles(srcDir, new Set(resourceTypes.keys()), {
+            ignoredDirectories: appIgnoredResourceDirectories,
+            ignoredRelativeDirectories: appIgnoredRelativeDirectories,
+          })
+        ).filter((absolutePath) =>
+          isSelectedModuleEntry(normalizePath(path.relative(srcDir, absolutePath)), selectedPluginDirectories),
+        ),
         srcDir,
         resourceTypes,
         { minify: mode === 'production' },
       ),
-      loadLocalComponents(rootDir),
+      includesWikiDomain ? loadLocalComponents(rootDir) : Promise.resolve([]),
     ])
     const components = mergeComponentsByPath([
       ...toLiteWikiComponents(moduleArtifacts),
@@ -244,6 +266,29 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
   const result = await runBuild()
   if (options?.watch) await startWatch(options, rootDir, runBuild)
   return result
+}
+
+function normalizeOutputFileName(value: string | undefined): string {
+  const fileName = value?.trim() || 'lite-wiki.html'
+  if (fileName.includes('/') || fileName.includes('\\') || fileName === '.' || fileName === '..') {
+    throw new Error(`构建产物名称必须是单个 HTML 文件名：${fileName}`)
+  }
+  if (!fileName.toLowerCase().endsWith('.html')) {
+    throw new Error(`构建产物名称必须以 .html 结尾：${fileName}`)
+  }
+  return fileName
+}
+
+function createBuildReportFileName(outputFileName: string): string {
+  return `${outputFileName.slice(0, -path.extname(outputFileName).length)}.build-report.json`
+}
+
+function isSelectedModuleEntry(entryName: string, selectedPluginDirectories: ReadonlySet<string>): boolean {
+  const normalizedName = normalizePath(entryName)
+  const match = /^plugins\/([^/]+)(?:\/|$)/.exec(normalizedName)
+  if (!match) return true
+  if (match[1] === 'application-manifests') return false
+  return selectedPluginDirectories.has(match[1])
 }
 
 async function startWatch(
