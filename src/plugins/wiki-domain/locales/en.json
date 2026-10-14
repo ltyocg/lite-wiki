@@ -1,0 +1,21 @@
+{
+  "translation": {
+    "newEntryTitleBase": "New Entry",
+    "initialDraftBody": "# {{title}}\n\nStart writing here.",
+    "contentTypeMdx": "MDX",
+    "contentTypeMarkdown": "Markdown",
+    "contentTypeCss": "CSS",
+    "contentTypeJsx": "JSX",
+    "contentTypeTsx": "TSX",
+    "editorPlaceholderMarkdown": "Supports standard Markdown, GFM, and internal links by document name.",
+    "editorPlaceholderMdx": "Supports Markdown, JSX expressions, lw://document/... links, and import Callout from 'lw://component/Callout.tsx'",
+    "editorPlaceholderCss": "Supports local class hashing and :global(...). Other CSS Module syntax is not enabled yet.",
+    "editorPlaceholderJsx": "Write an export default component. You can import React, lw://component/Button.tsx, or lw://variable/site.json.",
+    "editorPlaceholderTsx": "Write an export default TSX component. You can import React, lw://component/Button.tsx, or lw://variable/site.json.",
+    "loadingMarkdownPreview": "Updating Markdown preview…",
+    "loadingMdxPreview": "Updating MDX preview…",
+    "loadingJsxPreview": "Updating JSX preview…",
+    "loadingTsxPreview": "Updating TSX preview…",
+    "loadingCssPreview": "Updating CSS preview…"
+  }
+}

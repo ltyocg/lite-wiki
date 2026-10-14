@@ -1,0 +1,25 @@
+{
+  "translation": {
+    "emptyEntry": "这篇文档还是空的。",
+    "compilingMdx": "正在编译 MDX…",
+    "mdxCompileFailedKeepPrevious": "MDX 编译失败，已保留上一次可用结果",
+    "mdxRuntimeFailed": "MDX 预览失败",
+    "mdxRuntimeFailedKeepPrevious": "MDX 预览失败，已保留上一次可用结果",
+    "mdxErrorLine": "第 {{line}} 行",
+    "mdxErrorColumn": "，第 {{column}} 列",
+    "jsxDefaultExportRequiredTitle": "不支持的 JSX 文档格式",
+    "jsxDefaultExportRequiredMessage": "JSX 文档必须显式使用 export default 导出默认组件，不能直接写裸 JSX 片段。",
+    "jsxDefaultExportRequiredHint": "请改成例如：export default function Entry() { return (<>...</>) }",
+    "jsxNamedExportUnsupportedMessage": "JSX 文档当前只支持 import 与 export default，不支持其他 export 语句。",
+    "mdxCompileFailed": "MDX 编译失败",
+    "mdxHintRuntimeGeneric": "检查附近的 JSX 标签、属性和表达式值是否合法。已保留上一次可用预览。",
+    "componentPreviewDefaultExportRequiredTitle": "预览模块格式不正确",
+    "componentPreviewDefaultExportRequiredMessage": "组件预览模块必须显式使用 export default 导出预览配置。",
+    "componentPreviewDefaultExportRequiredHint": "请改成例如：export default { props: { title: '示例标题' } }",
+    "componentPreviewNamedExportUnsupportedMessage": "组件预览模块当前只支持 import 与 export default，不支持其他 export 语句。",
+    "componentPreviewMissingTitle": "这个组件需要预览参数",
+    "componentPreviewMissingMessage": "当前默认导出声明了参数，但预览模块还是空的。请在下方预览模块编辑区提供 props，给独立预览一组示例输入。",
+    "componentPreviewInvalidTitle": "组件 preview 无效",
+    "componentPreviewInvalidMessage": "检测到组件声明了参数，但当前预览模块没有导出可用配置。请使用 export default { props: { ... } }。"
+  }
+}

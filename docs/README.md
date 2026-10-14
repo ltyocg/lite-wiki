@@ -9,7 +9,6 @@
 3. [项目架构与模块说明](./项目架构与模块说明.md)：Kernel、Platform、Plugins 和 Build Host 的职责与依赖方向。
 4. [实现细节与运行原理](./实现细节与运行原理.md)：Manifest、Browser Host、插件加载、Preview 和保存链路。
 5. [开发、验证与扩展指南](./开发、验证与扩展指南.md)：命令、内容种子、插件、资源和验证要求。
-6. [微内核架构评估与演进方案](./微内核架构评估与演进方案.md)：架构决策、实施阶段和剩余演进方向。
 
 ## 当前目录速览
 
@@ -27,4 +26,3 @@ dist/             生产生成的单 HTML 和构建报告
 - 示例内容和运行时初始种子位于 `src/plugins/wiki-domain/content/`。
 - 官方语言资源位于 `src/plugins/lite-wiki/locales/`。
 - Application Manifest 在构建时由插件定义自动聚合生成。
-- `设计改进提案.md` 保留较早阶段的设计评审记录，其中部分路径属于历史路径，不作为当前实现入口。

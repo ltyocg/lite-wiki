@@ -1,8 +1,12 @@
-import type {Resource, ResourceLanguage} from 'i18next'
+import type { Resource, ResourceLanguage } from 'i18next'
 import i18n from 'i18next'
-import LiteWiki from 'lw://system/runtime/lite-wiki.js'
-import {initReactI18next} from 'react-i18next'
-import {type ApplicationManifest, applicationManifestPath, createLocaleRegistry, type LocaleMessages} from '../../kernel/index.ts'
+import {
+  type ApplicationManifest,
+  applicationManifestPath,
+  createLocaleRegistry,
+  type LocaleMessages,
+} from '../../kernel/index.ts'
+import LiteWiki from '../browser/runtime-module.ts'
 
 const defaultFallbackLanguage = 'zh-CN'
 export const localeRegistry = createLocaleRegistry({ defaultLocale: defaultFallbackLanguage })
@@ -15,8 +19,8 @@ export const SUPPORTED_LANGUAGES = supportedLanguages
 const initialLanguage = detectInitialLanguage()
 localeRegistry.setLocale(initialLanguage)
 
-void i18n.use(initReactI18next).init({
-  defaultNS: 'lite-wiki',
+void i18n.init({
+  defaultNS: 'workspace-ui',
   fallbackLng: fallbackLanguage,
   initAsync: false,
   interpolation: {

@@ -1,15 +1,22 @@
 import * as editable from '@zag-js/editable'
 import * as select from '@zag-js/select'
 import clsx from 'clsx'
-import type {TFunction} from 'i18next'
-import {CheckCircle2, ChevronRight, Download, FileCode2, Trash2, X} from 'lucide-react'
-import type {PreviewProvider} from 'lw://system/plugins/preview/preview-provider.ts'
-import type {EditorState, LiteWikiDocument, LiteWikiEntity, LiteWikiEntityPath, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from 'lw://system/plugins/wiki-domain/types.ts'
-import {CodeEditor} from 'lw://system/plugins/workspace-ui/code-editor.tsx'
-import {DocumentRenderer} from 'lw://system/plugins/workspace-ui/components/DocumentRenderer.tsx'
-import classes from 'lw://system/plugins/workspace-ui/layout.module.css'
-import type {ComponentFileTypeOption, DocumentParentOption, PageMetaItem, WorkspaceTab} from 'lw://system/plugins/workspace-ui/layout.types.ts'
+import type { TFunction } from 'i18next'
+import { CheckCircle2, ChevronRight, Download, FileCode2, Trash2, X } from 'lucide-react'
+import type { PreviewProvider } from '../../preview/preview-provider.ts'
+import type {
+  EditorState,
+  LiteWikiDocument,
+  LiteWikiEntity,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '../../wiki-domain/types.ts'
+import { CodeEditor } from '../code-editor.tsx'
+import classes from '../layout.module.css'
+import type { ComponentFileTypeOption, DocumentParentOption, PageMetaItem, WorkspaceTab } from '../layout.types.ts'
 import Button from './Button.tsx'
+import { DocumentRenderer } from './DocumentRenderer.tsx'
 
 type LayoutWorkspaceProps = {
   componentExtension: string | null

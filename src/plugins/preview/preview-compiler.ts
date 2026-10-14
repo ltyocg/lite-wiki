@@ -1,10 +1,22 @@
-import {parseResourceUri} from '../../kernel/resources/resource-address.ts'
-import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath} from '../wiki-domain/component-imports.ts'
-import type {LiteWikiComponentPath} from '../wiki-domain/wiki-paths.ts'
-import {getPreviewCompilerDependencies} from './preview-compiler-dependencies.ts'
-import type {CompiledPreviewModule, CompiledPreviewResource, PreviewCompileEntity, PreviewCompileRequest, PreviewCompileResource, PreviewCompileResult, PreviewDiagnostic} from './preview-types.ts'
-import {createLocalCssModuleSource} from './runtime-css-module.ts'
-import {transpileJsxModule} from './runtime-jsx.ts'
+import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import {
+  collectModuleSpecifiers,
+  resolveComponentDependencyPath,
+  resolveLocalCssModuleFilePath,
+} from '../wiki-domain/component-imports.ts'
+import type { LiteWikiComponentPath } from '../wiki-domain/wiki-paths.ts'
+import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
+import type {
+  CompiledPreviewModule,
+  CompiledPreviewResource,
+  PreviewCompileEntity,
+  PreviewCompileRequest,
+  PreviewCompileResource,
+  PreviewCompileResult,
+  PreviewDiagnostic,
+} from './preview-types.ts'
+import { createLocalCssModuleSource } from './runtime-css-module.ts'
+import { transpileJsxModule } from './runtime-jsx.ts'
 
 export const previewCompilerVersion = 'preview-compiler-v1'
 
@@ -345,7 +357,6 @@ function validateSupportedImports(source: string, origin: string, originPath?: L
 
 function isSupportedSpecifier(specifier: string, originPath?: LiteWikiComponentPath): boolean {
   return (
-    specifier === 'lw://system/runtime/lite-wiki.js' ||
     specifier === 'react' ||
     specifier === 'react/jsx-runtime' ||
     resolveComponentDependencyPath(specifier, originPath) !== null ||

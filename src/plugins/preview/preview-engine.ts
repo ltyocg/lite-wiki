@@ -1,6 +1,12 @@
-import LiteWiki from 'lw://system/runtime/lite-wiki.js'
-import {compilePreviewRequest, createPreviewCompilerCache} from './preview-compiler.ts'
-import type {PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse} from './preview-types.ts'
+import LiteWiki from '../../platform/browser/runtime-module.ts'
+import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
+import type {
+  PreviewCompileRequest,
+  PreviewCompileResult,
+  PreviewDiagnostic,
+  PreviewWorkerRequest,
+  PreviewWorkerResponse,
+} from './preview-types.ts'
 
 const previewWorkerPath = 'lw://system/plugins/preview/preview-worker.js'
 const previewCompilerVendorPath = 'lw://system/plugins/preview/preview-compiler-vendor.js'

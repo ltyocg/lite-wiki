@@ -1,13 +1,18 @@
-import type {ComponentPreviewNotice} from 'lw://system/plugins/preview/document-module-runtime.tsx'
-import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from 'lw://system/plugins/preview/mdx-controlled-imports.ts'
-import {MdxRenderer} from 'lw://system/plugins/preview/mdx-renderer.tsx'
-import type {PreviewProvider} from 'lw://system/plugins/preview/preview-provider.ts'
-import {getLoadingLabel} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
-import type {LiteWikiDocumentPath} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
-import {type ReactNode, startTransition, useDeferredValue, useEffect, useState} from 'react'
-import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
-import {useTranslation} from 'react-i18next'
-import type {LiteWikiDocument, LiteWikiEntity, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../../wiki-domain/types.ts'
+import { type ReactNode, startTransition, useDeferredValue, useEffect, useState } from 'react'
+import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
+import { useTranslation } from 'react-i18next'
+import type { ComponentPreviewNotice } from '../../preview/document-module-runtime.tsx'
+import { formatMdxError, formatMdxRuntimeError, type MdxErrorDetails } from '../../preview/mdx-controlled-imports.ts'
+import { MdxRenderer } from '../../preview/mdx-renderer.tsx'
+import type { PreviewProvider } from '../../preview/preview-provider.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiEntity,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '../../wiki-domain/types.ts'
+import { getLoadingLabel } from '../../wiki-domain/wiki-content.ts'
+import type { LiteWikiDocumentPath } from '../../wiki-domain/wiki-paths.ts'
 import classes from './DocumentRenderer.module.css'
 
 type DocumentRendererProps = {
@@ -53,7 +58,7 @@ export function DocumentRenderer({
 }: DocumentRendererProps) {
   const { t } = useTranslation()
   if (entity.kind !== 'style' && entity.source.trim() === '') {
-    return <p>{t('emptyEntry')}</p>
+    return <p>{t('preview:emptyEntry')}</p>
   }
 
   return (
@@ -235,9 +240,12 @@ function ComponentRenderer({
 
 function ComponentPreviewHintCard({ notice }: { notice: Exclude<ComponentPreviewNotice, null> }) {
   const { t } = useTranslation()
-  const title = notice.reason === 'invalid' ? t('componentPreviewInvalidTitle') : t('componentPreviewMissingTitle')
+  const title =
+    notice.reason === 'invalid' ? t('preview:componentPreviewInvalidTitle') : t('preview:componentPreviewMissingTitle')
   const message =
-    notice.reason === 'invalid' ? t('componentPreviewInvalidMessage') : t('componentPreviewMissingMessage')
+    notice.reason === 'invalid'
+      ? t('preview:componentPreviewInvalidMessage')
+      : t('preview:componentPreviewMissingMessage')
 
   return (
     <div>
@@ -251,7 +259,7 @@ function MdxErrorCard({ error }: { error: MdxErrorDetails }) {
   const { t } = useTranslation()
   const meta = [
     error.line
-      ? `${t('mdxErrorLine', { line: error.line })}${error.column ? t('mdxErrorColumn', { column: error.column }) : ''}`
+      ? `${t('preview:mdxErrorLine', { line: error.line })}${error.column ? t('preview:mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin,
   ].filter((value): value is string => Boolean(value))

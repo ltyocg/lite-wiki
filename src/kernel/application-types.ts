@@ -1,9 +1,10 @@
-import type {PluginHost} from './plugin-host.ts'
-import type {ResourceLayerStore, ResourceSnapshot} from './resources/resource-types.ts'
+import type { PluginHost } from './plugin-host.ts'
+import type { ResourceLayerStore, ResourceSnapshot } from './resources/resource-types.ts'
 
 export const applicationManifestPath = 'lw://system/manifest/application.json'
 
 export type ApplicationPluginManifest = {
+  dependencies?: Readonly<Record<string, string>>
   entry: string
   id: string
   requires?: Readonly<Record<string, string>>

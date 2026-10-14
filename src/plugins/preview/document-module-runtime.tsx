@@ -1,15 +1,23 @@
-import LiteWiki from 'lw://system/runtime/lite-wiki.js'
-import type {ReactNode} from 'react'
+import type { ReactNode } from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
-import {parseResourceUri} from '../../kernel/resources/resource-address.ts'
-import {collectModuleSpecifiers, resolveComponentDependencyPath, resolveLocalCssModuleFilePath, rewriteModuleSpecifiers} from '../wiki-domain/component-imports.ts'
-import type {LiteWikiDocumentContentType, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../wiki-domain/types.ts'
-import type {LiteWikiComponentPath, LiteWikiDocumentPath} from '../wiki-domain/wiki-paths.ts'
-import {getPreviewEngine} from './preview-engine.ts'
-import type {PreviewCompileEntity} from './preview-types.ts'
+import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import LiteWiki from '../../platform/browser/runtime-module.ts'
+import {
+  collectModuleSpecifiers,
+  resolveComponentDependencyPath,
+  resolveLocalCssModuleFilePath,
+  rewriteModuleSpecifiers,
+} from '../wiki-domain/component-imports.ts'
+import type {
+  LiteWikiDocumentContentType,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '../wiki-domain/types.ts'
+import type { LiteWikiComponentPath, LiteWikiDocumentPath } from '../wiki-domain/wiki-paths.ts'
+import { getPreviewEngine } from './preview-engine.ts'
+import type { PreviewCompileEntity } from './preview-types.ts'
 
-const RUNTIME_IMPORT_SPECIFIER = 'lw://system/runtime/lite-wiki.js'
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
 
 type PreviewDocument = {
@@ -66,7 +74,6 @@ type PreviewModuleRegistry = Record<
   {
     jsxRuntime: Record<string, unknown>
     react: Record<string, unknown>
-    runtime: Record<string, unknown>
   }
 >
 
@@ -114,12 +121,10 @@ export async function compileEntityForPreview(options: {
   const scopeId = registerPreviewScope()
   let reactModuleUrl: string | null = null
   let jsxRuntimeModuleUrl: string | null = null
-  let runtimeModuleUrl: string | null = null
 
   try {
     reactModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'react', React))
     jsxRuntimeModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime))
-    runtimeModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'runtime', LiteWiki))
     const compiledRuntimeModuleUrl = await createRuntimeModuleUrl(compileResult.current.source, currentComponentPath)
 
     try {
@@ -176,7 +181,6 @@ export async function compileEntityForPreview(options: {
   } finally {
     if (reactModuleUrl) URL.revokeObjectURL(reactModuleUrl)
     if (jsxRuntimeModuleUrl) URL.revokeObjectURL(jsxRuntimeModuleUrl)
-    if (runtimeModuleUrl) URL.revokeObjectURL(runtimeModuleUrl)
     for (const moduleUrl of moduleUrls.values()) {
       URL.revokeObjectURL(moduleUrl)
     }
@@ -226,7 +230,6 @@ export async function compileEntityForPreview(options: {
         Object.fromEntries([
           ['react', reactModuleUrl ?? ''],
           ['react/jsx-runtime', jsxRuntimeModuleUrl ?? ''],
-          [RUNTIME_IMPORT_SPECIFIER, runtimeModuleUrl ?? ''],
           ...dependencyUrls,
         ]),
       ),
@@ -311,7 +314,6 @@ function registerPreviewScope(): string {
   getPreviewModuleRegistry()[scopeId] = {
     jsxRuntime,
     react: React,
-    runtime: LiteWiki,
   }
   return scopeId
 }

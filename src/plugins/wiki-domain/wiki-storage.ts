@@ -1,5 +1,5 @@
-import type {TFunction} from 'i18next'
-import {buildDocumentCanonicalPathMap} from './document-model.ts'
+import type { TFunction } from 'i18next'
+import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import type {
   InitialWorkspaceState,
   LiteWikiDocument,
@@ -9,10 +9,20 @@ import type {
   LiteWikiUserComponentSeed,
   LiteWikiUserStyleEntity,
   LiteWikiUserStyleSeed,
-  WorkspaceSeeds
+  WorkspaceSeeds,
 } from './types.ts'
-import {normalizeComponentContentType, normalizeDocumentContentType, normalizeStyleContentType} from './wiki-content.ts'
-import {createDocumentSlug, getComponentRelativePath, normalizeDocumentTitle, parseComponentReference, parseLocalStyleFilePath} from './wiki-paths.ts'
+import {
+  normalizeComponentContentType,
+  normalizeDocumentContentType,
+  normalizeStyleContentType,
+} from './wiki-content.ts'
+import {
+  createDocumentSlug,
+  getComponentRelativePath,
+  normalizeDocumentTitle,
+  parseComponentReference,
+  parseLocalStyleFilePath,
+} from './wiki-paths.ts'
 
 const legacyRuntimeIndexDocumentTitle = '运行时索引'
 
@@ -37,7 +47,7 @@ export function createInitialWorkspace(seeds: WorkspaceSeeds): InitialWorkspaceS
 }
 
 export function suggestUntitledTitle(t: TFunction): string {
-  return t('newEntryTitleBase')
+  return t('wiki-domain:newEntryTitleBase')
 }
 
 export function suggestUntitledComponentTitle(): string {

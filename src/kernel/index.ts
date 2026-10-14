@@ -19,6 +19,7 @@ export type {
 } from './plugin-types.ts'
 export * from './resources/index.ts'
 export * from './locales/index.ts'
+export type { LiteWikiComponent, LiteWikiFile, LiteWikiRuntime } from './runtime-types.ts'
 export type {
   ApplicationAssetManifest,
   ApplicationLocaleManifest,

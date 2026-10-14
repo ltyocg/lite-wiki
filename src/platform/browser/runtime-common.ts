@@ -1,40 +1,11 @@
-import {parseResourceUri} from '../../kernel/resources/resource-address.ts'
-import {openDocumentEventName} from '../../kernel/runtime-protocol.ts'
-import type {CompositeResourceStore, ResourceMetadata} from '../resources/resource-store.ts'
+import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import { openDocumentEventName } from '../../kernel/runtime-protocol.ts'
+import type { LiteWikiComponent, LiteWikiFile, LiteWikiRuntime } from '../../kernel/runtime-types.ts'
+import type { CompositeResourceStore, ResourceMetadata } from '../resources/resource-store.ts'
 
 export const runtimeModulePath = 'lw://system/runtime/lite-wiki.js'
-export const runtimeStateKeyDescription = 'lite-wiki.runtime-state'
 
-export interface LiteWikiComponent {
-  createdAt?: string
-  path: string
-  previewSource?: string
-  title?: string
-  type: string
-  text: string
-  updatedAt?: string
-}
-
-export interface LiteWikiFile {
-  createdAt?: string
-  path: string
-  type: string
-  text: string
-  updatedAt?: string
-}
-
-export type LiteWikiRuntime = {
-  deleteFile(path: string): void
-  openDocument(path: string): void
-  listComponents(): LiteWikiComponent[]
-  listFiles(prefix?: string): LiteWikiFile[]
-  getComponent(path: string): LiteWikiComponent | null
-  getFile(path: string): LiteWikiFile | null
-  getText(path: string): string | null
-  writeFile(file: LiteWikiFile): void
-  watchFile(path: string, listener: () => void): () => void
-  watchFiles(listener: () => void): () => void
-}
+export type { LiteWikiComponent, LiteWikiFile, LiteWikiRuntime } from '../../kernel/runtime-types.ts'
 
 export type LiteWikiRuntimeState = {
   components: LiteWikiComponent[]

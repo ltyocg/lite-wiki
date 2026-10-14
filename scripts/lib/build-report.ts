@@ -1,4 +1,4 @@
-import type {LiteWikiComponent, LiteWikiDependencyStore} from './types.ts'
+import type { LiteWikiComponent, LiteWikiDependencyStore } from './types.ts'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
@@ -74,13 +74,13 @@ function getModuleBytes(entries: readonly LiteWikiComponent[], path: string): nu
 
 function isApplicationModule(entry: LiteWikiComponent): boolean {
   return (
-    (entry.path.startsWith('lw://system/') || entry.path.startsWith('lw://shadow/')) &&
+    entry.path.startsWith('lw://system/') &&
     (entry.type === 'application/javascript' || entry.type === 'text/javascript')
   )
 }
 
 function isBuiltInResource(entry: LiteWikiComponent): boolean {
-  return (entry.path.startsWith('lw://system/') || entry.path.startsWith('lw://shadow/')) && !isApplicationModule(entry)
+  return entry.path.startsWith('lw://system/') && !isApplicationModule(entry)
 }
 
 function isContentSeed(entry: LiteWikiComponent): boolean {

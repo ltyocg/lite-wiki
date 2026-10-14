@@ -34,7 +34,7 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
     line,
     message: reason,
     origin: getMessageOrigin(record),
-    title: title ?? i18n.t('mdxCompileFailed'),
+    title: title ?? i18n.t('preview:mdxCompileFailed'),
     column,
   }
 }
@@ -42,30 +42,30 @@ export function formatMdxError(source: string, error: unknown): MdxErrorDetails 
 function getLocalizedDiagnostic(code: string | null): { hint: string; message: string; title: string } | null {
   if (code === 'jsx-default-export-required') {
     return {
-      hint: i18n.t('jsxDefaultExportRequiredHint'),
-      message: i18n.t('jsxDefaultExportRequiredMessage'),
-      title: i18n.t('jsxDefaultExportRequiredTitle'),
+      hint: i18n.t('preview:jsxDefaultExportRequiredHint'),
+      message: i18n.t('preview:jsxDefaultExportRequiredMessage'),
+      title: i18n.t('preview:jsxDefaultExportRequiredTitle'),
     }
   }
   if (code === 'jsx-named-export-unsupported') {
     return {
-      hint: i18n.t('jsxDefaultExportRequiredHint'),
-      message: i18n.t('jsxNamedExportUnsupportedMessage'),
-      title: i18n.t('jsxDefaultExportRequiredTitle'),
+      hint: i18n.t('preview:jsxDefaultExportRequiredHint'),
+      message: i18n.t('preview:jsxNamedExportUnsupportedMessage'),
+      title: i18n.t('preview:jsxDefaultExportRequiredTitle'),
     }
   }
   if (code === 'component-preview-default-export-required') {
     return {
-      hint: i18n.t('componentPreviewDefaultExportRequiredHint'),
-      message: i18n.t('componentPreviewDefaultExportRequiredMessage'),
-      title: i18n.t('componentPreviewDefaultExportRequiredTitle'),
+      hint: i18n.t('preview:componentPreviewDefaultExportRequiredHint'),
+      message: i18n.t('preview:componentPreviewDefaultExportRequiredMessage'),
+      title: i18n.t('preview:componentPreviewDefaultExportRequiredTitle'),
     }
   }
   if (code === 'component-preview-named-export-unsupported') {
     return {
-      hint: i18n.t('componentPreviewDefaultExportRequiredHint'),
-      message: i18n.t('componentPreviewNamedExportUnsupportedMessage'),
-      title: i18n.t('componentPreviewDefaultExportRequiredTitle'),
+      hint: i18n.t('preview:componentPreviewDefaultExportRequiredHint'),
+      message: i18n.t('preview:componentPreviewNamedExportUnsupportedMessage'),
+      title: i18n.t('preview:componentPreviewDefaultExportRequiredTitle'),
     }
   }
   return null
@@ -76,8 +76,8 @@ export function formatMdxRuntimeError(source: string, error: unknown): MdxErrorD
 
   return {
     ...formattedError,
-    hint: i18n.t('mdxHintRuntimeGeneric'),
-    title: i18n.t('mdxRuntimeFailed'),
+    hint: i18n.t('preview:mdxHintRuntimeGeneric'),
+    title: i18n.t('preview:mdxRuntimeFailed'),
   }
 }
 

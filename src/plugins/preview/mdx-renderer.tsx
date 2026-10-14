@@ -1,12 +1,15 @@
-import {type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState} from 'react'
-import {ErrorBoundary, type FallbackProps} from 'react-error-boundary'
-import {useTranslation} from 'react-i18next'
-import type {LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../wiki-domain/types.ts'
-import type {LiteWikiDocumentPath} from '../wiki-domain/wiki-paths.ts'
-import {createMdxComponents} from './mdx-components.tsx'
-import {formatMdxError, formatMdxRuntimeError, type MdxErrorDetails} from './mdx-controlled-imports.ts'
-import {registerMdxPreviewErrorBoundary, unregisterMdxPreviewErrorBoundary} from './preview-error-boundary-registry.ts'
-import type {PreviewProvider} from './preview-provider.ts'
+import { type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
+import { useTranslation } from 'react-i18next'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '../wiki-domain/types.ts'
+import type { LiteWikiDocumentPath } from '../wiki-domain/wiki-paths.ts'
+import { createMdxComponents } from './mdx-components.tsx'
+import { formatMdxError, formatMdxRuntimeError, type MdxErrorDetails } from './mdx-controlled-imports.ts'
+import {
+  registerMdxPreviewErrorBoundary,
+  unregisterMdxPreviewErrorBoundary,
+} from './preview-error-boundary-registry.ts'
+import type { PreviewProvider } from './preview-provider.ts'
 
 type MdxContentComponent = (props: { components?: Record<string, unknown> }) => ReactNode
 
@@ -46,7 +49,7 @@ export function MdxRenderer({
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const components = useMemo(() => createMdxComponents({ documents, openDocument }), [documents, openDocument])
-  const effectiveLoadingLabel = loadingLabel ?? t('compilingMdx')
+  const effectiveLoadingLabel = loadingLabel ?? t('preview:compilingMdx')
 
   useEffect(() => {
     if (deferredSource.trim() === '') {
@@ -107,7 +110,7 @@ export function MdxRenderer({
   }, [components, deferredSource, format, path, previewProvider, title, userComponents, userStyles])
 
   if (deferredSource.trim() === '') {
-    return <p>{t('emptyEntry')}</p>
+    return <p>{t('preview:emptyEntry')}</p>
   }
 
   if (state.status === 'error' && !state.Content) {
@@ -124,7 +127,7 @@ export function MdxRenderer({
   return (
     <>
       {state.status === 'error' ? (
-        <MdxErrorCard error={state.error} titleOverride={t('mdxCompileFailedKeepPrevious')} />
+        <MdxErrorCard error={state.error} titleOverride={t('preview:mdxCompileFailedKeepPrevious')} />
       ) : null}
       <MdxPreviewErrorBoundary
         resetKeys={[deferredSource]}
@@ -132,7 +135,7 @@ export function MdxRenderer({
           <>
             <MdxErrorCard
               error={formatMdxRuntimeError(deferredSource, error)}
-              titleOverride={StableContent ? t('mdxRuntimeFailedKeepPrevious') : undefined}
+              titleOverride={StableContent ? t('preview:mdxRuntimeFailedKeepPrevious') : undefined}
             />
             {StableContent ? <StableContent components={components} /> : null}
           </>
@@ -155,7 +158,7 @@ function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleO
   const { t } = useTranslation()
   const meta = [
     error.line
-      ? `${t('mdxErrorLine', { line: error.line })}${error.column ? t('mdxErrorColumn', { column: error.column }) : ''}`
+      ? `${t('preview:mdxErrorLine', { line: error.line })}${error.column ? t('preview:mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin,
   ].filter((value): value is string => Boolean(value))

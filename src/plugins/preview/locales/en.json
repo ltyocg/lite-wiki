@@ -1,0 +1,25 @@
+{
+  "translation": {
+    "emptyEntry": "This entry is still empty.",
+    "compilingMdx": "Compiling MDX…",
+    "mdxCompileFailedKeepPrevious": "MDX compilation failed. The last valid result was kept.",
+    "mdxRuntimeFailed": "MDX preview failed",
+    "mdxRuntimeFailedKeepPrevious": "MDX preview failed. The last valid result was kept.",
+    "mdxErrorLine": "Line {{line}}",
+    "mdxErrorColumn": ", column {{column}}",
+    "jsxDefaultExportRequiredTitle": "Unsupported JSX document format",
+    "jsxDefaultExportRequiredMessage": "JSX documents must explicitly use export default to expose the preview component. Bare JSX fragments are not supported.",
+    "jsxDefaultExportRequiredHint": "Use something like: export default function Entry() { return (<>...</>) }",
+    "jsxNamedExportUnsupportedMessage": "JSX documents currently support only import statements and export default.",
+    "mdxCompileFailed": "MDX compilation failed",
+    "mdxHintRuntimeGeneric": "Check whether the nearby JSX tag, props, and expression values are valid. The last valid preview was kept.",
+    "componentPreviewDefaultExportRequiredTitle": "Invalid preview module format",
+    "componentPreviewDefaultExportRequiredMessage": "Component preview modules must explicitly use export default to expose the preview config.",
+    "componentPreviewDefaultExportRequiredHint": "Use something like: export default { props: { title: 'Preview title' } }",
+    "componentPreviewNamedExportUnsupportedMessage": "Component preview modules currently support only import statements and export default.",
+    "componentPreviewMissingTitle": "This component needs preview props",
+    "componentPreviewMissingMessage": "The default export declares parameters, but the preview module is still empty. Add props in the preview editor so the standalone preview has sample input.",
+    "componentPreviewInvalidTitle": "Invalid component preview",
+    "componentPreviewInvalidMessage": "The component declares parameters, but the preview module does not export a usable config. Use export default { props: { ... } }."
+  }
+}

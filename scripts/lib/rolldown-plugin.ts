@@ -1,13 +1,12 @@
 import fs from 'node:fs'
-import {createRequire} from 'node:module'
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import {type Plugin} from 'rolldown'
+import { type Plugin } from 'rolldown'
 import ts from 'typescript'
-import {parseVirtualDependencyId, virtualDependencyPrefix} from './dependencies.ts'
-import {normalizePath, toSourcePath} from './paths.ts'
+import { parseVirtualDependencyId, virtualDependencyPrefix } from './dependencies.ts'
+import { normalizePath, toSourcePath } from './paths.ts'
 
 const require = createRequire(import.meta.url)
-const runtimePackageSpecifier = 'lw://system/runtime/lite-wiki.js'
 const systemResourcePrefix = 'lw://system/'
 const directReexportCache = new Map<string, Map<string, { importedName: string; resolvedPath: string }>>()
 
@@ -19,7 +18,6 @@ export function createLiteWikiBuildPlugin(
     name: 'lite-wiki-build',
     resolveId(source, importer) {
       if (source.startsWith(virtualDependencyPrefix)) return source
-      if (source === runtimePackageSpecifier) return { id: source, external: true }
       if (importer && (source.startsWith('./') || source.startsWith('../'))) {
         const extension = path.posix.extname(source)
         if (extension === '.css' || extension === '.json') {
@@ -124,9 +122,7 @@ function resolveOutputSpecifier(
 
 function isReservedRuntimePath(specifier: string): boolean {
   return (
-    specifier === runtimePackageSpecifier ||
     specifier.startsWith('lw://system/boot/') ||
-    specifier.startsWith('lw://system/shadow/') ||
     specifier.startsWith('lw://component/') ||
     specifier.startsWith('lw://style/') ||
     specifier.startsWith('lw://variable/')

@@ -9,13 +9,7 @@
 当前实现正式支持 6 种资源类型：
 
 ```ts
-type ResourceKind =
-  | 'document'
-  | 'component'
-  | 'style'
-  | 'system'
-  | 'variable'
-  | 'vendor'
+type ResourceKind = 'document' | 'component' | 'style' | 'system' | 'variable' | 'vendor'
 ```
 
 整体路径空间如下：
@@ -38,7 +32,6 @@ lw://
 │   ├── kernel/
 │   ├── platform/
 │   ├── plugins/
-│   ├── shadow/core/
 │   └── boot/
 └── vendor/
     └── packages/<包名>-<hash>.js
@@ -54,14 +47,14 @@ lw://
 
 ## 2. 正式资源类型
 
-| 类型 | 地址格式 | 主要用途 | 当前归属 |
-| --- | --- | --- | --- |
-| `document` | `lw://document/<文档路径>` | Wiki 文档链接和路由 | Wiki Domain 文档模型 |
-| `component` | `lw://component/<路径>.jsx` 或 `.tsx` | 用户组件导入 | Workspace / 用户内容 |
-| `style` | `lw://style/<路径>.module.css` | 用户组件的 CSS Module | Workspace / 用户内容 |
-| `variable` | `lw://variable/<路径>` | 运行时可读写变量文件 | Runtime 层 |
-| `system` | `lw://system/<系统路径>` | 内置模块、插件、资源和元数据 | 只读 System 层 |
-| `vendor` | `lw://vendor/<构建产物路径>` | 第三方依赖打包产物 | 只读 Vendor 层 |
+| 类型        | 地址格式                              | 主要用途                     | 当前归属             |
+| ----------- | ------------------------------------- | ---------------------------- | -------------------- |
+| `document`  | `lw://document/<文档路径>`            | Wiki 文档链接和路由          | Wiki Domain 文档模型 |
+| `component` | `lw://component/<路径>.jsx` 或 `.tsx` | 用户组件导入                 | Workspace / 用户内容 |
+| `style`     | `lw://style/<路径>.module.css`        | 用户组件的 CSS Module        | Workspace / 用户内容 |
+| `variable`  | `lw://variable/<路径>`                | 运行时可读写变量文件         | Runtime 层           |
+| `system`    | `lw://system/<系统路径>`              | 内置模块、插件、资源和元数据 | 只读 System 层       |
+| `vendor`    | `lw://vendor/<构建产物路径>`          | 第三方依赖打包产物           | 只读 Vendor 层       |
 
 资源地址必须包含资源类型、斜杠和非空路径。例如，`lw://component` 本身不是合法资源地址。
 
@@ -350,25 +343,7 @@ lw://system/boot/<路径>.js
 
 用于构建 `src/platform/browser/index.ts` 的启动脚本。Boot 脚本最终会被内嵌到 HTML 中，不一定作为普通 Resource Store 条目保留。
 
-### 9.2 Shadow Core 路径
-
-当前真正的 Shadow Core 前缀是：
-
-```text
-lw://system/shadow/core/<路径>.js
-```
-
-它对应可选的 `src/shadow/core/` 扩展资源。当前项目的 `src/shadow/` 目录为空，因此暂时没有实际的 Shadow Core 资源。
-
-项目中还出现过：
-
-```text
-lw://shadow/...
-```
-
-但它不是正式支持的 `ResourceKind`，也不是当前构建器生成的路径。当前真正使用的路径是 `lw://system/shadow/core/...`。`lw://shadow/` 目前只残留在构建报告的判断逻辑中，应视为历史或不一致的前缀。
-
-### 9.3 Runtime 构建路径
+### 9.2 Runtime 构建路径
 
 ```text
 lw://system/runtime/<路径>.js
@@ -380,7 +355,7 @@ lw://system/runtime/<路径>.js
 lw://system/runtime/lite-wiki.js
 ```
 
-### 9.4 普通 Source 和 Chunk 路径
+### 9.3 普通 Source 和 Chunk 路径
 
 普通源码和构建生成的 chunk 也会使用 `lw://system/` 前缀，例如：
 
@@ -397,22 +372,12 @@ lw://system/_chunks/<name>-<hash>.js
 
 ```json
 {
-  "lw://component/*": [
-    "./src/plugins/wiki-domain/content/components/*"
-  ],
-  "lw://style/*": [
-    "./src/plugins/wiki-domain/content/components/*"
-  ],
-  "lw://system/runtime/lite-wiki.js": [
-    "./src/platform/browser/runtime-module.ts"
-  ],
-  "lw://system/*": [
-    "./src/*"
-  ]
+  "lw://component/*": ["./src/plugins/wiki-domain/content/components/*"],
+  "lw://style/*": ["./src/plugins/wiki-domain/content/components/*"]
 }
 ```
 
-这些配置只负责 TypeScript 和编辑器解析，不会新增资源类型，也不会单独生成新的运行时命名空间。
+这些配置只负责 TypeScript 和编辑器解析，不会新增资源类型，也不会单独生成新的运行时命名空间。第一方仓库源码之间使用相对路径导入；用户内容不直接导入宿主 Runtime 模块。
 
 源码中常见的：
 
@@ -438,5 +403,4 @@ lw://vendor/...    第三方依赖构建产物
 
 - `lw://document/...` 是文档逻辑地址，文档数据实际保存在 `lw://system/workspace/documents.json`；
 - `lw://style/...` 是用户样式，系统自己的 CSS Module 使用 `lw://system/...`；
-- `lw://system/shadow/core/...` 是当前 Shadow Core 路径，`lw://shadow/...` 不是正式资源类型；
 - `lw://vendor/...` 的具体文件名由构建阶段动态生成，不能按固定路径依赖。

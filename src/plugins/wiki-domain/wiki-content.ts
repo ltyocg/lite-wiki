@@ -1,5 +1,13 @@
-import type {TFunction} from 'i18next'
-import type {EditorState, LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntity, LiteWikiEntityContentType, LiteWikiUserComponentContentType, LiteWikiUserStyleContentType} from './types.ts'
+import type { TFunction } from 'i18next'
+import type {
+  EditorState,
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiEntity,
+  LiteWikiEntityContentType,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserStyleContentType,
+} from './types.ts'
 
 export const DEFAULT_DOCUMENT_CONTENT_TYPE: LiteWikiDocumentContentType = 'text/mdx'
 export const DEFAULT_COMPONENT_CONTENT_TYPE: LiteWikiUserComponentContentType = 'text/tsx'
@@ -50,27 +58,27 @@ export function getContentTypeOptions(editorState: Pick<EditorState, 'kind'>) {
 }
 
 export function getContentTypeLabel(t: TFunction, contentType: LiteWikiEntityContentType): string {
-  if (contentType === 'text/markdown') return t('contentTypeMarkdown')
-  if (contentType === 'text/css') return t('contentTypeCss')
-  if (contentType === 'text/jsx') return t('contentTypeJsx')
-  if (contentType === 'text/tsx') return t('contentTypeTsx')
-  return t('contentTypeMdx')
+  if (contentType === 'text/markdown') return t('wiki-domain:contentTypeMarkdown')
+  if (contentType === 'text/css') return t('wiki-domain:contentTypeCss')
+  if (contentType === 'text/jsx') return t('wiki-domain:contentTypeJsx')
+  if (contentType === 'text/tsx') return t('wiki-domain:contentTypeTsx')
+  return t('wiki-domain:contentTypeMdx')
 }
 
 export function getEditorPlaceholder(t: TFunction, contentType: LiteWikiEntityContentType): string {
-  if (contentType === 'text/markdown') return t('editorPlaceholderMarkdown')
-  if (contentType === 'text/css') return t('editorPlaceholderCss')
-  if (contentType === 'text/jsx') return t('editorPlaceholderJsx')
-  if (contentType === 'text/tsx') return t('editorPlaceholderTsx')
-  return t('editorPlaceholderMdx')
+  if (contentType === 'text/markdown') return t('wiki-domain:editorPlaceholderMarkdown')
+  if (contentType === 'text/css') return t('wiki-domain:editorPlaceholderCss')
+  if (contentType === 'text/jsx') return t('wiki-domain:editorPlaceholderJsx')
+  if (contentType === 'text/tsx') return t('wiki-domain:editorPlaceholderTsx')
+  return t('wiki-domain:editorPlaceholderMdx')
 }
 
 export function getLoadingLabel(t: TFunction, contentType: LiteWikiEntityContentType): string {
-  if (contentType === 'text/markdown') return t('loadingMarkdownPreview')
-  if (contentType === 'text/css') return t('loadingCssPreview')
-  if (contentType === 'text/jsx') return t('loadingJsxPreview')
-  if (contentType === 'text/tsx') return t('loadingTsxPreview')
-  return t('loadingMdxPreview')
+  if (contentType === 'text/markdown') return t('wiki-domain:loadingMarkdownPreview')
+  if (contentType === 'text/css') return t('wiki-domain:loadingCssPreview')
+  if (contentType === 'text/jsx') return t('wiki-domain:loadingJsxPreview')
+  if (contentType === 'text/tsx') return t('wiki-domain:loadingTsxPreview')
+  return t('wiki-domain:loadingMdxPreview')
 }
 
 export function normalizeTitle(title: string): string {
@@ -100,5 +108,5 @@ export function getDocumentIcon(document: Pick<LiteWikiDocument, 'system' | 'tit
 }
 
 export function createInitialDraftBody(title: string, t: TFunction): string {
-  return t('initialDraftBody', { title })
+  return t('wiki-domain:initialDraftBody', { title })
 }

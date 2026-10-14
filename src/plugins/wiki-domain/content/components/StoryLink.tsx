@@ -1,9 +1,15 @@
-import LiteWiki from 'lw://system/runtime/lite-wiki.js'
-import type {ReactNode} from 'react'
+import type { ReactNode } from 'react'
+
+const openDocumentEventName = 'lite-wiki:open-document'
 
 export default function StoryLink({ children, path }: { children?: ReactNode; path: string }) {
   return (
-    <button type="button" onClick={() => LiteWiki.openDocument(path)}>
+    <button
+      type="button"
+      onClick={() => {
+        window.dispatchEvent(new CustomEvent(openDocumentEventName, { detail: { path } }))
+      }}
+    >
       {children ?? path}
     </button>
   )

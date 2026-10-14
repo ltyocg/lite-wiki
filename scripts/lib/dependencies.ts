@@ -1,11 +1,12 @@
-import {createHash} from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
-import {createRequire} from 'node:module'
+import { createRequire } from 'node:module'
 import path from 'node:path'
-import {fileURLToPath, pathToFileURL} from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
-import {normalizePath, toDependencyPath} from './paths.ts'
-import type {LiteWikiImportAliases, ModuleEntry} from './types.ts'
+import { normalizePath, toDependencyPath } from './paths.ts'
+import type { LiteWikiImportAliases, ModuleEntry } from './types.ts'
 
 const dependencyPackageDirectory = 'packages'
 export const virtualDependencyPrefix = 'virtual:dependency:'
@@ -14,6 +15,37 @@ export type DependencyBuildPlan = {
   entries: ModuleEntry[]
   imports: LiteWikiImportAliases
   specifiers: string[]
+}
+
+export type DependencyDeclarations = {
+  pluginIdsByDirectory: Readonly<Record<string, string>>
+  plugins: Readonly<Record<string, Readonly<Record<string, string>>>>
+  system: Readonly<Record<string, string>>
+}
+
+export type DependencyPluginDefinition = {
+  dependencies?: Readonly<Record<string, string>>
+  entry: string
+  id: string
+}
+
+export type DependencyBuildOptions = {
+  compilerRuntimeByPlugin?: Readonly<Record<string, string>>
+  dependencyDeclarations?: DependencyDeclarations
+  jsxImportSourceByPlugin?: Readonly<Record<string, string>>
+}
+
+export function createDependencyDeclarations(
+  pluginDefinitions: readonly DependencyPluginDefinition[],
+  systemDependencies: Readonly<Record<string, string>>,
+): DependencyDeclarations {
+  return {
+    pluginIdsByDirectory: Object.fromEntries(
+      pluginDefinitions.map((plugin) => [getPluginDirectoryName(plugin.entry), plugin.id]),
+    ),
+    plugins: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.dependencies ?? {}])),
+    system: systemDependencies,
+  }
 }
 
 type DependencyUsage = {
@@ -35,10 +67,7 @@ type VirtualDependencyRequest = {
 export async function collectDependencyBuildPlan(
   moduleEntries: ModuleEntry[],
   rootDir: string,
-  options?: {
-    additionalSpecifiers?: string[]
-    jsxImportSource?: string
-  },
+  options?: DependencyBuildOptions,
 ): Promise<DependencyBuildPlan> {
   const usagesBySpecifier = new Map<string, DependencyUsage>()
 
@@ -46,14 +75,17 @@ export async function collectDependencyBuildPlan(
     const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
     mergeDependencyUsages(usagesBySpecifier, collectBareModuleUsages(sourceText, entry.absolutePath))
 
-    if (path.extname(entry.absolutePath) === '.tsx' && options?.jsxImportSource) {
-      const jsxRuntimeSpecifier = `${options.jsxImportSource}/jsx-runtime`
+    const ownerId = resolveDependencyOwner(entry, options?.dependencyDeclarations)
+    const jsxImportSource = ownerId ? options?.jsxImportSourceByPlugin?.[ownerId] : undefined
+    if (path.extname(entry.absolutePath) === '.tsx' && jsxImportSource) {
+      const jsxRuntimeSpecifier = `${jsxImportSource}/jsx-runtime`
       markDependencyNeedsAllExports(usagesBySpecifier, jsxRuntimeSpecifier)
     }
-  }
 
-  for (const specifier of options?.additionalSpecifiers ?? []) {
-    markDependencyNeedsAllExports(usagesBySpecifier, specifier)
+    const compilerRuntimeSpecifier = ownerId ? options?.compilerRuntimeByPlugin?.[ownerId] : undefined
+    if (path.extname(entry.absolutePath) === '.tsx' && compilerRuntimeSpecifier) {
+      markDependencyNeedsAllExports(usagesBySpecifier, compilerRuntimeSpecifier)
+    }
   }
 
   const resolvedSpecifiers = [...usagesBySpecifier.keys()].sort((a, b) => a.localeCompare(b))
@@ -102,6 +134,50 @@ export async function collectDependencyBuildPlan(
     entries,
     imports,
     specifiers: resolvedSpecifiers,
+  }
+}
+
+export async function assertDependencyDeclarations(
+  entries: readonly ModuleEntry[],
+  rootDir: string,
+  declarations: DependencyDeclarations,
+): Promise<void> {
+  const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
+  const checkedPackages = new Set<string>()
+
+  for (const entry of entries) {
+    const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
+    const ownerId = resolveDependencyOwner(entry, declarations)
+    const ownerDependencies = getOwnerDependencies(ownerId, declarations)
+    const usages = collectBareModuleUsages(sourceText, entry.absolutePath)
+
+    if (path.extname(entry.absolutePath) === '.tsx' && ownerId && ownerId !== 'system') {
+      const jsxPackage = 'react'
+      if (!ownerDependencies[jsxPackage]) {
+        throw new Error(`插件 ${ownerId} 包含 TSX，但没有声明 JSX 运行时依赖：${jsxPackage}`)
+      }
+    }
+
+    for (const specifier of usages.keys()) {
+      const packageName = getBarePackageName(specifier)
+      if (!packageName) continue
+      const declaredVersion = ownerDependencies[packageName]
+      if (!declaredVersion) {
+        throw new Error(`${ownerId === 'system' ? '系统层' : `插件 ${ownerId}`} 使用了未声明的第三方依赖：${specifier}`)
+      }
+
+      if (checkedPackages.has(`${packageName}\0${declaredVersion}`)) continue
+      const packageJsonPath = tryResolvePackageJson(resolveFromRoot, packageName)
+      if (!packageJsonPath) throw new Error(`第三方依赖 ${packageName} 无法从项目根目录解析。`)
+      const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as { version?: unknown }
+      if (typeof packageJson.version !== 'string' || !satisfiesVersion(packageJson.version, declaredVersion)) {
+        throw new Error(
+          `${ownerId === 'system' ? '系统层' : `插件 ${ownerId}`} 声明 ${packageName}@${declaredVersion}，` +
+            `但实际安装版本为 ${String(packageJson.version ?? 'unknown')}。`,
+        )
+      }
+      checkedPackages.add(`${packageName}\0${declaredVersion}`)
+    }
   }
 }
 
@@ -313,8 +389,41 @@ function tryResolvePackageJson(resolveFromRoot: NodeJS.Require, packageName: str
   try {
     return resolveFromRoot.resolve(`${packageName}/package.json`)
   } catch {
-    return null
+    try {
+      let currentDirectory = path.dirname(resolveFromRoot.resolve(packageName))
+      while (true) {
+        const packageJsonPath = path.join(currentDirectory, 'package.json')
+        if (existsSync(packageJsonPath)) return packageJsonPath
+        const parentDirectory = path.dirname(currentDirectory)
+        if (parentDirectory === currentDirectory) return null
+        currentDirectory = parentDirectory
+      }
+    } catch {
+      return null
+    }
   }
+}
+
+function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDeclarations): string | null {
+  if (!declarations) return null
+  const pluginDirectory = /^plugins\/([^/]+)/.exec(entry.name)?.[1]
+  if (!pluginDirectory) return 'system'
+  const pluginId = declarations.pluginIdsByDirectory[pluginDirectory]
+  return pluginId ?? 'system'
+}
+
+export function getPluginDirectoryName(entry: string): string {
+  const match = /^lw:\/\/system\/plugins\/([^/]+)\//.exec(entry)
+  if (!match) throw new Error(`插件入口不是有效的系统插件地址：${entry}`)
+  return match[1]
+}
+
+function getOwnerDependencies(
+  ownerId: string | null,
+  declarations: DependencyDeclarations,
+): Readonly<Record<string, string>> {
+  if (!ownerId || ownerId === 'system') return declarations.system
+  return declarations.plugins[ownerId] ?? {}
 }
 
 function getBarePackageName(specifier: string): string | null {
@@ -329,6 +438,45 @@ function getBarePackageName(specifier: string): string | null {
 
   const [name] = specifier.split('/', 2)
   return name || null
+}
+
+function satisfiesVersion(actualVersion: string, versionRange: string): boolean {
+  const actual = parseVersion(actualVersion)
+  const range = versionRange.trim()
+  if (!actual) return false
+  if (range === '' || range === '*') return true
+  if (range.startsWith('^')) {
+    const expected = parseVersion(range.slice(1))
+    return expected !== null && compareVersions(actual, expected) >= 0 && actual.major === expected.major
+  }
+  if (range.startsWith('~')) {
+    const expected = parseVersion(range.slice(1))
+    return (
+      expected !== null &&
+      compareVersions(actual, expected) >= 0 &&
+      actual.major === expected.major &&
+      actual.minor === expected.minor
+    )
+  }
+  const expected = parseVersion(range)
+  return expected !== null && compareVersions(actual, expected) === 0
+}
+
+function parseVersion(value: string): { major: number; minor: number; patch: number } | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim())
+  if (!match) return null
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: Number(match[3]),
+  }
+}
+
+function compareVersions(
+  left: { major: number; minor: number; patch: number },
+  right: { major: number; minor: number; patch: number },
+): number {
+  return left.major - right.major || left.minor - right.minor || left.patch - right.patch
 }
 
 function inspectDependencyExportMode(

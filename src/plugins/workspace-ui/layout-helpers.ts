@@ -1,5 +1,6 @@
-import type {TFunction} from 'i18next'
-import {buildDocumentCanonicalPathMap} from 'lw://system/plugins/wiki-domain/document-model.ts'
+import type { TFunction } from 'i18next'
+import type { LiteWikiFile } from '../../kernel/runtime-types.ts'
+import { buildDocumentCanonicalPathMap } from '../wiki-domain/document-model.ts'
 import type {
   EditorState,
   LiteWikiDocument,
@@ -8,20 +9,19 @@ import type {
   LiteWikiEntityPath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity
-} from 'lw://system/plugins/wiki-domain/types.ts'
-import {getComponentContentTypeExtension, normalizeTitle} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
+  LiteWikiUserStyleEntity,
+} from '../wiki-domain/types.ts'
+import { getComponentContentTypeExtension, normalizeTitle } from '../wiki-domain/wiki-content.ts'
 import {
   createDocumentSlug,
   createUniqueDocumentPath,
   getDocumentSlug,
   type LiteWikiComponentPath,
   type LiteWikiDocumentPath,
-  type LiteWikiLocalStylePath
-} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
-import {suggestUntitledTitle} from 'lw://system/plugins/wiki-domain/wiki-storage.ts'
-import type {LiteWikiFile} from 'lw://system/runtime/lite-wiki.js'
-import {createDraftComponentPath, normalizeComponentEditorTitle} from './workspace-helpers.ts'
+  type LiteWikiLocalStylePath,
+} from '../wiki-domain/wiki-paths.ts'
+import { suggestUntitledTitle } from '../wiki-domain/wiki-storage.ts'
+import { createDraftComponentPath, normalizeComponentEditorTitle } from './workspace-helpers.ts'
 
 export {
   buildEditorState,

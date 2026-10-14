@@ -1,26 +1,47 @@
 import * as editable from '@zag-js/editable'
-import {normalizeProps, useMachine} from '@zag-js/react'
+import { normalizeProps, useMachine } from '@zag-js/react'
 import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
-import type {i18n as I18nInstance} from 'i18next'
-import {Component, FileCode2, FileText, Folder, HardDrive, Type} from 'lucide-react'
-import {openDocumentEventName, type WorkspaceUiPlatformServices} from 'lw://system/kernel/index.ts'
-import {createDocumentResourceUri} from 'lw://system/kernel/resources/resource-address.ts'
-import {isMdxPreviewErrorBoundary} from 'lw://system/plugins/preview/preview-error-boundary-registry.ts'
-import type {WikiDomainServices} from 'lw://system/plugins/wiki-domain/services.ts'
-import type {EditorState, LiteWikiEntityPath, LiteWikiUserComponentContentType, WorkspaceAppProps} from 'lw://system/plugins/wiki-domain/types.ts'
-import {countCharacters, getComponentContentTypeExtension, getContentTypeLabel, getEditorPlaceholder} from 'lw://system/plugins/wiki-domain/wiki-content.ts'
+import type { i18n as I18nInstance } from 'i18next'
+import { Component, FileCode2, FileText, Folder, HardDrive, Type } from 'lucide-react'
+import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { createRoot } from 'react-dom/client'
+import { initReactI18next, useTranslation } from 'react-i18next'
+import type { ApplicationShellContext } from '../../kernel/index.ts'
+import { type LiteWikiRuntime, openDocumentEventName, type WorkspaceUiPlatformServices } from '../../kernel/index.ts'
+import { createDocumentResourceUri } from '../../kernel/resources/resource-address.ts'
+import {
+  type PreviewProvider,
+  previewProviderContributionId,
+  previewProviderContributionType,
+} from '../preview/index.ts'
+import { isMdxPreviewErrorBoundary } from '../preview/preview-error-boundary-registry.ts'
+import type { WikiDomainServices } from '../wiki-domain/services.ts'
+import type {
+  EditorState,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentContentType,
+  WorkspaceAppProps,
+} from '../wiki-domain/types.ts'
+import {
+  countCharacters,
+  getComponentContentTypeExtension,
+  getContentTypeLabel,
+  getEditorPlaceholder,
+} from '../wiki-domain/wiki-content.ts'
 import {
   getComponentRelativePath,
   type LiteWikiComponentPath,
   type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath,
   parseComponentReference,
-  parseDocumentReference
-} from 'lw://system/plugins/wiki-domain/wiki-paths.ts'
-import LayoutSidebar from 'lw://system/plugins/workspace-ui/components/LayoutSidebar.tsx'
-import LayoutWorkspace from 'lw://system/plugins/workspace-ui/components/LayoutWorkspace.tsx'
-import type {WorkspaceUiCommands} from 'lw://system/plugins/workspace-ui/index.ts'
+  parseDocumentReference,
+} from '../wiki-domain/wiki-paths.ts'
+import LayoutSidebar from './components/LayoutSidebar.tsx'
+import LayoutWorkspace from './components/LayoutWorkspace.tsx'
+import { ensureDocumentStyles } from './document-styles.ts'
+import type { WorkspaceUiCommands } from './index.ts'
 import {
   buildEditorPreviewEntity,
   buildEditorState,
@@ -32,28 +53,33 @@ import {
   getDraftComponentPath,
   getEditorDisplayTitle,
   isEditorDirty,
-  upsertEntity
-} from 'lw://system/plugins/workspace-ui/layout-helpers.ts'
-import {buildComponentTreeData, buildDocumentTreeCollection, collectDocumentAncestorPaths, collectTreeAncestorValues} from 'lw://system/plugins/workspace-ui/layout-tree.ts'
-import type {ComponentFileTypeOption, DocumentParentOption, SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode, WorkspaceTab} from 'lw://system/plugins/workspace-ui/layout.types.ts'
-import {workspaceReducer} from 'lw://system/plugins/workspace-ui/workspace-reducer.ts'
-import {getActiveDraft, getActiveEntity, getEntityMap, getEntityPath} from 'lw://system/plugins/workspace-ui/workspace-selectors.ts'
-import {createWorkspaceState} from 'lw://system/plugins/workspace-ui/workspace-state.ts'
-import LiteWiki from 'lw://system/runtime/lite-wiki.js'
-import {StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState} from 'react'
-import {createPortal} from 'react-dom'
-import {createRoot} from 'react-dom/client'
-import {useTranslation} from 'react-i18next'
-import type {ApplicationShellContext} from '../../kernel/index.ts'
-import {type PreviewProvider, previewProviderContributionId, previewProviderContributionType} from '../preview/index.ts'
-import {ensureDocumentStyles} from './document-styles.ts'
+  upsertEntity,
+} from './layout-helpers.ts'
+import {
+  buildComponentTreeData,
+  buildDocumentTreeCollection,
+  collectDocumentAncestorPaths,
+  collectTreeAncestorValues,
+} from './layout-tree.ts'
 import classes from './layout.module.css'
+import type {
+  ComponentFileTypeOption,
+  DocumentParentOption,
+  SidebarTreeMode,
+  SidebarTreeModeOption,
+  SidebarTreeNode,
+  WorkspaceTab,
+} from './layout.types.ts'
+import { workspaceReducer } from './workspace-reducer.ts'
+import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
+import { createWorkspaceState } from './workspace-state.ts'
 
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
 type RootLayoutProps = WorkspaceAppProps & {
   previewProvider: PreviewProvider
   platform: WorkspaceUiPlatformServices
+  runtime: LiteWikiRuntime
   wikiDomain: WikiDomainServices
   workspaceUi: WorkspaceUiCommands
 }
@@ -69,10 +95,12 @@ export async function mountWorkspaceUi(context: ApplicationShellContext): Promis
   )
   if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
   const platform = context.host.get<WorkspaceUiPlatformServices>('lite-wiki.workspace-ui-platform')
+  const runtime = context.host.get<LiteWikiRuntime>('lite-wiki.runtime-api')
 
   const seeds = context.host.get<WorkspaceAppProps['seeds']>('lite-wiki.workspace-seeds')
   const i18n = context.host.get<I18nInstance>('lite-wiki.localization')
-  const components = LiteWiki.listComponents().sort((left, right) => left.path.localeCompare(right.path))
+  initReactI18next.init(i18n)
+  const components = runtime.listComponents().sort((left, right) => left.path.localeCompare(right.path))
   const container = context.container as HTMLElement
 
   const updateDocumentTitle = () => {
@@ -94,6 +122,7 @@ export async function mountWorkspaceUi(context: ApplicationShellContext): Promis
         <RootLayout
           previewProvider={previewProvider}
           platform={platform}
+          runtime={runtime}
           seeds={seeds}
           wikiDomain={wikiDomain}
           workspaceUi={workspaceUi}
@@ -111,7 +140,14 @@ export async function mountWorkspaceUi(context: ApplicationShellContext): Promis
   )
 }
 
-export default function RootLayout({ platform, previewProvider, seeds, wikiDomain, workspaceUi }: RootLayoutProps) {
+export default function RootLayout({
+  platform,
+  previewProvider,
+  runtime,
+  seeds,
+  wikiDomain,
+  workspaceUi,
+}: RootLayoutProps) {
   const { t } = useTranslation()
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
     const initialWorkspace = wikiDomain.createInitialWorkspace(seeds)
@@ -144,7 +180,7 @@ export default function RootLayout({ platform, previewProvider, seeds, wikiDomai
         documents: initialWorkspace.documents,
         userComponents: initialWorkspace.userComponents,
         userStyles: initialWorkspace.userStyles,
-        varFiles: LiteWiki.listFiles('lw://variable/'),
+        varFiles: runtime.listFiles('lw://variable/'),
       }),
       sidebarTreeMode:
         initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
@@ -164,7 +200,7 @@ export default function RootLayout({ platform, previewProvider, seeds, wikiDomai
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
-  const varFiles = LiteWiki.listFiles('lw://variable/')
+  const varFiles = runtime.listFiles('lw://variable/')
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
   }, [workspace])
@@ -359,10 +395,10 @@ export default function RootLayout({ platform, previewProvider, seeds, wikiDomai
   )
 
   useEffect(() => {
-    return LiteWiki.watchFiles(() => {
+    return runtime.watchFiles(() => {
       dispatch({ type: 'runtime/variables-changed' })
     })
-  }, [])
+  }, [runtime])
 
   useEffect(() => {
     draftOverlay.clear()
@@ -539,7 +575,7 @@ export default function RootLayout({ platform, previewProvider, seeds, wikiDomai
       nextUserStyles = result.action.userStyles
     }
 
-    const nextVarFiles = LiteWiki.listFiles('lw://variable/')
+    const nextVarFiles = runtime.listFiles('lw://variable/')
     platform.saveWorkspaceHtml({
       documents: nextDocuments,
       userComponents: nextUserComponents,
