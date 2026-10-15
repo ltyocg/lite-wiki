@@ -1,0 +1,24 @@
+{
+  "name": "@lite-wiki/document-organization",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "check": "lite-wiki-plugin check .",
+    "build": "lite-wiki-plugin build ."
+  },
+  "dependencies": {
+    "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/wiki-domain": "workspace:*",
+    "i18next": "^26.4.3"
+  },
+  "devDependencies": {
+    "@lite-wiki/plugin-cli": "workspace:*"
+  },
+  "liteWiki": {
+    "kind": "plugin"
+  }
+}

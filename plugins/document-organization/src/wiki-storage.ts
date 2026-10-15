@@ -1,32 +1,33 @@
-import type { TFunction } from 'i18next'
-import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import type {
-  InitialWorkspaceState,
-  LiteWikiDocument,
-  LiteWikiDocumentSeed,
   LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserComponentSeed,
   LiteWikiUserStyleEntity,
   LiteWikiUserStyleSeed,
-  WorkspaceSeeds,
-} from './types.ts'
+} from '@lite-wiki/wiki-domain/types.ts'
 import {
   normalizeComponentContentType,
   normalizeDocumentContentType,
   normalizeStyleContentType,
-} from './wiki-content.ts'
+} from '@lite-wiki/wiki-domain/wiki-content.ts'
 import {
-  createDocumentSlug,
   getComponentRelativePath,
-  normalizeDocumentTitle,
   parseComponentReference,
   parseLocalStyleFilePath,
-} from './wiki-paths.ts'
+} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import type { TFunction } from 'i18next'
+import { buildDocumentCanonicalPathMap } from './document-model.ts'
+import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
+import type {
+  OrganizationWorkspaceSeeds,
+  OrganizationWorkspaceState,
+  OrganizedDocument,
+  OrganizedDocumentSeed,
+} from './types.ts'
 
 const legacyRuntimeIndexDocumentTitle = '运行时索引'
 
-export function createInitialWorkspace(seeds: WorkspaceSeeds): InitialWorkspaceState {
+export function createInitialWorkspace(seeds: OrganizationWorkspaceSeeds): OrganizationWorkspaceState {
   const workspace = buildSeedWorkspace(seeds)
   const initialActiveEntityPath =
     workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
@@ -54,8 +55,8 @@ export function suggestUntitledComponentTitle(): string {
   return 'UserComponent'
 }
 
-function buildSeedWorkspace(seeds: WorkspaceSeeds): {
-  documents: LiteWikiDocument[]
+function buildSeedWorkspace(seeds: OrganizationWorkspaceSeeds): {
+  documents: OrganizedDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 } {
@@ -76,7 +77,7 @@ function buildSeedWorkspace(seeds: WorkspaceSeeds): {
 }
 
 function getInitialOpenEntityPaths(
-  documents: LiteWikiDocument[],
+  documents: OrganizedDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],
   initialActiveEntityPath: LiteWikiEntityPath | null,
@@ -93,7 +94,7 @@ function getInitialOpenEntityPaths(
   return [initialActiveEntityPath, ...recentEntityPaths.filter((path) => path !== initialActiveEntityPath)].slice(0, 2)
 }
 
-function normalizeSeedDocument(seed: LiteWikiDocumentSeed) {
+function normalizeSeedDocument(seed: OrganizedDocumentSeed) {
   return {
     ...seed,
     contentType: normalizeDocumentContentType(seed.contentType),
@@ -121,6 +122,6 @@ function normalizeSeedUserStyle(seed: LiteWikiUserStyleSeed): LiteWikiUserStyleE
   }
 }
 
-function isLegacyRuntimeIndexDocument(document: LiteWikiDocumentSeed): boolean {
+function isLegacyRuntimeIndexDocument(document: OrganizedDocumentSeed): boolean {
   return document.system === true && document.title === legacyRuntimeIndexDocumentTitle
 }

@@ -4,7 +4,7 @@ import type {
   LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/document-organization/types.ts'
 
 export type WorkspaceSidebarMode = 'documents' | 'components'
 

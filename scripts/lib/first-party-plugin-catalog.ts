@@ -1,4 +1,5 @@
 import type { ApplicationPluginDefinition } from '@lite-wiki/core'
+import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
 import previewPlugin from '@lite-wiki/preview'
 import tiddlyWikiShellPlugin from '@lite-wiki/tiddlywiki-shell'
@@ -14,6 +15,10 @@ export const firstPartyPluginReferences: readonly ApplicationPluginReference[] =
   {
     definition: wikiDomainPlugin,
     sourceUrl: new URL('../../plugins/wiki-domain/src/index.ts', import.meta.url).href,
+  },
+  {
+    definition: documentOrganizationPlugin,
+    sourceUrl: new URL('../../plugins/document-organization/src/index.ts', import.meta.url).href,
   },
   {
     definition: previewPlugin,

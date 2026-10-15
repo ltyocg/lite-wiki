@@ -1,3 +1,10 @@
+import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiEntity,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '@lite-wiki/document-organization/types.ts'
 import type { ComponentPreviewNotice } from '@lite-wiki/preview/document-module-runtime.tsx'
 import {
   formatMdxError,
@@ -6,14 +13,7 @@ import {
 } from '@lite-wiki/preview/mdx-controlled-imports.ts'
 import { MdxRenderer } from '@lite-wiki/preview/mdx-renderer.tsx'
 import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
-import type {
-  LiteWikiDocument,
-  LiteWikiEntity,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
 import { getLoadingLabel } from '@lite-wiki/wiki-domain/wiki-content.ts'
-import type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
@@ -60,7 +60,7 @@ export function DocumentRenderer({
   userComponents,
   userStyles,
 }: DocumentRendererProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/workspace-ui')
   if (entity.kind !== 'style' && entity.source.trim() === '') {
     return <p>{t('@lite-wiki/preview:emptyEntry')}</p>
   }
@@ -117,7 +117,7 @@ function ComponentRenderer({
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/workspace-ui')
   const deferredSource = useDeferredValue(entity.source)
   const componentContentType = entity.contentType
   const componentId = entity.id
@@ -245,7 +245,7 @@ function ComponentRenderer({
 }
 
 function ComponentPreviewHintCard({ notice }: { notice: Exclude<ComponentPreviewNotice, null> }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/workspace-ui')
   const title =
     notice.reason === 'invalid'
       ? t('@lite-wiki/preview:componentPreviewInvalidTitle')
@@ -264,7 +264,7 @@ function ComponentPreviewHintCard({ notice }: { notice: Exclude<ComponentPreview
 }
 
 function MdxErrorCard({ error }: { error: MdxErrorDetails }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/workspace-ui')
   const meta = [
     error.line
       ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`

@@ -1,16 +1,17 @@
+import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 import { renameDocumentReferencesInWorkspace } from './document-rename.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
+import type { OrganizedDocument } from './types.ts'
 
 export type DocumentWorkspaceMutationResult = {
-  documents: LiteWikiDocument[]
+  documents: OrganizedDocument[]
   pathChanges: Map<string, string>
   userComponents: LiteWikiUserComponentEntity[]
 }
 
 export function commitDocumentWorkspaceMutation(options: {
-  nextDocuments: LiteWikiDocument[]
-  previousDocuments: LiteWikiDocument[]
+  nextDocuments: OrganizedDocument[]
+  previousDocuments: OrganizedDocument[]
   updatedAt: string
   userComponents: LiteWikiUserComponentEntity[]
 }): DocumentWorkspaceMutationResult {
@@ -42,7 +43,7 @@ export function commitDocumentWorkspaceMutation(options: {
   }
 }
 
-export function deleteDocumentFromWorkspace(documents: LiteWikiDocument[], documentId: string): LiteWikiDocument[] {
+export function deleteDocumentFromWorkspace(documents: OrganizedDocument[], documentId: string): OrganizedDocument[] {
   const targetDocument = documents.find((document) => document.id === documentId)
   if (!targetDocument) {
     throw new Error(`未找到要删除的文档：${documentId}`)

@@ -70,10 +70,8 @@ export type DraftPersistenceAdapter = {
 }
 
 export type WorkspaceHtmlSaveOptions = {
-  documents: readonly unknown[]
+  entries: readonly ApplicationResourceEntry[]
   title: string
-  userComponents: readonly unknown[]
-  userStyles: readonly unknown[]
 }
 
 export type WorkspaceUiPlatformServices = {

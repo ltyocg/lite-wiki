@@ -1,9 +1,9 @@
+import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import type {
   LiteWikiDocument,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
-import type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+} from '@lite-wiki/document-organization/types.ts'
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
@@ -45,7 +45,7 @@ export function MdxRenderer({
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/preview')
   const deferredSource = useDeferredValue(source)
   const [state, setState] = useState<MdxRendererState>({
     status: 'idle',
@@ -159,7 +159,7 @@ export function MdxRenderer({
 }
 
 function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleOverride?: string }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/preview')
   const meta = [
     error.line
       ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`

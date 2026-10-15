@@ -17,7 +17,9 @@
 ## 项目结构
 
 - `packages/core/` 是剩余的核心包，放 Kernel 契约、平台实现和应用入口：`packages/core/src/kernel/` 放插件生命周期、Capability、Event、Contribution、Resource Store、Locale Registry 和 Application Manifest 类型；`packages/core/src/platform/` 放浏览器启动、Persistence、i18n 和 Resource Store 实现。
-- `plugins/wiki-domain/` 是文档领域插件，放文档模型、组件、样式和内容种子。
+- `plugins/wiki-domain/` 是内容领域插件，放文档、组件、样式实体、内容类型和通用内容工具；默认示例内容不属于插件。
+- `plugins/document-organization/` 是文档组织插件，当前提供树状路径、父子关系、文档链接解析、文档变更和工作区组织服务。
+- `content/` 放当前应用随附的文档、示例组件和样式种子，由 `scripts/lib/application-content.ts` 在构建时转换为 `lw://state` 和 `lw://home` 资源。
 - `plugins/preview/` 是预览插件，放 MDX/TSX/CSS Module 编译和运行时。
 - `plugins/workspace-ui/` 是 Workspace UI 插件，放 React Shell、Workspace 状态和编辑交互。
 - `plugins/minimal-shell/` 和 `plugins/tiddlywiki-shell/` 是独立的 Application Shell 插件。
@@ -31,6 +33,7 @@
 - 第一方和外部插件使用同一套公开 Plugin API 和 capability 模型；
 - `packages/core/src/kernel/` 不得依赖 `packages/core/src/platform/`、React 或 Node；
 - `plugins/wiki-domain/` 不得反向依赖 Platform、Preview、Workspace UI 或 `scripts/`；
+- `plugins/document-organization/` 只能依赖 Core 和 Wiki Domain，不得依赖 Preview、Workspace UI 或 `scripts/`；
 - `plugins/preview/` 不得依赖 Persistence、Workspace UI 或 `scripts/`；
 - `plugins/workspace-ui/` 通过 Application Host capability 使用 Runtime、Resource Store 和 Persistence；
 - Application Manifest 由 `scripts/lib/first-party-plugin-catalog.ts` 聚合各插件包的默认插件模块生成；插件包自身只维护插件定义，不在构建脚本中重复维护插件身份。

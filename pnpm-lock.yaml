@@ -66,6 +66,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:packages/core
+      '@lite-wiki/document-organization':
+        specifier: workspace:*
+        version: link:plugins/document-organization
       '@lite-wiki/minimal-shell':
         specifier: workspace:*
         version: link:plugins/minimal-shell
@@ -145,6 +148,22 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  plugins/document-organization:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lite-wiki/wiki-domain':
+        specifier: workspace:*
+        version: link:../wiki-domain
+      i18next:
+        specifier: ^26.4.3
+        version: 26.4.3(typescript@6.0.3)
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../packages/plugin-cli
+
   plugins/minimal-shell:
     dependencies:
       '@lite-wiki/core':
@@ -160,6 +179,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lite-wiki/document-organization':
+        specifier: workspace:*
+        version: link:../document-organization
       '@lite-wiki/wiki-domain':
         specifier: workspace:*
         version: link:../wiki-domain
@@ -191,6 +213,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lite-wiki/document-organization':
+        specifier: workspace:*
+        version: link:../document-organization
       '@lite-wiki/wiki-domain':
         specifier: workspace:*
         version: link:../wiki-domain
@@ -207,9 +232,6 @@ importers:
       i18next:
         specifier: ^26.4.3
         version: 26.4.3(typescript@6.0.3)
-      react:
-        specifier: ^19.3.0
-        version: 19.3.0
     devDependencies:
       '@lite-wiki/plugin-cli':
         specifier: workspace:*
@@ -220,6 +242,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lite-wiki/document-organization':
+        specifier: workspace:*
+        version: link:../document-organization
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:../preview

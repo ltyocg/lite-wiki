@@ -1,10 +1,10 @@
-import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/component-template.ts'
-import { buildDocumentCanonicalPathMap } from '@lite-wiki/wiki-domain/document-model.ts'
+import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
 import {
   commitDocumentWorkspaceMutation,
   deleteDocumentFromWorkspace,
-} from '@lite-wiki/wiki-domain/document-workspace.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/document-organization/document-workspace.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity } from '@lite-wiki/document-organization/types.ts'
+import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/component-template.ts'
 import { workspaceReducer } from '@lite-wiki/workspace-ui/workspace-reducer.ts'
 import { createWorkspaceState } from '@lite-wiki/workspace-ui/workspace-state.ts'
 import assert from 'node:assert/strict'

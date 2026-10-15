@@ -1,15 +1,16 @@
 import { createHomeResourceUri, parseResourceUri } from '@lite-wiki/core'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
+import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
+import type { OrganizedDocument } from './types.ts'
 
 const documentResourcePrefix = 'lw://home/'
 
 export function renameDocumentReferencesInWorkspace(options: {
-  documents: LiteWikiDocument[]
-  previousDocuments: LiteWikiDocument[]
+  documents: OrganizedDocument[]
+  previousDocuments: OrganizedDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   updatedAt: string
 }): {
-  documents: LiteWikiDocument[]
+  documents: OrganizedDocument[]
   userComponents: LiteWikiUserComponentEntity[]
 } {
   const nextPathById = new Map(options.documents.map((document) => [document.id, document.canonicalPath] as const))

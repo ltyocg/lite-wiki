@@ -6,17 +6,17 @@ import {
   rewriteComponentImportSpecifier,
   rewriteLocalStyleImportSpecifier,
   rewriteModuleSpecifiers,
-} from './component-imports.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
-import type { LiteWikiComponentPath } from './wiki-paths.ts'
+} from '@lite-wiki/wiki-domain/component-imports.ts'
+import type { LiteWikiComponentPath, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
+import type { OrganizedDocument } from './types.ts'
 
 export function renameComponentReferencesInWorkspace(options: {
-  documents: LiteWikiDocument[]
+  documents: OrganizedDocument[]
   newPath: LiteWikiComponentPath
   oldPath: LiteWikiComponentPath
   userComponents: LiteWikiUserComponentEntity[]
 }): {
-  documents: LiteWikiDocument[]
+  documents: OrganizedDocument[]
   userComponents: LiteWikiUserComponentEntity[]
 } {
   if (options.oldPath === options.newPath) {

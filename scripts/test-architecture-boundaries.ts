@@ -43,12 +43,13 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
-    forbiddenTargets: [
-      'packages/core/src/platform/',
-      'plugins/preview/src/',
-      'plugins/workspace-ui/src/',
-      'scripts/',
-    ],
+    forbiddenTargets: ['packages/core/src/platform/', 'plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/'],
+  },
+  {
+    name: 'Core Platform 不得依赖任何插件',
+    sourcePrefixes: ['packages/core/src/platform/'],
+    forbiddenExternal: (specifier) => specifier.startsWith('@lite-wiki/') && specifier !== '@lite-wiki/core',
+    forbiddenTargets: ['plugins/'],
   },
   {
     name: 'Workspace UI 插件不得依赖未登记的平台实现',

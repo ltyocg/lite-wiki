@@ -22,6 +22,10 @@ export function toSourcePath(relativePath: string): string {
 export function createPluginSourcePathMapper(
   pluginDefinitions: readonly BuildPluginDefinition[],
   options?: {
+    entryMappings?: readonly {
+      sourcePath: string
+      targetPath: string
+    }[]
     systemMappings?: readonly {
       outputDirectory: string
       sourceDirectory: string
@@ -34,9 +38,18 @@ export function createPluginSourcePathMapper(
       sourceDirectory: normalizePath(plugin.sourceDirectory).replace(/\/+$/, ''),
     }))
     .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
+  const entryMappings = (options?.entryMappings ?? []).map((mapping) => ({
+    sourcePath: normalizePath(mapping.sourcePath).replace(/\.tsx?$/, '.js'),
+    targetPath: mapping.targetPath,
+  }))
 
   return (relativePath) => {
     const normalizedPath = normalizePath(relativePath)
+    const normalizedOutputPath = normalizedPath.replace(/\.tsx?$/, '.js')
+    const entryMapping = entryMappings.find(
+      ({ sourcePath }) => sourcePath === normalizedPath || sourcePath === normalizedOutputPath,
+    )
+    if (entryMapping) return entryMapping.targetPath
     const mapping = mappings.find(
       ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`),
     )

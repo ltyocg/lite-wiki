@@ -97,7 +97,7 @@ lw://home/系统首页/写作说明
 - `packages/core/src/kernel/resources/resource-types.ts`：统一资源记录、内容、属性和 Store 契约；
 - `packages/core/src/kernel/resources/resource-resolver.ts`：资源引用和相对路径解析；
 - `packages/core/src/platform/resources/resource-store.ts`：内存、草稿和组合 Store 实现；
-- `packages/core/src/platform/persistence/local-store.ts`：HTML 应用资源的读取和恢复；Workspace seeds 由 `plugins/wiki-domain/src/local-store.ts` 解析。
+- `packages/core/src/platform/persistence/local-store.ts`：HTML 应用资源的读取和恢复；Workspace seeds 由 `plugins/document-organization/src/local-store.ts` 解析。
 
 ## 4. 业务层如何解释统一资源
 

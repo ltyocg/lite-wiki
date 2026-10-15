@@ -1,4 +1,5 @@
 import { parseResourceUri, type ResourceStore } from '@lite-wiki/core'
+import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import {
   collectModuleSpecifiers,
   resolveComponentDependencyPath,
@@ -10,7 +11,7 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
 } from '@lite-wiki/wiki-domain/types.ts'
-import type { LiteWikiComponentPath, LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import type { LiteWikiComponentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import type { ReactNode } from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'

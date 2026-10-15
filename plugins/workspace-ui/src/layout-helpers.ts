@@ -1,25 +1,25 @@
 import type { ApplicationResourceEntry } from '@lite-wiki/core'
-import { buildDocumentCanonicalPathMap } from '@lite-wiki/wiki-domain/document-model.ts'
-import type {
-  EditorState,
-  LiteWikiDocument,
-  LiteWikiDocumentContentType,
-  LiteWikiEntity,
-  LiteWikiEntityPath,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
-import { getComponentContentTypeExtension, normalizeTitle } from '@lite-wiki/wiki-domain/wiki-content.ts'
+import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
 import {
   createDocumentSlug,
   createUniqueDocumentPath,
   getDocumentSlug,
-  type LiteWikiComponentPath,
-  type LiteWikiDocumentPath,
-  type LiteWikiLocalStylePath,
-} from '@lite-wiki/wiki-domain/wiki-paths.ts'
-import { suggestUntitledTitle } from '@lite-wiki/wiki-domain/wiki-storage.ts'
+} from '@lite-wiki/document-organization/document-paths.ts'
+import type {
+  EditorState,
+  LiteWikiComponentPath,
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiDocumentPath,
+  LiteWikiEntity,
+  LiteWikiEntityPath,
+  LiteWikiLocalStylePath,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '@lite-wiki/document-organization/types.ts'
+import { suggestUntitledTitle } from '@lite-wiki/document-organization/wiki-storage.ts'
+import { getComponentContentTypeExtension, normalizeTitle } from '@lite-wiki/wiki-domain/wiki-content.ts'
 import type { TFunction } from 'i18next'
 import { createDraftComponentPath, normalizeComponentEditorTitle } from './workspace-helpers.ts'
 

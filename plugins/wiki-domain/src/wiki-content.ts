@@ -1,6 +1,5 @@
 import type { TFunction } from 'i18next'
 import type {
-  EditorState,
   LiteWikiDocument,
   LiteWikiDocumentContentType,
   LiteWikiEntity,
@@ -51,7 +50,7 @@ export function normalizeStyleContentType(value: unknown): LiteWikiUserStyleCont
     : DEFAULT_STYLE_CONTENT_TYPE
 }
 
-export function getContentTypeOptions(editorState: Pick<EditorState, 'kind'>) {
+export function getContentTypeOptions(editorState: Pick<LiteWikiEntity, 'kind'>) {
   if (editorState.kind === 'component') return COMPONENT_CONTENT_TYPE_OPTIONS
   if (editorState.kind === 'style') return STYLE_CONTENT_TYPE_OPTIONS
   return DOCUMENT_CONTENT_TYPE_OPTIONS

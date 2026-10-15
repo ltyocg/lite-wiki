@@ -1,30 +1,10 @@
-import type {
-  LiteWikiDocument,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
-import type { ResourceStore } from '../../kernel/resources/resource-types.ts'
+import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
 import { HtmlApplicationResourcesAdapter } from './resource-adapters.ts'
 
-export function saveLiteWikiHtml(
-  options: {
-    documents: LiteWikiDocument[]
-    userComponents: LiteWikiUserComponentEntity[]
-    userStyles: LiteWikiUserStyleEntity[]
-    title?: string
-  },
-  resourceStore: ResourceStore,
-) {
+export function saveLiteWikiHtml(options: { entries: readonly ApplicationResourceEntry[]; title?: string }) {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const adapter = new HtmlApplicationResourcesAdapter()
-  const componentEntries = adapter.createManagedEntries({
-    documents: options.documents,
-    title,
-    userComponents: options.userComponents,
-    userStyles: options.userStyles,
-    varFiles: listVariableResources(resourceStore),
-  })
-  const serializedHtml = adapter.createHtmlDocument(componentEntries, title)
+  const serializedHtml = adapter.createHtmlDocument(options.entries, title)
   const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))
   const anchor = document.createElement('a')
 
@@ -34,22 +14,6 @@ export function saveLiteWikiHtml(
   anchor.click()
   document.body.removeChild(anchor)
   URL.revokeObjectURL(downloadUrl)
-}
-
-function listVariableResources(resourceStore: ResourceStore) {
-  return resourceStore.list({ prefix: 'lw://home/' }).flatMap((metadata) => {
-    if (metadata.attributes.resourceType !== 'variable') return []
-    const content = resourceStore.read(metadata.address)
-    if (!content || content.kind !== 'text') return []
-    return [
-      {
-        attributes: metadata.attributes,
-        path: metadata.address.canonicalUri,
-        text: content.text,
-        type: content.mimeType,
-      },
-    ]
-  })
 }
 
 function sanitizeDownloadName(title: string): string {

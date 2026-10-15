@@ -10,18 +10,24 @@ import {
   workspaceUiPlatformCapabilityId,
   type WorkspaceUiPlatformServices,
 } from '@lite-wiki/core'
-import { previewProviderContributionId, previewProviderContributionType } from '@lite-wiki/preview'
-import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
-import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
-import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
-import { readWorkspaceSeeds } from '@lite-wiki/wiki-domain/local-store.ts'
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
+import {
+  documentOrganizationServicesContributionId,
+  documentOrganizationServicesContributionType,
+} from '@lite-wiki/document-organization'
+import { type LiteWikiDocumentPath, parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
+import { replaceWorkspaceResourceEntries } from '@lite-wiki/document-organization/local-store.ts'
+import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
 import type {
   EditorState,
   LiteWikiEntityPath,
   LiteWikiUserComponentContentType,
   WorkspaceAppProps,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/document-organization/types.ts'
+import { previewProviderContributionId, previewProviderContributionType } from '@lite-wiki/preview'
+import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
+import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
+import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
+import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
 import {
   countCharacters,
   getComponentContentTypeExtension,
@@ -31,10 +37,8 @@ import {
 import {
   getComponentRelativePath,
   type LiteWikiComponentPath,
-  type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath,
   parseComponentReference,
-  parseDocumentReference,
 } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import * as editable from '@zag-js/editable'
 import { normalizeProps, useMachine } from '@zag-js/react'
@@ -82,6 +86,7 @@ import type {
   SidebarTreeNode,
   WorkspaceTab,
 } from './layout.types.ts'
+import type { WorkspaceDomainServices } from './workspace-commands.ts'
 import { workspaceReducer } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
 import { createWorkspaceState } from './workspace-state.ts'
@@ -89,17 +94,24 @@ import { createWorkspaceState } from './workspace-state.ts'
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
 type RootLayoutProps = WorkspaceAppProps & {
+  applicationResources: readonly ApplicationResourceEntry[]
   host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
   platform: WorkspaceUiPlatformServices
   resourceStore: ResourceStore
-  wikiDomain: WikiDomainServices
+  domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
 }
 
 export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
   const wikiDomain = context.host.contributions.get<WikiDomainServices>('wiki-domain.services', 'default')
   if (!wikiDomain) throw new Error('未找到 Wiki Domain 插件服务。')
+  const documentOrganization = context.host.contributions.get<DocumentOrganizationServices>(
+    documentOrganizationServicesContributionType,
+    documentOrganizationServicesContributionId,
+  )
+  if (!documentOrganization) throw new Error('未找到 Document Organization 插件服务。')
+  const domain: WorkspaceDomainServices = { ...wikiDomain, ...documentOrganization }
   const workspaceUi = context.host.contributions.get<WorkspaceUiActions>(
     workspaceUiActionsContributionType,
     workspaceUiActionsContributionId,
@@ -113,16 +125,15 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   const platform = context.host.get<WorkspaceUiPlatformServices>(workspaceUiPlatformCapabilityId)
   const resourceStore = context.host.get<ResourceStore>(resourceStoreCapabilityId)
 
-  const seeds = readWorkspaceSeeds(
-    context.host.get<readonly ApplicationResourceEntry[]>(applicationResourcesCapabilityId),
-  )
+  const applicationResources = context.host.get<readonly ApplicationResourceEntry[]>(applicationResourcesCapabilityId)
+  const seeds = documentOrganization.readWorkspaceSeeds(applicationResources)
   const i18n = context.host.get<I18nInstance>(localizationCapabilityId)
   initReactI18next.init(i18n)
   const components = listTextResources(resourceStore, { host: 'system' })
   const container = context.container as HTMLElement
 
   const updateDocumentTitle = () => {
-    document.title = i18n.t('appTitle')
+    document.title = i18n.t('appTitle', { ns: '@lite-wiki/workspace-ui' })
   }
 
   updateDocumentTitle()
@@ -138,12 +149,13 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
     <StrictMode>
       {createPortal(
         <RootLayout
+          applicationResources={applicationResources}
           host={context.host}
           previewProvider={previewProvider}
           platform={platform}
           resourceStore={resourceStore}
           seeds={seeds}
-          wikiDomain={wikiDomain}
+           domain={domain}
           workspaceUi={workspaceUi}
         />,
         container,
@@ -153,6 +165,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
 
   console.info(
     i18n.t('runtimeIndexSummary', {
+      ns: '@lite-wiki/workspace-ui',
       count: components.length,
       defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
     }),
@@ -160,17 +173,18 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
 }
 
 function RootLayout({
+  applicationResources,
   host,
   platform,
   previewProvider,
   resourceStore,
   seeds,
-  wikiDomain,
+  domain,
   workspaceUi,
 }: RootLayoutProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation('@lite-wiki/workspace-ui')
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
-    const initialWorkspace = wikiDomain.createInitialWorkspace(seeds)
+    const initialWorkspace = domain.createInitialWorkspace(seeds)
     const initialEntity =
       findEntityByPath(
         initialWorkspace.activeEntityPath,
@@ -185,7 +199,7 @@ function RootLayout({
     const initialEditorState = initialEntity
       ? buildEditorState(initialEntity)
       : createNewEditorState({
-          id: wikiDomain.createDocumentId(),
+          id: domain.createDocumentId(),
           kind: 'document',
           t,
         })
@@ -276,7 +290,7 @@ function RootLayout({
   const documentParentOptions = useMemo<DocumentParentOption[]>(() => {
     if (editorState.kind !== 'document') return []
 
-    const descendantIds = wikiDomain.getDocumentDescendantIds(documents, editorState.id)
+    const descendantIds = domain.getDocumentDescendantIds(documents, editorState.id)
     return [
       { id: null, label: t('documentRootLabel') },
       ...documents
@@ -284,7 +298,7 @@ function RootLayout({
         .toSorted((left, right) => left.canonicalPath.localeCompare(right.canonicalPath))
         .map((document) => ({ id: document.id, label: document.canonicalPath })),
     ]
-  }, [documents, editorState.id, editorState.kind, t, wikiDomain])
+  }, [documents, editorState.id, editorState.kind, t, domain])
   const sidebarComponentTreePaths = useMemo<Set<LiteWikiComponentPath | LiteWikiLocalStylePath>>(
     () => new Set([...sidebarUserComponents, ...sidebarUserStyles].map((entity) => entity.path)),
     [sidebarUserComponents, sidebarUserStyles],
@@ -501,7 +515,7 @@ function RootLayout({
     t,
     userComponents,
     userStyles,
-    wikiDomain,
+    domain,
     workspaceUi,
     workspace,
   ])
@@ -609,9 +623,12 @@ function RootLayout({
       (file) => file.attributes?.resourceType === 'variable',
     )
     platform.saveWorkspaceHtml({
-      documents: nextDocuments,
-      userComponents: nextUserComponents,
-      userStyles: nextUserStyles,
+      entries: replaceWorkspaceResourceEntries(applicationResources, {
+        documents: nextDocuments,
+        userComponents: nextUserComponents,
+        userStyles: nextUserStyles,
+        varFiles: nextVarFiles,
+      }),
       title: document.title,
     })
     dispatch({

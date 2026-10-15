@@ -2,9 +2,11 @@ import {
   type ApplicationPluginDefinition,
   applicationResourcesSchemaVersion,
   modulePackSchemaVersion,
+  systemMainPath,
 } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { loadApplicationContent } from './application-content.ts'
 import { applicationManifestPath, createApplicationManifest } from './application-manifest.ts'
 import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
 import { assertNoDuplicateVirtualPaths } from './checks.ts'
@@ -17,7 +19,6 @@ import {
 } from './dependencies.ts'
 import { type ApplicationPluginReference, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
 import { buildHtml } from './html.ts'
-import { loadLocalComponents } from './local-store.ts'
 import { createPluginSourcePathMapper, normalizePath, toBootPath, toDependencyPath } from './paths.ts'
 import { assertPerformanceBudget, checkPerformanceBudget, defaultPerformanceBudget } from './performance-budget.ts'
 import { resolveBuildPluginDefinitions } from './plugin-build-definition.ts'
@@ -61,6 +62,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
   const coreSourceDir = path.join(rootDir, 'packages', 'core', 'src')
   const buildPluginDefinitions = resolveBuildPluginDefinitions(pluginReferences, rootDir)
   const sourcePathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
+    entryMappings: [{ sourcePath: `${coreSourceDirectory}/main.ts`, targetPath: systemMainPath }],
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: 'core/src' }],
   })
   const runBuild = async (): Promise<LiteWikiBuildResult> => {
@@ -83,11 +85,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, outputFileName)
     const reportFile = path.join(distDir, createBuildReportFileName(outputFileName))
-    const wikiDomainDefinition = buildPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-domain')
-    const appIgnoredRelativeDirectories = new Set([
-      `${coreSourceDirectory}/platform/browser`,
-      ...(wikiDomainDefinition ? [`${wikiDomainDefinition.sourceDirectory}/content`] : []),
-    ])
+    const appIgnoredRelativeDirectories = new Set([`${coreSourceDirectory}/platform/browser`])
     const selectedPluginSourceDirectories = new Set(
       buildPluginDefinitions.map((plugin) => normalizePath(plugin.sourceDirectory)),
     )
@@ -211,7 +209,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
         resourceTypes,
         { minify: true, pathMapper: sourcePathMapper },
       ),
-      includesWikiDomain ? loadLocalComponents(rootDir) : Promise.resolve([]),
+      includesWikiDomain ? loadApplicationContent(rootDir) : Promise.resolve([]),
     ])
     const applicationResourceEntries = mergeResourcesByPath([
       ...toResourceEntries(moduleArtifacts),

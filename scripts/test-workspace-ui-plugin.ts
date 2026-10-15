@@ -1,4 +1,5 @@
 import { type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
+import documentOrganizationPlugin from '@lite-wiki/document-organization/index.ts'
 import wikiDomainPlugin from '@lite-wiki/wiki-domain/index.ts'
 import workspaceUiPlugin, {
   type WorkspaceUiActions,
@@ -10,6 +11,7 @@ import assert from 'node:assert/strict'
 const host = new PluginHost({})
 host.register(workspaceUiPlugin)
 host.register(wikiDomainPlugin)
+host.register(documentOrganizationPlugin)
 const previewPlugin: LiteWikiPlugin = {
   id: '@lite-wiki/preview',
   version: '1.0.0',

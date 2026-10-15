@@ -1,8 +1,9 @@
 import { resolveResourceReference } from '@lite-wiki/core'
-import type { LiteWikiDocument } from './types.ts'
-import { createDocumentPath, type LiteWikiDocumentPath } from './wiki-paths.ts'
+import type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import { createDocumentPath } from './document-paths.ts'
+import type { OrganizedDocument } from './types.ts'
 
-type DocumentPathNode = Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
+type DocumentPathNode = Pick<OrganizedDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 
 export function createAbsoluteDocumentReferencePath(
   path: LiteWikiDocumentPath,

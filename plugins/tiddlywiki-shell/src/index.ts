@@ -8,7 +8,7 @@ const tiddlyWikiShellPlugin = {
     },
   ],
   id: '@lite-wiki/tiddlywiki-shell',
-  requires: ['@lite-wiki/wiki-domain'],
+  requires: ['@lite-wiki/document-organization'],
   shell: true,
   version: '1.0.0',
   register() {},

@@ -15,6 +15,7 @@ const previewPlugin = {
     },
   ],
   id: previewPluginId,
+  requires: ['@lite-wiki/document-organization'],
   shell: false,
   version: '1.0.0',
   async register(context) {

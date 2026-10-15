@@ -1,15 +1,9 @@
-import type {
-  LiteWikiDocument,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
 import { applicationResourcesStoreName } from '../../kernel/index.ts'
 import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
 import { createTextResourceRecord, type ResourceRecord, type ResourceSnapshot } from '../resources/resource-store.ts'
 import {
   type ApplicationResourceEntry,
   readApplicationResourceEntries,
-  replaceManagedApplicationResourceEntries,
   serializeApplicationResources,
 } from './local-store.ts'
 
@@ -24,14 +18,6 @@ export type DraftPersistenceAdapter = {
   save(snapshot: ResourceSnapshot): Promise<void>
 }
 
-export type HtmlApplicationResourcesExportOptions = {
-  documents: LiteWikiDocument[]
-  title: string
-  userComponents: LiteWikiUserComponentEntity[]
-  userStyles: LiteWikiUserStyleEntity[]
-  varFiles: ApplicationResourceEntry[]
-}
-
 export class HtmlApplicationResourcesAdapter {
   load(): ResourceSnapshot {
     return {
@@ -40,16 +26,7 @@ export class HtmlApplicationResourcesAdapter {
     }
   }
 
-  createManagedEntries(options: HtmlApplicationResourcesExportOptions): ApplicationResourceEntry[] {
-    return replaceManagedApplicationResourceEntries(readApplicationResourceEntries(), {
-      documents: options.documents,
-      userComponents: options.userComponents,
-      userStyles: options.userStyles,
-      varFiles: options.varFiles,
-    })
-  }
-
-  createHtmlDocument(entries: ApplicationResourceEntry[], title: string): string {
+  createHtmlDocument(entries: readonly ApplicationResourceEntry[], title: string): string {
     const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
     pruneRuntimeNodes(nextDocumentElement)
 

@@ -1,20 +1,10 @@
-import { createDocumentPath, createDocumentSlug } from './wiki-paths.ts'
+import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
+import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
 
 export type DocumentPathNode = {
   id: string
   parentId: string | null
   slug: string
-}
-
-export function createDocumentId(): string {
-  const uuid = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-  return `doc_${uuid.replaceAll('-', '')}`
-}
-
-export function assertDocumentId(value: unknown, context = '文档'): asserts value is string {
-  if (typeof value !== 'string' || !/^doc_[A-Za-z0-9-]+$/.test(value)) {
-    throw new Error(`${context} id 无效：${String(value)}`)
-  }
 }
 
 export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNode[]): Map<string, string> {

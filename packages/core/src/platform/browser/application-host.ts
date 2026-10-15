@@ -1,8 +1,3 @@
-import type {
-  LiteWikiDocument,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
 import {
   type ApplicationManifest,
   applicationManifestPath,
@@ -44,7 +39,7 @@ export async function startApplication(container: unknown = document.body): Prom
   const manifest = JSON.parse(manifestText) as ApplicationManifest
   if (manifest.schemaVersion !== 1) throw new Error(`不支持的应用 Manifest 版本：${manifest.schemaVersion}`)
 
-  const workspaceUiPlatform = createWorkspaceUiPlatform(resourceStore)
+  const workspaceUiPlatform = createWorkspaceUiPlatform()
   const host = new PluginHost({
     capabilities: {
       [localizationCapabilityId]: i18n,
@@ -71,22 +66,14 @@ export async function startApplication(container: unknown = document.body): Prom
   return { host, manifest }
 }
 
-function createWorkspaceUiPlatform(resourceStore: ResourceStore): WorkspaceUiPlatformServices {
+function createWorkspaceUiPlatform(): WorkspaceUiPlatformServices {
   return {
     createDraftOverlay() {
       return new DraftOverlayResourceStore()
     },
     createDraftPersistenceAdapter,
     saveWorkspaceHtml(options) {
-      saveLiteWikiHtml(
-        {
-          documents: options.documents as LiteWikiDocument[],
-          title: options.title,
-          userComponents: options.userComponents as LiteWikiUserComponentEntity[],
-          userStyles: options.userStyles as LiteWikiUserStyleEntity[],
-        },
-        resourceStore,
-      )
+      saveLiteWikiHtml(options)
     },
   }
 }

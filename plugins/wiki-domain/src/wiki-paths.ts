@@ -6,37 +6,8 @@ export type LiteWikiLocalStylePath = `lw://home/${string}.module.css`
 
 const localComponentPrefix = 'lw://home/'
 const localStyleSuffix = '.module.css'
-const invalidDocumentPrefixPattern = /^[$@]/
-const invalidDocumentCharacterPattern = /[#?\\\r\n]/
 const invalidComponentSegmentPattern = /(^\/|\/$|\/\/|(?:^|\/)\.\.?(?:\/|$))/
 const invalidFileCharacterPattern = /[\\:*?"<>|]/
-
-export function createDocumentPath(name: string): LiteWikiDocumentPath {
-  const normalizedName = normalizeDocumentName(name)
-  assertValidDocumentName(normalizedName)
-  return normalizedName
-}
-
-export function createDocumentSlug(name: string): string {
-  const normalizedName = normalizeDocumentName(name)
-  assertValidDocumentName(normalizedName)
-  if (normalizedName.includes('/')) {
-    throw new Error(`文档 slug 不能包含路径分隔符：${normalizedName}`)
-  }
-  return normalizedName
-}
-
-export function normalizeDocumentTitle(title: string): string {
-  const normalizedTitle = title.trim()
-  if (normalizedTitle === '') {
-    throw new Error('文档标题不能为空。')
-  }
-  return normalizedTitle
-}
-
-export function getDocumentSlug(path: LiteWikiDocumentPath): string {
-  return path.split('/').at(-1) ?? path
-}
 
 export function createComponentPath(relativePath: string): LiteWikiComponentPath {
   const normalizedPath = normalizeComponentRelativePath(relativePath)
@@ -67,7 +38,7 @@ export function parseLocalStyleFilePath(value: string): {
   path: LiteWikiLocalStylePath
   relativePath: string
 } | null {
-  if (!value.startsWith('lw://home/')) return null
+  if (!value.startsWith(localComponentPrefix)) return null
   return parseStyleReference(value)
 }
 
@@ -106,38 +77,8 @@ export function parseStyleReference(value: string): {
   }
 }
 
-export function parseDocumentReference(value: string): {
-  fragment: string | null
-  path: LiteWikiDocumentPath
-} | null {
-  const [pathValue, fragment] = value.split('#', 2)
-  if (!pathValue || (pathValue.startsWith('lw://') && parseResourceUri(pathValue)?.host !== 'home'))
-    return null
-
-  const resourcePath = parseResourceUri(pathValue)
-  try {
-    return {
-      fragment: fragment ? decodeFragment(fragment) : null,
-      path: createDocumentPath(resourcePath?.path ?? pathValue),
-    }
-  } catch {
-    return null
-  }
-}
-
-export function createUniqueDocumentPath(
-  knownPaths: Iterable<LiteWikiDocumentPath>,
-  preferredName: string,
-): LiteWikiDocumentPath {
-  const existingPaths = new Set(knownPaths)
-  const baseName = sanitizeDocumentName(preferredName) || '未命名条目'
-  let candidate = baseName
-  let index = 2
-  while (existingPaths.has(candidate)) {
-    candidate = `${baseName} ${index}`
-    index += 1
-  }
-  return createDocumentPath(candidate)
+export function getComponentFileName(path: LiteWikiComponentPath): string {
+  return getComponentRelativePath(path).split('/').at(-1) ?? 'Component.tsx'
 }
 
 export function createUniqueComponentPath(
@@ -156,28 +97,10 @@ export function createUniqueComponentPath(
   return createComponentPath(candidate)
 }
 
-export function getComponentFileName(path: LiteWikiComponentPath): string {
-  return getComponentRelativePath(path).split('/').at(-1) ?? 'Component.tsx'
-}
-
 export function getComponentRelativePath(path: LiteWikiComponentPath): string {
   const relativePath = getResourcePath(path, 'home')
   if (!relativePath) throw new Error(`无效的组件资源地址：${path}`)
   return relativePath
-}
-
-function normalizeDocumentName(value: string): string {
-  return value.trim()
-}
-
-function sanitizeDocumentName(value: string): string {
-  return value.trim().replace(/\s+/g, ' ')
-}
-
-function assertValidDocumentName(value: string) {
-  if (value === '') throw new Error('文档名称不能为空。')
-  if (invalidDocumentPrefixPattern.test(value)) throw new Error(`文档名称不能以 $ 或 @ 开头：${value}`)
-  if (invalidDocumentCharacterPattern.test(value)) throw new Error(`文档名称不能包含 # 或换行：${value}`)
 }
 
 function normalizeComponentRelativePath(value: string): string {
@@ -207,12 +130,4 @@ function sanitizeComponentFileStem(value: string): string {
   const asciiWords = words.map((word) => word.replace(/[^A-Za-z0-9]/g, '')).filter((word) => word !== '')
   if (asciiWords.length === 0) return ''
   return asciiWords.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join('')
-}
-
-function decodeFragment(fragment: string): string {
-  try {
-    return decodeURIComponent(fragment)
-  } catch {
-    return fragment
-  }
 }

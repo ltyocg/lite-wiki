@@ -1,4 +1,3 @@
-import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
 import type {
   EditorState,
   LiteWikiDocument,
@@ -6,7 +5,8 @@ import type {
   LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/document-organization/types.ts'
+import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
 import * as editable from '@zag-js/editable'
 import * as select from '@zag-js/select'
 import clsx from 'clsx'

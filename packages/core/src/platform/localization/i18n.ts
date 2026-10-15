@@ -19,7 +19,6 @@ export const SUPPORTED_LANGUAGES = supportedLanguages
 const initialLanguage = detectInitialLanguage()
 
 void i18n.init({
-  defaultNS: '@lite-wiki/workspace-ui',
   fallbackLng: fallbackLanguage,
   initAsync: false,
   interpolation: {

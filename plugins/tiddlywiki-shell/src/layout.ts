@@ -8,8 +8,8 @@ import {
   type ResourceStore,
   resourceStoreCapabilityId,
 } from '@lite-wiki/core'
+import { readWorkspaceSeeds } from '@lite-wiki/document-organization/local-store.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
-import { readWorkspaceSeeds } from '@lite-wiki/wiki-domain/local-store.ts'
 
 type Localization = {
   on?: (event: 'languageChanged', listener: () => void) => { off?: () => void } | (() => void)

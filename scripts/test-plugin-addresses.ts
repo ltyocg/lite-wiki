@@ -62,7 +62,12 @@ assert.equal('@lite-wiki/core' in previewBuildDefinition.dependencies, false)
 const selectedWorkspacePlugins = resolveFirstPartyPluginDefinitions(['workspace-ui'])
 assert.deepEqual(
   selectedWorkspacePlugins.map((plugin) => plugin.id),
-  ['@lite-wiki/wiki-domain', '@lite-wiki/preview', '@lite-wiki/workspace-ui'],
+  [
+    '@lite-wiki/wiki-domain',
+    '@lite-wiki/document-organization',
+    '@lite-wiki/preview',
+    '@lite-wiki/workspace-ui',
+  ],
 )
 
 const applicationManifest = createApplicationManifest([], firstPartyPluginDefinitions)
@@ -91,10 +96,12 @@ assert.deepEqual(localeManifest.locales, [
 const sourcePathMapper = createPluginSourcePathMapper(
   resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
   {
+    entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
     systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: 'core/src' }],
   },
 )
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), 'lw://system/plugins/@lite-wiki/preview/index.js')
+assert.equal(sourcePathMapper('packages/core/src/main.ts'), 'lw://system/main.js')
 assert.equal(
   sourcePathMapper('packages/core/src/platform/browser/index.ts'),
   'lw://system/core/src/platform/browser/index.js',

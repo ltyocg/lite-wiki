@@ -8,32 +8,32 @@ const componentContentTypeByExtension = new Map<string, string>([
   ['.tsx', 'text/tsx'],
 ])
 const localCssModuleSuffix = '.module.css'
-const localComponentMetadataFile = 'components.json'
+const componentMetadataFile = 'components.manifest.json'
 
-type LocalComponentMetadataRecord = {
+type ComponentMetadataRecord = {
   path?: unknown
   previewSource?: unknown
 }
 
-export async function loadLocalComponents(rootDir: string): Promise<LiteWikiResourceEntry[]> {
-  const localDir = path.join(rootDir, 'plugins', 'wiki-domain', 'src', 'content')
+export async function loadApplicationContent(rootDir: string): Promise<LiteWikiResourceEntry[]> {
+  const contentDirectory = path.join(rootDir, 'content')
   const files: LiteWikiResourceEntry[] = []
-  const docsFile = path.join(localDir, 'docs.json')
-  const [docsStats, docsText, componentMetadata] = await Promise.all([
-    fs.stat(docsFile),
-    fs.readFile(docsFile, 'utf8'),
-    readLocalComponentMetadata(localDir),
+  const documentsFile = path.join(contentDirectory, 'documents.json')
+  const [documentsStats, documentsText, componentMetadata] = await Promise.all([
+    fs.stat(documentsFile),
+    fs.readFile(documentsFile, 'utf8'),
+    readComponentMetadata(contentDirectory),
   ])
 
   files.push({
-    createdAt: docsStats.birthtime.toISOString(),
+    createdAt: documentsStats.birthtime.toISOString(),
     path: 'lw://state/workspace/documents.json',
-    text: docsText,
+    text: documentsText,
     type: 'application/json',
-    updatedAt: docsStats.mtime.toISOString(),
+    updatedAt: documentsStats.mtime.toISOString(),
   })
 
-  const componentsDir = path.join(localDir, 'components')
+  const componentsDir = path.join(contentDirectory, 'components')
   const componentFiles = await collectOptionalSourceFiles(
     componentsDir,
     new Set(componentContentTypeByExtension.keys()),
@@ -89,8 +89,8 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiReso
   return files.sort((left, right) => left.path.localeCompare(right.path))
 }
 
-async function readLocalComponentMetadata(localDir: string): Promise<Map<string, string>> {
-  const metadataFile = path.join(localDir, localComponentMetadataFile)
+async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {
+  const metadataFile = path.join(contentDirectory, componentMetadataFile)
   const rawText = await fs.readFile(metadataFile, 'utf8').catch(() => null)
   if (!rawText) return new Map()
 
@@ -100,8 +100,8 @@ async function readLocalComponentMetadata(localDir: string): Promise<Map<string,
 
   for (const record of records) {
     if (!record || typeof record !== 'object') continue
-    const candidate = record as LocalComponentMetadataRecord
-    const componentPath = normalizeLocalComponentMetadataPath(candidate.path)
+    const candidate = record as ComponentMetadataRecord
+    const componentPath = normalizeComponentMetadataPath(candidate.path)
     const previewSource = typeof candidate.previewSource === 'string' ? candidate.previewSource : null
     if (!componentPath || previewSource === null) continue
     previewSourceByPath.set(componentPath, previewSource)
@@ -137,7 +137,7 @@ async function collectSourceFiles(directory: string, allowedExtensions: Set<stri
   return collected.sort((left, right) => left.localeCompare(right))
 }
 
-function normalizeLocalComponentMetadataPath(value: unknown): string | null {
+function normalizeComponentMetadataPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const normalizedPath = normalizePath(value.startsWith('lw://home/') ? value.slice('lw://home/'.length) : value)
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null

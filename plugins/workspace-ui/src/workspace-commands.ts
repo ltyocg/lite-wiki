@@ -1,18 +1,17 @@
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
+import { getDocumentSlug } from '@lite-wiki/document-organization/document-paths.ts'
+import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
 import type {
+  LiteWikiComponentPath,
   LiteWikiDocument,
   LiteWikiDocumentContentType,
+  LiteWikiDocumentPath,
   LiteWikiEntityPath,
+  LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
-import {
-  getDocumentSlug,
-  type LiteWikiComponentPath,
-  type LiteWikiDocumentPath,
-  type LiteWikiLocalStylePath,
-} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+} from '@lite-wiki/document-organization/types.ts'
+import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
 import type { TFunction } from 'i18next'
 import {
   buildEditorState,
@@ -46,7 +45,13 @@ export type WorkspaceUiActions = {
   openEntityCommand(state: WorkspaceState, path: LiteWikiEntityPath, t: TFunction): WorkspaceCommandResult
 }
 
-export function createWorkspaceUiActions(domain: WikiDomainServices): WorkspaceUiActions {
+export type WorkspaceDomainServices = WikiDomainServices & DocumentOrganizationServices
+
+export function createWorkspaceUiActions(options: {
+  documentOrganization: DocumentOrganizationServices
+  wikiDomain: WikiDomainServices
+}): WorkspaceUiActions {
+  const domain: WorkspaceDomainServices = { ...options.wikiDomain, ...options.documentOrganization }
   return {
     cancelEditing,
     commitEditorDraft: (state, t, now) => commitEditorDraft(state, t, domain, now),
@@ -61,7 +66,7 @@ export function createDocumentDraft(
   state: WorkspaceState,
   options: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string } | undefined,
   t: TFunction,
-  domain: WikiDomainServices,
+  domain: WorkspaceDomainServices,
 ): WorkspaceCommandResult {
   const parentId = options?.parentId ?? null
   const parentDocument = parentId ? (state.domain.documents.find((document) => document.id === parentId) ?? null) : null
@@ -113,7 +118,7 @@ export function openEntityCommand(
   state: WorkspaceState,
   path: LiteWikiEntityPath,
   t: TFunction,
-  domain: WikiDomainServices,
+  domain: WorkspaceDomainServices,
 ): WorkspaceCommandResult {
   const resolvedPath = domain.resolveDocumentReferencePath(path, state.domain.documents) ?? path
   const existingEntity = getEntityMap(state).get(resolvedPath)
@@ -148,7 +153,7 @@ export function openEntityCommand(
 export function commitEditorDraft(
   state: WorkspaceState,
   t: TFunction,
-  domain: WikiDomainServices,
+  domain: WorkspaceDomainServices,
   now = new Date().toISOString(),
 ): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
@@ -374,7 +379,7 @@ export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
   }
 }
 
-export function deleteActiveEntity(state: WorkspaceState, domain: WikiDomainServices): WorkspaceCommandResult {
+export function deleteActiveEntity(state: WorkspaceState, domain: WorkspaceDomainServices): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   if (editorState.mode === 'new') return cancelEditing(state)
 

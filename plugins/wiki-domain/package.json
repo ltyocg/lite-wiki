@@ -12,8 +12,7 @@
   },
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
-    "i18next": "^26.4.3",
-    "react": "^19.3.0"
+    "i18next": "^26.4.3"
   },
   "devDependencies": {
     "@lite-wiki/plugin-cli": "workspace:*"

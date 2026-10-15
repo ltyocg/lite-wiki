@@ -1,25 +1,33 @@
 import type { ApplicationResourceEntry } from '@lite-wiki/core'
-import { assertDocumentId } from './document-model.ts'
+import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type {
-  LiteWikiDocumentSeed,
+  LiteWikiUserComponentEntity,
   LiteWikiUserComponentSeed,
+  LiteWikiUserStyleEntity,
   LiteWikiUserStyleSeed,
-  WorkspaceSeeds,
-} from './types.ts'
+} from '@lite-wiki/wiki-domain/types.ts'
 import {
   createComponentPath,
-  createDocumentSlug,
+  createLocalComponentFilePath,
   createLocalStylePath,
-  normalizeDocumentTitle,
   parseLocalComponentFilePath,
   parseLocalStyleFilePath,
-} from './wiki-paths.ts'
+} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
+import type {
+  OrganizationWorkspaceSeeds,
+  OrganizedDocument,
+  OrganizedDocumentSeed,
+  StoredVariableResource,
+} from './types.ts'
 
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
 const localDocsFilePath = 'lw://state/workspace/documents.json'
 const localHomeResourcePrefix = 'lw://home/'
 const workspaceFormat = 'lite-wiki'
 const workspaceSchemaVersion = 2
+
+type StoredVarFile = StoredVariableResource
 
 type LocalDocumentRecord = {
   contentType?: unknown
@@ -33,7 +41,7 @@ type LocalDocumentRecord = {
   slug?: unknown
 }
 
-export function readWorkspaceSeeds(files: readonly ApplicationResourceEntry[]): WorkspaceSeeds {
+export function readWorkspaceSeeds(files: readonly ApplicationResourceEntry[]): OrganizationWorkspaceSeeds {
   const docsFile = files.find((file) => file.path === localDocsFilePath)
   if (!docsFile) {
     return {
@@ -50,7 +58,95 @@ export function readWorkspaceSeeds(files: readonly ApplicationResourceEntry[]): 
   }
 }
 
-function readDocumentSeeds(files: readonly ApplicationResourceEntry[]): LiteWikiDocumentSeed[] {
+export function replaceWorkspaceResourceEntries(
+  entries: readonly ApplicationResourceEntry[],
+  options: {
+    documents: readonly OrganizedDocument[]
+    userComponents: readonly LiteWikiUserComponentEntity[]
+    userStyles: readonly LiteWikiUserStyleEntity[]
+    varFiles: readonly StoredVarFile[]
+  },
+): ApplicationResourceEntry[] {
+  return [
+    ...entries.filter((entry) => !isManagedApplicationResourceEntry(entry.path)),
+    ...createManagedApplicationResourceEntries(options),
+  ].sort((left, right) => left.path.localeCompare(right.path))
+}
+
+function createManagedApplicationResourceEntries(options: {
+  documents: readonly OrganizedDocument[]
+  userComponents: readonly LiteWikiUserComponentEntity[]
+  userStyles: readonly LiteWikiUserStyleEntity[]
+  varFiles: readonly StoredVarFile[]
+}): ApplicationResourceEntry[] {
+  const documents = options.documents.map((document) => ({
+    id: document.id,
+    title: document.title,
+    slug: document.slug,
+    contentType: document.contentType,
+    parentId: document.parentId,
+    createdAt: document.createdAt,
+    updatedAt: document.updatedAt,
+    ...(document.system ? { system: true } : {}),
+    source: document.source,
+  }))
+  const docsUpdatedAt =
+    [...documents.map((document) => document.updatedAt), defaultSeedTimestamp].sort((left, right) =>
+      right.localeCompare(left),
+    )[0] ?? defaultSeedTimestamp
+  const docsCreatedAt =
+    [...documents.map((document) => document.createdAt), defaultSeedTimestamp].sort((left, right) =>
+      left.localeCompare(right),
+    )[0] ?? defaultSeedTimestamp
+
+  return [
+    {
+      createdAt: docsCreatedAt,
+      path: localDocsFilePath,
+      attributes: { resourceType: 'document' },
+      text: JSON.stringify({ format: workspaceFormat, schemaVersion: workspaceSchemaVersion, documents }, null, 2),
+      type: 'application/json',
+      updatedAt: docsUpdatedAt,
+    },
+    ...options.userComponents.map((component) => ({
+      createdAt: component.createdAt,
+      path: createLocalComponentFilePath(component.path),
+      attributes: {
+        resourceType: 'component',
+        ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
+        title: component.title,
+      },
+      text: component.source,
+      type: component.contentType,
+      updatedAt: component.updatedAt,
+    })),
+    ...options.userStyles.map((style) => ({
+      createdAt: style.createdAt,
+      path: style.path,
+      attributes: { resourceType: 'style', title: style.title },
+      text: style.source,
+      type: style.contentType,
+      updatedAt: style.updatedAt,
+    })),
+    ...options.varFiles.map((file) => ({
+      path: file.path,
+      attributes: { ...(file.attributes ?? {}), resourceType: file.attributes?.resourceType ?? 'variable' },
+      text: file.text,
+      type: file.type,
+    })),
+  ]
+}
+
+function isManagedApplicationResourceEntry(path: string): boolean {
+  return (
+    path === localDocsFilePath ||
+    parseLocalComponentFilePath(path) !== null ||
+    parseLocalStyleFilePath(path) !== null ||
+    (path.startsWith(localHomeResourcePrefix) && path.endsWith('.json'))
+  )
+}
+
+function readDocumentSeeds(files: readonly ApplicationResourceEntry[]): OrganizedDocumentSeed[] {
   const docsFile = files.find((file) => file.path === localDocsFilePath)
   if (!docsFile) throw new Error(`未找到 ${localDocsFilePath}。`)
 
@@ -77,7 +173,7 @@ function readStyleSeeds(files: readonly ApplicationResourceEntry[]): LiteWikiUse
     .filter((seed): seed is LiteWikiUserStyleSeed => seed !== null)
 }
 
-function normalizeDocumentSeed(record: unknown, index: number): LiteWikiDocumentSeed {
+function normalizeDocumentSeed(record: unknown, index: number): OrganizedDocumentSeed {
   if (!record || typeof record !== 'object') {
     throw new Error(`lw://state/workspace/documents.json 的 documents[${index}] 必须是对象。`)
   }

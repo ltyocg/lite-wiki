@@ -1,4 +1,9 @@
 import { PluginHost } from '@lite-wiki/core'
+import documentOrganizationPlugin, {
+  type DocumentOrganizationServices,
+  documentOrganizationServicesContributionId,
+  documentOrganizationServicesContributionType,
+} from '@lite-wiki/document-organization/index.ts'
 import wikiDomainPlugin, {
   type WikiDomainServices,
   wikiDomainServicesContributionId,
@@ -8,6 +13,7 @@ import assert from 'node:assert/strict'
 
 const host = new PluginHost({})
 host.register(wikiDomainPlugin)
+host.register(documentOrganizationPlugin)
 await host.start()
 
 const services = host.contributions.get<WikiDomainServices>(
@@ -15,6 +21,11 @@ const services = host.contributions.get<WikiDomainServices>(
   wikiDomainServicesContributionId,
 )
 assert.ok(services)
+const organization = host.contributions.get<DocumentOrganizationServices>(
+  documentOrganizationServicesContributionType,
+  documentOrganizationServicesContributionId,
+)
+assert.ok(organization)
 
 const documentId = services.createDocumentId()
 assert.match(documentId, /^doc_[A-Za-z0-9-]+$/)
@@ -47,10 +58,10 @@ const documents = [
   },
 ]
 
-const descendants = [...services.getDocumentDescendantIds(documents, 'doc_root')]
+const descendants = [...organization.getDocumentDescendantIds(documents, 'doc_root')]
 assert.deepEqual(descendants, ['doc_child'])
 
-const mutation = services.commitDocumentWorkspaceMutation({
+const mutation = organization.commitDocumentWorkspaceMutation({
   nextDocuments: documents.map((document) =>
     document.id === 'doc_root' ? { ...document, slug: '新首页', title: '新首页' } : document,
   ),
@@ -61,10 +72,14 @@ const mutation = services.commitDocumentWorkspaceMutation({
 assert.equal(mutation.documents[0]?.canonicalPath, '新首页')
 assert.equal(mutation.documents[1]?.canonicalPath, '新首页/子页')
 
-const remainingDocuments = services.deleteDocumentFromWorkspace(documents, 'doc_child')
+const remainingDocuments = organization.deleteDocumentFromWorkspace(documents, 'doc_child')
 assert.equal(remainingDocuments.length, 1)
 
 await host.stop()
 assert.equal(host.contributions.get(wikiDomainServicesContributionType, wikiDomainServicesContributionId), undefined)
+assert.equal(
+  host.contributions.get(documentOrganizationServicesContributionType, documentOrganizationServicesContributionId),
+  undefined,
+)
 
 console.log('Wiki Domain 第一方插件和类型化服务贡献测试通过。')
