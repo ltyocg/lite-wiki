@@ -1,0 +1,23 @@
+import type { ApplicationPluginModule } from '@lite-wiki/core'
+import { wikiDomainServices } from './services.ts'
+
+const wikiDomainPlugin = {
+  id: '@lite-wiki/wiki-domain',
+  shell: false,
+  version: '1.0.0',
+  register(context) {
+    context.registerContribution(
+      wikiDomainServicesContributionType,
+      wikiDomainServicesContributionId,
+      wikiDomainServices,
+    )
+  },
+} satisfies ApplicationPluginModule
+
+export const wikiDomainServicesContributionType = 'wiki-domain.services'
+export const wikiDomainServicesContributionId = 'default'
+
+export type { WikiDomainServices } from './services.ts'
+export { openDocumentEventName, type OpenDocumentEvent } from './protocol.ts'
+
+export default wikiDomainPlugin

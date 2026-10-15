@@ -1,18 +1,18 @@
-import assert from 'node:assert/strict'
-import path from 'node:path'
 import {
   createPluginResourcePath,
   isPluginId,
   parseResourceUri,
   pluginIdMaxLength,
   systemMainPath,
-} from '../src/kernel/index.ts'
+} from '@lite-wiki/core'
+import assert from 'node:assert/strict'
+import { createApplicationManifest } from './lib/application-manifest.ts'
+import { classifyPackage } from './lib/dependencies.ts'
 import {
   availableFirstPartyPluginReferences,
   firstPartyPluginDefinitions,
   firstPartyPluginReferences,
-} from '../src/plugins/application-manifests.ts'
-import { createApplicationManifest } from './lib/application-manifest.ts'
+} from './lib/first-party-plugin-catalog.ts'
 import { createPluginSourcePathMapper } from './lib/paths.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
@@ -37,10 +37,13 @@ assert.throws(() => createPluginResourcePath('Workspace UI', 'layout.js'), /插�
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', ''), /相对路径格式非法/)
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', '../layout.js'), /相对路径格式非法/)
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', 'assets/../layout.js'), /相对路径格式非法/)
+assert.equal(classifyPackage('@lite-wiki/core', process.cwd()), 'core')
+assert.equal(classifyPackage('@lite-wiki/preview', process.cwd()), 'plugin')
+assert.equal(classifyPackage('react', process.cwd()), 'external')
 
 const availableBuildPluginDefinitions = resolveBuildPluginDefinitions(
   availableFirstPartyPluginReferences,
-  path.join(process.cwd(), 'src'),
+  process.cwd(),
 )
 for (const plugin of availableBuildPluginDefinitions) {
   assert.equal(isPluginId(plugin.id), true)
@@ -49,6 +52,12 @@ for (const plugin of availableBuildPluginDefinitions) {
   assert.equal(normalizedSourceDirectory === '..' || normalizedSourceDirectory.startsWith('../'), false)
   assert.equal(normalizedSourceDirectory.includes('/../'), false)
 }
+const previewBuildDefinition = availableBuildPluginDefinitions.find(
+  (plugin) => plugin.id === '@lite-wiki/preview',
+)
+assert.ok(previewBuildDefinition)
+assert.equal(previewBuildDefinition.dependencies.react, '^19.3.0')
+assert.equal('@lite-wiki/core' in previewBuildDefinition.dependencies, false)
 
 const selectedWorkspacePlugins = resolveFirstPartyPluginDefinitions(['workspace-ui'])
 assert.deepEqual(
@@ -80,10 +89,16 @@ assert.deepEqual(localeManifest.locales, [
 ])
 
 const sourcePathMapper = createPluginSourcePathMapper(
-  resolveBuildPluginDefinitions(firstPartyPluginReferences, path.join(process.cwd(), 'src')),
+  resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
+  {
+    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: 'core/src' }],
+  },
 )
-assert.equal(sourcePathMapper('plugins/preview/index.ts'), 'lw://system/plugins/@lite-wiki/preview/index.js')
-assert.equal(sourcePathMapper('platform/browser/index.ts'), 'lw://system/platform/browser/index.js')
+assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), 'lw://system/plugins/@lite-wiki/preview/index.js')
+assert.equal(
+  sourcePathMapper('packages/core/src/platform/browser/index.ts'),
+  'lw://system/core/src/platform/browser/index.js',
+)
 
 assert.throws(
   () => createApplicationManifest([], [firstPartyPluginDefinitions[0], { ...firstPartyPluginDefinitions[0] }]),

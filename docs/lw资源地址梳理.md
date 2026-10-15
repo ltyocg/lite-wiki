@@ -57,12 +57,12 @@ lw://vendor/packages/react.js
 
 `lw://home/` 下的资源统一由 Resource Store 管理。MIME 类型和插件写入的业务属性共同帮助上层解释内容；Kernel 只约定通用的 `title`、`tags` 属性，不解释插件自定义的 `resourceType`：
 
-| 业务用途 | 地址示例 | MIME 类型 | 插件属性 `attributes.resourceType` |
-| --- | --- | --- | --- |
-| 文档 | `lw://home/系统首页` | `text/markdown` 或 `text/mdx` | `document` |
-| 组件 | `lw://home/Button.tsx` | `text/tsx` | `component` |
-| 样式 | `lw://home/Panel.module.css` | `text/css` | `style` |
-| 变量 | `lw://home/theme.json` | `application/json` | `variable` |
+| 业务用途 | 地址示例                     | MIME 类型                     | 插件属性 `attributes.resourceType` |
+| -------- | ---------------------------- | ----------------------------- | ---------------------------------- |
+| 文档     | `lw://home/系统首页`         | `text/markdown` 或 `text/mdx` | `document`                         |
+| 组件     | `lw://home/Button.tsx`       | `text/tsx`                    | `component`                        |
+| 样式     | `lw://home/Panel.module.css` | `text/css`                    | `style`                            |
+| 变量     | `lw://home/theme.json`       | `application/json`            | `variable`                         |
 
 这些分类是插件业务元数据，不改变资源的存储、快照、事务和事件模型。`title` 和 `tags` 是 Kernel 保留的通用资源元数据。
 
@@ -93,21 +93,18 @@ lw://home/系统首页/写作说明
 
 权威实现位于：
 
-- `src/kernel/resources/resource-address.ts`：地址生成、解析和规范化；
-- `src/kernel/resources/resource-types.ts`：统一资源记录、内容、属性和 Store 契约；
-- `src/kernel/resources/resource-resolver.ts`：资源引用和相对路径解析；
-- `src/platform/resources/resource-store.ts`：内存、草稿和组合 Store 实现；
-- `src/platform/persistence/local-store.ts`：HTML 工作区资源的保存和恢复。
+- `packages/core/src/kernel/resources/resource-address.ts`：地址生成、解析和规范化；
+- `packages/core/src/kernel/resources/resource-types.ts`：统一资源记录、内容、属性和 Store 契约；
+- `packages/core/src/kernel/resources/resource-resolver.ts`：资源引用和相对路径解析；
+- `packages/core/src/platform/resources/resource-store.ts`：内存、草稿和组合 Store 实现；
+- `packages/core/src/platform/persistence/local-store.ts`：HTML 应用资源的读取和恢复；Workspace seeds 由 `plugins/wiki-domain/src/local-store.ts` 解析。
 
 ## 4. 业务层如何解释统一资源
 
 业务插件可以在自己的模型中继续使用业务分类。例如 Wiki Domain 仍然维护：
 
 ```ts
-type LiteWikiEntity =
-  | LiteWikiDocument
-  | LiteWikiUserComponentEntity
-  | LiteWikiUserStyleEntity
+type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
 ```
 
 这是编辑器和预览器的业务模型，不是 Kernel Resource Store 的资源类型。

@@ -1,5 +1,5 @@
-import { createPluginResourcePath } from '../../src/kernel/index.ts'
-import previewPlugin from '../../src/plugins/preview/index.ts'
+import { createPluginResourcePath } from '@lite-wiki/core'
+import previewPlugin from '@lite-wiki/preview'
 import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './types.ts'
 
 export type LiteWikiBuildReport = {

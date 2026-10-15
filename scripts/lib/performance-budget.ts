@@ -1,4 +1,4 @@
-import type {LiteWikiBuildReport} from './build-report.ts'
+import type { LiteWikiBuildReport } from './build-report.ts'
 
 export type LiteWikiPerformanceBudget = {
   applicationBytes: number

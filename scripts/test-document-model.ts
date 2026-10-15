@@ -1,19 +1,19 @@
+import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/component-template.ts'
+import { buildDocumentCanonicalPathMap } from '@lite-wiki/wiki-domain/document-model.ts'
+import {
+  commitDocumentWorkspaceMutation,
+  deleteDocumentFromWorkspace,
+} from '@lite-wiki/wiki-domain/document-workspace.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
+import { workspaceReducer } from '@lite-wiki/workspace-ui/workspace-reducer.ts'
+import { createWorkspaceState } from '@lite-wiki/workspace-ui/workspace-state.ts'
 import assert from 'node:assert/strict'
 import {
   CompositeResourceStore,
   createTextResourceRecord,
   DraftOverlayResourceStore,
   MemoryResourceStore,
-} from '../src/platform/resources/resource-store.ts'
-import { createInitialComponentSource, getComponentExportName } from '../src/plugins/wiki-domain/component-template.ts'
-import { buildDocumentCanonicalPathMap } from '../src/plugins/wiki-domain/document-model.ts'
-import {
-  commitDocumentWorkspaceMutation,
-  deleteDocumentFromWorkspace,
-} from '../src/plugins/wiki-domain/document-workspace.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from '../src/plugins/wiki-domain/types.ts'
-import { workspaceReducer } from '../src/plugins/workspace-ui/workspace-reducer.ts'
-import { createWorkspaceState } from '../src/plugins/workspace-ui/workspace-state.ts'
+} from '../packages/core/src/platform/resources/resource-store.ts'
 
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({
@@ -114,9 +114,7 @@ const resourceStore = new CompositeResourceStore({
     true,
   ),
   vendor: new MemoryResourceStore('vendor'),
-  home: new MemoryResourceStore('home', [
-    createTextResourceRecord('lw://home/Button.tsx', '旧组件', 'text/tsx'),
-  ]),
+  home: new MemoryResourceStore('home', [createTextResourceRecord('lw://home/Button.tsx', '旧组件', 'text/tsx')]),
   state: new MemoryResourceStore('state'),
   temp: new MemoryResourceStore('temp'),
 })

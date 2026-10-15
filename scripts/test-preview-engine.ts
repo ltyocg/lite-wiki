@@ -1,6 +1,6 @@
+import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import assert from 'node:assert/strict'
-import '../src/plugins/preview/preview-compiler-vendor.ts'
-import { compilePreviewRequest, createPreviewCompilerCache } from '../src/plugins/preview/preview-compiler.ts'
+import '@lite-wiki/preview/preview-compiler-vendor.ts'
 
 const cache = createPreviewCompilerCache()
 const request = {

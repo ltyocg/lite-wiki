@@ -1,9 +1,6 @@
-import { type ApplicationPluginDefinition, assertPluginId } from '../../src/kernel/index.ts'
-import type { ApplicationPluginReference } from '../../src/plugins/application-manifests.ts'
-import {
-  availableFirstPartyPluginReferences,
-  firstPartyPluginReferences,
-} from '../../src/plugins/application-manifests.ts'
+import { type ApplicationPluginDefinition, assertPluginId } from '@lite-wiki/core'
+import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
+import { availableFirstPartyPluginReferences, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
 import { getPluginDirectoryName } from './plugin-build-definition.ts'
 
 export function resolveFirstPartyPluginDefinitions(
@@ -36,7 +33,7 @@ export function resolveFirstPartyPluginReferences(
     const reference = referencesByName.get(name)
     if (!reference) {
       throw new Error(
-          `未知插件：${name}。可选插件：${availableFirstPartyPluginReferences
+        `未知插件：${name}。可选插件：${availableFirstPartyPluginReferences
           .map((candidate) => getPluginDirectoryName(candidate.sourceUrl))
           .join(', ')}`,
       )

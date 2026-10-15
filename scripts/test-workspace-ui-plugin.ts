@@ -1,11 +1,11 @@
-import assert from 'node:assert/strict'
-import { type LiteWikiPlugin, PluginHost } from '../src/kernel/index.ts'
-import wikiDomainPlugin from '../src/plugins/wiki-domain/index.ts'
+import { type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
+import wikiDomainPlugin from '@lite-wiki/wiki-domain/index.ts'
 import workspaceUiPlugin, {
   type WorkspaceUiActions,
   workspaceUiActionsContributionId,
   workspaceUiActionsContributionType,
-} from '../src/plugins/workspace-ui/index.ts'
+} from '@lite-wiki/workspace-ui/index.ts'
+import assert from 'node:assert/strict'
 
 const host = new PluginHost({})
 host.register(workspaceUiPlugin)

@@ -1,0 +1,19 @@
+{
+  "name": "@lite-wiki/plugin-cli",
+  "version": "0.1.0",
+  "bin": {
+    "lite-wiki-plugin": "./bin/lite-wiki-plugin.mjs"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@babel/core": "^8.0.7",
+    "@lite-wiki/core": "workspace:*",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "lightningcss": "^1.33.0",
+    "rolldown": "^1.2.13",
+    "typescript": "^6.0.3"
+  }
+}

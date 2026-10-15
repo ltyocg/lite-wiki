@@ -1,5 +1,5 @@
+import { type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
-import { type LiteWikiPlugin, PluginHost } from '../src/kernel/index.ts'
 
 const log: string[] = []
 const host = new PluginHost({

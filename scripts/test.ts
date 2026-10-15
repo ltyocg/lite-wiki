@@ -8,6 +8,7 @@ const testScripts = [
   'test-preview-engine.ts',
   'test-plugin-system.ts',
   'test-plugin-addresses.ts',
+  'test-plugin-cli.ts',
   'test-resource-store-contract.ts',
   'test-wiki-domain-plugin.ts',
   'test-workspace-ui-plugin.ts',

@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict'
-import { PluginHost } from '../src/kernel/index.ts'
+import { PluginHost } from '@lite-wiki/core'
 import wikiDomainPlugin, {
   type WikiDomainServices,
   wikiDomainServicesContributionId,
   wikiDomainServicesContributionType,
-} from '../src/plugins/wiki-domain/index.ts'
+} from '@lite-wiki/wiki-domain/index.ts'
+import assert from 'node:assert/strict'
 
 const host = new PluginHost({})
 host.register(wikiDomainPlugin)

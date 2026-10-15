@@ -1,5 +1,5 @@
+import { createLocaleRegistry } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
-import { createLocaleRegistry } from '../src/kernel/index.ts'
 
 const registry = createLocaleRegistry()
 registry.register({

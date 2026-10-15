@@ -1,17 +1,17 @@
-import assert from 'node:assert/strict'
+import type { ResourceStore } from '@lite-wiki/core'
 import {
   createHomeResourceUri as createKernelHomeResourceUri,
   createStateResourceUri,
   createTempResourceUri,
   parseResourceUri as parseKernelResourceUri,
-} from '../src/kernel/resources/resource-address.ts'
-import type { ResourceStore } from '../src/kernel/resources/resource-types.ts'
+} from '@lite-wiki/core'
+import assert from 'node:assert/strict'
 import {
   CompositeResourceStore,
   createTextResourceRecord,
   DraftOverlayResourceStore,
   MemoryResourceStore,
-} from '../src/platform/resources/resource-store.ts'
+} from '../packages/core/src/platform/resources/resource-store.ts'
 
 const layers = {
   drafts: new DraftOverlayResourceStore(),

@@ -1,0 +1,11 @@
+{
+  "name": "@lite-wiki/core",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/kernel/index.ts"
+  },
+  "dependencies": {
+    "i18next": "^26.4.3"
+  }
+}

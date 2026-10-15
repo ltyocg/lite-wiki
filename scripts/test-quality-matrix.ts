@@ -1,16 +1,16 @@
-import assert from 'node:assert/strict'
-import '../src/plugins/preview/preview-compiler-vendor.ts'
-import fs from 'node:fs/promises'
-import os from 'node:os'
-import path from 'node:path'
-import { createHomeResourceUri, parseResourceUri } from '../src/kernel/resources/resource-address.ts'
-import { compilePreviewRequest, createPreviewCompilerCache } from '../src/plugins/preview/preview-compiler.ts'
-import { createLocalCssModuleSource } from '../src/plugins/preview/runtime-css-module.ts'
+import { createHomeResourceUri, parseResourceUri } from '@lite-wiki/core'
+import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
+import { createLocalCssModuleSource } from '@lite-wiki/preview/runtime-css-module.ts'
 import {
   collectModuleSpecifiers,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
-} from '../src/plugins/wiki-domain/component-imports.ts'
+} from '@lite-wiki/wiki-domain/component-imports.ts'
+import assert from 'node:assert/strict'
+import '@lite-wiki/preview/preview-compiler-vendor.ts'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
@@ -140,10 +140,7 @@ async function testCssModuleMatrix() {
   assert.doesNotMatch(runtimeModule, /\.global_/)
   assert.throws(
     () =>
-      createLocalCssModuleSource(
-        '.button { composes: root from "./Other.module.css"; }',
-        'lw://home/Panel.module.css',
-      ),
+      createLocalCssModuleSource('.button { composes: root from "./Other.module.css"; }', 'lw://home/Panel.module.css'),
     /跨文件 composes/,
   )
 

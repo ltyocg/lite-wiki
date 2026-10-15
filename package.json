@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc -b",
     "build": "pnpm typecheck && node ./scripts/build.ts",
+    "plugin": "node --experimental-strip-types ./packages/plugin-cli/src/cli.ts",
     "lint": "eslint .",
     "test": "node --experimental-strip-types ./scripts/test.ts",
     "fmt": "oxfmt"
@@ -31,6 +32,12 @@
   "devDependencies": {
     "@babel/core": "^8.0.7",
     "@eslint/js": "^10.0.1",
+    "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/minimal-shell": "workspace:*",
+    "@lite-wiki/preview": "workspace:*",
+    "@lite-wiki/tiddlywiki-shell": "workspace:*",
+    "@lite-wiki/wiki-domain": "workspace:*",
+    "@lite-wiki/workspace-ui": "workspace:*",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
@@ -43,5 +50,6 @@
     "rolldown": "^1.2.13",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.1"
-  }
+  },
+  "packageManager": "pnpm@10.0.0"
 }

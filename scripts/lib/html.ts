@@ -3,7 +3,7 @@ import {
   applicationResourcesStoreName,
   modulePackSchemaVersion,
   modulePackStoreName,
-} from '../../src/kernel/index.ts'
+} from '@lite-wiki/core'
 import type { LiteWikiApplicationResources, LiteWikiModulePack } from './types.ts'
 
 export function buildHtml(

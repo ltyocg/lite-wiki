@@ -1,14 +1,10 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
 import {
   type ApplicationPluginDefinition,
   applicationResourcesSchemaVersion,
   modulePackSchemaVersion,
-} from '../../src/kernel/index.ts'
-import {
-  type ApplicationPluginReference,
-  firstPartyPluginReferences,
-} from '../../src/plugins/application-manifests.ts'
+} from '@lite-wiki/core'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import { applicationManifestPath, createApplicationManifest } from './application-manifest.ts'
 import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
 import { assertNoDuplicateVirtualPaths } from './checks.ts'
@@ -19,6 +15,7 @@ import {
   collectDependencyBuildPlan,
   createDependencyDeclarations,
 } from './dependencies.ts'
+import { type ApplicationPluginReference, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
 import { buildHtml } from './html.ts'
 import { loadLocalComponents } from './local-store.ts'
 import { createPluginSourcePathMapper, normalizePath, toBootPath, toDependencyPath } from './paths.ts'
@@ -51,40 +48,44 @@ export type LiteWikiBuildOptions = {
   rootDir?: string
 }
 
-const appIgnoredDirectories = new Set(['content', 'var', 'tmp'])
-const appIgnoredResourceDirectories = new Set(['var', 'tmp'])
+const appIgnoredDirectories = new Set(['.git', '.idea', 'content', 'dist', 'docs', 'node_modules', 'scripts', 'tmp', 'var'])
+const appIgnoredResourceDirectories = new Set(['.git', '.idea', 'dist', 'docs', 'node_modules', 'scripts', 'tmp', 'var'])
 
 export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<LiteWikiBuildResult> {
   const rootDir = options?.rootDir ?? process.cwd()
   const outputFileName = normalizeOutputFileName(options?.outputFileName)
   const pluginReferences = options?.pluginReferences ?? firstPartyPluginReferences
   const pluginDefinitions = options?.pluginDefinitions ?? pluginReferences.map(({ definition }) => definition)
-  const srcDir = path.join(rootDir, 'src')
-  const buildPluginDefinitions = resolveBuildPluginDefinitions(pluginReferences, srcDir)
-  const sourcePathMapper = createPluginSourcePathMapper(buildPluginDefinitions)
+  const sourceRootDir = rootDir
+  const coreSourceDirectory = 'packages/core/src'
+  const coreSourceDir = path.join(rootDir, 'packages', 'core', 'src')
+  const buildPluginDefinitions = resolveBuildPluginDefinitions(pluginReferences, rootDir)
+  const sourcePathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
+    systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: 'core/src' }],
+  })
   const runBuild = async (): Promise<LiteWikiBuildResult> => {
     const startedAt = performance.now()
-    const siteConfigFile = path.join(srcDir, 'config', 'site.json')
-    const bootFile = path.join(srcDir, 'platform', 'browser', 'index.ts')
+    const siteConfigFile = path.join(coreSourceDir, 'config', 'site.json')
+    const bootFile = path.join(coreSourceDir, 'platform', 'browser', 'index.ts')
     const previewDefinition = buildPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/preview')
     const previewWorkerFile = previewDefinition
-      ? path.join(srcDir, previewDefinition.sourceDirectory, 'preview-worker.ts')
+      ? path.join(sourceRootDir, previewDefinition.sourceDirectory, 'preview-worker.ts')
       : ''
     const previewCompilerVendorFile = previewDefinition
-      ? path.join(srcDir, previewDefinition.sourceDirectory, 'preview-compiler-vendor.ts')
+      ? path.join(sourceRootDir, previewDefinition.sourceDirectory, 'preview-compiler-vendor.ts')
       : ''
     const previewWorkerName = previewWorkerFile
-      ? normalizePath(path.relative(srcDir, previewWorkerFile)).replace(/\.tsx?$/, '')
+      ? normalizePath(path.relative(sourceRootDir, previewWorkerFile)).replace(/\.tsx?$/, '')
       : ''
     const previewCompilerVendorName = previewCompilerVendorFile
-      ? normalizePath(path.relative(srcDir, previewCompilerVendorFile)).replace(/\.tsx?$/, '')
+      ? normalizePath(path.relative(sourceRootDir, previewCompilerVendorFile)).replace(/\.tsx?$/, '')
       : ''
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, outputFileName)
     const reportFile = path.join(distDir, createBuildReportFileName(outputFileName))
     const wikiDomainDefinition = buildPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-domain')
     const appIgnoredRelativeDirectories = new Set([
-      'platform/browser',
+      `${coreSourceDirectory}/platform/browser`,
       ...(wikiDomainDefinition ? [`${wikiDomainDefinition.sourceDirectory}/content`] : []),
     ])
     const selectedPluginSourceDirectories = new Set(
@@ -94,7 +95,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const includesPreview = selectedPluginIds.has('@lite-wiki/preview')
     const includesWikiDomain = selectedPluginIds.has('@lite-wiki/wiki-domain')
     const moduleEntries = (
-      await collectModuleEntries(srcDir, {
+      await collectModuleEntries(sourceRootDir, {
         ignoredDirectories: appIgnoredDirectories,
         ignoredRelativeDirectories: appIgnoredRelativeDirectories,
       })
@@ -102,7 +103,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       (entry) =>
         entry.absolutePath !== previewWorkerFile &&
         entry.absolutePath !== previewCompilerVendorFile &&
-        isSelectedModuleEntry(entry.name, selectedPluginSourceDirectories),
+        isSelectedModuleEntry(entry.name, selectedPluginSourceDirectories, coreSourceDirectory),
     )
     const dependencyDeclarations = createDependencyDeclarations(buildPluginDefinitions, {
       i18next: '^26.4.3',
@@ -142,7 +143,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       entries: [{ absolutePath: bootFile, name: 'index' }],
       external: [],
       pathMapper: toBootPath,
-      plugins: [createLiteWikiBuildPlugin(srcDir, sourcePathMapper)],
+      plugins: [createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper)],
       rootDir,
     })
     const moduleArtifacts = await buildCodeArtifacts({
@@ -152,8 +153,8 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       external: dependencyBuildPlan.specifiers,
       pathMapper: sourcePathMapper,
       plugins: [
-        createReactCompilerPlugin(srcDir, reactPluginDirectories),
-        createLiteWikiBuildPlugin(srcDir, sourcePathMapper),
+        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories),
+        createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper),
       ],
       rootDir,
     })
@@ -166,7 +167,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
           format: 'iife',
           codeSplitting: false,
           pathMapper: sourcePathMapper,
-          plugins: [createLiteWikiBuildPlugin(srcDir, sourcePathMapper)],
+          plugins: [createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper)],
           rootDir,
         })
       : []
@@ -179,7 +180,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
           format: 'iife',
           codeSplitting: false,
           pathMapper: sourcePathMapper,
-          plugins: [createLiteWikiBuildPlugin(srcDir, sourcePathMapper)],
+          plugins: [createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper)],
           rootDir,
         })
       : []
@@ -189,20 +190,24 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       entries: dependencyBuildPlan.entries,
       external: [],
       pathMapper: toDependencyPath,
-      plugins: [createLiteWikiBuildPlugin(srcDir, toDependencyPath)],
+      plugins: [createLiteWikiBuildPlugin(sourceRootDir, toDependencyPath)],
       rootDir,
     })
     const [resourceComponents, localComponents] = await Promise.all([
       buildResourceComponents(
         (
-          await collectSourceFiles(srcDir, new Set(resourceTypes.keys()), {
+          await collectSourceFiles(sourceRootDir, new Set(resourceTypes.keys()), {
             ignoredDirectories: appIgnoredResourceDirectories,
             ignoredRelativeDirectories: appIgnoredRelativeDirectories,
           })
         ).filter((absolutePath) =>
-          isSelectedModuleEntry(normalizePath(path.relative(srcDir, absolutePath)), selectedPluginSourceDirectories),
+          isSelectedModuleEntry(
+            normalizePath(path.relative(sourceRootDir, absolutePath)),
+            selectedPluginSourceDirectories,
+            coreSourceDirectory,
+          ),
         ),
-        srcDir,
+        sourceRootDir,
         resourceTypes,
         { minify: true, pathMapper: sourcePathMapper },
       ),
@@ -292,19 +297,21 @@ function createBuildReportFileName(outputFileName: string): string {
   return `${outputFileName.slice(0, -path.extname(outputFileName).length)}.build-report.json`
 }
 
-function isSelectedModuleEntry(entryName: string, selectedPluginSourceDirectories: ReadonlySet<string>): boolean {
+function isSelectedModuleEntry(
+  entryName: string,
+  selectedPluginSourceDirectories: ReadonlySet<string>,
+  coreSourceDirectory: string,
+): boolean {
   const normalizedName = normalizePath(entryName)
-  if (
-    normalizedName === 'plugins/application-manifests.ts' ||
-    normalizedName === 'plugins/application-manifests' ||
-    normalizedName.startsWith('plugins/application-manifests/')
-  )
-    return false
+  if (isUnderSourceDirectory(normalizedName, coreSourceDirectory)) return true
   const pluginSourceDirectory = [...selectedPluginSourceDirectories].find(
     (directory) => normalizedName === directory || normalizedName.startsWith(`${directory}/`),
   )
-  if (pluginSourceDirectory) return true
-  return !normalizedName.startsWith('plugins/')
+  return Boolean(pluginSourceDirectory)
+}
+
+function isUnderSourceDirectory(filePath: string, sourceDirectory: string): boolean {
+  return filePath === sourceDirectory || filePath.startsWith(`${sourceDirectory}/`)
 }
 
 async function readHtmlTitle(siteConfigFile: string): Promise<string> {

@@ -16,7 +16,7 @@ type LocalComponentMetadataRecord = {
 }
 
 export async function loadLocalComponents(rootDir: string): Promise<LiteWikiResourceEntry[]> {
-  const localDir = path.join(rootDir, 'src', 'plugins', 'wiki-domain', 'content')
+  const localDir = path.join(rootDir, 'plugins', 'wiki-domain', 'src', 'content')
   const files: LiteWikiResourceEntry[] = []
   const docsFile = path.join(localDir, 'docs.json')
   const [docsStats, docsText, componentMetadata] = await Promise.all([
@@ -81,7 +81,9 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiReso
     }),
   )
 
-  files.push(...componentEntries.filter((entry): entry is LiteWikiResourceEntry => entry !== null))
+  files.push(
+    ...componentEntries.filter((entry: LiteWikiResourceEntry | null): entry is LiteWikiResourceEntry => entry !== null),
+  )
   files.push(...cssModuleEntries)
 
   return files.sort((left, right) => left.path.localeCompare(right.path))
@@ -137,9 +139,7 @@ async function collectSourceFiles(directory: string, allowedExtensions: Set<stri
 
 function normalizeLocalComponentMetadataPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const normalizedPath = normalizePath(
-    value.startsWith('lw://home/') ? value.slice('lw://home/'.length) : value,
-  )
+  const normalizedPath = normalizePath(value.startsWith('lw://home/') ? value.slice('lw://home/'.length) : value)
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
   return `lw://home/${normalizedPath}`
 }

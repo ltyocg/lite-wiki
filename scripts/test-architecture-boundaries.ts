@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import {readdir, readFile} from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 
 const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = path.resolve(scriptsDirectory, '..')
-const sourceRoot = path.join(repositoryRoot, 'src')
+const sourceRoots = [path.join(repositoryRoot, 'packages'), path.join(repositoryRoot, 'plugins')]
 
 type BoundaryViolation = {
   from: string
@@ -25,41 +25,52 @@ type BoundaryRule = {
 const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'Kernel 不得依赖应用层或平台运行时',
-    sourcePrefixes: ['src/kernel/'],
+    sourcePrefixes: ['packages/core/src/kernel/'],
     forbiddenExternal: (specifier) =>
       specifier.startsWith('node:') ||
       specifier === 'react' ||
       specifier.startsWith('react/') ||
       specifier === 'react-dom' ||
       specifier.startsWith('react-dom/'),
-    forbiddenTargets: ['src/content/', 'src/platform/', 'src/plugins/'],
+    forbiddenTargets: [
+      'packages/core/src/platform/',
+      'plugins/wiki-domain/src/',
+      'plugins/preview/src/',
+      'plugins/workspace-ui/src/',
+      'scripts/',
+    ],
   },
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
-    sourcePrefixes: ['src/plugins/wiki-domain/'],
-    forbiddenTargets: ['src/platform/', 'src/plugins/preview/', 'src/plugins/workspace-ui/', 'scripts/'],
+    sourcePrefixes: ['plugins/wiki-domain/src/'],
+    forbiddenTargets: [
+      'packages/core/src/platform/',
+      'plugins/preview/src/',
+      'plugins/workspace-ui/src/',
+      'scripts/',
+    ],
   },
   {
     name: 'Workspace UI 插件不得依赖未登记的平台实现',
-    sourcePrefixes: ['src/plugins/workspace-ui/'],
-    forbiddenTargets: ['src/platform/', 'scripts/'],
+    sourcePrefixes: ['plugins/workspace-ui/src/'],
+    forbiddenTargets: ['packages/core/src/platform/', 'scripts/'],
   },
   {
     name: 'Persistence 不得依赖页面 UI 或宿主启动代码',
-    sourcePrefixes: ['src/platform/persistence/'],
-    forbiddenTargets: ['src/plugins/workspace-ui/', 'scripts/'],
+    sourcePrefixes: ['packages/core/src/platform/persistence/'],
+    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/'],
   },
   {
     name: 'Preview 核心不得依赖页面 UI、持久化或宿主启动代码',
-    sourcePrefixes: ['src/plugins/preview/'],
-    forbiddenTargets: ['src/platform/persistence/', 'src/plugins/workspace-ui/', 'scripts/'],
+    sourcePrefixes: ['plugins/preview/src/'],
+    forbiddenTargets: ['packages/core/src/platform/persistence/', 'plugins/workspace-ui/src/', 'scripts/'],
   },
 ]
 
 // 当前插件与平台之间不再保留过渡依赖；能力通过 Kernel/Application Host 注入。
 const transitionalEdges = new Set<string>()
 
-const sourceFiles = await listSourceFiles(sourceRoot)
+const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot)))).flat()
 const sourceFileSet = new Set(sourceFiles)
 const violations: BoundaryViolation[] = []
 const activeTransitionalEdges = new Set<string>()
@@ -84,7 +95,8 @@ for (const filePath of sourceFiles) {
         const relativeTo = toRepositoryPath(targetPath)
         const forbidden = rule.forbiddenTargets?.some((prefix) => matchesPathPrefix(relativeTo, prefix)) ?? false
         const kernelImportViolation =
-          rule.sourcePrefixes.includes('src/kernel/') && !relativeTo.startsWith('src/kernel/')
+          rule.sourcePrefixes.includes('packages/core/src/kernel/') &&
+          !relativeTo.startsWith('packages/core/src/kernel/')
 
         if (!forbidden && !kernelImportViolation) continue
 
@@ -97,7 +109,7 @@ for (const filePath of sourceFiles) {
         violations.push({
           from: relativeFrom,
           message: kernelImportViolation
-            ? `${rule.name}：内部模块只能依赖 src/kernel/`
+            ? `${rule.name}：内部模块只能依赖 packages/core/src/kernel/`
             : `${rule.name}：命中了禁止依赖目录`,
           specifier,
           to: relativeTo,
@@ -174,7 +186,7 @@ function resolveSourceTarget(fromPath: string, specifier: string, sourceFileSet:
   if (specifier.startsWith('.')) {
     candidate = path.resolve(path.dirname(fromPath), specifier)
   } else if (specifier.startsWith('lw://system/')) {
-    candidate = path.join(sourceRoot, specifier.slice('lw://system/'.length))
+    candidate = path.join(repositoryRoot, specifier.slice('lw://system/'.length))
   } else {
     return null
   }

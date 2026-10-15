@@ -6,8 +6,8 @@ import {
   assertPluginId,
   createPluginResourcePath,
   type LiteWikiPlugin,
-} from '../../src/kernel/index.ts'
-import { firstPartyPluginDefinitions } from '../../src/plugins/application-manifests.ts'
+} from '@lite-wiki/core'
+import { firstPartyPluginDefinitions } from './first-party-plugin-catalog.ts'
 import type { LiteWikiResourceEntry } from './types.ts'
 
 export function createApplicationManifest(
