@@ -1,12 +1,12 @@
 import {
   type ApplicationShellContext,
   localizationCapabilityId,
-  openDocumentEventName,
   type ResourceStore,
   resourceStoreCapabilityId,
   workspaceSeedsCapabilityId,
 } from '../../kernel/index.ts'
 import { createResourceUri, parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import { type OpenDocumentEvent, openDocumentEventName } from '../wiki-domain/index.ts'
 
 type Localization = {
   on?: (event: 'languageChanged', listener: () => void) => { off?: () => void } | (() => void)
@@ -649,10 +649,7 @@ function appendText(container: HTMLElement, text: string): void {
 
 function dispatchOpenDocument(host: ApplicationShellContext['host'], path: string): void {
   const resourcePath = createResourceUri(path)
-  host.events.emit(openDocumentEventName, { path: resourcePath })
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(openDocumentEventName, { detail: { path: resourcePath } }))
-  }
+  host.events.emit<OpenDocumentEvent>(openDocumentEventName, { path: resourcePath })
 }
 
 function normalizePathSegment(value: string): string {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {type LiteWikiPlugin, PluginHost} from '../src/kernel/index.ts'
+import { type LiteWikiPlugin, PluginHost } from '../src/kernel/index.ts'
 
 const log: string[] = []
 const host = new PluginHost({
@@ -14,6 +14,9 @@ const firstPartyPlugin: LiteWikiPlugin = {
   version: '1.0.0',
   register(context) {
     assert.equal(context.capabilities.get<string>('test.shared-value'), '同一公开能力')
+    assert.equal('register' in context.commands, false)
+    assert.equal('register' in context.contributions, false)
+    assert.equal('emit' in context.events, false)
     context.registerCommand({
       id: 'test.first-party-command',
       execute() {

@@ -36,6 +36,7 @@
     "src/plugins/preview/manifest.ts",
     "src/plugins/wiki-domain/index.ts",
     "src/plugins/wiki-domain/manifest.ts",
+    "src/plugins/wiki-domain/protocol.ts",
     "src/plugins/wiki-domain/services.ts",
     "src/plugins/wiki-domain/component-imports.ts",
     "src/plugins/wiki-domain/document-model.ts",

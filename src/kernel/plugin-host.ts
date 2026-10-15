@@ -2,16 +2,19 @@ import type {
   ActivePluginContext,
   CapabilityId,
   CapabilityRegistry,
+  CommandAccess,
   CommandDefinition,
   CommandRegistry,
+  ContributionAccess,
   ContributionRegistry,
   ContributionType,
   Diagnostic,
   DiagnosticSink,
   Disposable,
   EventBus,
+  EventSubscription,
   LiteWikiPlugin,
-  PluginId
+  PluginId,
 } from './plugin-types.ts'
 
 export type PluginHostState = 'created' | 'active' | 'failed' | 'stopped'
@@ -35,6 +38,9 @@ export class PluginHost {
   readonly events: EventBus
 
   private readonly capabilityRegistry: ReadonlyCapabilityRegistry
+  private readonly commandAccess: CommandAccess
+  private readonly contributionAccess: ContributionAccess
+  private readonly eventSubscription: EventSubscription
   private readonly kernelVersion: string
   private readonly plugins = new Map<PluginId, PluginRegistration>()
   private activationOrder: LiteWikiPlugin[] = []
@@ -47,6 +53,17 @@ export class PluginHost {
     this.events = new DefaultEventBus()
     this.contributions = new DefaultContributionRegistry()
     this.commands = new DefaultCommandRegistry()
+    this.commandAccess = {
+      has: (id) => this.commands.has(id),
+      execute: <Input, Output>(id: string, input: Input) => this.commands.execute<Input, Output>(id, input),
+    }
+    this.contributionAccess = {
+      get: <T>(type: ContributionType, id: string) => this.contributions.get<T>(type, id),
+      list: <T>(type: ContributionType) => this.contributions.list<T>(type),
+    }
+    this.eventSubscription = {
+      on: <Payload>(type: string, listener: (payload: Payload) => void) => this.events.on(type, listener),
+    }
   }
 
   get state(): PluginHostState {
@@ -177,9 +194,9 @@ export class PluginHost {
     }
     return {
       capabilities: this.capabilityRegistry,
-      commands: this.commands,
-      contributions: this.contributions,
-      events: this.events,
+      commands: this.commandAccess,
+      contributions: this.contributionAccess,
+      events: this.eventSubscription,
       kernelVersion: this.kernelVersion,
       pluginId: plugin.id,
       registerCommand: (command) => track(this.commands.register(command)),

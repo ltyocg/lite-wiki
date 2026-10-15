@@ -3,15 +3,18 @@ export type {
   ActivePluginContext,
   CapabilityId,
   CapabilityRegistry,
+  CommandAccess,
   CommandDefinition,
   CommandExecutionContext,
   CommandRegistry,
+  ContributionAccess,
   ContributionRegistry,
   ContributionType,
   Diagnostic,
   DiagnosticSink,
   Disposable,
   EventBus,
+  EventSubscription,
   LiteWikiPlugin,
   PluginContext,
   PluginDependencyMap,
@@ -46,4 +49,3 @@ export {
   workspaceUiPlatformCapabilityId,
 } from './application.ts'
 export { createPluginResourcePath } from './resources/resource-address.ts'
-export { openDocumentEventName } from './runtime-protocol.ts'

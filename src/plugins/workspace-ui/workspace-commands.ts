@@ -1,7 +1,19 @@
-import type {TFunction} from 'i18next'
-import type {WikiDomainServices} from '../wiki-domain/services.ts'
-import type {LiteWikiDocument, LiteWikiDocumentContentType, LiteWikiEntityPath, LiteWikiUserComponentContentType, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity} from '../wiki-domain/types.ts'
-import {getDocumentSlug, type LiteWikiComponentPath, type LiteWikiDocumentPath, type LiteWikiLocalStylePath} from '../wiki-domain/wiki-paths.ts'
+import type { TFunction } from 'i18next'
+import type { WikiDomainServices } from '../wiki-domain/services.ts'
+import type {
+  LiteWikiDocument,
+  LiteWikiDocumentContentType,
+  LiteWikiEntityPath,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '../wiki-domain/types.ts'
+import {
+  getDocumentSlug,
+  type LiteWikiComponentPath,
+  type LiteWikiDocumentPath,
+  type LiteWikiLocalStylePath,
+} from '../wiki-domain/wiki-paths.ts'
 import {
   buildEditorState,
   createDraftComponentPath,
@@ -10,18 +22,18 @@ import {
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
   normalizeComponentEditorTitle,
-  prependUniquePath
+  prependUniquePath,
 } from './workspace-helpers.ts'
-import type {WorkspaceAction} from './workspace-reducer.ts'
-import {getActiveDraft, getActiveEntity, getEntityMap} from './workspace-selectors.ts'
-import type {WorkspaceState} from './workspace-state.ts'
+import type { WorkspaceAction } from './workspace-reducer.ts'
+import { getActiveDraft, getActiveEntity, getEntityMap } from './workspace-selectors.ts'
+import type { WorkspaceState } from './workspace-state.ts'
 
 export type WorkspaceCommandResult =
   | { action: WorkspaceAction; error?: undefined }
   | { action?: undefined; error: string }
   | null
 
-export type WorkspaceUiCommands = {
+export type WorkspaceUiActions = {
   cancelEditing(state: WorkspaceState): WorkspaceCommandResult
   commitEditorDraft(state: WorkspaceState, t: TFunction, now?: string): WorkspaceCommandResult
   createComponentDraft(state: WorkspaceState, directory: string | undefined, t: TFunction): WorkspaceCommandResult
@@ -34,7 +46,7 @@ export type WorkspaceUiCommands = {
   openEntityCommand(state: WorkspaceState, path: LiteWikiEntityPath, t: TFunction): WorkspaceCommandResult
 }
 
-export function createWorkspaceUiCommands(domain: WikiDomainServices): WorkspaceUiCommands {
+export function createWorkspaceUiActions(domain: WikiDomainServices): WorkspaceUiActions {
   return {
     cancelEditing,
     commitEditorDraft: (state, t, now) => commitEditorDraft(state, t, domain, now),

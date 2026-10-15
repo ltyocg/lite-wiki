@@ -38,28 +38,37 @@ export type CommandDefinition<Input = unknown, Output = unknown> = {
   execute(input: Input, context: CommandExecutionContext): Output | Promise<Output>
 }
 
-export type CommandRegistry = {
+export type CommandAccess = {
   has(id: string): boolean
-  register<Input, Output>(command: CommandDefinition<Input, Output>): Disposable
   execute<Input, Output>(id: string, input: Input): Promise<Output>
 }
 
-export type EventBus = {
-  emit<Payload>(type: string, payload: Payload): void
+export type CommandRegistry = CommandAccess & {
+  register<Input, Output>(command: CommandDefinition<Input, Output>): Disposable
+}
+
+export type EventSubscription = {
   on<Payload>(type: string, listener: (payload: Payload) => void): Disposable
 }
 
-export type ContributionRegistry = {
+export type EventBus = EventSubscription & {
+  emit<Payload>(type: string, payload: Payload): void
+}
+
+export type ContributionAccess = {
   get<T>(type: ContributionType, id: string): T | undefined
   list<T>(type: ContributionType): readonly { id: string; value: T }[]
+}
+
+export type ContributionRegistry = ContributionAccess & {
   register<T>(type: ContributionType, id: string, value: T): Disposable
 }
 
 export type PluginContext = {
   capabilities: CapabilityRegistry
-  commands: CommandRegistry
-  contributions: ContributionRegistry
-  events: EventBus
+  commands: CommandAccess
+  contributions: ContributionAccess
+  events: EventSubscription
   kernelVersion: string
   pluginId: PluginId
   registerCommand<Input, Output>(command: CommandDefinition<Input, Output>): Disposable

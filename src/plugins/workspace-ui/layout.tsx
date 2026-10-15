@@ -11,7 +11,6 @@ import { initReactI18next, useTranslation } from 'react-i18next'
 import {
   type ApplicationShellContext,
   localizationCapabilityId,
-  openDocumentEventName,
   type ResourceQuery,
   type ResourceStore,
   resourceStoreCapabilityId,
@@ -26,6 +25,7 @@ import {
   previewProviderContributionType,
 } from '../preview/index.ts'
 import { isMdxPreviewErrorBoundary } from '../preview/preview-error-boundary-registry.ts'
+import { type OpenDocumentEvent, openDocumentEventName } from '../wiki-domain/index.ts'
 import type { WikiDomainServices } from '../wiki-domain/services.ts'
 import type {
   EditorState,
@@ -50,7 +50,11 @@ import {
 import LayoutSidebar from './components/LayoutSidebar.tsx'
 import LayoutWorkspace from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
-import type { WorkspaceUiCommands } from './index.ts'
+import {
+  type WorkspaceUiActions,
+  workspaceUiActionsContributionId,
+  workspaceUiActionsContributionType,
+} from './index.ts'
 import {
   buildEditorPreviewEntity,
   buildEditorState,
@@ -86,17 +90,21 @@ import { createWorkspaceState } from './workspace-state.ts'
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
 type RootLayoutProps = WorkspaceAppProps & {
+  host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
   platform: WorkspaceUiPlatformServices
   resourceStore: ResourceStore
   wikiDomain: WikiDomainServices
-  workspaceUi: WorkspaceUiCommands
+  workspaceUi: WorkspaceUiActions
 }
 
 export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
   const wikiDomain = context.host.contributions.get<WikiDomainServices>('wiki-domain.services', 'default')
   if (!wikiDomain) throw new Error('未找到 Wiki Domain 插件服务。')
-  const workspaceUi = context.host.contributions.get<WorkspaceUiCommands>('workspace-ui.commands', 'default')
+  const workspaceUi = context.host.contributions.get<WorkspaceUiActions>(
+    workspaceUiActionsContributionType,
+    workspaceUiActionsContributionId,
+  )
   if (!workspaceUi) throw new Error('未找到 Workspace UI 插件服务。')
   const previewProvider = context.host.contributions.get<PreviewProvider>(
     previewProviderContributionType,
@@ -129,6 +137,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
     <StrictMode>
       {createPortal(
         <RootLayout
+          host={context.host}
           previewProvider={previewProvider}
           platform={platform}
           resourceStore={resourceStore}
@@ -149,7 +158,15 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   )
 }
 
-function RootLayout({ platform, previewProvider, resourceStore, seeds, wikiDomain, workspaceUi }: RootLayoutProps) {
+function RootLayout({
+  host,
+  platform,
+  previewProvider,
+  resourceStore,
+  seeds,
+  wikiDomain,
+  workspaceUi,
+}: RootLayoutProps) {
   const { t } = useTranslation()
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
     const initialWorkspace = wikiDomain.createInitialWorkspace(seeds)
@@ -536,22 +553,28 @@ function RootLayout({ platform, previewProvider, resourceStore, seeds, wikiDomai
     })
   }
 
-  const handleOpenDocumentEvent = useEffectEvent((event: Event) => {
-    const detail = (event as CustomEvent<{ path?: string }>).detail
-    if (typeof detail?.path !== 'string') return
-
-    const documentReference = parseDocumentReference(detail.path)
+  const openDocument = useEffectEvent(({ path }: OpenDocumentEvent) => {
+    const documentReference = parseDocumentReference(path)
     if (!documentReference) return
 
     openEntity(documentReference.path)
   })
 
+  const handleOpenDocumentDomEvent = useEffectEvent((event: Event) => {
+    const detail = (event as CustomEvent<Partial<OpenDocumentEvent>>).detail
+    if (typeof detail?.path !== 'string') return
+
+    host.events.emit<OpenDocumentEvent>(openDocumentEventName, { path: detail.path })
+  })
+
   useEffect(() => {
-    window.addEventListener(openDocumentEventName, handleOpenDocumentEvent)
+    const unsubscribe = host.events.on<OpenDocumentEvent>(openDocumentEventName, openDocument)
+    window.addEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
     return () => {
-      window.removeEventListener(openDocumentEventName, handleOpenDocumentEvent)
+      unsubscribe.dispose()
+      window.removeEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
     }
-  }, [])
+  }, [host])
 
   const saveEntry = () => {
     const result = workspaceUi.commitEditorDraft(workspace, t)

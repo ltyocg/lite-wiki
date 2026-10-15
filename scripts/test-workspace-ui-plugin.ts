@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
-import {type LiteWikiPlugin, PluginHost} from '../src/kernel/index.ts'
-import {createWikiDomainPlugin} from '../src/plugins/wiki-domain/index.ts'
-import {createWorkspaceUiPlugin, type WorkspaceUiCommands, workspaceUiCommandsContributionId, workspaceUiCommandsContributionType} from '../src/plugins/workspace-ui/index.ts'
+import { type LiteWikiPlugin, PluginHost } from '../src/kernel/index.ts'
+import { createWikiDomainPlugin } from '../src/plugins/wiki-domain/index.ts'
+import {
+  createWorkspaceUiPlugin,
+  type WorkspaceUiActions,
+  workspaceUiActionsContributionId,
+  workspaceUiActionsContributionType,
+} from '../src/plugins/workspace-ui/index.ts'
 
 const host = new PluginHost({ kernelVersion: '1.0.0' })
 host.register(createWorkspaceUiPlugin())
@@ -14,14 +19,14 @@ const previewPlugin: LiteWikiPlugin = {
 host.register(previewPlugin)
 await host.start()
 
-const commands = host.contributions.get<WorkspaceUiCommands>(
-  workspaceUiCommandsContributionType,
-  workspaceUiCommandsContributionId,
+const actions = host.contributions.get<WorkspaceUiActions>(
+  workspaceUiActionsContributionType,
+  workspaceUiActionsContributionId,
 )
-assert.ok(commands)
+assert.ok(actions)
 assert.equal(host.state, 'active')
 
 await host.stop()
-assert.equal(host.contributions.get(workspaceUiCommandsContributionType, workspaceUiCommandsContributionId), undefined)
+assert.equal(host.contributions.get(workspaceUiActionsContributionType, workspaceUiActionsContributionId), undefined)
 
 console.log('Workspace UI 第一方插件、Wiki Domain 依赖和服务贡献测试通过。')
