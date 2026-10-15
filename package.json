@@ -4,11 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node ./scripts/dev.ts",
     "typecheck": "tsc -b",
     "build": "pnpm typecheck && node ./scripts/build.ts",
     "lint": "eslint .",
-    "preview": "node ./scripts/preview.ts",
     "test": "node --experimental-strip-types ./scripts/test.ts",
     "fmt": "oxfmt"
   },

@@ -1,12 +1,7 @@
 export { PluginHost, type PluginHostOptions, type PluginHostState } from './plugin-host.ts'
 export type {
-  ActivePluginContext,
   CapabilityId,
   CapabilityRegistry,
-  CommandAccess,
-  CommandDefinition,
-  CommandExecutionContext,
-  CommandRegistry,
   ContributionAccess,
   ContributionRegistry,
   ContributionType,
@@ -17,9 +12,10 @@ export type {
   EventSubscription,
   LiteWikiPlugin,
   PluginContext,
-  PluginDependencyMap,
+  PluginDependencyList,
   PluginId,
 } from './plugin-types.ts'
+export { assertPluginId, isPluginId, pluginIdMaxLength, pluginIdPattern } from './plugin-types.ts'
 export * from './resources/index.ts'
 export * from './locales/index.ts'
 export type {
@@ -27,6 +23,7 @@ export type {
   ApplicationLocaleManifest,
   ApplicationManifest,
   ApplicationPluginDefinition,
+  ApplicationPluginModule,
   ApplicationPluginManifest,
   ApplicationResourceEntry,
   ApplicationShellContext,

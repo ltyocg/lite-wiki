@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
 import { PluginHost } from '../src/kernel/index.ts'
-import {
-  createWikiDomainPlugin,
+import wikiDomainPlugin, {
   type WikiDomainServices,
   wikiDomainServicesContributionId,
   wikiDomainServicesContributionType,
 } from '../src/plugins/wiki-domain/index.ts'
 
-const host = new PluginHost({ kernelVersion: '1.0.0' })
-host.register(createWikiDomainPlugin())
+const host = new PluginHost({})
+host.register(wikiDomainPlugin)
 await host.start()
 
 const services = host.contributions.get<WikiDomainServices>(
@@ -16,11 +15,6 @@ const services = host.contributions.get<WikiDomainServices>(
   wikiDomainServicesContributionId,
 )
 assert.ok(services)
-
-assert.equal(host.commands.has('wiki-domain.document.create-id'), false)
-assert.equal(host.commands.has('wiki-domain.document.commit-workspace-mutation'), false)
-assert.equal(host.commands.has('wiki-domain.document.delete'), false)
-assert.equal(host.commands.has('wiki-domain.document.get-descendants'), false)
 
 const documentId = services.createDocumentId()
 assert.match(documentId, /^doc_[A-Za-z0-9-]+$/)

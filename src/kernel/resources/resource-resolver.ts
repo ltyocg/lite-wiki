@@ -1,4 +1,4 @@
-import { createResourceUri, parseResourceUri, type ResourceAddress } from './resource-address.ts'
+import { createHomeResourceUri, parseResourceUri, type ResourceAddress } from './resource-address.ts'
 
 export type ResourceNode = {
   path: string
@@ -31,7 +31,7 @@ export function resolveResourceReference(
 }
 
 export function createResourceReference(path: string): string {
-  return createResourceUri(path)
+  return createHomeResourceUri(path)
 }
 
 function resolveCanonicalReference(reference: string, context?: ResourceResolveContext): string | null {
@@ -40,12 +40,12 @@ function resolveCanonicalReference(reference: string, context?: ResourceResolveC
 
   const resourcePath = normalizeStoredPath(context.currentResourcePath)
   const relativePath = resolveRelativePath(resourcePath, reference)
-  return relativePath ? createResourceUri(relativePath) : null
+  return relativePath ? createHomeResourceUri(relativePath) : null
 }
 
 function normalizeStoredPath(path: string): string {
   const address = parseResourceUri(path)
-  return address?.namespace === 'resource' ? address.path : path
+  return address?.host === 'home' ? address.path : path
 }
 
 function isRelativeSpecifier(value: string): boolean {

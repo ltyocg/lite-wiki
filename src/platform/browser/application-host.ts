@@ -46,7 +46,6 @@ export async function startApplication(container: unknown = document.body): Prom
 
   const workspaceUiPlatform = createWorkspaceUiPlatform(resourceStore)
   const host = new PluginHost({
-    kernelVersion: manifest.kernelVersion,
     capabilities: {
       [localizationCapabilityId]: i18n,
       [resourceStoreCapabilityId]: resourceStore,
@@ -59,7 +58,7 @@ export async function startApplication(container: unknown = document.body): Prom
     const pluginModule = (await import(pluginManifest.entry)) as PluginModule
     const plugin = pluginModule.default ?? pluginModule.plugin
     if (!plugin) throw new Error(`插件入口没有导出默认插件：${pluginManifest.entry}`)
-    host.register(plugin)
+    host.register(plugin, pluginManifest)
   }
   await host.start()
 

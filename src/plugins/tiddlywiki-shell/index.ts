@@ -1,14 +1,18 @@
-import type { LiteWikiPlugin } from '../../kernel/index.ts'
-import { tiddlyWikiShellPluginDefinition } from './manifest.ts'
+import type { ApplicationPluginModule } from '../../kernel/index.ts'
+import { createPluginResourcePath } from '../../kernel/resources/resource-address.ts'
 
-export const tiddlyWikiShellPluginId = tiddlyWikiShellPluginDefinition.id
+const tiddlyWikiShellPlugin = {
+  assets: [
+    {
+      kind: 'stylesheet',
+      path: createPluginResourcePath('@lite-wiki/tiddlywiki-shell', 'main.css'),
+    },
+  ],
+  id: '@lite-wiki/tiddlywiki-shell',
+  requires: ['@lite-wiki/wiki-domain'],
+  shell: true,
+  version: '1.0.0',
+  register() {},
+} satisfies ApplicationPluginModule
 
-export function createTiddlyWikiShellPlugin(): LiteWikiPlugin {
-  return {
-    id: tiddlyWikiShellPluginId,
-    version: tiddlyWikiShellPluginDefinition.version,
-    register() {},
-  }
-}
-
-export default createTiddlyWikiShellPlugin()
+export default tiddlyWikiShellPlugin

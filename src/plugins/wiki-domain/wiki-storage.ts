@@ -47,7 +47,7 @@ export function createInitialWorkspace(seeds: WorkspaceSeeds): InitialWorkspaceS
 }
 
 export function suggestUntitledTitle(t: TFunction): string {
-  return t('wiki-domain:newEntryTitleBase')
+  return t('@lite-wiki/wiki-domain:newEntryTitleBase')
 }
 
 export function suggestUntitledComponentTitle(): string {

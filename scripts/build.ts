@@ -1,9 +1,10 @@
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
-import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
+import { resolveFirstPartyPluginReferences } from './lib/plugin-selection.ts'
 
 const { outputFileName, pluginNames } = parseBuildOptions(process.argv.slice(2))
-const pluginDefinitions = resolveFirstPartyPluginDefinitions(pluginNames)
-const result = await buildLiteWiki({ mode: 'production', outputFileName, pluginDefinitions })
+const pluginReferences = resolveFirstPartyPluginReferences(pluginNames)
+const pluginDefinitions = pluginReferences.map(({ definition }) => definition)
+const result = await buildLiteWiki({ outputFileName, pluginDefinitions, pluginReferences })
 
 console.log(`生成完成: ${result.outputFile}`)
 console.log(`插件组合: ${pluginDefinitions.map((plugin) => plugin.id).join(', ')}`)

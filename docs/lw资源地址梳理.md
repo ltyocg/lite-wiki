@@ -33,40 +33,42 @@ attributes    类型、标题、标签和插件自定义字段
 
 ## 2. 地址空间
 
-当前正式地址空间只有三个：
+当前正式地址空间包括用户工作区、系统资源、第三方依赖、持久化状态和临时资源：
 
 ```text
-lw://resource/<资源路径>   # 所有用户和工作区内容
+lw://home/<资源路径>       # 所有用户和工作区内容
 lw://system/<系统路径>     # LiteWiki 内核、宿主和第一方插件资源
 lw://vendor/<依赖路径>     # 第三方依赖构建产物
+lw://state/<状态路径>      # 应用配置、索引和其他持久化状态
+lw://temp/<临时路径>       # 可清理的临时资源和缓存
 ```
 
 示例：
 
 ```text
-lw://resource/系统首页
-lw://resource/Button.tsx
-lw://resource/ComposedPanel.module.css
-lw://resource/theme.json
+lw://home/系统首页
+lw://home/Button.tsx
+lw://home/ComposedPanel.module.css
+lw://home/theme.json
 lw://system/main.js
-lw://system/plugins/preview/index.js
+lw://system/plugins/@lite-wiki/preview/index.js
 lw://vendor/packages/react.js
 ```
 
-`lw://resource/` 下的资源统一由 Resource Store 管理。MIME 类型和插件写入的业务属性共同帮助上层解释内容；Kernel 只约定通用的 `title`、`tags` 属性，不解释插件自定义的 `resourceType`：
+`lw://home/` 下的资源统一由 Resource Store 管理。MIME 类型和插件写入的业务属性共同帮助上层解释内容；Kernel 只约定通用的 `title`、`tags` 属性，不解释插件自定义的 `resourceType`：
 
 | 业务用途 | 地址示例 | MIME 类型 | 插件属性 `attributes.resourceType` |
 | --- | --- | --- | --- |
-| 文档 | `lw://resource/系统首页` | `text/markdown` 或 `text/mdx` | `document` |
-| 组件 | `lw://resource/Button.tsx` | `text/tsx` | `component` |
-| 样式 | `lw://resource/Panel.module.css` | `text/css` | `style` |
-| 变量 | `lw://resource/theme.json` | `application/json` | `variable` |
+| 文档 | `lw://home/系统首页` | `text/markdown` 或 `text/mdx` | `document` |
+| 组件 | `lw://home/Button.tsx` | `text/tsx` | `component` |
+| 样式 | `lw://home/Panel.module.css` | `text/css` | `style` |
+| 变量 | `lw://home/theme.json` | `application/json` | `variable` |
 
 这些分类是插件业务元数据，不改变资源的存储、快照、事务和事件模型。`title` 和 `tags` 是 Kernel 保留的通用资源元数据。
 
 ## 3. 资源地址规则
 
-资源地址必须包含 namespace、斜杠和非空路径。例如，`lw://resource` 本身不是合法资源地址。
+资源地址必须包含 host、斜杠和非空路径。例如，`lw://home` 本身不是合法资源地址。
 
 规范化地址会对每个路径段进行 URI 编码，斜杠仍然是路径分隔符。资源路径不能包含：
 
@@ -80,13 +82,13 @@ lw://vendor/packages/react.js
 fragment 不属于资源地址本身。文档链接由 Wiki Domain 单独拆分 fragment：
 
 ```text
-lw://resource/系统首页/写作说明#某个章节
+lw://home/系统首页/写作说明#某个章节
 ```
 
 其中 canonical resource URI 是：
 
 ```text
-lw://resource/系统首页/写作说明
+lw://home/系统首页/写作说明
 ```
 
 权威实现位于：
@@ -130,8 +132,8 @@ ResourceRecord
 lw://system/main.js
 lw://system/manifest/application.json
 lw://system/runtime/lite-wiki.js
-lw://system/plugins/<resourceNamespace>/index.js
-lw://system/plugins/<resourceNamespace>/locales/zh-CN.json
+lw://system/plugins/<scope>/<name>/index.js
+lw://system/plugins/<scope>/<name>/locales/zh-CN.json
 ```
 
 第三方依赖构建产物使用：
@@ -145,12 +147,14 @@ lw://vendor/packages/<package>-<hash>.js
 ```text
 system    → LiteWiki 自己提供的只读资源
 vendor    → 第三方依赖的只读资源
-workspace → 用户内容所在的可写层
+home      → 用户内容所在的可写层
 runtime   → 运行时变量和动态覆盖所在的层
+state     → 应用状态所在的可写层
+temp      → 可清理临时资源所在的可写层
 drafts    → 编辑过程中的草稿覆盖层
 ```
 
-地址 namespace 和 Resource Store layer 是两个独立维度。`lw://resource/` 资源通常进入 workspace 或 runtime 层，`lw://system/` 资源进入 system 层，`lw://vendor/` 资源进入 vendor 层。
+地址 host 和 Resource Store layer 是两个独立维度。`lw://home/` 资源通常进入 home 或 runtime 层，`lw://state/` 资源进入 state 层，`lw://temp/` 资源进入 temp 层，`lw://system/` 资源进入 system 层，`lw://vendor/` 资源进入 vendor 层。
 
 ## 6. 构建、运行时和源码的边界
 
@@ -158,23 +162,23 @@ drafts    → 编辑过程中的草稿覆盖层
 
 ```text
 TypeScript / 编辑器  → 解析源码相对路径和普通 CSS Module
-Build Host           → 根据插件 sourceDirectory 生成资源条目
+Build Host           → 根据插件 index.ts 所在目录生成资源条目
 Runtime / Preview    → 解析和加载 lw:// 资源地址
 ```
 
-第一方源码之间使用相对路径导入。用户资源中的绝对地址统一使用 `lw://resource/`；系统插件和构建产物使用 `lw://system/` 或 `lw://vendor/`。
+第一方源码之间使用相对路径导入。用户资源中的绝对地址统一使用 `lw://home/`；系统插件和构建产物使用 `lw://system/` 或 `lw://vendor/`。
 
 例如：
 
 ```tsx
-import Button from 'lw://resource/Button.tsx'
+import Button from 'lw://home/Button.tsx'
 import classes from './Panel.module.css'
 ```
 
 相对 CSS Module 会解析为：
 
 ```text
-lw://resource/Panel.module.css
+lw://home/Panel.module.css
 ```
 
 ## 7. 变量资源
@@ -182,7 +186,7 @@ lw://resource/Panel.module.css
 变量不再拥有独立的 `lw://variable/` 地址空间，而是普通资源记录：
 
 ```text
-lw://resource/theme.json
+lw://home/theme.json
 ```
 
 运行时变量通过资源属性识别：
@@ -214,10 +218,10 @@ type ApplicationResourceEntry = {
 文档的树结构仍然保存在：
 
 ```text
-lw://system/workspace/documents.json
+lw://state/workspace/documents.json
 ```
 
-文档正文、用户组件、CSS Module 和运行时变量都作为 `lw://resource/` 条目参与 HTML 保存和恢复。
+文档正文、用户组件、CSS Module 和运行时变量都作为 `lw://home/` 条目参与 HTML 保存和恢复，文档树索引保存在 `lw://state/workspace/documents.json`。
 
 ## 9. 设计结论
 
@@ -226,7 +230,7 @@ LiteWiki 采用：
 ```text
 统一 ResourceRecord
 + 统一 Resource Store
-+ 统一 lw://resource/ 地址空间
++ 统一 lw://home/ 地址空间
 + Kernel 保留 title / tags，插件通过 attributes.resourceType 等自定义属性扩展
 + 独立的 system/vendor namespace
 + 独立的 layer 和 capability 权限

@@ -2,7 +2,7 @@ export default function Button() {
   return (
     <button type="button">
       <span>◎</span>
-      <span>来自 lw://resource/Button.tsx 的用户按钮</span>
+      <span>来自 lw://home/Button.tsx 的用户按钮</span>
       <span>→</span>
     </button>
   )

@@ -49,7 +49,7 @@ export function MdxRenderer({
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const components = useMemo(() => createMdxComponents({ documents, openDocument }), [documents, openDocument])
-  const effectiveLoadingLabel = loadingLabel ?? t('preview:compilingMdx')
+  const effectiveLoadingLabel = loadingLabel ?? t('@lite-wiki/preview:compilingMdx')
 
   useEffect(() => {
     if (deferredSource.trim() === '') {
@@ -110,7 +110,7 @@ export function MdxRenderer({
   }, [components, deferredSource, format, path, previewProvider, title, userComponents, userStyles])
 
   if (deferredSource.trim() === '') {
-    return <p>{t('preview:emptyEntry')}</p>
+    return <p>{t('@lite-wiki/preview:emptyEntry')}</p>
   }
 
   if (state.status === 'error' && !state.Content) {
@@ -127,7 +127,7 @@ export function MdxRenderer({
   return (
     <>
       {state.status === 'error' ? (
-        <MdxErrorCard error={state.error} titleOverride={t('preview:mdxCompileFailedKeepPrevious')} />
+        <MdxErrorCard error={state.error} titleOverride={t('@lite-wiki/preview:mdxCompileFailedKeepPrevious')} />
       ) : null}
       <MdxPreviewErrorBoundary
         resetKeys={[deferredSource]}
@@ -135,7 +135,7 @@ export function MdxRenderer({
           <>
             <MdxErrorCard
               error={formatMdxRuntimeError(deferredSource, error)}
-              titleOverride={StableContent ? t('preview:mdxRuntimeFailedKeepPrevious') : undefined}
+              titleOverride={StableContent ? t('@lite-wiki/preview:mdxRuntimeFailedKeepPrevious') : undefined}
             />
             {StableContent ? <StableContent components={components} /> : null}
           </>
@@ -158,7 +158,7 @@ function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleO
   const { t } = useTranslation()
   const meta = [
     error.line
-      ? `${t('preview:mdxErrorLine', { line: error.line })}${error.column ? t('preview:mdxErrorColumn', { column: error.column }) : ''}`
+      ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin,
   ].filter((value): value is string => Boolean(value))

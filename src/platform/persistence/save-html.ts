@@ -37,7 +37,7 @@ export function saveLiteWikiHtml(
 }
 
 function listVariableResources(resourceStore: ResourceStore) {
-  return resourceStore.list({ prefix: 'lw://resource/' }).flatMap((metadata) => {
+  return resourceStore.list({ prefix: 'lw://home/' }).flatMap((metadata) => {
     if (metadata.attributes.resourceType !== 'variable') return []
     const content = resourceStore.read(metadata.address)
     if (!content || content.kind !== 'text') return []

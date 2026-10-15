@@ -1,5 +1,4 @@
 import { build, type Plugin, type RolldownLog } from 'rolldown'
-import type { LiteWikiBuildMode } from './build-lite-wiki.ts'
 import { toSourcePath } from './paths.ts'
 import type { LiteWikiResourceEntry, ModuleEntry } from './types.ts'
 
@@ -14,7 +13,6 @@ export async function buildCodeArtifacts(options: {
   external: string[]
   format?: 'es' | 'iife'
   codeSplitting?: boolean
-  mode?: LiteWikiBuildMode
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
   rootDir: string
@@ -26,7 +24,6 @@ export async function buildCodeArtifacts(options: {
     external,
     format = 'es',
     codeSplitting = true,
-    mode = 'production',
     pathMapper = toSourcePath,
     plugins,
     rootDir,
@@ -46,7 +43,7 @@ export async function buildCodeArtifacts(options: {
     },
     transform: {
       define: {
-        'process.env.NODE_ENV': JSON.stringify(mode),
+        'process.env.NODE_ENV': JSON.stringify('production'),
       },
     },
     output: {
@@ -54,7 +51,7 @@ export async function buildCodeArtifacts(options: {
       dir: distDir,
       entryFileNames: '[name].js',
       chunkFileNames: `${chunkDirectory}/[name]-[hash].js`,
-      minify: mode === 'production',
+      minify: true,
       sourcemap: false,
       codeSplitting,
       postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`,

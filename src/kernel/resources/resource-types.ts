@@ -1,4 +1,4 @@
-import type { ResourceAddress, ResourceNamespace } from './resource-address.ts'
+import type { ResourceAddress, ResourceHost } from './resource-address.ts'
 
 export type ResourceContent =
   | {
@@ -42,7 +42,7 @@ export type ResourceMetadata = {
 
 export type ResourceQuery = {
   mimeType?: string
-  namespace?: ResourceNamespace
+  host?: ResourceHost
   paths?: readonly string[]
   prefix?: string
 }
@@ -95,29 +95,11 @@ export type ResourceStore = {
   transaction<T>(callback: (transaction: ResourceTransaction) => T | Promise<T>): Promise<CommitResult<T>>
 }
 
-export type ResourceLayerName = 'system' | 'vendor' | 'workspace' | 'runtime' | 'drafts'
-
-export type ResourceLayerStore = ResourceStore & {
+export type DraftResourceStore = ResourceStore & {
   clear(): void
-  deleteNow(address: string | ResourceAddress): ResourceChange[]
-  getLayerName(): string
-  hasTombstone(address: ResourceAddress): boolean
-  isReadOnly(): boolean
   writeNow(
     address: string | ResourceAddress,
     content: ResourceContent,
     metadata?: ResourceRecordMetadata,
   ): ResourceChange[]
-}
-
-export type DraftResourceLayerStore = ResourceLayerStore & {
-  getDeletedAddresses(): ResourceAddress[]
-}
-
-export type ResourceStoreLayers = {
-  drafts: DraftResourceLayerStore
-  runtime: ResourceLayerStore
-  system: ResourceLayerStore
-  vendor: ResourceLayerStore
-  workspace: ResourceLayerStore
 }

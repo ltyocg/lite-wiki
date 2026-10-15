@@ -1,7 +1,7 @@
-import { createResourceUri, parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import { createHomeResourceUri, parseResourceUri } from '../../kernel/resources/resource-address.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
 
-const documentResourcePrefix = 'lw://resource/'
+const documentResourcePrefix = 'lw://home/'
 
 export function renameDocumentReferencesInWorkspace(options: {
   documents: LiteWikiDocument[]
@@ -50,7 +50,7 @@ function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<str
     const target = hashIndex === -1 ? reference : reference.slice(0, hashIndex)
     const fragment = hashIndex === -1 ? '' : reference.slice(hashIndex)
     const address = parseResourceUri(target)
-    if (!address || address.namespace !== 'resource') return reference
+    if (!address || address.host !== 'home') return reference
 
     const nextPath = changedPaths.get(address.path)
     if (!nextPath) return reference
@@ -59,7 +59,7 @@ function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<str
     const isEncodedReference = rawPath !== address.path
     const shouldEncodePath =
       isEncodedReference || (isAngleReference ? /[<>]/.test(nextPath) : /[\s"'<>`()\x5B\x5D{}]/.test(nextPath))
-    const nextReference = shouldEncodePath ? createResourceUri(nextPath) : `${documentResourcePrefix}${nextPath}`
+    const nextReference = shouldEncodePath ? createHomeResourceUri(nextPath) : `${documentResourcePrefix}${nextPath}`
     return `${nextReference}${fragment}`
   }
 

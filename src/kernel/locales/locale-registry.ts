@@ -1,21 +1,12 @@
-import type {Disposable} from '../plugin-types.ts'
-import type {LocaleBundle, LocaleChange, LocaleId, LocaleNamespace, LocaleRegistry} from './locale-types.ts'
+import type { Disposable } from '../plugin-types.ts'
+import type { LocaleBundle, LocaleId, LocaleNamespace, LocaleRegistry } from './locale-types.ts'
 
-export type LocaleRegistryOptions = {
-  defaultLocale: LocaleId
-}
-
-export function createLocaleRegistry(options: LocaleRegistryOptions): LocaleRegistry {
+export function createLocaleRegistry(): LocaleRegistry {
   const bundles = new Map<string, LocaleBundle>()
-  const listeners = new Set<(change: LocaleChange) => void>()
-  let currentLocale = normalizeLocale(options.defaultLocale)
 
   return {
     getBundle(locale, namespace) {
       return bundles.get(bundleKey(normalizeLocale(locale), namespace))
-    },
-    getLocale() {
-      return currentLocale
     },
     listBundles() {
       return [...bundles.values()]
@@ -43,18 +34,6 @@ export function createLocaleRegistry(options: LocaleRegistryOptions): LocaleRegi
         if (bundles.get(key) !== normalizedBundle) return
         bundles.delete(key)
       })
-    },
-    setLocale(locale) {
-      const nextLocale = normalizeLocale(locale)
-      if (!nextLocale || nextLocale === currentLocale) return
-      const previousLocale = currentLocale
-      currentLocale = nextLocale
-      const change = { locale: currentLocale, previousLocale } satisfies LocaleChange
-      for (const listener of listeners) listener(change)
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      return createDisposable(() => listeners.delete(listener))
     },
   }
 }

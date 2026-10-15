@@ -11,7 +11,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在统一使用 `lw://resource/` 资源地址：文档、组件、样式和变量文件都使用统一的资源记录。\n\n## 开始阅读\n\n- [写作说明](lw://resource/系统首页/写作说明)\n- [GFM 测试页](<lw://resource/系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](<lw://resource/系统首页/写作说明/MDX 示例>)\n- [运行时说明](lw://resource/系统首页/运行时说明)\n\n## 当前约束\n\n- 所有用户内容统一使用 `lw://resource/...`\n- 文档、组件、样式和变量通过资源属性和 MIME 类型解释\n- 系统资源使用 `lw://system/...`，第三方依赖使用 `lw://vendor/...`\n"
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在统一使用 `lw://home/` 资源地址：文档、组件、样式和变量文件都使用统一的资源记录。\n\n## 开始阅读\n\n- [写作说明](lw://home/系统首页/写作说明)\n- [GFM 测试页](<lw://home/系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](<lw://home/系统首页/写作说明/MDX 示例>)\n- [运行时说明](lw://home/系统首页/运行时说明)\n\n## 当前约束\n\n- 所有用户内容统一使用 `lw://home/...`\n- 文档、组件、样式和变量通过资源属性和 MIME 类型解释\n- 系统资源使用 `lw://system/...`，第三方依赖使用 `lw://vendor/...`\n"
     },
     {
       "id": "doc_3c5e8a1f7b2d4e6c9a0f1b3d5e7c9a2b",
@@ -22,7 +22,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 写作说明\n\nLiteWiki 当前使用统一的 `lw://resource/` 资源地址，文档、组件、样式和变量都是同一种资源记录。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](lw://resource/系统首页/写作说明)` 建立内部文档链接\n- 使用 `import Callout from 'lw://resource/Callout.tsx'` 导入本地组件\n- 使用 `import theme from 'lw://resource/theme.json'` 导入运行时变量\n\n## 示例\n\n- [返回首页](lw://resource/系统首页)\n- [查看 GFM 测试页](<lw://resource/系统首页/写作说明/GFM 测试页>)\n- [查看 MDX 示例](<lw://resource/系统首页/写作说明/MDX 示例>)\n- [查看运行时说明](lw://resource/系统首页/运行时说明)\n"
+      "source": "# 写作说明\n\nLiteWiki 当前使用统一的 `lw://home/` 资源地址，文档、组件、样式和变量都是同一种资源记录。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](lw://home/系统首页/写作说明)` 建立内部文档链接\n- 使用 `import Callout from 'lw://home/Callout.tsx'` 导入本地组件\n- 使用 `import theme from 'lw://home/theme.json'` 导入运行时变量\n\n## 示例\n\n- [返回首页](lw://home/系统首页)\n- [查看 GFM 测试页](<lw://home/系统首页/写作说明/GFM 测试页>)\n- [查看 MDX 示例](<lw://home/系统首页/写作说明/MDX 示例>)\n- [查看运行时说明](lw://home/系统首页/运行时说明)\n"
     },
     {
       "id": "doc_9e2a6c4f8b1d3e5a7c0f2b4d6e8a1c3f",
@@ -44,7 +44,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "import Callout from 'lw://resource/Callout.tsx'\nimport StoryLink from 'lw://resource/StoryLink.tsx'\nimport TwoColumns from 'lw://resource/TwoColumns.tsx'\nimport Button from 'lw://resource/Button.tsx'\n\n# MDX 示例\n\n<div>\n  <p>MDX / lw://resource / lw://system / lw://vendor</p>\n  <h2>资源地址已经统一</h2>\n  <p>文档、用户组件、样式和运行时变量都通过统一的 `lw://resource/` 地址引用。</p>\n  <div>\n    <div>\n      <div>Document Link</div>\n      <div>[写作说明](lw://resource/系统首页/写作说明)</div>\n    </div>\n    <div>\n      <div>Component Path</div>\n      <div>lw://resource/StoryLink.tsx</div>\n    </div>\n    <div>\n      <div>Var File</div>\n      <div>lw://resource/theme.json</div>\n    </div>\n  </div>\n</div>\n\n<Button />\n\n<TwoColumns>\n  <Callout title=\"内部链接\">\n    <span>\n      <StoryLink path=\"lw://resource/系统首页/运行时说明\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"返回导航\">\n    <span>\n      <StoryLink path=\"lw://resource/系统首页\">回到系统首页</StoryLink>\n    </span>\n  </Callout>\n</TwoColumns>\n"
+      "source": "import Callout from 'lw://home/Callout.tsx'\nimport StoryLink from 'lw://home/StoryLink.tsx'\nimport TwoColumns from 'lw://home/TwoColumns.tsx'\nimport Button from 'lw://home/Button.tsx'\n\n# MDX 示例\n\n<div>\n  <p>MDX / lw://home / lw://system / lw://vendor</p>\n  <h2>资源地址已经统一</h2>\n  <p>文档、用户组件、样式和运行时变量都通过统一的 `lw://home/` 地址引用。</p>\n  <div>\n    <div>\n      <div>Document Link</div>\n      <div>[写作说明](lw://home/系统首页/写作说明)</div>\n    </div>\n    <div>\n      <div>Component Path</div>\n      <div>lw://home/StoryLink.tsx</div>\n    </div>\n    <div>\n      <div>Var File</div>\n      <div>lw://home/theme.json</div>\n    </div>\n  </div>\n</div>\n\n<Button />\n\n<TwoColumns>\n  <Callout title=\"内部链接\">\n    <span>\n      <StoryLink path=\"lw://home/系统首页/运行时说明\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"返回导航\">\n    <span>\n      <StoryLink path=\"lw://home/系统首页\">回到系统首页</StoryLink>\n    </span>\n  </Callout>\n</TwoColumns>\n"
     },
     {
       "id": "doc_4f7a9c1e3b5d7f0a2c4e6b8d1f3a5c7e",
@@ -55,7 +55,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 当前运行时说明\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。用户内容统一使用 `lw://resource/` 资源地址，构建器内部的系统模块仍由构建协议管理。\n\n- 文档、组件、样式和变量都使用 `lw://resource/...`\n- 业务分类通过资源属性和 MIME 类型表达\n- 系统资源使用 `lw://system/...`\n- 第三方依赖使用 `lw://vendor/...`\n\n[返回首页](lw://resource/系统首页)\n"
+      "source": "# 当前运行时说明\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。用户内容统一使用 `lw://home/` 资源地址，构建器内部的系统模块仍由构建协议管理。\n\n- 文档、组件、样式和变量都使用 `lw://home/...`\n- 业务分类通过资源属性和 MIME 类型表达\n- 系统资源使用 `lw://system/...`\n- 第三方依赖使用 `lw://vendor/...`\n\n[返回首页](lw://home/系统首页)\n"
     }
   ]
 }

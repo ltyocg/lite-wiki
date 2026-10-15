@@ -39,7 +39,7 @@ const previousDocuments: LiteWikiDocument[] = [
   }),
 ]
 
-const referenceComponent = createComponent('[子页](<lw://resource/旧首页/子页>)')
+const referenceComponent = createComponent('[子页](<lw://home/旧首页/子页>)')
 
 const initialComponentSource = createInitialComponentSource('UserComponent')
 assert.match(initialComponentSource, /export default function UserComponent\(\)/)
@@ -114,33 +114,35 @@ const resourceStore = new CompositeResourceStore({
     true,
   ),
   vendor: new MemoryResourceStore('vendor'),
-  workspace: new MemoryResourceStore('workspace', [
-    createTextResourceRecord('lw://resource/Button.tsx', '旧组件', 'text/tsx'),
+  home: new MemoryResourceStore('home', [
+    createTextResourceRecord('lw://home/Button.tsx', '旧组件', 'text/tsx'),
   ]),
+  state: new MemoryResourceStore('state'),
+  temp: new MemoryResourceStore('temp'),
 })
-resourceStore.subscribe({ prefix: 'lw://resource/' }, (event) => {
+resourceStore.subscribe({ prefix: 'lw://home/' }, (event) => {
   resourceEvents.push(`${event.layer}:${event.changes.length}`)
 })
 
-assert.equal(resourceStore.read('lw://resource/Button.tsx')?.kind, 'text')
-assert.equal(resourceStore.resolve('lw://resource/Button.tsx')?.layer, 'workspace')
+assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'home')
 await resourceStore.transaction((transaction) => {
-  transaction.write('lw://resource/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
+  transaction.write('lw://home/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
 })
-assert.equal(resourceStore.read('lw://resource/Button.tsx')?.kind, 'text')
-assert.equal(resourceStore.resolve('lw://resource/Button.tsx')?.layer, 'drafts')
-assert.equal(resourceStore.stat('lw://resource/Button.tsx')?.readonly, false)
+assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'drafts')
+assert.equal(resourceStore.stat('lw://home/Button.tsx')?.readonly, false)
 await resourceStore.commitDrafts()
-assert.equal(resourceStore.resolve('lw://resource/Button.tsx')?.layer, 'workspace')
-assert.equal(resourceStore.read('lw://resource/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'home')
+assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
 assert.ok(resourceEvents.length > 0)
 
 await resourceStore.transaction((transaction) => {
-  transaction.delete('lw://resource/Button.tsx')
+  transaction.delete('lw://home/Button.tsx')
 })
-assert.equal(resourceStore.read('lw://resource/Button.tsx'), null)
+assert.equal(resourceStore.read('lw://home/Button.tsx'), null)
 resourceStore.discardDrafts()
-assert.equal(resourceStore.read('lw://resource/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
 await assert.rejects(
   resourceStore.getLayer('system').transaction((transaction) => {
     transaction.write('lw://system/platform/readonly.js', { kind: 'text', mimeType: 'text/javascript', text: '禁止' })
@@ -152,18 +154,18 @@ const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'
     ? { ...document, slug: '新首页', title: '新首页' }
     : document.id === 'doc_child'
-      ? { ...document, source: '[返回](lw://resource/旧首页#顶部)' }
+      ? { ...document, source: '[返回](lw://home/旧首页#顶部)' }
       : document,
 )
 const boundaryReferenceComponent = createComponent(
   [
-    '[精确](lw://resource/旧首页/子页#章节)',
-    '[带空格](<lw://resource/旧首页/子页>)',
-    'notlw://resource/旧首页/子页',
-    'lw://resource/旧首页/子页-extra',
-    'lw://resource/旧首页/子页',
+    '[精确](lw://home/旧首页/子页#章节)',
+    '[带空格](<lw://home/旧首页/子页>)',
+    'notlw://home/旧首页/子页',
+    'lw://home/旧首页/子页-extra',
+    'lw://home/旧首页/子页',
   ].join('\n'),
-  '<lw://resource/旧首页/子页>',
+  '<lw://home/旧首页/子页>',
 )
 const renamedWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: renamedDocuments,
@@ -176,19 +178,19 @@ assert.deepEqual(
   renamedWorkspace.documents.map((document) => document.canonicalPath),
   ['新首页', '新首页/子页', '新首页/子页/更深一层'],
 )
-assert.equal(renamedWorkspace.userComponents[0]?.source, '[子页](<lw://resource/新首页/子页>)')
-assert.equal(renamedWorkspace.documents[1]?.source, '[返回](lw://resource/新首页#顶部)')
+assert.equal(renamedWorkspace.userComponents[0]?.source, '[子页](<lw://home/新首页/子页>)')
+assert.equal(renamedWorkspace.documents[1]?.source, '[返回](lw://home/新首页#顶部)')
 assert.equal(
   renamedWorkspace.userComponents[1]?.source,
   [
-    '[精确](lw://resource/新首页/子页#章节)',
-    '[带空格](<lw://resource/新首页/子页>)',
-    'notlw://resource/旧首页/子页',
-    'lw://resource/旧首页/子页-extra',
-    'lw://resource/新首页/子页',
+    '[精确](lw://home/新首页/子页#章节)',
+    '[带空格](<lw://home/新首页/子页>)',
+    'notlw://home/旧首页/子页',
+    'lw://home/旧首页/子页-extra',
+    'lw://home/新首页/子页',
   ].join('\n'),
 )
-assert.equal(renamedWorkspace.userComponents[1]?.previewSource, '<lw://resource/新首页/子页>')
+assert.equal(renamedWorkspace.userComponents[1]?.previewSource, '<lw://home/新首页/子页>')
 
 const spacedPreviousDocuments = previousDocuments.map((document) => {
   if (document.id === 'doc_root') return { ...document, canonicalPath: '旧 首页', slug: '旧 首页' }
@@ -199,8 +201,8 @@ const spacedNextDocuments = spacedPreviousDocuments.map((document) =>
   document.id === 'doc_root' ? { ...document, slug: '新 首页', title: '新 首页' } : document,
 )
 const encodedReferenceComponent = createComponent(
-  '<lw://resource/%E6%97%A7%20%E9%A6%96%E9%A1%B5/子页>',
-  '<lw://resource/旧 首页/子页>',
+  '<lw://home/%E6%97%A7%20%E9%A6%96%E9%A1%B5/子页>',
+  '<lw://home/旧 首页/子页>',
 )
 const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: spacedNextDocuments,
@@ -210,9 +212,9 @@ const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
 })
 assert.equal(
   spacedRenameWorkspace.userComponents[0]?.source,
-  '<lw://resource/%E6%96%B0%20%E9%A6%96%E9%A1%B5/%E5%AD%90%E9%A1%B5>',
+  '<lw://home/%E6%96%B0%20%E9%A6%96%E9%A1%B5/%E5%AD%90%E9%A1%B5>',
 )
-assert.equal(spacedRenameWorkspace.userComponents[0]?.previewSource, '<lw://resource/新 首页/子页>')
+assert.equal(spacedRenameWorkspace.userComponents[0]?.previewSource, '<lw://home/新 首页/子页>')
 
 const movedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_child' ? { ...document, parentId: null } : document,
@@ -228,7 +230,7 @@ assert.deepEqual(
   movedWorkspace.documents.map((document) => document.canonicalPath),
   ['旧首页', '子页', '子页/更深一层'],
 )
-assert.equal(movedWorkspace.userComponents[0]?.source, '[子页](<lw://resource/子页>)')
+assert.equal(movedWorkspace.userComponents[0]?.source, '[子页](<lw://home/子页>)')
 
 assert.throws(
   () =>
@@ -285,7 +287,7 @@ function createComponent(source: string, previewSource = ''): LiteWikiUserCompon
     id: 'Button.tsx',
     kind: 'component',
     parent: null,
-    path: 'lw://resource/Button.tsx',
+    path: 'lw://home/Button.tsx',
     previewSource,
     source,
     title: 'Button',

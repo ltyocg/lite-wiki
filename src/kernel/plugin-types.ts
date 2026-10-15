@@ -6,7 +6,25 @@ export type PluginId = string
 export type CapabilityId = string
 export type ContributionType = string
 
-export type PluginDependencyMap = Readonly<Record<PluginId, string>>
+export type PluginDependencyList = readonly PluginId[]
+
+export const pluginIdMaxLength = 214
+const pluginIdPartPattern = '[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?'
+export const pluginIdPattern = new RegExp(`^@${pluginIdPartPattern}/${pluginIdPartPattern}$`)
+
+export function isPluginId(value: unknown): value is PluginId {
+  return typeof value === 'string' && value.length <= pluginIdMaxLength && pluginIdPattern.test(value)
+}
+
+export function assertPluginId(value: unknown): asserts value is PluginId {
+  if (typeof value !== 'string') throw new Error(`插件 ID 必须是字符串：${String(value)}`)
+  if (value.length > pluginIdMaxLength) {
+    throw new Error(`插件 ID 不能超过 ${pluginIdMaxLength} 个字符：${value}`)
+  }
+  if (!pluginIdPattern.test(value)) {
+    throw new Error(`插件 ID 格式非法：${value}。格式应为 @scope/name。`)
+  }
+}
 
 export type DiagnosticSeverity = 'info' | 'warning' | 'error'
 
@@ -29,24 +47,6 @@ export type CapabilityRegistry = {
   get<T>(id: CapabilityId): T
 }
 
-export type CommandExecutionContext = {
-  pluginId: PluginId
-}
-
-export type CommandDefinition<Input = unknown, Output = unknown> = {
-  id: string
-  execute(input: Input, context: CommandExecutionContext): Output | Promise<Output>
-}
-
-export type CommandAccess = {
-  has(id: string): boolean
-  execute<Input, Output>(id: string, input: Input): Promise<Output>
-}
-
-export type CommandRegistry = CommandAccess & {
-  register<Input, Output>(command: CommandDefinition<Input, Output>): Disposable
-}
-
 export type EventSubscription = {
   on<Payload>(type: string, listener: (payload: Payload) => void): Disposable
 }
@@ -66,25 +66,19 @@ export type ContributionRegistry = ContributionAccess & {
 
 export type PluginContext = {
   capabilities: CapabilityRegistry
-  commands: CommandAccess
   contributions: ContributionAccess
   events: EventSubscription
-  kernelVersion: string
   pluginId: PluginId
-  registerCommand<Input, Output>(command: CommandDefinition<Input, Output>): Disposable
   registerContribution<T>(type: ContributionType, id: string, value: T): Disposable
   registerEvent<Payload>(type: string, listener: (payload: Payload) => void): Disposable
   reportDiagnostic(diagnostic: Diagnostic): void
 }
 
-export type ActivePluginContext = PluginContext
-
 export type LiteWikiPlugin = {
-  activate?(context: ActivePluginContext): void | Promise<void>
-  deactivate?(context: ActivePluginContext): void | Promise<void>
+  activate?(context: PluginContext): void | Promise<void>
+  deactivate?(context: PluginContext): void | Promise<void>
   id: PluginId
-  optional?: PluginDependencyMap
   register(context: PluginContext): void | Promise<void>
-  requires?: PluginDependencyMap
+  requires?: PluginDependencyList
   version: string
 }

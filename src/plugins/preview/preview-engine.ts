@@ -1,5 +1,6 @@
 import { createPluginResourcePath } from '../../kernel/resources/resource-address.ts'
 import type { ResourceStore } from '../../kernel/resources/resource-types.ts'
+import previewPlugin from './index.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
 import type {
   PreviewCompileRequest,
@@ -9,8 +10,8 @@ import type {
   PreviewWorkerResponse,
 } from './preview-types.ts'
 
-const previewWorkerPath = createPluginResourcePath('preview', 'preview-worker.js')
-const previewCompilerVendorPath = createPluginResourcePath('preview', 'preview-compiler-vendor.js')
+const previewWorkerPath = createPluginResourcePath(previewPlugin.id, 'preview-worker.js')
+const previewCompilerVendorPath = createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js')
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {

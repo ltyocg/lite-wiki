@@ -3,7 +3,7 @@ import '../src/plugins/preview/preview-compiler-vendor.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createResourceUri, parseResourceUri } from '../src/kernel/resources/resource-address.ts'
+import { createHomeResourceUri, parseResourceUri } from '../src/kernel/resources/resource-address.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from '../src/plugins/preview/preview-compiler.ts'
 import { createLocalCssModuleSource } from '../src/plugins/preview/runtime-css-module.ts'
 import {
@@ -66,32 +66,33 @@ function testImportMatrix() {
   }
 
   assert.equal(
-    resolveComponentDependencyPath('../shared/Button.tsx', 'lw://resource/forms/Panel.tsx'),
-    'lw://resource/shared/Button.tsx',
+    resolveComponentDependencyPath('../shared/Button.tsx', 'lw://home/forms/Panel.tsx'),
+    'lw://home/shared/Button.tsx',
   )
   assert.equal(
-    resolveLocalCssModuleFilePath('./Panel.module.css', 'lw://resource/forms/Panel.tsx'),
-    'lw://resource/forms/Panel.module.css',
+    resolveLocalCssModuleFilePath('./Panel.module.css', 'lw://home/forms/Panel.tsx'),
+    'lw://home/forms/Panel.module.css',
   )
 }
 
 function testResourceAddressMatrix() {
-  const address = createResourceUri('中文 页面/第一章')
-  assert.equal(address, 'lw://resource/%E4%B8%AD%E6%96%87%20%E9%A1%B5%E9%9D%A2/%E7%AC%AC%E4%B8%80%E7%AB%A0')
+  const address = createHomeResourceUri('中文 页面/第一章')
+  assert.equal(address, 'lw://home/%E4%B8%AD%E6%96%87%20%E9%A1%B5%E9%9D%A2/%E7%AC%AC%E4%B8%80%E7%AB%A0')
   assert.deepEqual(parseResourceUri(address), {
     canonicalUri: address,
-    namespace: 'resource',
+    host: 'home',
     path: '中文 页面/第一章',
   })
-  assert.equal(parseResourceUri('lw://resource/../secret'), null)
+  assert.equal(parseResourceUri('lw://home/../secret'), null)
+  assert.equal(parseResourceUri('lw://resource/legacy'), null)
   assert.equal(parseResourceUri('lw://unknown/value'), null)
-  assert.equal(createResourceUri('Button.tsx'), 'lw://resource/Button.tsx')
+  assert.equal(createHomeResourceUri('Button.tsx'), 'lw://home/Button.tsx')
 }
 
 function testHtmlExportMatrix() {
   const entries: LiteWikiResourceEntry[] = [
     {
-      path: 'lw://resource/特殊内容',
+      path: 'lw://home/特殊内容',
       text: '<script>const value = "<script>"</script> & 内容',
       type: 'text/markdown',
     },
@@ -129,7 +130,7 @@ async function testCssModuleMatrix() {
 @media (min-width: 400px) { .root { color: red; } }
 @supports (display: grid) { .label { display: grid; } }
 `
-  const runtimeModule = createLocalCssModuleSource(source, 'lw://resource/Panel.module.css')
+  const runtimeModule = createLocalCssModuleSource(source, 'lw://home/Panel.module.css')
   const classNames = [...runtimeModule.matchAll(/"([A-Za-z0-9_-]+)":"(lw_[A-Za-z0-9_-]+)"/g)].map((match) => match[2])
   assert.equal(classNames.length, 2)
   assert.match(runtimeModule, /@keyframes lw_pulse_/)
@@ -141,7 +142,7 @@ async function testCssModuleMatrix() {
     () =>
       createLocalCssModuleSource(
         '.button { composes: root from "./Other.module.css"; }',
-        'lw://resource/Panel.module.css',
+        'lw://home/Panel.module.css',
       ),
     /跨文件 composes/,
   )
@@ -154,9 +155,9 @@ async function testCssModuleMatrix() {
     await fs.writeFile(cssFile, source, 'utf8')
     const builtResources = await buildResourceComponents([cssFile], sourceDirectory, new Map([['.css', 'text/css']]), {
       minify: false,
-      pathMapper: (relativePath) => `lw://resource/${relativePath}`,
+      pathMapper: (relativePath) => `lw://home/${relativePath}`,
     })
-    const builtModule = builtResources.find((resource) => resource.path === 'lw://resource/Panel.module.css')
+    const builtModule = builtResources.find((resource) => resource.path === 'lw://home/Panel.module.css')
     assert.ok(builtModule)
     for (const className of classNames) assert.match(builtModule.text, new RegExp(className))
     assert.match(builtModule.text, /@keyframes lw_pulse_/)
@@ -174,7 +175,7 @@ async function testPreviewMatrix() {
         contentType: 'text/tsx' as const,
         id: 'Button.tsx',
         kind: 'component' as const,
-        path: 'lw://resource/Button.tsx',
+        path: 'lw://home/Button.tsx',
         source: 'export default function Button() { return <button>Button</button> }',
         title: 'Button',
       },
@@ -188,7 +189,7 @@ async function testPreviewMatrix() {
     currentEntity: {
       contentType: 'text/markdown',
       kind: 'document',
-      path: 'lw://resource/Markdown',
+      path: 'lw://home/Markdown',
       source: '# Markdown\n\n- one\n- two',
       title: 'Markdown',
     },
@@ -200,12 +201,12 @@ async function testPreviewMatrix() {
     currentEntity: {
       contentType: 'text/mdx',
       kind: 'document',
-      path: 'lw://resource/MDX',
-      source: "import Button from 'lw://resource/Button.tsx'\n\n<Button />",
+      path: 'lw://home/MDX',
+      source: "import Button from 'lw://home/Button.tsx'\n\n<Button />",
       title: 'MDX',
     },
   })
-  assert.deepEqual(mdx.current.dependencies, ['lw://resource/Button.tsx'])
+  assert.deepEqual(mdx.current.dependencies, ['lw://home/Button.tsx'])
 
   for (const contentType of ['text/jsx', 'text/tsx'] as const) {
     const component = await compilePreviewRequest({
@@ -214,7 +215,7 @@ async function testPreviewMatrix() {
         contentType,
         id: `Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
         kind: 'component',
-        path: `lw://resource/Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
+        path: `lw://home/Panel.${contentType === 'text/jsx' ? 'jsx' : 'tsx'}`,
         source: 'export default function Panel() { return <section /> }',
         title: 'Panel',
       },
@@ -230,7 +231,7 @@ async function testPreviewMatrix() {
           contentType: 'text/tsx',
           id: 'Named.tsx',
           kind: 'component',
-          path: 'lw://resource/Named.tsx',
+          path: 'lw://home/Named.tsx',
           previewSource: 'export default {}; export const props = {}',
           source: 'export default function Named() { return <div /> }',
           title: 'Named',
@@ -250,8 +251,8 @@ async function testPreviewMatrix() {
           contentType: 'text/tsx',
           id: 'Missing.tsx',
           kind: 'component',
-          path: 'lw://resource/Missing.tsx',
-          source: "import Missing from 'lw://resource/Nope.tsx'\nexport default Missing",
+          path: 'lw://home/Missing.tsx',
+          source: "import Missing from 'lw://home/Nope.tsx'\nexport default Missing",
           title: 'Missing',
         },
       }),
@@ -266,7 +267,7 @@ async function testPreviewMatrix() {
           contentType: 'text/tsx',
           id: 'Unsupported.tsx',
           kind: 'component',
-          path: 'lw://resource/Unsupported.tsx',
+          path: 'lw://home/Unsupported.tsx',
           source: "import React from 'some-package'\nexport default React.Fragment",
           title: 'Unsupported',
         },
@@ -284,7 +285,7 @@ async function testPreviewMatrix() {
         contentType: 'text/tsx' as const,
         id: 'A.tsx',
         kind: 'component' as const,
-        path: 'lw://resource/A.tsx',
+        path: 'lw://home/A.tsx',
         source: "import B from './B.tsx'\nexport default B",
         title: 'A',
       },
@@ -292,7 +293,7 @@ async function testPreviewMatrix() {
         contentType: 'text/tsx' as const,
         id: 'B.tsx',
         kind: 'component' as const,
-        path: 'lw://resource/B.tsx',
+        path: 'lw://home/B.tsx',
         source: "import A from './A.tsx'\nexport default A",
         title: 'B',
       },
@@ -300,8 +301,8 @@ async function testPreviewMatrix() {
     currentEntity: {
       contentType: 'text/mdx' as const,
       kind: 'document' as const,
-      path: 'lw://resource/Cycle',
-      source: "import A from 'lw://resource/A.tsx'\n\n<A />",
+      path: 'lw://home/Cycle',
+      source: "import A from 'lw://home/A.tsx'\n\n<A />",
       title: 'Cycle',
     },
   }
@@ -316,7 +317,7 @@ async function testPreviewMatrix() {
           currentEntity: {
             contentType: 'text/mdx',
             kind: 'document',
-            path: 'lw://resource/Cancelled',
+            path: 'lw://home/Cancelled',
             source: '# Cancelled',
             title: 'Cancelled',
           },
@@ -338,12 +339,12 @@ function testPerformanceBudgetMatrix() {
       type: 'application/javascript',
     },
     {
-      path: 'lw://system/workspace/documents.json',
+      path: 'lw://state/workspace/documents.json',
       text: 'x'.repeat(50),
       type: 'application/json',
     },
     {
-      path: 'lw://resource/Button.tsx',
+      path: 'lw://home/Button.tsx',
       attributes: { resourceType: 'component' },
       text: 'x'.repeat(20),
       type: 'text/tsx',

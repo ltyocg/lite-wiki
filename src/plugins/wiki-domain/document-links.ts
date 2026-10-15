@@ -16,7 +16,7 @@ export function resolveDocumentReferencePath(
   documents: DocumentPathNode[],
 ): LiteWikiDocumentPath | null {
   const [referenceTarget] = referencePath.split('#', 2)
-  if (referenceTarget.startsWith('lw://resource/')) {
+  if (referenceTarget.startsWith('lw://home/')) {
     return resolveResourceReference(referenceTarget, {
       resources: documents.map((document) => ({ path: document.canonicalPath })),
     })?.entityPath as LiteWikiDocumentPath | null

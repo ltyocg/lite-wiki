@@ -121,7 +121,7 @@ function resolveOutputSpecifier(
 }
 
 function isReservedRuntimePath(specifier: string): boolean {
-  return specifier.startsWith('lw://system/boot/') || specifier.startsWith('lw://resource/')
+  return specifier.startsWith('lw://system/boot/') || specifier.startsWith('lw://home/')
 }
 
 function isAbsoluteModulePath(specifier: string): boolean {

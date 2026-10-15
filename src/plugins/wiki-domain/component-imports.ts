@@ -142,7 +142,7 @@ export function rewriteLocalStyleImportSpecifier(options: {
 
     return createRelativeImportSpecifier(
       getComponentRelativePath(options.originPath),
-      options.nextPath.slice('lw://resource/'.length),
+      options.nextPath.slice('lw://home/'.length),
     )
   }
 
@@ -175,7 +175,7 @@ function resolveRelativeLocalComponentPath(specifier: string, originPath?: LiteW
 }
 
 function isAbsoluteStyleSpecifier(specifier: string): boolean {
-  return specifier.startsWith('lw://resource/') && specifier.endsWith(localCssModuleSuffix)
+  return specifier.startsWith('lw://home/') && specifier.endsWith(localCssModuleSuffix)
 }
 
 function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string): string | null {

@@ -18,13 +18,10 @@ import {
   workspaceUiPlatformCapabilityId,
   type WorkspaceUiPlatformServices,
 } from '../../kernel/index.ts'
-import { createResourceUri } from '../../kernel/resources/resource-address.ts'
-import {
-  type PreviewProvider,
-  previewProviderContributionId,
-  previewProviderContributionType,
-} from '../preview/index.ts'
+import { createHomeResourceUri } from '../../kernel/resources/resource-address.ts'
+import { previewProviderContributionId, previewProviderContributionType } from '../preview/index.ts'
 import { isMdxPreviewErrorBoundary } from '../preview/preview-error-boundary-registry.ts'
+import type { PreviewProvider } from '../preview/preview-provider.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '../wiki-domain/index.ts'
 import type { WikiDomainServices } from '../wiki-domain/services.ts'
 import type {
@@ -117,7 +114,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   const seeds = context.host.get<WorkspaceAppProps['seeds']>(workspaceSeedsCapabilityId)
   const i18n = context.host.get<I18nInstance>(localizationCapabilityId)
   initReactI18next.init(i18n)
-  const components = listTextResources(resourceStore, { namespace: 'system' })
+  const components = listTextResources(resourceStore, { host: 'system' })
   const container = context.container as HTMLElement
 
   const updateDocumentTitle = () => {
@@ -199,7 +196,7 @@ function RootLayout({
         documents: initialWorkspace.documents,
         userComponents: initialWorkspace.userComponents,
         userStyles: initialWorkspace.userStyles,
-        varFiles: listTextResources(resourceStore, { prefix: 'lw://resource/' }).filter(
+        varFiles: listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
           (file) => file.attributes?.resourceType === 'variable',
         ),
       }),
@@ -221,7 +218,7 @@ function RootLayout({
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
-  const varFiles = listTextResources(resourceStore, { prefix: 'lw://resource/' }).filter(
+  const varFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
     (file) => file.attributes?.resourceType === 'variable',
   )
   const entityMap = useMemo(() => {
@@ -418,7 +415,7 @@ function RootLayout({
   )
 
   useEffect(() => {
-    return resourceStore.subscribe({ prefix: 'lw://resource/' }, () => {
+    return resourceStore.subscribe({ prefix: 'lw://home/' }, () => {
       dispatch({ type: 'runtime/variables-changed' })
     })
   }, [resourceStore])
@@ -604,7 +601,7 @@ function RootLayout({
       nextUserStyles = result.action.userStyles
     }
 
-    const nextVarFiles = listTextResources(resourceStore, { prefix: 'lw://resource/' }).filter(
+    const nextVarFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
       (file) => file.attributes?.resourceType === 'variable',
     )
     platform.saveWorkspaceHtml({
@@ -890,15 +887,15 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
     return getRelativeDirectory(getComponentRelativePath(node.value as LiteWikiComponentPath))
   }
 
-  if (node.value.startsWith('lw://resource/')) {
-    return getRelativeDirectory(node.value.slice('lw://resource/'.length))
+  if (node.value.startsWith('lw://home/')) {
+    return getRelativeDirectory(node.value.slice('lw://home/'.length))
   }
 
   return ''
 }
 
 function getEditorDraftResourceAddress(editorState: EditorState, t: ReturnType<typeof useTranslation>['t']): string {
-  if (editorState.kind === 'document') return createResourceUri(editorState.path)
+  if (editorState.kind === 'document') return createHomeResourceUri(editorState.path)
   if (editorState.kind === 'component') return getDraftComponentPath(editorState, t)
   return editorState.path
 }

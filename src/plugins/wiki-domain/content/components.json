@@ -1,15 +1,15 @@
 {
   "components": [
     {
-      "path": "lw://resource/Callout.tsx",
+      "path": "lw://home/Callout.tsx",
       "previewSource": "export default {\n  props: {\n    children: <p>这里是 Callout 的示例内容。</p>,\n    title: 'Callout 预览',\n  },\n}"
     },
     {
-      "path": "lw://resource/StoryLink.tsx",
+      "path": "lw://home/StoryLink.tsx",
       "previewSource": "export default {\n  props: {\n    children: '打开系统首页',\n    path: '系统首页',\n  },\n}"
     },
     {
-      "path": "lw://resource/TwoColumns.tsx",
+      "path": "lw://home/TwoColumns.tsx",
       "previewSource": "export default {\n  props: {\n    children: (\n      <>\n        <div>左侧示例内容</div>\n        <div>右侧示例内容</div>\n      </>\n    ),\n  },\n}"
     }
   ]

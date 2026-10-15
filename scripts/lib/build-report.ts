@@ -1,4 +1,5 @@
 import { createPluginResourcePath } from '../../src/kernel/index.ts'
+import previewPlugin from '../../src/plugins/preview/index.ts'
 import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './types.ts'
 
 export type LiteWikiBuildReport = {
@@ -40,10 +41,10 @@ export function createLiteWikiBuildReport(options: {
     },
     { bytes: 0, path: '' },
   )
-  const previewWorkerBytes = getModuleBytes(allModules, createPluginResourcePath('preview', 'preview-worker.js'))
+  const previewWorkerBytes = getModuleBytes(allModules, createPluginResourcePath(previewPlugin.id, 'preview-worker.js'))
   const previewCompilerVendorBytes = getModuleBytes(
     allModules,
-    createPluginResourcePath('preview', 'preview-compiler-vendor.js'),
+    createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js'),
   )
 
   return {
@@ -89,11 +90,11 @@ function isBuiltInResource(entry: LiteWikiResourceEntry): boolean {
 }
 
 function isContentSeed(entry: LiteWikiResourceEntry): boolean {
-  return entry.path.startsWith('lw://resource/') || entry.path === 'lw://system/workspace/documents.json'
+  return entry.path.startsWith('lw://home/') || entry.path === 'lw://state/workspace/documents.json'
 }
 
 function countDocumentSeeds(entries: readonly LiteWikiResourceEntry[]): number {
-  const documentsEntry = entries.find((entry) => entry.path === 'lw://system/workspace/documents.json')
+  const documentsEntry = entries.find((entry) => entry.path === 'lw://state/workspace/documents.json')
   if (!documentsEntry) return entries.filter((entry) => entry.attributes?.resourceType === 'document').length
 
   try {

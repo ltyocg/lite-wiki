@@ -1,10 +1,6 @@
 import type {
-  ActivePluginContext,
   CapabilityId,
   CapabilityRegistry,
-  CommandAccess,
-  CommandDefinition,
-  CommandRegistry,
   ContributionAccess,
   ContributionRegistry,
   ContributionType,
@@ -14,49 +10,41 @@ import type {
   EventBus,
   EventSubscription,
   LiteWikiPlugin,
+  PluginContext,
   PluginId,
 } from './plugin-types.ts'
+import { assertPluginId } from './plugin-types.ts'
 
 export type PluginHostState = 'created' | 'active' | 'failed' | 'stopped'
 
 export type PluginHostOptions = {
   capabilities?: Readonly<Record<CapabilityId, unknown>>
-  kernelVersion: string
 }
 
 type PluginRegistration = {
   activated: boolean
-  context?: ActivePluginContext
+  context?: PluginContext
   disposables: Disposable[]
   plugin: LiteWikiPlugin
 }
 
 export class PluginHost {
-  readonly commands: CommandRegistry
   readonly contributions: ContributionRegistry
   readonly diagnostics: DiagnosticSink
   readonly events: EventBus
 
   private readonly capabilityRegistry: ReadonlyCapabilityRegistry
-  private readonly commandAccess: CommandAccess
   private readonly contributionAccess: ContributionAccess
   private readonly eventSubscription: EventSubscription
-  private readonly kernelVersion: string
   private readonly plugins = new Map<PluginId, PluginRegistration>()
   private activationOrder: LiteWikiPlugin[] = []
   private lifecycleState: PluginHostState = 'created'
 
   constructor(options: PluginHostOptions) {
-    this.kernelVersion = options.kernelVersion
     this.capabilityRegistry = new ReadonlyCapabilityRegistry(options.capabilities ?? {})
     this.diagnostics = new DefaultDiagnosticSink()
     this.events = new DefaultEventBus()
     this.contributions = new DefaultContributionRegistry()
-    this.commands = new DefaultCommandRegistry()
-    this.commandAccess = {
-      has: (id) => this.commands.has(id),
-      execute: <Input, Output>(id: string, input: Input) => this.commands.execute<Input, Output>(id, input),
-    }
     this.contributionAccess = {
       get: <T>(type: ContributionType, id: string) => this.contributions.get<T>(type, id),
       list: <T>(type: ContributionType) => this.contributions.list<T>(type),
@@ -82,11 +70,12 @@ export class PluginHost {
     return [...this.plugins.values()].map(({ plugin }) => plugin)
   }
 
-  register(plugin: LiteWikiPlugin): Disposable {
+  register(plugin: LiteWikiPlugin, expectedMetadata?: Pick<LiteWikiPlugin, 'id' | 'version' | 'requires'>): Disposable {
     if (this.lifecycleState !== 'created') {
       throw new Error(`插件宿主当前状态为 ${this.lifecycleState}，不能继续注册插件。`)
     }
     validatePlugin(plugin)
+    if (expectedMetadata) assertPluginMetadata(plugin, expectedMetadata)
     if (this.plugins.has(plugin.id)) {
       throw new Error(`插件 ID 已注册：${plugin.id}`)
     }
@@ -187,19 +176,16 @@ export class PluginHost {
     if (deactivationError) throw deactivationError
   }
 
-  private createContext(plugin: LiteWikiPlugin, registration: PluginRegistration): ActivePluginContext {
+  private createContext(plugin: LiteWikiPlugin, registration: PluginRegistration): PluginContext {
     const track = (disposable: Disposable): Disposable => {
       registration.disposables.push(disposable)
       return disposable
     }
     return {
       capabilities: this.capabilityRegistry,
-      commands: this.commandAccess,
       contributions: this.contributionAccess,
       events: this.eventSubscription,
-      kernelVersion: this.kernelVersion,
       pluginId: plugin.id,
-      registerCommand: (command) => track(this.commands.register(command)),
       registerContribution: (type, id, value) => track(this.contributions.register(type, id, value)),
       registerEvent: (type, listener) => track(this.events.on(type, listener)),
       reportDiagnostic: (diagnostic) => {
@@ -245,26 +231,6 @@ class DefaultDiagnosticSink implements DiagnosticSink {
   subscribe(listener: (diagnostic: Diagnostic) => void): Disposable {
     this.listeners.add(listener)
     return createDisposable(() => this.listeners.delete(listener))
-  }
-}
-
-class DefaultCommandRegistry implements CommandRegistry {
-  private readonly commands = new Map<string, CommandDefinition<unknown, unknown>>()
-
-  has(id: string): boolean {
-    return this.commands.has(id)
-  }
-
-  register<Input, Output>(command: CommandDefinition<Input, Output>): Disposable {
-    if (this.commands.has(command.id)) throw new Error(`命令 ID 已注册：${command.id}`)
-    this.commands.set(command.id, command as CommandDefinition<unknown, unknown>)
-    return createDisposable(() => this.commands.delete(command.id))
-  }
-
-  async execute<Input, Output>(id: string, input: Input): Promise<Output> {
-    const command = this.commands.get(id)
-    if (!command) throw new Error(`未找到命令：${id}`)
-    return (await command.execute(input, { pluginId: 'lite-wiki.kernel' })) as Output
   }
 }
 
@@ -366,17 +332,10 @@ function resolvePluginOrder(plugins: readonly LiteWikiPlugin[]): LiteWikiPlugin[
       throw new Error(`插件依赖存在循环：${[...chain, plugin.id].join(' -> ')}`)
     }
     visiting.add(plugin.id)
-    for (const [dependencyId, versionRange] of Object.entries(plugin.requires ?? {})) {
+    for (const dependencyId of plugin.requires ?? []) {
       const dependency = byId.get(dependencyId)
       if (!dependency) throw new Error(`插件 ${plugin.id} 缺少依赖：${dependencyId}`)
-      if (!satisfiesVersion(dependency.version, versionRange)) {
-        throw new Error(`插件 ${plugin.id} 需要 ${dependencyId}@${versionRange}，实际版本为 ${dependency.version}。`)
-      }
       visit(dependency, [...chain, plugin.id])
-    }
-    for (const dependencyId of Object.keys(plugin.optional ?? {})) {
-      const dependency = byId.get(dependencyId)
-      if (dependency) visit(dependency, [...chain, plugin.id])
     }
     visiting.delete(plugin.id)
     visited.add(plugin.id)
@@ -387,52 +346,36 @@ function resolvePluginOrder(plugins: readonly LiteWikiPlugin[]): LiteWikiPlugin[
   return order
 }
 
-function satisfiesVersion(actualVersion: string, versionRange: string): boolean {
-  const actual = parseVersion(actualVersion)
-  const range = versionRange.trim()
-  if (!actual) throw new Error(`插件版本格式非法：${actualVersion}`)
-  if (range === '' || range === '*') return true
-  if (range.startsWith('>=')) return compareVersions(actual, parseVersion(range.slice(2))) >= 0
-  if (range.startsWith('^')) {
-    const expected = parseVersion(range.slice(1))
-    return expected !== null && compareVersions(actual, expected) >= 0 && actual.major === expected.major
+function validatePlugin(plugin: LiteWikiPlugin): void {
+  assertPluginId(plugin.id)
+  if (!plugin.version.trim()) throw new Error(`插件版本不能为空：${plugin.id}`)
+  for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
+}
+
+function assertPluginMetadata(
+  plugin: LiteWikiPlugin,
+  expectedMetadata: Pick<LiteWikiPlugin, 'id' | 'version' | 'requires'>,
+): void {
+  if (plugin.id !== expectedMetadata.id) {
+    throw new Error(`插件 Manifest 与运行时插件 ID 不一致：Manifest 为 ${expectedMetadata.id}，运行时为 ${plugin.id}`)
   }
-  if (range.startsWith('~')) {
-    const expected = parseVersion(range.slice(1))
-    return (
-      expected !== null &&
-      compareVersions(actual, expected) >= 0 &&
-      actual.major === expected.major &&
-      actual.minor === expected.minor
+  if (plugin.version !== expectedMetadata.version) {
+    throw new Error(
+      `插件 Manifest 与运行时插件版本不一致：${plugin.id} 的 Manifest 为 ${expectedMetadata.version}，运行时为 ${plugin.version}`,
     )
   }
-  const expected = parseVersion(range)
-  return expected !== null && compareVersions(actual, expected) === 0
-}
-
-function parseVersion(value: string | null): { major: number; minor: number; patch: number } | null {
-  if (!value) return null
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim())
-  if (!match) return null
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3]),
+  if (!sameDependencyList(plugin.requires, expectedMetadata.requires)) {
+    throw new Error(`插件 Manifest 与运行时插件依赖不一致：${plugin.id}`)
   }
 }
 
-function compareVersions(
-  left: { major: number; minor: number; patch: number },
-  right: { major: number; minor: number; patch: number } | null,
-): number {
-  if (!right) return Number.NaN
-  return left.major - right.major || left.minor - right.minor || left.patch - right.patch
-}
-
-function validatePlugin(plugin: LiteWikiPlugin): void {
-  if (!plugin.id.trim()) throw new Error('插件 ID 不能为空。')
-  if (!parseVersion(plugin.version)) throw new Error(`插件版本格式非法：${plugin.id}@${plugin.version}`)
-  if (plugin.id.includes('/') || plugin.id.includes(' ')) throw new Error(`插件 ID 格式非法：${plugin.id}`)
+function sameDependencyList(left: LiteWikiPlugin['requires'], right: LiteWikiPlugin['requires']): boolean {
+  const leftDependencies = left ?? []
+  const rightDependencies = right ?? []
+  return (
+    leftDependencies.length === rightDependencies.length &&
+    leftDependencies.every((dependencyId, index) => dependencyId === rightDependencies[index])
+  )
 }
 
 function formatUnknownError(error: unknown): string {

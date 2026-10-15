@@ -1,14 +1,10 @@
-import type { LiteWikiPlugin } from '../../kernel/index.ts'
-import { minimalShellPluginDefinition } from './manifest.ts'
+import type { ApplicationPluginModule } from '../../kernel/index.ts'
 
-export const minimalShellPluginId = minimalShellPluginDefinition.id
+const minimalShellPlugin = {
+  id: '@lite-wiki/minimal-shell',
+  shell: true,
+  version: '1.0.0',
+  register() {},
+} satisfies ApplicationPluginModule
 
-export function createMinimalShellPlugin(): LiteWikiPlugin {
-  return {
-    id: minimalShellPluginId,
-    version: minimalShellPluginDefinition.version,
-    register() {},
-  }
-}
-
-export default createMinimalShellPlugin()
+export default minimalShellPlugin

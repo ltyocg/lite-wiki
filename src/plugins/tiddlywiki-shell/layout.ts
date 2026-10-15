@@ -5,7 +5,7 @@ import {
   resourceStoreCapabilityId,
   workspaceSeedsCapabilityId,
 } from '../../kernel/index.ts'
-import { createResourceUri, parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import { createHomeResourceUri, parseResourceUri } from '../../kernel/resources/resource-address.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '../wiki-domain/index.ts'
 
 type Localization = {
@@ -494,14 +494,14 @@ function appendInlineMarkdown(
 }
 
 function readTiddlers(resourceStore: ResourceStore, seeds: WorkspaceSeeds): Tiddler[] {
-  const source = resourceStore.read('lw://system/workspace/documents.json')
+  const source = resourceStore.read('lw://state/workspace/documents.json')
   const records = source?.kind === 'text' ? parseDocumentRecords(source.text) : [...(seeds.documents ?? [])]
   const paths = buildCanonicalPaths(records)
   return records
     .map((record) => {
       const path = paths.get(record.id ?? '')
       if (!path) return null
-      const resource = resourceStore.read(createResourceUri(path))
+      const resource = resourceStore.read(createHomeResourceUri(path))
       const text = typeof record.source === 'string' ? record.source : resource?.kind === 'text' ? resource.text : ''
       return {
         contentType: record.contentType === 'text/markdown' ? 'text/markdown' : 'text/mdx',
@@ -563,7 +563,7 @@ function resolveDocumentPath(
 ): string | null {
   if (reference.startsWith('#')) return tiddlersByPath.has(currentPath) ? currentPath : null
   const parsed = parseResourceUri(reference)
-  if (parsed?.namespace === 'resource') return tiddlersByPath.has(parsed.path) ? parsed.path : null
+  if (parsed?.host === 'home') return tiddlersByPath.has(parsed.path) ? parsed.path : null
   if (reference.startsWith('lw://')) return null
   if (/^(?:[a-z]+:|\/)/i.test(reference)) return null
   const directPath = reference.split('#', 1)[0].trim()
@@ -584,7 +584,7 @@ function filterTiddlers(tiddlers: readonly Tiddler[], filter: string): Tiddler[]
 
 function createLabels(localization: Localization): ShellLabels {
   const translate = (key: string, defaultValue: string): string =>
-    localization.t?.(`tiddlywiki-shell:${key}`, { defaultValue }) ?? defaultValue
+    localization.t?.(`@lite-wiki/tiddlywiki-shell:${key}`, { defaultValue }) ?? defaultValue
   return {
     allTiddlers: translate('allTiddlers', '所有条目'),
     collapseAll: translate('collapseAll', '收起全部'),
@@ -648,7 +648,7 @@ function appendText(container: HTMLElement, text: string): void {
 }
 
 function dispatchOpenDocument(host: ApplicationShellContext['host'], path: string): void {
-  const resourcePath = createResourceUri(path)
+  const resourcePath = createHomeResourceUri(path)
   host.events.emit<OpenDocumentEvent>(openDocumentEventName, { path: resourcePath })
 }
 

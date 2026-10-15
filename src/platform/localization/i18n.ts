@@ -9,7 +9,7 @@ import {
 import { getApplicationResourceStore } from '../browser/application-resource-context.ts'
 
 const defaultFallbackLanguage = 'zh-CN'
-export const localeRegistry = createLocaleRegistry({ defaultLocale: defaultFallbackLanguage })
+export const localeRegistry = createLocaleRegistry()
 const resources = readLocaleResources()
 const fallbackLanguage = resolveFallbackLanguage(localeRegistry.listLocales())
 const supportedLanguages = localeRegistry.listLocales()
@@ -17,33 +17,27 @@ const supportedLanguages = localeRegistry.listLocales()
 export const SUPPORTED_LANGUAGES = supportedLanguages
 
 const initialLanguage = detectInitialLanguage()
-localeRegistry.setLocale(initialLanguage)
 
 void i18n.init({
-  defaultNS: 'workspace-ui',
+  defaultNS: '@lite-wiki/workspace-ui',
   fallbackLng: fallbackLanguage,
   initAsync: false,
   interpolation: {
     escapeValue: false,
   },
-  lng: localeRegistry.getLocale(),
+  lng: initialLanguage,
   ns: [...new Set(localeRegistry.listBundles().map((bundle) => bundle.namespace))],
   resources,
   supportedLngs: [...SUPPORTED_LANGUAGES],
 })
 
-localeRegistry.subscribe(({ locale }) => {
-  if (i18n.language !== locale) void i18n.changeLanguage(locale)
-})
-
 i18n.on('languageChanged', (language) => {
   const resolvedLanguage = normalizeLanguage(language, SUPPORTED_LANGUAGES, fallbackLanguage)
-  if (localeRegistry.getLocale() !== resolvedLanguage) localeRegistry.setLocale(resolvedLanguage)
   if (typeof document !== 'undefined') document.documentElement.lang = resolvedLanguage
 })
 
 if (typeof document !== 'undefined') {
-  document.documentElement.lang = localeRegistry.getLocale()
+  document.documentElement.lang = initialLanguage
 }
 
 function detectInitialLanguage(): string {

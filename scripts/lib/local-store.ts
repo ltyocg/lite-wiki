@@ -27,7 +27,7 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiReso
 
   files.push({
     createdAt: docsStats.birthtime.toISOString(),
-    path: 'lw://system/workspace/documents.json',
+    path: 'lw://state/workspace/documents.json',
     text: docsText,
     type: 'application/json',
     updatedAt: docsStats.mtime.toISOString(),
@@ -50,12 +50,12 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiReso
 
       const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-      const componentPath = `lw://resource/${relativePath}`
+      const componentPath = `lw://home/${relativePath}`
       const previewSource = componentMetadata.get(componentPath)
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `lw://resource/${relativePath}`,
+        path: `lw://home/${relativePath}`,
         attributes: {
           resourceType: 'component',
           ...(previewSource ? { previewSource } : {}),
@@ -72,7 +72,7 @@ export async function loadLocalComponents(rootDir: string): Promise<LiteWikiReso
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `lw://resource/${normalizePath(path.relative(componentsDir, absolutePath))}`,
+        path: `lw://home/${normalizePath(path.relative(componentsDir, absolutePath))}`,
         attributes: { resourceType: 'style' },
         text,
         type: 'text/css',
@@ -138,10 +138,10 @@ async function collectSourceFiles(directory: string, allowedExtensions: Set<stri
 function normalizeLocalComponentMetadataPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const normalizedPath = normalizePath(
-    value.startsWith('lw://resource/') ? value.slice('lw://resource/'.length) : value,
+    value.startsWith('lw://home/') ? value.slice('lw://home/'.length) : value,
   )
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
-  return `lw://resource/${normalizedPath}`
+  return `lw://home/${normalizedPath}`
 }
 
 function isComponentPreviewModuleFile(fileName: string): boolean {

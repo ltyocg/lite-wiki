@@ -21,8 +21,8 @@ import {
 } from '../../plugins/wiki-domain/wiki-paths.ts'
 
 const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
-const localDocsFilePath = 'lw://system/workspace/documents.json'
-const localResourcePrefix = 'lw://resource/'
+const localDocsFilePath = 'lw://state/workspace/documents.json'
+const localHomeResourcePrefix = 'lw://home/'
 const workspaceFormat = 'lite-wiki'
 const workspaceSchemaVersion = 2
 
@@ -115,21 +115,21 @@ function readDocumentSeeds(files: ApplicationResourceEntry[]) {
 
 function readComponentSeeds(files: ApplicationResourceEntry[]) {
   return files
-    .filter((file) => file.path.startsWith(localResourcePrefix) && /\.(jsx|tsx)$/i.test(file.path))
+    .filter((file) => file.path.startsWith(localHomeResourcePrefix) && /\.(jsx|tsx)$/i.test(file.path))
     .map((file) => normalizeComponentSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
 
 function readStyleSeeds(files: ApplicationResourceEntry[]) {
   return files
-    .filter((file) => file.path.startsWith(localResourcePrefix) && file.type === 'text/css')
+    .filter((file) => file.path.startsWith(localHomeResourcePrefix) && file.type === 'text/css')
     .map((file) => normalizeStyleSeed(file))
     .filter((seed): seed is NonNullable<typeof seed> => seed !== null)
 }
 
 function normalizeDocumentSeed(record: unknown, index: number) {
   if (!record || typeof record !== 'object') {
-    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 必须是对象。`)
+    throw new Error(`lw://state/workspace/documents.json 的 documents[${index}] 必须是对象。`)
   }
 
   const candidate = record as LocalDocumentRecord
@@ -139,7 +139,7 @@ function normalizeDocumentSeed(record: unknown, index: number) {
   const source = typeof candidate.source === 'string' ? candidate.source : null
 
   if (!slug || !title || source === null) {
-    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 缺少 title、slug 或 source。`)
+    throw new Error(`lw://state/workspace/documents.json 的 documents[${index}] 缺少 title、slug 或 source。`)
   }
 
   const parentId =
@@ -148,7 +148,7 @@ function normalizeDocumentSeed(record: unknown, index: number) {
     assertDocumentId(parentId, `documents[${index}].parentId`)
   }
   if (parentId === undefined) {
-    throw new Error(`lw://system/workspace/documents.json 的 documents[${index}] 缺少 parentId。`)
+    throw new Error(`lw://state/workspace/documents.json 的 documents[${index}] 缺少 parentId。`)
   }
 
   return {
@@ -286,6 +286,6 @@ function isManagedApplicationResourceEntry(path: string): boolean {
     path === localDocsFilePath ||
     parseLocalComponentFilePath(path) !== null ||
     parseLocalStyleFilePath(path) !== null ||
-    (path.startsWith(localResourcePrefix) && path.endsWith('.json'))
+    (path.startsWith(localHomeResourcePrefix) && path.endsWith('.json'))
   )
 }

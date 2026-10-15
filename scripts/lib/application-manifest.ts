@@ -3,6 +3,9 @@ import {
   type ApplicationManifest,
   applicationManifestPath,
   type ApplicationPluginDefinition,
+  assertPluginId,
+  createPluginResourcePath,
+  type LiteWikiPlugin,
 } from '../../src/kernel/index.ts'
 import { firstPartyPluginDefinitions } from '../../src/plugins/application-manifests.ts'
 import type { LiteWikiResourceEntry } from './types.ts'
@@ -13,34 +16,32 @@ export function createApplicationManifest(
 ): ApplicationManifest {
   assertPluginDefinitions(pluginDefinitions)
   const locales: ApplicationLocaleManifest[] = []
-  const pluginIdsByResourceNamespace = new Map(pluginDefinitions.map((plugin) => [plugin.resourceNamespace, plugin.id]))
+  const pluginIds = new Set(pluginDefinitions.map((plugin) => plugin.id))
   for (const component of components) {
-    const match = component.path.match(/^lw:\/\/system\/plugins\/([^/]+)\/locales\/([^/]+)\.json$/i)
+    const match = component.path.match(/^lw:\/\/system\/plugins\/([^/]+\/[^/]+)\/locales\/([^/]+)\.json$/i)
     if (!match) continue
-    const [, pluginName, locale] = match
+    const [, pluginId, locale] = match
+    if (!pluginIds.has(pluginId)) throw new Error(`Locale 资源未声明所属插件：${component.path}`)
     locales.push({
       locale,
-      namespace: pluginName,
+      namespace: pluginId,
       path: component.path,
-      pluginId: pluginIdsByResourceNamespace.get(pluginName) ?? `lite-wiki.${pluginName}`,
+      pluginId,
     })
   }
 
-  const shellPlugin = pluginDefinitions.find((plugin) => plugin.shell)
-  if (!shellPlugin?.shell) throw new Error('第一方插件定义中未找到应用 Shell。')
+  const shellPlugin = pluginDefinitions.find((plugin) => plugin.shell === true)
+  if (!shellPlugin) throw new Error('第一方插件定义中未找到应用 Shell。')
 
   return {
     assets: pluginDefinitions.flatMap((plugin) =>
       (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
     ),
-    kernelVersion: '1.0.0',
     locales,
-    plugins: pluginDefinitions.map(
-      ({ assets: _assets, shell: _shell, sourceDirectory: _sourceDirectory, ...plugin }) => plugin,
-    ),
+    plugins: pluginDefinitions.map(createPluginManifest),
     schemaVersion: 1,
     shell: {
-      ...shellPlugin.shell,
+      entry: createPluginResourcePath(shellPlugin.id, 'layout.js'),
       pluginId: shellPlugin.id,
     },
   }
@@ -49,30 +50,35 @@ export function createApplicationManifest(
 export { applicationManifestPath }
 
 function assertPluginDefinitions(pluginDefinitions: readonly ApplicationPluginDefinition[]): void {
-  const resourceNamespaces = new Set<string>()
+  const pluginIds = new Set<string>()
   for (const plugin of pluginDefinitions) {
-    if (!/^[a-z][a-z0-9-]*$/.test(plugin.resourceNamespace)) {
-      throw new Error(`插件资源命名空间格式非法：${plugin.resourceNamespace}`)
+    assertPluginId(plugin.id)
+    if (pluginIds.has(plugin.id)) {
+      throw new Error(`插件 ID 重复：${plugin.id}`)
     }
-    if (resourceNamespaces.has(plugin.resourceNamespace)) {
-      throw new Error(`插件资源命名空间重复：${plugin.resourceNamespace}`)
-    }
-    resourceNamespaces.add(plugin.resourceNamespace)
-    if (plugin.sourceDirectory.trim() === '' || plugin.sourceDirectory.includes('..')) {
-      throw new Error(`插件源码目录格式非法：${plugin.sourceDirectory}`)
-    }
+    pluginIds.add(plugin.id)
+    for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
 
-    const resourcePrefix = `lw://system/plugins/${plugin.resourceNamespace}/`
-    if (!plugin.entry.startsWith(resourcePrefix)) {
-      throw new Error(`插件入口不属于资源命名空间 ${plugin.resourceNamespace}：${plugin.entry}`)
-    }
-    if (plugin.shell && !plugin.shell.entry.startsWith(resourcePrefix)) {
-      throw new Error(`插件 Shell 入口不属于资源命名空间 ${plugin.resourceNamespace}：${plugin.shell.entry}`)
-    }
+    const resourcePrefix = `lw://system/plugins/${plugin.id}/`
     for (const asset of plugin.assets ?? []) {
       if (!asset.path.startsWith(resourcePrefix)) {
-        throw new Error(`插件资源不属于资源命名空间 ${plugin.resourceNamespace}：${asset.path}`)
+        throw new Error(`插件资源不属于插件资源路径 ${plugin.id}：${asset.path}`)
       }
     }
+  }
+}
+
+function createPluginManifest(plugin: ApplicationPluginDefinition) {
+  const {
+    activate: _activate,
+    assets: _assets,
+    deactivate: _deactivate,
+    register: _register,
+    shell: _shell,
+    ...manifest
+  } = plugin as ApplicationPluginDefinition & Pick<Partial<LiteWikiPlugin>, 'activate' | 'deactivate' | 'register'>
+  return {
+    ...manifest,
+    entry: createPluginResourcePath(plugin.id, 'index.js'),
   }
 }

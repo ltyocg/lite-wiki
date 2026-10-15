@@ -7,8 +7,9 @@
 1. [项目概况](./项目概况.md)：产品定位、当前能力和主要边界。
 2. [设计初衷与总体思路](./设计初衷与总体思路.md)：单 HTML、内容种子、插件宿主和实时预览的设计动机。
 3. [项目架构与模块说明](./项目架构与模块说明.md)：Kernel、Platform、Plugins 和 Build Host 的职责与依赖方向。
-4. [实现细节与运行原理](./实现细节与运行原理.md)：Manifest、Browser Host、插件加载、Preview 和保存链路。
-5. [开发、验证与扩展指南](./开发、验证与扩展指南.md)：命令、内容种子、插件、资源和验证要求。
+4. [内核设计说明](./内核设计说明.md)：PluginHost、Capability、Resource Store、Locale Registry 和 Application Manifest 的设计。
+5. [实现细节与运行原理](./实现细节与运行原理.md)：Manifest、Browser Host、插件加载、Preview 和保存链路。
+6. [开发、验证与扩展指南](./开发、验证与扩展指南.md)：命令、内容种子、插件、资源和验证要求。
 
 ## 当前目录速览
 

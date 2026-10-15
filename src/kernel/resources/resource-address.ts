@@ -1,40 +1,46 @@
+import { assertPluginId } from '../plugin-types.ts'
+
 export const resourceUriPrefix = 'lw://'
 
-export type ResourceNamespace = 'resource' | 'system' | 'vendor'
+export type ResourceHost = 'home' | 'system' | 'vendor' | 'state' | 'temp'
 
 export type ResourceAddress = {
   canonicalUri: string
-  namespace: ResourceNamespace
+  host: ResourceHost
   path: string
 }
 
-const resourceNamespaces = new Set<ResourceNamespace>(['resource', 'system', 'vendor'])
-const pluginResourceNamespacePattern = /^[a-z][a-z0-9-]*$/
-
-export function createResourceUri(path: string): string {
-  return createNamespacedResourceUri('resource', path)
+const reservedResourceHosts = new Set<ResourceHost>(['home', 'system', 'vendor', 'state', 'temp'])
+export function createHomeResourceUri(path: string): string {
+  return createHostedResourceUri('home', path)
 }
 
 export function createSystemResourceUri(path: string): string {
-  return createNamespacedResourceUri('system', path)
+  return createHostedResourceUri('system', path)
 }
 
 export function createVendorResourceUri(path: string): string {
-  return createNamespacedResourceUri('vendor', path)
+  return createHostedResourceUri('vendor', path)
 }
 
-export function createPluginResourcePath(resourceNamespace: string, relativePath: string): string {
-  if (!pluginResourceNamespacePattern.test(resourceNamespace)) {
-    throw new Error(`插件资源命名空间格式非法：${resourceNamespace}`)
-  }
+export function createStateResourceUri(path: string): string {
+  return createHostedResourceUri('state', path)
+}
+
+export function createTempResourceUri(path: string): string {
+  return createHostedResourceUri('temp', path)
+}
+
+export function createPluginResourcePath(pluginId: string, relativePath: string): string {
+  assertPluginId(pluginId)
   const normalizedPath = normalizeRelativeResourcePath(relativePath, '插件资源相对路径')
-  return createSystemResourceUri(`plugins/${resourceNamespace}/${normalizedPath}`)
+  return createSystemResourceUri(`plugins/${pluginId}/${normalizedPath}`)
 }
 
-export function createNamespacedResourceUri(namespace: ResourceNamespace, path: string): string {
+export function createHostedResourceUri(host: ResourceHost, path: string): string {
   const normalizedPath = normalizeResourcePath(path)
   assertResourcePath(normalizedPath)
-  return `${resourceUriPrefix}${namespace}/${encodeResourcePath(normalizedPath)}`
+  return `${resourceUriPrefix}${host}/${encodeResourcePath(normalizedPath)}`
 }
 
 export function parseResourceUri(value: string): ResourceAddress | null {
@@ -44,8 +50,8 @@ export function parseResourceUri(value: string): ResourceAddress | null {
   const separatorIndex = remainder.indexOf('/')
   if (separatorIndex <= 0) return null
 
-  const namespace = remainder.slice(0, separatorIndex)
-  if (!resourceNamespaces.has(namespace as ResourceNamespace)) return null
+  const host = remainder.slice(0, separatorIndex)
+  if (!reservedResourceHosts.has(host as ResourceHost)) return null
 
   let path: string
   try {
@@ -56,21 +62,21 @@ export function parseResourceUri(value: string): ResourceAddress | null {
   }
 
   return {
-    canonicalUri: createNamespacedResourceUri(namespace as ResourceNamespace, path),
-    namespace: namespace as ResourceNamespace,
+    canonicalUri: createHostedResourceUri(host as ResourceHost, path),
+    host: host as ResourceHost,
     path,
   }
 }
 
-export function getResourcePath(value: string, expectedNamespace?: ResourceNamespace): string | null {
+export function getResourcePath(value: string, expectedHost?: ResourceHost): string | null {
   const address = parseResourceUri(value)
-  if (!address || (expectedNamespace && address.namespace !== expectedNamespace)) return null
+  if (!address || (expectedHost && address.host !== expectedHost)) return null
   return address.path
 }
 
-export function isResourceUri(value: string, expectedNamespace?: ResourceNamespace): boolean {
+export function isResourceUri(value: string, expectedHost?: ResourceHost): boolean {
   const address = parseResourceUri(value)
-  return address !== null && (expectedNamespace === undefined || address.namespace === expectedNamespace)
+  return address !== null && (expectedHost === undefined || address.host === expectedHost)
 }
 
 export function normalizeResourcePath(value: string): string {
@@ -108,7 +114,7 @@ function assertResourcePath(value: string): void {
 function encodeResourcePath(path: string): string {
   return path
     .split('/')
-    .map((segment) => encodeURIComponent(segment))
+    .map((segment) => encodeURIComponent(segment).replace(/%40/gi, '@'))
     .join('/')
 }
 

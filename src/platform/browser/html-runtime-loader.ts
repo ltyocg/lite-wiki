@@ -35,8 +35,9 @@ export type HtmlRuntimeLoaderResult = {
   resourceStore: CompositeResourceStore
 }
 
-const workspaceResourcePrefix = 'lw://system/workspace/'
-const resourcePrefix = 'lw://resource/'
+const homeResourcePrefix = 'lw://home/'
+const stateResourcePrefix = 'lw://state/'
+const tempResourcePrefix = 'lw://temp/'
 
 export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
   const applicationResources = readApplicationResources()
@@ -187,7 +188,9 @@ function createResourceStore(
     runtime: new MemoryResourceStore('runtime', toResourceRecords(files, 'runtime')),
     system: new MemoryResourceStore('system', toResourceRecords(components, 'system'), true),
     vendor: new MemoryResourceStore('vendor', toResourceRecords(moduleEntries, 'vendor'), true),
-    workspace: new MemoryResourceStore('workspace', toResourceRecords(files, 'workspace')),
+    home: new MemoryResourceStore('home', toResourceRecords(files, 'home')),
+    state: new MemoryResourceStore('state', toResourceRecords(files, 'state')),
+    temp: new MemoryResourceStore('temp', toResourceRecords(files, 'temp')),
   }
   const resourceStore = new CompositeResourceStore(layers)
 
@@ -196,7 +199,7 @@ function createResourceStore(
 
 function toResourceRecords(
   entries: readonly ApplicationResourceEntry[],
-  targetLayer: 'runtime' | 'system' | 'vendor' | 'workspace',
+  targetLayer: 'runtime' | 'system' | 'vendor' | 'home' | 'state' | 'temp',
 ): ResourceRecord[] {
   return entries
     .filter((entry) => getResourceLayer(entry.path) === targetLayer)
@@ -210,20 +213,24 @@ function toResourceRecords(
     })
 }
 
-function getResourceLayer(path: string): 'runtime' | 'system' | 'vendor' | 'workspace' | null {
+function getResourceLayer(path: string): 'runtime' | 'system' | 'vendor' | 'home' | 'state' | 'temp' | null {
   const address = parseResourceUri(path)
   if (!address) return null
-  if (address.namespace === 'vendor') return 'vendor'
-  if (address.namespace === 'resource') return isVariableResource(path) ? 'runtime' : 'workspace'
-  return address.path.startsWith('workspace/') ? 'workspace' : 'system'
+  if (address.host === 'vendor') return 'vendor'
+  if (address.host === 'home') return isVariableResource(path) ? 'runtime' : 'home'
+  if (address.host === 'state') return 'state'
+  if (address.host === 'temp') return 'temp'
+  return 'system'
 }
 
 function isVariableResource(path: string): boolean {
-  return parseResourceUri(path)?.namespace === 'resource' && path.endsWith('.json')
+  return parseResourceUri(path)?.host === 'home' && path.endsWith('.json')
 }
 
 function isRuntimeFile(path: string): boolean {
-  return path.startsWith(workspaceResourcePrefix) || path.startsWith(resourcePrefix)
+  return (
+    path.startsWith(stateResourcePrefix) || path.startsWith(tempResourcePrefix) || path.startsWith(homeResourcePrefix)
+  )
 }
 
 function isImportableComponent(component: ApplicationResourceEntry): boolean {

@@ -5,8 +5,6 @@ import type {
   ResourceChange,
   ResourceContent,
   ResourceEvent,
-  ResourceLayerName,
-  ResourceLayerStore,
   ResourceListener,
   ResourceMetadata,
   ResourceQuery,
@@ -15,7 +13,6 @@ import type {
   ResourceResolution,
   ResourceSnapshot,
   ResourceStore,
-  ResourceStoreLayers,
   ResourceTransaction,
 } from '../../kernel/resources/resource-types.ts'
 
@@ -25,8 +22,6 @@ export type {
   ResourceChange,
   ResourceContent,
   ResourceEvent,
-  ResourceLayerName,
-  ResourceLayerStore,
   ResourceListener,
   ResourceMetadata,
   ResourceQuery,
@@ -35,7 +30,6 @@ export type {
   ResourceResolution,
   ResourceSnapshot,
   ResourceStore,
-  ResourceStoreLayers,
   ResourceTransaction,
 } from '../../kernel/resources/resource-types.ts'
 
@@ -63,6 +57,35 @@ type ResourceOperation =
       to: ResourceAddress
       type: 'rename'
     }
+
+type ResourceLayerName = 'system' | 'vendor' | 'home' | 'state' | 'temp' | 'runtime' | 'drafts'
+
+type ResourceLayerStore = ResourceStore & {
+  clear(): void
+  deleteNow(address: string | ResourceAddress): ResourceChange[]
+  getLayerName(): string
+  hasTombstone(address: ResourceAddress): boolean
+  isReadOnly(): boolean
+  writeNow(
+    address: string | ResourceAddress,
+    content: ResourceContent,
+    metadata?: ResourceRecordMetadata,
+  ): ResourceChange[]
+}
+
+type DraftResourceLayerStore = ResourceLayerStore & {
+  getDeletedAddresses(): ResourceAddress[]
+}
+
+type ResourceStoreLayers = {
+  drafts: DraftResourceLayerStore
+  runtime: ResourceLayerStore
+  system: ResourceLayerStore
+  vendor: ResourceLayerStore
+  home: ResourceLayerStore
+  state: ResourceLayerStore
+  temp: ResourceLayerStore
+}
 
 type InternalResourceStore = ResourceLayerStore
 
@@ -382,7 +405,15 @@ export class CompositeResourceStore implements ResourceStore {
 
   constructor(layers: ResourceStoreLayers) {
     this.layers = layers
-    this.layersInPriorityOrder = [layers.drafts, layers.runtime, layers.workspace, layers.vendor, layers.system]
+    this.layersInPriorityOrder = [
+      layers.drafts,
+      layers.runtime,
+      layers.temp,
+      layers.home,
+      layers.state,
+      layers.vendor,
+      layers.system,
+    ]
     for (const layer of this.layersInPriorityOrder) {
       layer.subscribe({}, (event) => {
         this.revision += event.changes.length > 0 ? 1 : 0
@@ -390,7 +421,7 @@ export class CompositeResourceStore implements ResourceStore {
     }
   }
 
-  getLayer(name: ResourceLayerName): InternalResourceStore {
+  getLayer(name: ResourceLayerName): ResourceStore {
     return this.layers[name]
   }
 
@@ -547,7 +578,7 @@ function getByteLength(content: ResourceContent): number {
 
 function matchesQuery(address: ResourceAddress, query?: ResourceQuery, mimeType?: string): boolean {
   if (!query) return true
-  if (query.namespace && address.namespace !== query.namespace) return false
+  if (query.host && address.host !== query.host) return false
   if (query.prefix && !address.canonicalUri.startsWith(query.prefix)) return false
   if (query.paths && !query.paths.includes(address.canonicalUri)) return false
   if (query.mimeType && mimeType !== query.mimeType) return false
@@ -563,11 +594,11 @@ function cloneContent(content: ResourceContent): ResourceContent {
       }
 }
 
-function getWritableLayerName(address: ResourceAddress): Exclude<ResourceLayerName, 'system' | 'vendor' | 'drafts'> {
-  if (address.namespace === 'system' && !address.path.startsWith('workspace/')) {
-    throw new Error(`系统资源不可写入：${address.canonicalUri}`)
+function getWritableLayerName(address: ResourceAddress): Exclude<ResourceLayerName, 'system' | 'vendor' | 'runtime' | 'drafts'> {
+  if (address.host === 'system' || address.host === 'vendor') {
+    throw new Error(`只读资源不可写入：${address.canonicalUri}`)
   }
-  return 'workspace'
+  return address.host
 }
 
 function toAddress(value: string | ResourceAddress): ResourceAddress {

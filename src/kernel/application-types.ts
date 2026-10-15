@@ -1,5 +1,6 @@
 import type { PluginHost } from './plugin-host.ts'
-import type { ResourceAttributes, ResourceLayerStore, ResourceSnapshot } from './resources/resource-types.ts'
+import type { LiteWikiPlugin, PluginDependencyList, PluginId } from './plugin-types.ts'
+import type { DraftResourceStore, ResourceAttributes, ResourceSnapshot } from './resources/resource-types.ts'
 
 export type ApplicationResourceEntry = {
   attributes?: ResourceAttributes
@@ -13,39 +14,42 @@ export type ApplicationResourceEntry = {
 export type ApplicationPluginManifest = {
   dependencies?: Readonly<Record<string, string>>
   entry: string
-  id: string
-  resourceNamespace: string
-  requires?: Readonly<Record<string, string>>
+  id: PluginId
+  requires?: PluginDependencyList
   version: string
 }
 
-export type ApplicationPluginDefinition = ApplicationPluginManifest & {
+export type ApplicationPluginDefinition = {
   assets?: readonly Pick<ApplicationAssetManifest, 'kind' | 'path'>[]
-  shell?: Omit<ApplicationShellManifest, 'pluginId'>
-  sourceDirectory: string
+  dependencies?: Readonly<Record<string, string>>
+  id: PluginId
+  requires?: PluginDependencyList
+  shell?: boolean
+  version: string
 }
+
+export type ApplicationPluginModule = ApplicationPluginDefinition & LiteWikiPlugin
 
 export type ApplicationAssetManifest = {
   kind: 'classic-script' | 'stylesheet'
   path: string
-  pluginId: string
+  pluginId: PluginId
 }
 
 export type ApplicationLocaleManifest = {
   locale: string
   namespace: string
   path: string
-  pluginId: string
+  pluginId: PluginId
 }
 
 export type ApplicationShellManifest = {
   entry: string
-  pluginId: string
+  pluginId: PluginId
 }
 
 export type ApplicationManifest = {
   assets: readonly ApplicationAssetManifest[]
-  kernelVersion: string
   locales: readonly ApplicationLocaleManifest[]
   plugins: readonly ApplicationPluginManifest[]
   schemaVersion: 1
@@ -74,7 +78,7 @@ export type WorkspaceHtmlSaveOptions = {
 }
 
 export type WorkspaceUiPlatformServices = {
-  createDraftOverlay(): ResourceLayerStore
+  createDraftOverlay(): DraftResourceStore
   createDraftPersistenceAdapter(): DraftPersistenceAdapter
   saveWorkspaceHtml(options: WorkspaceHtmlSaveOptions): void
 }

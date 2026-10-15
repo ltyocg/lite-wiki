@@ -1,18 +1,17 @@
 import assert from 'node:assert/strict'
 import { type LiteWikiPlugin, PluginHost } from '../src/kernel/index.ts'
-import { createWikiDomainPlugin } from '../src/plugins/wiki-domain/index.ts'
-import {
-  createWorkspaceUiPlugin,
+import wikiDomainPlugin from '../src/plugins/wiki-domain/index.ts'
+import workspaceUiPlugin, {
   type WorkspaceUiActions,
   workspaceUiActionsContributionId,
   workspaceUiActionsContributionType,
 } from '../src/plugins/workspace-ui/index.ts'
 
-const host = new PluginHost({ kernelVersion: '1.0.0' })
-host.register(createWorkspaceUiPlugin())
-host.register(createWikiDomainPlugin())
+const host = new PluginHost({})
+host.register(workspaceUiPlugin)
+host.register(wikiDomainPlugin)
 const previewPlugin: LiteWikiPlugin = {
-  id: 'lite-wiki.preview',
+  id: '@lite-wiki/preview',
   version: '1.0.0',
   register() {},
 }

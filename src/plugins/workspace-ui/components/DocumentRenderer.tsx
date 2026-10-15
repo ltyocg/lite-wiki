@@ -58,7 +58,7 @@ export function DocumentRenderer({
 }: DocumentRendererProps) {
   const { t } = useTranslation()
   if (entity.kind !== 'style' && entity.source.trim() === '') {
-    return <p>{t('preview:emptyEntry')}</p>
+    return <p>{t('@lite-wiki/preview:emptyEntry')}</p>
   }
 
   return (
@@ -241,11 +241,13 @@ function ComponentRenderer({
 function ComponentPreviewHintCard({ notice }: { notice: Exclude<ComponentPreviewNotice, null> }) {
   const { t } = useTranslation()
   const title =
-    notice.reason === 'invalid' ? t('preview:componentPreviewInvalidTitle') : t('preview:componentPreviewMissingTitle')
+    notice.reason === 'invalid'
+      ? t('@lite-wiki/preview:componentPreviewInvalidTitle')
+      : t('@lite-wiki/preview:componentPreviewMissingTitle')
   const message =
     notice.reason === 'invalid'
-      ? t('preview:componentPreviewInvalidMessage')
-      : t('preview:componentPreviewMissingMessage')
+      ? t('@lite-wiki/preview:componentPreviewInvalidMessage')
+      : t('@lite-wiki/preview:componentPreviewMissingMessage')
 
   return (
     <div>
@@ -259,7 +261,7 @@ function MdxErrorCard({ error }: { error: MdxErrorDetails }) {
   const { t } = useTranslation()
   const meta = [
     error.line
-      ? `${t('preview:mdxErrorLine', { line: error.line })}${error.column ? t('preview:mdxErrorColumn', { column: error.column }) : ''}`
+      ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin,
   ].filter((value): value is string => Boolean(value))
