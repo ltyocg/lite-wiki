@@ -11,7 +11,6 @@ import assert from 'node:assert/strict'
 import {
   CompositeResourceStore,
   createTextResourceRecord,
-  DraftOverlayResourceStore,
   MemoryResourceStore,
 } from '../packages/core/src/platform/resources/resource-store.ts'
 
@@ -105,14 +104,12 @@ assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
 assert.equal(savedWorkspace.persistence.saveStatus, 'clean')
 
 const resourceEvents: string[] = []
-const drafts = new DraftOverlayResourceStore()
 const readonly = new MemoryResourceStore(
   'readonly',
   [createTextResourceRecord('lw://system/platform/readonly.js', 'system', 'application/javascript')],
   true,
 )
 const resourceStore = new CompositeResourceStore({
-  drafts,
   persistent: new MemoryResourceStore('persistent', [
     createTextResourceRecord('lw://home/Button.tsx', '旧组件', 'text/tsx'),
   ]),
@@ -125,19 +122,14 @@ resourceStore.subscribe({ prefix: 'lw://home/' }, (event) => {
 
 assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
 assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'persistent')
-drafts.write('lw://home/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
+resourceStore.write('lw://home/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
 assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
-assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'drafts')
-assert.equal(resourceStore.stat('lw://home/Button.tsx')?.readonly, false)
-await resourceStore.commitDrafts()
 assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'persistent')
-assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
+assert.equal(resourceStore.stat('lw://home/Button.tsx')?.readonly, false)
 assert.ok(resourceEvents.length > 0)
 
-drafts.delete('lw://home/Button.tsx')
+resourceStore.delete('lw://home/Button.tsx')
 assert.equal(resourceStore.read('lw://home/Button.tsx'), null)
-resourceStore.discardDrafts()
-assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
 assert.throws(
   () =>
     readonly.write('lw://system/platform/readonly.js', {

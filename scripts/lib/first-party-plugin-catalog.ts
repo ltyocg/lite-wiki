@@ -1,4 +1,4 @@
-import type { ApplicationPluginDefinition } from '@lite-wiki/core'
+import type { ApplicationPluginDefinition } from '@lite-wiki/core/build'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
 import previewPlugin from '@lite-wiki/preview'

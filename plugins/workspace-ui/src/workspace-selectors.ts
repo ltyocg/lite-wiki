@@ -1,4 +1,4 @@
-import type { LiteWikiEntity, LiteWikiEntityPath } from '@lite-wiki/document-organization/types.ts'
+import type { LiteWikiEntity } from '@lite-wiki/document-organization/types.ts'
 import type { WorkspaceState } from './workspace-state.ts'
 
 export function getActiveDraft(state: WorkspaceState) {
@@ -9,19 +9,19 @@ export function getActiveEntity(state: WorkspaceState): LiteWikiEntity | null {
   return findEntityByPath(state, state.session.activeEntityPath)
 }
 
-export function getEntityMap(state: WorkspaceState): Map<LiteWikiEntityPath, LiteWikiEntity> {
-  const entityMap = new Map<LiteWikiEntityPath, LiteWikiEntity>()
+export function getEntityMap(state: WorkspaceState): Map<string, LiteWikiEntity> {
+  const entityMap = new Map<string, LiteWikiEntity>()
   for (const document of state.domain.documents) entityMap.set(document.canonicalPath, document)
   for (const component of state.domain.userComponents) entityMap.set(component.path, component)
   for (const style of state.domain.userStyles) entityMap.set(style.path, style)
   return entityMap
 }
 
-export function getEntityPath(entity: LiteWikiEntity): LiteWikiEntityPath {
+export function getEntityPath(entity: LiteWikiEntity): string {
   return entity.kind === 'document' ? entity.canonicalPath : entity.path
 }
 
-export function findEntityByPath(state: WorkspaceState, path: LiteWikiEntityPath | null): LiteWikiEntity | null {
+export function findEntityByPath(state: WorkspaceState, path: string | null): LiteWikiEntity | null {
   if (!path) return null
   return (
     state.domain.documents.find((document) => document.canonicalPath === path) ??

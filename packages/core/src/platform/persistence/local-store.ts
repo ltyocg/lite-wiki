@@ -1,13 +1,11 @@
+import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
 import {
-  type ApplicationResourceEntry,
   applicationResourcesSchemaVersion,
   applicationResourcesStoreName,
   applicationStateSchemaVersion,
   applicationStateStoreName,
-} from '../../kernel/index.ts'
+} from '../../kernel/application.ts'
 import { readHtmlJsonStore } from '../html.ts'
-
-export type { ApplicationResourceEntry } from '../../kernel/index.ts'
 
 export function readApplicationResourceEntries(): ApplicationResourceEntry[] {
   return readApplicationStoreEntries(
@@ -30,7 +28,7 @@ function readApplicationStoreEntries(
   schemaVersion: number,
   label: string,
 ): ApplicationResourceEntry[] {
-  const candidate = readHtmlJsonStore<{ entries?: unknown; schemaVersion?: unknown }>(storeName, schemaVersion, label)
+  const candidate = readHtmlJsonStore<{ entries?: unknown; schemaVersion?: unknown }>(storeName, label)
   if (candidate.schemaVersion !== schemaVersion || !Array.isArray(candidate.entries)) {
     throw new Error(`${label}内容无效。`)
   }

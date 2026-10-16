@@ -1,16 +1,7 @@
-/** 插件市场分配的全局唯一插件 ID，格式为 npm 包名或 `@scope/name`。 */
-export type PluginId = string
-
-/** 宿主暴露给插件的能力 ID。 */
-export type CapabilityId = string
-
 declare const capabilityValue: unique symbol
 
-/** 贡献点类型；具体字符串由宿主和插件约定。 */
-export type ContributionType = string
-
 /** 插件声明的依赖插件 ID 列表，顺序同时决定相同依赖层级的稳定顺序。 */
-export type PluginDependencyList = readonly PluginId[]
+export type PluginDependencyList = readonly string[]
 
 /**
  * 将能力的运行时 ID 和 TypeScript 类型绑定在一起的能力 token。
@@ -19,12 +10,12 @@ export type PluginDependencyList = readonly PluginId[]
  * 只需要传入 token，Registry 就能自动推导出能力值的类型。
  */
 export interface Capability<T> {
-  readonly id: CapabilityId
+  readonly id: string
   readonly [capabilityValue]: T
 }
 
 /** 创建一个带类型的能力 token。 */
-export function defineCapability<T>(id: CapabilityId): Capability<T> {
+export function defineCapability<T>(id: string): Capability<T> {
   return { id } as Capability<T>
 }
 
@@ -45,7 +36,7 @@ export function bindCapability<T>(capability: Capability<T>, value: T): Capabili
 }
 
 /** npm package name 允许的最大长度。 */
-export const pluginIdMaxLength = 214
+const pluginIdMaxLength = 214
 
 /** npm 新包名允许使用的小写 ASCII 字符集合。 */
 const npmPackagePartPattern = '[a-z0-9._-]+'
@@ -61,15 +52,15 @@ const unscopedPluginIdPattern = `(?![._-])(?!node_modules$|favicon\\.ico$)${npmP
  * `@scope/-plugin` 和 `@scope/plugin-` 合法，`.react` 和 `node_modules`
  * 非法。
  */
-export const pluginIdPattern = new RegExp(`^(?:${scopedPluginIdPattern}|${unscopedPluginIdPattern})$`)
+const pluginIdPattern = new RegExp(`^(?:${scopedPluginIdPattern}|${unscopedPluginIdPattern})$`)
 
 /** 判断未知输入是否满足插件 ID 的格式和长度约束。 */
-export function isPluginId(value: unknown): value is PluginId {
+export function isPluginId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= pluginIdMaxLength && pluginIdPattern.test(value)
 }
 
 /** 校验插件 ID，并在失败时抛出包含具体原因的错误。 */
-export function assertPluginId(value: unknown): asserts value is PluginId {
+export function assertPluginId(value: unknown): asserts value is string {
   if (typeof value !== 'string') throw new Error(`插件 ID 必须是字符串：${String(value)}`)
   if (value.length > pluginIdMaxLength) {
     throw new Error(`插件 ID 不能超过 ${pluginIdMaxLength} 个字符：${value}`)
@@ -120,15 +111,27 @@ export type EventSubscription = Pick<EventTarget, 'addEventListener' | 'removeEv
 /** 贡献的只读查询接口。 */
 export interface ContributionAccess {
   /** 按类型和 ID 获取一个贡献。 */
-  get<T>(type: ContributionType, id: string): T | undefined
+  get<T>(type: string, id: string): T | undefined
   /** 获取某个贡献类型下的全部贡献快照。 */
-  list<T>(type: ContributionType): readonly { id: string; value: T }[]
+  list<T>(type: string): readonly { id: string; value: T }[]
+}
+
+/** Shell 可使用的只读宿主视图；不暴露插件注册和宿主生命周期控制。 */
+export interface PluginHostAccess {
+  /** 查询宿主提供的能力。 */
+  get<T>(capability: Capability<T>): T
+  /** 返回当前已注册插件的快照。 */
+  listPlugins(): readonly LiteWikiPlugin[]
+  /** 查询已注册贡献，但不直接暴露注册权限。 */
+  readonly contributions: ContributionAccess
+  /** Shell 需要的宿主事件目标。 */
+  readonly events: EventTarget
 }
 
 /** 在查询接口上增加注册能力的宿主内部接口。 */
 export interface ContributionRegistry extends ContributionAccess {
   /** 注册贡献；关联 signal 终止后会自动移除该贡献。 */
-  register<T>(type: ContributionType, id: string, value: T, options?: { signal?: AbortSignal }): void
+  register<T>(type: string, id: string, value: T, options?: { signal?: AbortSignal }): void
 }
 
 /** 插件生命周期内可使用的宿主上下文。 */
@@ -140,11 +143,11 @@ export interface PluginContext {
   /** 订阅宿主事件，但不直接暴露事件派发权限。 */
   events: EventSubscription
   /** 当前插件的身份。 */
-  pluginId: PluginId
+  pluginId: string
   /** 插件生命周期信号；插件停止时会被宿主终止。 */
   signal: AbortSignal
   /** 注册一个由当前插件生命周期托管的贡献。 */
-  registerContribution<T>(type: ContributionType, id: string, value: T): void
+  registerContribution<T>(type: string, id: string, value: T): void
   /** 注册一个由当前插件生命周期托管的自定义事件监听器。 */
   registerEvent<Payload>(type: string, listener: (payload: Payload) => void): void
   /** 上报一条默认归属于当前插件的诊断。 */
@@ -158,7 +161,7 @@ export interface LiteWikiPlugin {
   /** 在宿主停止或启动回滚时释放插件自己的运行时资源。 */
   deactivate?(context: PluginContext): void | Promise<void>
   /** 插件市场中的全局唯一身份。 */
-  id: PluginId
+  id: string
   /** 注册插件提供的贡献、事件和其他静态扩展。 */
   register(context: PluginContext): void | Promise<void>
   /** 必须先注册和激活的插件 ID。 */

@@ -1,6 +1,5 @@
 import { createHostedResourceUri, getResourcePath, parseResourceUri } from '@lite-wiki/core'
 
-export type LiteWikiDocumentPath = string
 export type LiteWikiComponentPath = `lw://home/${string}`
 export type LiteWikiLocalStylePath = `lw://home/${string}.module.css`
 

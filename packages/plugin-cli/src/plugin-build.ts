@@ -1,8 +1,5 @@
-import {
-  type ApplicationAssetManifest,
-  type ApplicationPluginDefinition,
-  createPluginResourcePath,
-} from '@lite-wiki/core'
+import { createPluginResourcePath } from '@lite-wiki/core'
+import { type ApplicationAssetManifest, type ApplicationPluginDefinition } from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { buildCodeArtifacts, type BuiltCodeArtifact } from './build/code-artifacts.ts'

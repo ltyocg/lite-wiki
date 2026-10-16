@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/kernel/index.ts",
-    "./application": "./src/application/index.ts"
+    "./application": "./src/application/index.ts",
+    "./build": "./src/build/index.ts"
   },
   "dependencies": {
     "i18next": "^26.4.3"

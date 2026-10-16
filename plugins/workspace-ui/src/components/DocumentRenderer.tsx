@@ -1,4 +1,3 @@
-import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import type {
   LiteWikiDocument,
   LiteWikiEntity,
@@ -24,7 +23,7 @@ type DocumentRendererProps = {
   entity: LiteWikiEntity
   loadingLabel?: string
   onComponentPreviewRequirementChange?: (required: boolean | null) => void
-  openDocument: (path: LiteWikiDocumentPath) => void
+  openDocument: (path: string) => void
   previewProvider: PreviewProvider
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]

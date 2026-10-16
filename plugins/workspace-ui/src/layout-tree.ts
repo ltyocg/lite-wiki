@@ -1,4 +1,3 @@
-import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import type {
   LiteWikiDocument,
   LiteWikiUserComponentEntity,
@@ -112,12 +111,9 @@ export function buildComponentTreeData(
   }
 }
 
-export function collectDocumentAncestorPaths(
-  path: LiteWikiDocumentPath,
-  documents: LiteWikiDocument[],
-): LiteWikiDocumentPath[] {
-  const ancestorPaths: LiteWikiDocumentPath[] = []
-  const visitedPaths = new Set<LiteWikiDocumentPath>()
+export function collectDocumentAncestorPaths(path: string, documents: LiteWikiDocument[]): string[] {
+  const ancestorPaths: string[] = []
+  const visitedPaths = new Set<string>()
   const documentsByPath = new Map(documents.map((document) => [document.canonicalPath, document] as const))
   const documentsById = new Map(documents.map((document) => [document.id, document] as const))
   let currentPath = path

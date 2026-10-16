@@ -1,5 +1,4 @@
 import type {
-  LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserComponentSeed,
   LiteWikiUserStyleEntity,
@@ -80,8 +79,8 @@ function getInitialOpenEntityPaths(
   documents: OrganizedDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],
-  initialActiveEntityPath: LiteWikiEntityPath | null,
-): LiteWikiEntityPath[] {
+  initialActiveEntityPath: string | null,
+): string[] {
   const recentEntityPaths = [...documents, ...userComponents, ...userStyles]
     .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
     .slice(0, 2)

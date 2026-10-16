@@ -1,22 +1,23 @@
 import type { Resource, ResourceLanguage } from 'i18next'
 import i18n from 'i18next'
-import {
-  type ApplicationManifest,
-  applicationManifestPath,
-  createLocaleRegistry,
-  type LocaleMessages,
-} from '../../kernel/index.ts'
-import { getApplicationResourceStore } from '../browser/application-resource-context.ts'
+import type { ResourceStore } from '../../kernel/resources/index.ts'
+import { getApplicationRuntimeContext } from '../browser/application-runtime-context.ts'
+import { type LocaleMessages, LocaleRegistry, normalizeLocale } from './locale-registry.ts'
+import { detectInitialLanguage, resolveSupportedLanguage } from './locale-resolution.ts'
 
 const defaultFallbackLanguage = 'zh-CN'
-export const localeRegistry = createLocaleRegistry()
+export const localeRegistry = new LocaleRegistry()
 const resources = readLocaleResources()
 const fallbackLanguage = resolveFallbackLanguage(localeRegistry.listLocales())
 const supportedLanguages = localeRegistry.listLocales()
 
-export const SUPPORTED_LANGUAGES = supportedLanguages
+export const SUPPORTED_LANGUAGES = Object.freeze([...supportedLanguages])
 
-const initialLanguage = detectInitialLanguage()
+const initialLanguage = detectInitialLanguage(
+  typeof window === 'undefined' ? [] : [...window.navigator.languages, window.navigator.language],
+  SUPPORTED_LANGUAGES,
+  fallbackLanguage,
+)
 
 void i18n.init({
   fallbackLng: fallbackLanguage,
@@ -32,50 +33,55 @@ void i18n.init({
 
 i18n.on('languageChanged', (language) => {
   const resolvedLanguage = normalizeLanguage(language, SUPPORTED_LANGUAGES, fallbackLanguage)
-  if (typeof document !== 'undefined') document.documentElement.lang = resolvedLanguage
+  if (typeof document !== 'undefined' && document.documentElement.lang !== resolvedLanguage) {
+    document.documentElement.lang = resolvedLanguage
+  }
 })
 
 if (typeof document !== 'undefined') {
   document.documentElement.lang = initialLanguage
+  observeDocumentLanguage()
 }
 
-function detectInitialLanguage(): string {
-  if (typeof window === 'undefined') return fallbackLanguage
-  for (const language of window.navigator.languages) {
-    const resolvedLanguage = normalizeLanguage(language, SUPPORTED_LANGUAGES, fallbackLanguage)
-    if (SUPPORTED_LANGUAGES.includes(resolvedLanguage)) return resolvedLanguage
-  }
-  return normalizeLanguage(window.navigator.language, SUPPORTED_LANGUAGES, fallbackLanguage)
+function observeDocumentLanguage(): void {
+  if (typeof MutationObserver === 'undefined') return
+
+  const documentElement = document.documentElement
+  new MutationObserver(() => {
+    const language = normalizeLanguage(documentElement.lang, SUPPORTED_LANGUAGES, fallbackLanguage)
+    const currentLanguage = normalizeLanguage(
+      i18n.resolvedLanguage ?? i18n.language,
+      SUPPORTED_LANGUAGES,
+      fallbackLanguage,
+    )
+    if (language !== currentLanguage) void i18n.changeLanguage(language)
+  }).observe(documentElement, { attributeFilter: ['lang'], attributes: true })
 }
 
 function readLocaleResources(): Resource {
   const resources: Resource = {}
-  const manifestText = readText(applicationManifestPath)
-  if (!manifestText) return resources
-
-  const manifest = JSON.parse(manifestText) as ApplicationManifest
+  const { manifest, resourceStore } = getApplicationRuntimeContext()
   for (const localeManifest of manifest.locales) {
-    const source = readText(localeManifest.path)
+    const source = readText(resourceStore, localeManifest.path)
     if (!source) continue
     const messages = parseLocaleMessages(localeManifest.path, source)
     if (!messages) continue
 
+    const locale = normalizeLocale(localeManifest.locale)
     const namespace = localeManifest.namespace
     localeRegistry.register({
-      id: `${localeManifest.pluginId}.${localeManifest.locale}`,
-      locale: localeManifest.locale,
+      locale,
       messages,
       namespace,
-      pluginId: localeManifest.pluginId,
     })
-    const languageResources = (resources[localeManifest.locale] ??= {}) as Record<string, ResourceLanguage>
+    const languageResources = (resources[locale] ??= {}) as Record<string, ResourceLanguage>
     languageResources[namespace] = messages as ResourceLanguage
   }
   return resources
 }
 
-function readText(path: string): string | null {
-  const content = getApplicationResourceStore().read(path)
+function readText(store: ResourceStore, path: string): string | null {
+  const content = store.read(path)
   return content?.kind === 'text' ? content.text : null
 }
 
@@ -88,24 +94,7 @@ function normalizeLanguage(
   supportedLocales: readonly string[],
   fallbackLanguage: string,
 ): string {
-  if (!language) return fallbackLanguage
-  const exactMatch = findSupportedLanguage(language, supportedLocales)
-  if (exactMatch) return exactMatch
-  const normalizedLanguage = language.toLowerCase()
-  if (normalizedLanguage.startsWith('zh') && supportedLocales.includes(defaultFallbackLanguage))
-    return defaultFallbackLanguage
-  const baseLanguage = normalizedLanguage.split('-')[0]
-  const baseMatch = supportedLocales.find((candidate) => {
-    const normalizedCandidate = candidate.toLowerCase()
-    return normalizedCandidate === baseLanguage || normalizedCandidate.startsWith(`${baseLanguage}-`)
-  })
-  return baseMatch ?? fallbackLanguage
-}
-
-function findSupportedLanguage(language: string, supportedLocales: readonly string[]): string | null {
-  const normalizedLanguage = language.toLowerCase()
-  for (const candidate of supportedLocales) if (candidate.toLowerCase() === normalizedLanguage) return candidate
-  return null
+  return resolveSupportedLanguage(language, supportedLocales) ?? fallbackLanguage
 }
 
 function parseLocaleMessages(componentPath: string, source: string): LocaleMessages | null {

@@ -6,12 +6,9 @@ export function findHtmlStoreScript(root: ParentNode, storeName: string): HTMLSc
   )
 }
 
-export function readHtmlJsonStore<T>(storeName: string, schemaVersion: number, label: string): T {
+export function readHtmlJsonStore<T>(storeName: string, label: string): T {
   const element = findHtmlStoreScript(document, storeName)
   if (!element) throw new Error(`未找到 LiteWiki ${storeName} 数据包。`)
-  if (element.dataset.schemaVersion !== String(schemaVersion)) {
-    throw new Error(`LiteWiki ${storeName} 的 schema 版本无效：${element.dataset.schemaVersion ?? 'unknown'}`)
-  }
 
   try {
     return JSON.parse(element.textContent ?? '{}') as T

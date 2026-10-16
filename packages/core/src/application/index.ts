@@ -1,9 +1,7 @@
 export {
   type ApplicationHtmlExportOptions,
   type ApplicationResourceExporter,
-  type ResourceOverlayStoreFactory,
-  type ResourceSnapshotPersistenceFactory,
   applicationResourceExporterCapability,
-  resourceOverlayStoreFactoryCapability,
-  resourceSnapshotPersistenceFactoryCapability,
 } from './platform.ts'
+
+export type { ApplicationResourceEntry } from '../kernel/application-types.ts'

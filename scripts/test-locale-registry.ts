@@ -1,34 +1,36 @@
-import { createLocaleRegistry } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
+import { LocaleRegistry, normalizeLocale } from '../packages/core/src/platform/localization/locale-registry.ts'
+import {
+  detectInitialLanguage,
+  resolveSupportedLanguage,
+} from '../packages/core/src/platform/localization/locale-resolution.ts'
 
-const registry = createLocaleRegistry()
+const registry = new LocaleRegistry()
 registry.register({
-  id: '@lite-wiki/test.zh-CN',
   locale: 'zh-CN',
   messages: { hello: '你好' },
   namespace: 'test',
-  pluginId: '@lite-wiki/test',
 })
 registry.register({
-  id: '@lite-wiki/test.en-us',
   locale: 'en-us',
   messages: { hello: 'Hello' },
   namespace: 'test',
-  pluginId: '@lite-wiki/test',
 })
 assert.equal(registry.getBundle('zh-CN', 'test')?.messages.hello, '你好')
 assert.equal(registry.getBundle('en-us', 'test')?.messages.hello, 'Hello')
 assert.throws(() => registry.getBundle('zh_CN', 'test'), RangeError)
 assert.deepEqual(registry.listLocales(), ['en-US', 'zh-CN'])
+assert.equal(normalizeLocale('en-us'), 'en-US')
+assert.equal(resolveSupportedLanguage('fr-FR', ['en-US', 'zh-CN']), null)
+assert.equal(detectInitialLanguage(['fr-FR', 'en-US'], ['en-US', 'zh-CN'], 'zh-CN'), 'en-US')
+assert.equal(detectInitialLanguage(['fr-FR'], ['en-US', 'zh-CN'], 'zh-CN'), 'zh-CN')
 
 assert.throws(
   () =>
     registry.register({
-      id: '@lite-wiki/test.en-duplicate',
       locale: 'en-US',
       messages: {},
       namespace: 'test',
-      pluginId: '@lite-wiki/test',
     }),
   /Locale bundle 已注册/,
 )
@@ -36,11 +38,9 @@ assert.throws(
 const controller = new AbortController()
 registry.register(
   {
-    id: '@lite-wiki/test.temp',
     locale: 'zh-CN',
     messages: { hello: '临时' },
     namespace: 'temp',
-    pluginId: '@lite-wiki/test',
   },
   { signal: controller.signal },
 )
@@ -48,4 +48,4 @@ assert.equal(registry.getBundle('zh-CN', 'temp')?.messages.hello, '临时')
 controller.abort()
 assert.equal(registry.getBundle('zh-CN', 'temp'), undefined)
 
-console.log('Kernel Locale Registry 注册、Intl.Locale 规范化、列表和重复检测测试通过。')
+console.log('Platform Locale Registry 注册、Intl.Locale 规范化、列表和重复检测测试通过。')

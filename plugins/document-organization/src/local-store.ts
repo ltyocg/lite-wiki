@@ -1,4 +1,5 @@
-import type { ApplicationResourceEntry, ResourceStore } from '@lite-wiki/core'
+import type { ResourceStore } from '@lite-wiki/core'
+import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type {
   LiteWikiUserComponentEntity,
@@ -26,8 +27,6 @@ const localDocsFilePath = 'lw://state/workspace/documents.json'
 const localHomeResourcePrefix = 'lw://home/'
 const workspaceFormat = 'lite-wiki'
 const workspaceSchemaVersion = 2
-
-type StoredVarFile = StoredVariableResource
 
 type LocalDocumentRecord = {
   contentType?: unknown
@@ -65,7 +64,7 @@ export function syncWorkspaceResourceEntries(
     documents: readonly OrganizedDocument[]
     userComponents: readonly LiteWikiUserComponentEntity[]
     userStyles: readonly LiteWikiUserStyleEntity[]
-    varFiles: readonly StoredVarFile[]
+    varFiles: readonly StoredVariableResource[]
   },
 ): void {
   const nextEntries = createManagedApplicationResourceEntries(options)
@@ -126,7 +125,7 @@ function createManagedApplicationResourceEntries(options: {
   documents: readonly OrganizedDocument[]
   userComponents: readonly LiteWikiUserComponentEntity[]
   userStyles: readonly LiteWikiUserStyleEntity[]
-  varFiles: readonly StoredVarFile[]
+  varFiles: readonly StoredVariableResource[]
 }): ApplicationResourceEntry[] {
   const documents = options.documents.map((document) => ({
     id: document.id,

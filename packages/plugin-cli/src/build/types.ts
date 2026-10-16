@@ -1,10 +1,10 @@
 // 插件 CLI 与应用构建共用的构建期类型。
+import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
 import {
-  type ApplicationResourceEntry,
   applicationResourcesSchemaVersion,
   applicationStateSchemaVersion,
   modulePackSchemaVersion,
-} from '@lite-wiki/core'
+} from '@lite-wiki/core/build'
 
 export type LiteWikiResourceEntry = ApplicationResourceEntry
 

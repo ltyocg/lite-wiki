@@ -1,4 +1,4 @@
-import type { ApplicationResourceEntry } from '@lite-wiki/core'
+import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
 import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
 import {
   createDocumentSlug,
@@ -10,9 +10,7 @@ import type {
   LiteWikiComponentPath,
   LiteWikiDocument,
   LiteWikiDocumentContentType,
-  LiteWikiDocumentPath,
   LiteWikiEntity,
-  LiteWikiEntityPath,
   LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
@@ -128,7 +126,7 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
     try {
       slug = createDocumentSlug(title)
     } catch {
-      slug = getDocumentSlug(editorState.path as LiteWikiDocumentPath)
+      slug = getDocumentSlug(editorState.path as string)
     }
 
     return {
@@ -136,7 +134,7 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
       createdAt: now,
       id: editorState.id,
       kind: 'document',
-      canonicalPath: editorState.path as LiteWikiDocumentPath,
+      canonicalPath: editorState.path as string,
       parentId: editorState.parent as string | null,
       slug,
       source: editorState.source,
@@ -211,7 +209,7 @@ export function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEn
   )
 }
 
-export function createNextDocumentName(documents: LiteWikiDocument[], t: TFunction): LiteWikiDocumentPath {
+export function createNextDocumentName(documents: LiteWikiDocument[], t: TFunction): string {
   return createUniqueDocumentPath(
     documents.map((document) => document.canonicalPath),
     suggestUntitledTitle(t),
@@ -230,7 +228,7 @@ export function replaceDocumentWithPathUpdate(
 
   return nextDocuments.map((document) => ({
     ...document,
-    canonicalPath: canonicalPathById.get(document.id) as LiteWikiDocumentPath,
+    canonicalPath: canonicalPathById.get(document.id) as string,
   }))
 }
 
@@ -239,7 +237,7 @@ export function canLeaveCurrentEditor(isDirty: boolean, t: TFunction): boolean {
 }
 
 export function findEntityByPath(
-  path: LiteWikiEntityPath | null,
+  path: string | null,
   documents: LiteWikiDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],

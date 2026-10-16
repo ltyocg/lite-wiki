@@ -1,21 +1,15 @@
-import {
-  type ApplicationManifest,
-  applicationManifestPath,
-  type ApplicationResourceEntry,
-  modulePackSchemaVersion,
-  modulePackStoreName,
-} from '../../kernel/index.ts'
-import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import type { ApplicationManifest, ApplicationResourceEntry } from '../../kernel/application-types.ts'
+import { applicationManifestPath, modulePackSchemaVersion, modulePackStoreName } from '../../kernel/application.ts'
+import { parseResourceUri } from '../../kernel/resources/index.ts'
 import { readHtmlJsonStore } from '../html.ts'
 import { readApplicationResourceEntries, readApplicationStateEntries } from '../persistence/local-store.ts'
 import {
   CompositeResourceStore,
   createTextResourceRecord,
-  DraftOverlayResourceStore,
   MemoryResourceStore,
   type ResourceRecord,
 } from '../resources/resource-store.ts'
-import { setApplicationResourceStore } from './application-resource-context.ts'
+import { setApplicationRuntimeContext } from './application-runtime-context.ts'
 
 type ModulePackData = {
   importMap?: {
@@ -27,7 +21,6 @@ type ModulePackData = {
 
 export type HtmlRuntimeLoaderResult = {
   componentUrls: Readonly<Record<string, string>>
-  resourceStore: CompositeResourceStore
 }
 
 export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
@@ -37,7 +30,7 @@ export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
   const applicationManifest = readApplicationManifest(applicationEntries)
   const applicationModules = applicationEntries.filter((entry) => !isApplicationFile(entry.path))
   const resourceStore = createResourceStore(applicationEntries, applicationStateEntries, modulePack.modules)
-  setApplicationResourceStore(resourceStore)
+  setApplicationRuntimeContext({ manifest: applicationManifest, resourceStore })
   const componentUrls: Record<string, string> = {}
   const moduleUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
@@ -62,14 +55,14 @@ export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
   installImportMap(imports)
   await loadApplicationAssets(applicationManifest, applicationModules, componentUrls)
 
-  return { componentUrls, resourceStore }
+  return { componentUrls }
 }
 
 function readModulePack(): {
   importMap?: { imports?: Record<string, string> }
   modules: ApplicationResourceEntry[]
 } {
-  const value = readHtmlJsonStore<ModulePackData>(modulePackStoreName, modulePackSchemaVersion, 'LiteWiki 模块包')
+  const value = readHtmlJsonStore<ModulePackData>(modulePackStoreName, 'LiteWiki 模块包')
   if (value.schemaVersion !== modulePackSchemaVersion || !Array.isArray(value.modules)) {
     throw new Error(`LiteWiki 模块包版本或内容无效：${String(value.schemaVersion ?? 'unknown')}`)
   }
@@ -82,11 +75,15 @@ function readModulePack(): {
 function readApplicationManifest(entries: readonly ApplicationResourceEntry[]): ApplicationManifest {
   const manifest = entries.find((entry) => entry.path === applicationManifestPath)
   if (!manifest) throw new Error(`未找到应用 Manifest：${applicationManifestPath}`)
+
+  let value: ApplicationManifest
   try {
-    return JSON.parse(manifest.text) as ApplicationManifest
+    value = JSON.parse(manifest.text) as ApplicationManifest
   } catch (error) {
     throw new Error(`应用 Manifest 解析失败：${applicationManifestPath}`, { cause: error })
   }
+  if (value.schemaVersion !== 1) throw new Error(`不支持的应用 Manifest 版本：${value.schemaVersion}`)
+  return value
 }
 
 async function loadApplicationAssets(
@@ -146,7 +143,6 @@ function createResourceStore(
   moduleEntries: ApplicationResourceEntry[],
 ): CompositeResourceStore {
   const layers = {
-    drafts: new DraftOverlayResourceStore(),
     persistent: new MemoryResourceStore(
       'persistent',
       toResourceRecords([...applicationEntries, ...applicationStateEntries], 'persistent'),

@@ -1,31 +1,18 @@
 import {
   type ApplicationShellContext,
-  createHostedResourceUri,
   localizationCapability,
   type ResourceQuery,
   type ResourceStore,
   resourceStoreCapability,
 } from '@lite-wiki/core'
-import {
-  type ApplicationResourceExporter,
-  applicationResourceExporterCapability,
-  type ResourceOverlayStoreFactory,
-  resourceOverlayStoreFactoryCapability,
-  type ResourceSnapshotPersistenceFactory,
-  resourceSnapshotPersistenceFactoryCapability,
-} from '@lite-wiki/core/application'
+import { type ApplicationResourceExporter, applicationResourceExporterCapability } from '@lite-wiki/core/application'
 import {
   documentOrganizationServicesContributionId,
   documentOrganizationServicesContributionType,
 } from '@lite-wiki/document-organization'
-import { type LiteWikiDocumentPath, parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
+import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
 import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
-import type {
-  EditorState,
-  LiteWikiEntityPath,
-  LiteWikiUserComponentContentType,
-  WorkspaceAppProps,
-} from '@lite-wiki/document-organization/types.ts'
+import type { LiteWikiUserComponentContentType, WorkspaceAppProps } from '@lite-wiki/document-organization/types.ts'
 import { previewProviderContributionId, previewProviderContributionType } from '@lite-wiki/preview'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
 import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
@@ -99,8 +86,6 @@ type RootLayoutProps = WorkspaceAppProps & {
   host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
   applicationResourceExporter: ApplicationResourceExporter
-  overlayStoreFactory: ResourceOverlayStoreFactory
-  snapshotPersistenceFactory: ResourceSnapshotPersistenceFactory
   resourceStore: ResourceStore
   domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
@@ -126,8 +111,6 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   )
   if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
   const applicationResourceExporter = context.host.get(applicationResourceExporterCapability)
-  const overlayStoreFactory = context.host.get(resourceOverlayStoreFactoryCapability)
-  const snapshotPersistenceFactory = context.host.get(resourceSnapshotPersistenceFactoryCapability)
   const resourceStore = context.host.get(resourceStoreCapability)
 
   const seeds = documentOrganization.readWorkspaceSeeds(resourceStore)
@@ -156,8 +139,6 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
           host={context.host}
           previewProvider={previewProvider}
           applicationResourceExporter={applicationResourceExporter}
-          overlayStoreFactory={overlayStoreFactory}
-          snapshotPersistenceFactory={snapshotPersistenceFactory}
           resourceStore={resourceStore}
           seeds={seeds}
           domain={domain}
@@ -180,8 +161,6 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
 function RootLayout({
   host,
   applicationResourceExporter,
-  overlayStoreFactory,
-  snapshotPersistenceFactory,
   previewProvider,
   resourceStore,
   seeds,
@@ -233,9 +212,6 @@ function RootLayout({
       userStyles: initialWorkspace.userStyles,
     })
   })
-  const draftOverlay = useMemo(() => overlayStoreFactory.create(), [overlayStoreFactory])
-  const draftPersistence = useMemo(() => snapshotPersistenceFactory.create(), [snapshotPersistenceFactory])
-  const draftSaveQueue = useRef(Promise.resolve())
   const { documents, userComponents, userStyles } = workspace.domain
   const { activeEntityPath } = workspace.session
   const editorState = getActiveDraft(workspace)
@@ -402,7 +378,7 @@ function RootLayout({
       ? activeEntityPath
       : noTreeFocusValue,
   )
-  const previousActiveDocumentPathRef = useRef<LiteWikiDocumentPath | null>(null)
+  const previousActiveDocumentPathRef = useRef<string | null>(null)
   const previousActiveComponentPathRef = useRef<LiteWikiComponentPath | LiteWikiLocalStylePath | null>(null)
   const CurrentEntityIcon =
     editorState.kind === 'component' ? Component : editorState.kind === 'style' ? FileCode2 : FileText
@@ -455,39 +431,6 @@ function RootLayout({
     )
     return () => controller.abort()
   }, [resourceStore])
-
-  useEffect(() => {
-    draftOverlay.clear()
-    if (!isDirty) {
-      draftSaveQueue.current = draftSaveQueue.current.then(() => draftPersistence.clear()).catch(() => undefined)
-      return
-    }
-
-    const address = getEditorDraftResourceAddress(editorState, t)
-    draftOverlay.write(
-      address,
-      {
-        kind: 'text',
-        mimeType: editorState.contentType,
-        text: editorState.source,
-      },
-      {
-        attributes: {
-          contentType: editorState.contentType,
-          id: editorState.id,
-          kind: editorState.kind,
-          mode: editorState.mode,
-          originalPath: editorState.originalPath,
-          parent: editorState.parent,
-          path: editorState.path,
-          previewSource: editorState.previewSource,
-          title: editorState.title,
-        },
-      },
-    )
-    const snapshot = draftOverlay.snapshot()
-    draftSaveQueue.current = draftSaveQueue.current.then(() => draftPersistence.save(snapshot)).catch(() => undefined)
-  }, [draftOverlay, draftPersistence, editorState, isDirty, t])
 
   const syncWorkspaceState = (
     nextDocuments: typeof documents,
@@ -583,7 +526,7 @@ function RootLayout({
     workspace,
   ])
 
-  const createDocument = (options?: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string }) => {
+  const createDocument = (options?: { parentId?: string | null; path?: string; title?: string }) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
     const result = workspaceUi.createDocumentDraft(workspace, options, t)
@@ -605,7 +548,7 @@ function RootLayout({
     if (result?.action) dispatch(result.action)
   }
 
-  const openEntity = (path: LiteWikiEntityPath) => {
+  const openEntity = (path: string) => {
     if (!canLeaveCurrentEditor(isDirty, t)) return
 
     const result = workspaceUi.openEntityCommand(workspace, path, t)
@@ -729,9 +672,7 @@ function RootLayout({
   }
 
   const activeDocumentPath =
-    activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as LiteWikiDocumentPath)
-      ? (activeEntityPath as LiteWikiDocumentPath)
-      : null
+    activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as string) ? (activeEntityPath as string) : null
   const activeComponentTreePath =
     activeEntityPath &&
     sidebarComponentTreePaths.has(activeEntityPath as LiteWikiComponentPath | LiteWikiLocalStylePath)
@@ -809,7 +750,7 @@ function RootLayout({
       onExpandedChange: ({ expandedValue }) => setExpandedDocumentPaths(expandedValue),
       onFocusChange: ({ focusedValue }) => setDocumentTreeFocusedValue(focusedValue ?? noTreeFocusValue),
       onSelectionChange: ({ selectedValue }) => {
-        const nextPath = selectedValue[0] as LiteWikiDocumentPath | undefined
+        const nextPath = selectedValue[0] as string | undefined
         if (!nextPath || nextPath === activeEntityPath) {
           return
         }
@@ -977,12 +918,6 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
   }
 
   return ''
-}
-
-function getEditorDraftResourceAddress(editorState: EditorState, t: ReturnType<typeof useTranslation>['t']): string {
-  if (editorState.kind === 'document') return createHostedResourceUri('home', editorState.path)
-  if (editorState.kind === 'component') return getDraftComponentPath(editorState, t)
-  return editorState.path
 }
 
 function getRelativeDirectory(relativePath: string): string {

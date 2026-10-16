@@ -1,7 +1,6 @@
 import type {
   EditorState,
   LiteWikiDocument,
-  LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
 } from '@lite-wiki/document-organization/types.ts'
@@ -14,21 +13,21 @@ export type WorkspaceAction =
     }
   | {
       type: 'entity/commit'
-      activeEntityPath: LiteWikiEntityPath
+      activeEntityPath: string
       documents: LiteWikiDocument[]
       editorState: EditorState
       isEditing?: boolean
-      openTabs: LiteWikiEntityPath[]
+      openTabs: string[]
       userComponents: LiteWikiUserComponentEntity[]
       userStyles: LiteWikiUserStyleEntity[]
     }
   | {
       type: 'entity/delete'
-      activeEntityPath: LiteWikiEntityPath | null
+      activeEntityPath: string | null
       documents: LiteWikiDocument[]
       editorState: EditorState
       isEditing: boolean
-      openTabs: LiteWikiEntityPath[]
+      openTabs: string[]
       userComponents: LiteWikiUserComponentEntity[]
       userStyles: LiteWikiUserStyleEntity[]
     }
@@ -45,14 +44,14 @@ export type WorkspaceAction =
     }
   | {
       type: 'session/cancel'
-      activeEntityPath: LiteWikiEntityPath | null
+      activeEntityPath: string | null
       editorState: EditorState
       isEditing: boolean
-      openTabs: LiteWikiEntityPath[]
+      openTabs: string[]
     }
   | {
       type: 'session/open-existing'
-      activeEntityPath: LiteWikiEntityPath
+      activeEntityPath: string
       sidebarTreeMode: WorkspaceSidebarMode
     }
   | {
@@ -65,7 +64,7 @@ export type WorkspaceAction =
     }
   | {
       type: 'session/start-new'
-      activeEntityPath: LiteWikiEntityPath
+      activeEntityPath: string
       editorState: EditorState
       sidebarTreeMode: WorkspaceSidebarMode
     }

@@ -1,4 +1,3 @@
-import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import type {
   LiteWikiDocument,
   LiteWikiUserComponentEntity,
@@ -37,9 +36,9 @@ export function MdxRenderer({
   documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
   format?: 'jsx' | 'md' | 'mdx'
   loadingLabel?: string
-  openDocument: (path: LiteWikiDocumentPath) => void
+  openDocument: (path: string) => void
   previewProvider: PreviewProvider
-  path: LiteWikiDocumentPath
+  path: string
   source: string
   title: string
   userComponents: LiteWikiUserComponentEntity[]

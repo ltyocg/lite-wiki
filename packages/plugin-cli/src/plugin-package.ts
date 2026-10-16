@@ -1,10 +1,5 @@
-import {
-  type ApplicationPluginModule,
-  assertPluginId,
-  isPluginId,
-  type PluginDependencyList,
-  type PluginId,
-} from '@lite-wiki/core'
+import { type ApplicationPluginModule, type PluginDependencyList } from '@lite-wiki/core'
+import { assertPluginId, isPluginId } from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -144,7 +139,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
 
 export async function createPluginPackage(options: {
   directory?: string
-  pluginId: PluginId
+  pluginId: string
   projectRoot?: string
   shell?: boolean
 }): Promise<LoadedPluginPackage> {
@@ -208,7 +203,7 @@ export async function resolvePluginProjectRoot(
   }
 }
 
-export function getPluginName(pluginId: PluginId): string {
+export function getPluginName(pluginId: string): string {
   const separatorIndex = pluginId.indexOf('/')
   return separatorIndex < 0 ? pluginId : pluginId.slice(separatorIndex + 1)
 }
@@ -279,11 +274,11 @@ function validateAssets(pluginId: string, assets: ApplicationPluginModule['asset
   }
 }
 
-function createIndexSource(pluginId: PluginId, shell: boolean): string {
+function createIndexSource(pluginId: string, shell: boolean): string {
   return `import type { ApplicationPluginModule } from '@lite-wiki/core'\n\nconst plugin = {\n  id: ${JSON.stringify(pluginId)},\n  shell: ${shell},\n  version: '0.1.0',\n  register() {},\n} satisfies ApplicationPluginModule\n\nexport default plugin\n`
 }
 
-function createLayoutSource(pluginId: PluginId): string {
+function createLayoutSource(pluginId: string): string {
   return `import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell({ container }: ApplicationShellContext): void {\n  if (!(container instanceof HTMLElement)) {\n    throw new Error('LiteWiki Shell 需要挂载到 HTMLElement。')\n  }\n\n  const main = document.createElement('main')\n  main.textContent = ${JSON.stringify(`${pluginId} Shell`)}\n  container.replaceChildren(main)\n}\n`
 }
 

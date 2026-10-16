@@ -3,7 +3,6 @@ import type {
   EditorState,
   LiteWikiDocument,
   LiteWikiEntity,
-  LiteWikiEntityPath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
 } from '@lite-wiki/document-organization/types.ts'
@@ -19,7 +18,6 @@ import {
   createUniqueComponentPath,
   getComponentFileName,
   type LiteWikiComponentPath,
-  type LiteWikiDocumentPath,
   type LiteWikiLocalStylePath,
 } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import type { TFunction } from 'i18next'
@@ -46,7 +44,7 @@ export function createNewEditorState(options: {
   id: string
   kind: LiteWikiEntity['kind']
   parent?: string | LiteWikiComponentPath | null
-  path?: LiteWikiEntityPath
+  path?: string
   t: TFunction
   title?: string
 }): EditorState {
@@ -115,8 +113,8 @@ export function createDraftComponentPath(
 export function createNextDocumentNameInParent(
   documents: LiteWikiDocument[],
   t: TFunction,
-  parent: LiteWikiDocumentPath | null,
-): LiteWikiDocumentPath {
+  parent: string | null,
+): string {
   return createUniqueDocumentPath(
     documents.map((document) => document.canonicalPath),
     parent ? `${parent}/${suggestUntitledTitle(t)}` : suggestUntitledTitle(t),
@@ -155,7 +153,7 @@ export function createNextComponentFilePathInDirectory(
   return candidateRelativePath
 }
 
-export function prependUniquePath(paths: LiteWikiEntityPath[], path: LiteWikiEntityPath): LiteWikiEntityPath[] {
+export function prependUniquePath(paths: string[], path: string): string[] {
   return [path, ...paths.filter((currentPath) => currentPath !== path)]
 }
 

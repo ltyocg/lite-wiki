@@ -1,4 +1,4 @@
-import { type ApplicationPluginDefinition, assertPluginId } from '@lite-wiki/core'
+import { type ApplicationPluginDefinition, assertPluginId } from '@lite-wiki/core/build'
 import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
 import { availableFirstPartyPluginReferences, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
 import { getPluginDirectoryName } from './plugin-build-definition.ts'

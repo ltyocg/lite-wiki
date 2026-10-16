@@ -1,7 +1,7 @@
 import { assertPluginId } from '../plugin-types.ts'
 
 /** LiteWiki 资源地址使用的自定义 URL scheme。 */
-export const resourceUriPrefix = 'lw://'
+const resourceUriPrefix = 'lw://'
 
 /** 资源地址允许使用的顶层 host；host 的职责由应用架构固定。 */
 export type ResourceHost = 'home' | 'system' | 'vendor' | 'state' | 'temp'
@@ -9,11 +9,11 @@ export type ResourceHost = 'home' | 'system' | 'vendor' | 'state' | 'temp'
 /** URL 解析后的资源地址，只保留资源身份所需的 host 和逻辑路径。 */
 export interface ResourceAddress {
   /** 由 URL 规则生成的规范化资源 URI。 */
-  canonicalUri: string
+  readonly canonicalUri: string
   /** 资源所属的顶层 host。 */
-  host: ResourceHost
+  readonly host: ResourceHost
   /** host 下不带开头斜杠的逻辑路径。 */
-  path: string
+  readonly path: string
 }
 
 /** 通过集合把运行时字符串校验收敛为固定 host 检查。 */
@@ -84,12 +84,6 @@ export function getResourcePath(value: string, expectedHost?: ResourceHost): str
   const address = parseResourceUri(value)
   if (!address || (expectedHost && address.host !== expectedHost)) return null
   return address.path
-}
-
-/** 判断字符串是否为有效资源 URI，可选地要求命中特定 host。 */
-export function isResourceUri(value: string, expectedHost?: ResourceHost): boolean {
-  const address = parseResourceUri(value)
-  return address !== null && (expectedHost === undefined || address.host === expectedHost)
 }
 
 /**

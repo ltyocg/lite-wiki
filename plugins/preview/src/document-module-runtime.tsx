@@ -1,5 +1,4 @@
 import { parseResourceUri, type ResourceStore } from '@lite-wiki/core'
-import type { LiteWikiDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import {
   collectModuleSpecifiers,
   resolveComponentDependencyPath,
@@ -23,7 +22,7 @@ const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
 export type PreviewDocument = {
   contentType: LiteWikiDocumentContentType
   kind: 'document'
-  path: LiteWikiDocumentPath
+  path: string
   source: string
   title: string
 }

@@ -1,4 +1,4 @@
-import type { ApplicationPluginDefinition } from '@lite-wiki/core'
+import type { ApplicationPluginDefinition } from '@lite-wiki/core/build'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

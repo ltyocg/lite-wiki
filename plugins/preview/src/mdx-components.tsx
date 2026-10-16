@@ -1,5 +1,5 @@
 import { resolveDocumentReferencePath } from '@lite-wiki/document-organization/document-links.ts'
-import { type LiteWikiDocumentPath, parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
+import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
 import type { LiteWikiDocument } from '@lite-wiki/document-organization/types.ts'
 import type { ComponentPropsWithoutRef } from 'react'
 
@@ -8,7 +8,7 @@ export function createMdxComponents({
   openDocument,
 }: {
   documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
-  openDocument: (path: LiteWikiDocumentPath) => void
+  openDocument: (path: string) => void
 }) {
   return {
     a({ children, href, ...props }: ComponentPropsWithoutRef<'a'>) {

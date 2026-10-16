@@ -1,6 +1,6 @@
-import type { LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath } from './wiki-paths.ts'
+import type { LiteWikiComponentPath, LiteWikiLocalStylePath } from './wiki-paths.ts'
 
-export type { LiteWikiComponentPath, LiteWikiDocumentPath, LiteWikiLocalStylePath } from './wiki-paths.ts'
+export type { LiteWikiComponentPath, LiteWikiLocalStylePath } from './wiki-paths.ts'
 
 export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
 export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'
@@ -9,8 +9,6 @@ export type LiteWikiEntityContentType =
   | LiteWikiDocumentContentType
   | LiteWikiUserComponentContentType
   | LiteWikiUserStyleContentType
-export type LiteWikiEntityPath = LiteWikiDocumentPath | LiteWikiComponentPath | LiteWikiLocalStylePath
-
 type LiteWikiBaseSeed = {
   createdAt: string
   source: string

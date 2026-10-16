@@ -1,30 +1,23 @@
 import { resolveResourceReference } from '@lite-wiki/core'
-import type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import { createDocumentPath } from './document-paths.ts'
 import type { OrganizedDocument } from './types.ts'
 
 type DocumentPathNode = Pick<OrganizedDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 
-export function createAbsoluteDocumentReferencePath(
-  path: LiteWikiDocumentPath,
-  documents: DocumentPathNode[],
-): LiteWikiDocumentPath {
+export function createAbsoluteDocumentReferencePath(path: string, documents: DocumentPathNode[]): string {
   return documents.find((document) => document.canonicalPath === path)?.canonicalPath ?? path
 }
 
-export function resolveDocumentReferencePath(
-  referencePath: string,
-  documents: DocumentPathNode[],
-): LiteWikiDocumentPath | null {
+export function resolveDocumentReferencePath(referencePath: string, documents: DocumentPathNode[]): string | null {
   const [referenceTarget] = referencePath.split('#', 2)
   if (referenceTarget.startsWith('lw://home/')) {
     return resolveResourceReference(
       referenceTarget,
       documents.map((document) => document.canonicalPath),
-    )?.entityPath as LiteWikiDocumentPath | null
+    )?.entityPath as string | null
   }
 
-  let normalizedReferencePath: LiteWikiDocumentPath
+  let normalizedReferencePath: string
   try {
     normalizedReferencePath = createDocumentPath(referencePath)
   } catch {

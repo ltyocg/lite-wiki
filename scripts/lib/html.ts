@@ -1,11 +1,4 @@
-import {
-  applicationResourcesSchemaVersion,
-  applicationResourcesStoreName,
-  applicationStateSchemaVersion,
-  applicationStateStoreName,
-  modulePackSchemaVersion,
-  modulePackStoreName,
-} from '@lite-wiki/core'
+import { applicationResourcesStoreName, applicationStateStoreName, modulePackStoreName } from '@lite-wiki/core/build'
 import type { LiteWikiApplicationResources, LiteWikiApplicationState, LiteWikiModulePack } from './types.ts'
 
 export function buildHtml(
@@ -28,10 +21,10 @@ export function buildHtml(
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <script data-lite-wiki-store="${applicationResourcesStoreName}" data-schema-version="${applicationResourcesSchemaVersion}" type="application/json">${serializedResources}</script>
-  <script data-lite-wiki-store="${applicationStateStoreName}" data-schema-version="${applicationStateSchemaVersion}" type="application/json">${serializedState}</script>
-  <script data-lite-wiki-store="${modulePackStoreName}" data-schema-version="${modulePackSchemaVersion}" type="application/json">${serializedModulePack}</script>
-  <script data-lite-wiki-bootstrap data-schema-version="1" type="module">${inlinedBootScript}</script>
+  <script data-lite-wiki-store="${applicationResourcesStoreName}" type="application/json">${serializedResources}</script>
+  <script data-lite-wiki-store="${applicationStateStoreName}" type="application/json">${serializedState}</script>
+  <script data-lite-wiki-store="${modulePackStoreName}" type="application/json">${serializedModulePack}</script>
+  <script data-lite-wiki-bootstrap type="module">${inlinedBootScript}</script>
 </body>
 </html>
 `

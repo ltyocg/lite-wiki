@@ -1,6 +1,5 @@
-import type { PluginHost } from './plugin-host.ts'
-import type { LiteWikiPlugin, PluginDependencyList, PluginId } from './plugin-types.ts'
-import type { ResourceAttributes } from './resources/resource-types.ts'
+import type { LiteWikiPlugin, PluginDependencyList, PluginHostAccess } from './plugin-types.ts'
+import type { ResourceAttributes } from './resources/index.ts'
 
 /** 构建期收集并注入应用的一个文本资源。 */
 export interface ApplicationResourceEntry {
@@ -25,7 +24,7 @@ export interface ApplicationPluginManifest {
   /** 浏览器加载的插件入口地址。 */
   entry: string
   /** 插件全局唯一 ID。 */
-  id: PluginId
+  id: string
   /** 插件注册前必须满足的 LiteWiki 插件依赖。 */
   requires?: PluginDependencyList
   /** Manifest 中记录的插件版本。 */
@@ -37,7 +36,7 @@ export interface ApplicationPluginDefinition {
   /** 插件需要随应用加载的静态资源。 */
   assets?: readonly Pick<ApplicationAssetManifest, 'kind' | 'path'>[]
   /** 插件全局唯一 ID。 */
-  id: PluginId
+  id: string
   /** 插件依赖的其他插件 ID。 */
   requires?: PluginDependencyList
   /** 是否作为应用 Shell 提供挂载入口。 */
@@ -56,7 +55,7 @@ export interface ApplicationAssetManifest {
   /** 资源在应用产物中的地址。 */
   path: string
   /** 资源所属插件 ID。 */
-  pluginId: PluginId
+  pluginId: string
 }
 
 /** 应用需要注册的一组 Locale 资源。 */
@@ -68,7 +67,7 @@ export interface ApplicationLocaleManifest {
   /** Locale 数据在应用产物中的地址。 */
   path: string
   /** Locale bundle 所属插件 ID。 */
-  pluginId: PluginId
+  pluginId: string
 }
 
 /** 应用 Shell 的加载入口。 */
@@ -76,7 +75,7 @@ export interface ApplicationShellManifest {
   /** Shell 入口模块地址。 */
   entry: string
   /** 提供该 Shell 的插件 ID。 */
-  pluginId: PluginId
+  pluginId: string
 }
 
 /** 浏览器启动阶段使用的完整应用 Manifest。 */
@@ -98,7 +97,7 @@ export interface ApplicationShellContext {
   /** Shell 自行解释的挂载容器，例如 DOM 元素。 */
   container: unknown
   /** 当前应用的插件宿主。 */
-  host: PluginHost
+  host: PluginHostAccess
 }
 
 /** 可作为 Shell 贡献注册到宿主的挂载实现。 */

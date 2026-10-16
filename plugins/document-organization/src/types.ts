@@ -1,10 +1,8 @@
-import type { ApplicationResourceEntry } from '@lite-wiki/core'
+import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
 import type {
   LiteWikiComponentPath,
   LiteWikiDocument as WikiContentDocument,
-  LiteWikiDocumentPath,
   LiteWikiEntityContentType,
-  LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserComponentSeed,
   LiteWikiUserStyleEntity,
@@ -14,9 +12,7 @@ import type {
 export type {
   LiteWikiComponentPath,
   LiteWikiDocumentContentType,
-  LiteWikiDocumentPath,
   LiteWikiEntityContentType,
-  LiteWikiEntityPath,
   LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
@@ -42,7 +38,7 @@ export type OrganizedDocumentSeed = LiteWikiBaseSeed & {
 }
 
 export type OrganizedDocument = WikiContentDocument & {
-  canonicalPath: LiteWikiDocumentPath
+  canonicalPath: string
   parentId: string | null
   slug: string
 }
@@ -59,9 +55,9 @@ export type OrganizationWorkspaceSeeds = {
 }
 
 export type OrganizationWorkspaceState = {
-  activeEntityPath: LiteWikiEntityPath | null
+  activeEntityPath: string | null
   documents: OrganizedDocument[]
-  openEntityPaths: LiteWikiEntityPath[]
+  openEntityPaths: string[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 }
@@ -71,9 +67,9 @@ export type EditorState = {
   id: string
   kind: LiteWikiEntity['kind']
   mode: 'new' | 'edit'
-  originalPath: LiteWikiEntityPath | null
+  originalPath: string | null
   parent: string | LiteWikiComponentPath | null
-  path: LiteWikiEntityPath
+  path: string
   previewSource: string
   source: string
   title: string

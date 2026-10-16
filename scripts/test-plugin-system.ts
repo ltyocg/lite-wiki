@@ -1,5 +1,7 @@
-import { bindCapability, defineCapability, type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
+import { defineCapability, type LiteWikiPlugin } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
+import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
+import { bindCapability } from '../packages/core/src/kernel/plugin-types.ts'
 
 const log: string[] = []
 let externalPluginSignal: AbortSignal | undefined

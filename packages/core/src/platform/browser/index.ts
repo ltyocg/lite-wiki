@@ -1,4 +1,4 @@
-import { systemMainPath } from '../../kernel/index.ts'
+import { systemMainPath } from '../../kernel/application.ts'
 import { pruneHtmlRuntimeNodes } from '../html.ts'
 import { startHtmlRuntime } from './html-runtime-loader.ts'
 

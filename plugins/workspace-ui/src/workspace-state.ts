@@ -1,7 +1,6 @@
 import type {
   EditorState,
   LiteWikiDocument,
-  LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
 } from '@lite-wiki/document-organization/types.ts'
@@ -16,7 +15,7 @@ export type WorkspaceDomainState = {
 }
 
 export type WorkspaceSessionState = {
-  activeEntityPath: LiteWikiEntityPath | null
+  activeEntityPath: string | null
   drafts: {
     active: EditorState
   }
@@ -24,7 +23,7 @@ export type WorkspaceSessionState = {
     isEditing: boolean
     sidebarTreeMode: WorkspaceSidebarMode
   }
-  openTabs: LiteWikiEntityPath[]
+  openTabs: string[]
 }
 
 export type WorkspacePreviewState = {
@@ -49,11 +48,11 @@ export type WorkspaceState = {
 }
 
 export function createWorkspaceState(options: {
-  activeEntityPath: LiteWikiEntityPath | null
+  activeEntityPath: string | null
   documents: LiteWikiDocument[]
   editorState: EditorState
   isEditing: boolean
-  openTabs: LiteWikiEntityPath[]
+  openTabs: string[]
   savedPageSignature: string
   sidebarTreeMode: WorkspaceSidebarMode
   userComponents: LiteWikiUserComponentEntity[]

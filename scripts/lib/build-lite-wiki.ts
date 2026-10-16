@@ -4,7 +4,7 @@ import {
   applicationStateSchemaVersion,
   modulePackSchemaVersion,
   systemMainPath,
-} from '@lite-wiki/core'
+} from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { loadApplicationContent } from './application-content.ts'

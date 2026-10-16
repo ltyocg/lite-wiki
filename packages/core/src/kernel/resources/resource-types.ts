@@ -56,8 +56,6 @@ export interface ResourceMetadata {
   mimeType: string
   /** 当前解析结果是否来自只读层。 */
   readonly: boolean
-  /** 产生该元数据的 Store 修订号。 */
-  revision: number
   /** 资源更新时间。 */
   updatedAt?: string
 }
@@ -90,30 +88,15 @@ export interface ResourceChange {
 export interface ResourceEvent {
   /** 本次提交影响的资源变化列表。 */
   changes: readonly ResourceChange[]
-  /** 产生变化的资源层；它描述存储来源，不等同于地址 host。 */
+  /**
+   * 产生事件的 Store 层；直接层订阅时表示物理层，Composite 订阅时固定为 `composite`。
+   * 它描述存储语义，不等同于资源地址 host。
+   */
   layer: string
-  /** 该层提交后的单调递增修订号。 */
-  revision: number
 }
 
 /** Resource Store 变化订阅者。 */
 export type ResourceListener = (event: ResourceEvent) => void
-
-/** 可持久化的完整资源状态快照。 */
-export interface ResourceSnapshot {
-  /** 快照中包含的资源记录。 */
-  entries: ResourceRecord[]
-  /** 生成快照时的 Store 修订号。 */
-  revision: number
-}
-
-/** 只负责保存和清除快照的持久化适配器。 */
-export interface ResourceSnapshotPersistence {
-  /** 清除已经保存的快照。 */
-  clear(): Promise<void>
-  /** 持久化一份新的快照。 */
-  save(snapshot: ResourceSnapshot): Promise<void>
-}
 
 /** 将引用解析到地址后返回其存在性和实际命中层。 */
 export interface ResourceResolution {
@@ -135,8 +118,6 @@ export interface ResourceStore {
   read(address: string | ResourceAddress): ResourceContent | null
   /** 解析绝对或相对资源引用。 */
   resolve(reference: string): ResourceResolution | null
-  /** 获取当前 Store 的完整快照。 */
-  snapshot(): ResourceSnapshot
   /** 获取单个资源的元数据；资源不存在时返回 null。 */
   stat(address: string | ResourceAddress): ResourceMetadata | null
   /** 写入资源；返回本次操作产生的变化。 */
@@ -145,20 +126,6 @@ export interface ResourceStore {
     content: ResourceContent,
     metadata?: ResourceRecordMetadata,
   ): ResourceChange[]
-  /** 订阅匹配查询的变化，signal 终止时自动解除订阅。 */
+  /** 订阅当前 Store 语义下匹配查询的变化，signal 终止时自动解除订阅。 */
   subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void
-}
-
-/** 在只读 Store 之上提供可写覆盖层的契约。 */
-export interface ResourceOverlayStore extends ResourceStore {
-  /** 丢弃覆盖层中的所有写入和删除标记。 */
-  clear(): void
-  /** 在覆盖层中标记资源删除，并返回受影响的变化。 */
-  delete(address: string | ResourceAddress): ResourceChange[]
-  /** 在覆盖层中写入资源，并返回受影响的变化。 */
-  write(
-    address: string | ResourceAddress,
-    content: ResourceContent,
-    metadata?: ResourceRecordMetadata,
-  ): ResourceChange[]
 }

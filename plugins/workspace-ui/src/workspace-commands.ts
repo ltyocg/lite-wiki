@@ -4,8 +4,6 @@ import type {
   LiteWikiComponentPath,
   LiteWikiDocument,
   LiteWikiDocumentContentType,
-  LiteWikiDocumentPath,
-  LiteWikiEntityPath,
   LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
@@ -47,11 +45,11 @@ export type WorkspaceUiActions = {
   createComponentDraft(state: WorkspaceState, directory: string | undefined, t: TFunction): WorkspaceCommandResult
   createDocumentDraft(
     state: WorkspaceState,
-    options: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string } | undefined,
+    options: { parentId?: string | null; path?: string; title?: string } | undefined,
     t: TFunction,
   ): WorkspaceCommandResult
   deleteActiveEntity(state: WorkspaceState): WorkspaceCommandResult
-  openEntityCommand(state: WorkspaceState, path: LiteWikiEntityPath, t: TFunction): WorkspaceCommandResult
+  openEntityCommand(state: WorkspaceState, path: string, t: TFunction): WorkspaceCommandResult
 }
 
 export type WorkspaceDomainServices = WikiDomainServices & DocumentOrganizationServices
@@ -73,7 +71,7 @@ export function createWorkspaceUiActions(options: {
 
 export function createDocumentDraft(
   state: WorkspaceState,
-  options: { parentId?: string | null; path?: LiteWikiDocumentPath; title?: string } | undefined,
+  options: { parentId?: string | null; path?: string; title?: string } | undefined,
   t: TFunction,
   domain: WorkspaceDomainServices,
 ): WorkspaceCommandResult {
@@ -125,7 +123,7 @@ export function createComponentDraft(
 
 export function openEntityCommand(
   state: WorkspaceState,
-  path: LiteWikiEntityPath,
+  path: string,
   t: TFunction,
   domain: WorkspaceDomainServices,
 ): WorkspaceCommandResult {
@@ -173,7 +171,7 @@ export function commitEditorDraft(
   if (editorState.kind === 'document') {
     if (!normalizedTitle) return { error: t('emptyDocumentTitle') }
 
-    let nextPath: LiteWikiDocumentPath
+    let nextPath: string
     let slug: string
     const parentId = editorState.parent as string | null
     const parentDocument = parentId

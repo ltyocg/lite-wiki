@@ -1,6 +1,6 @@
 import type { i18n as I18nInstance } from 'i18next'
 import { defineCapability } from './plugin-types.ts'
-import type { ResourceStore } from './resources/resource-types.ts'
+import type { ResourceStore } from './resources/index.ts'
 
 /** 内置 Application Manifest 在只读 system host 中的固定地址。 */
 export const applicationManifestPath = 'lw://system/manifest/application.json'

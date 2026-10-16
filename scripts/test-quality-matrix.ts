@@ -145,6 +145,7 @@ function testHtmlExportMatrix() {
   )
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
   assert.match(html, /\\u003Cscript>const value/)
+  assert.doesNotMatch(html, /data-schema-version=/)
 
   const resourcesStore = html.match(/data-lite-wiki-store="application-resources"[^>]*>([\s\S]*?)<\/script>/)?.[1]
   const stateStore = html.match(/data-lite-wiki-store="application-state"[^>]*>([\s\S]*?)<\/script>/)?.[1]

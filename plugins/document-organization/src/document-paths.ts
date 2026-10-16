@@ -1,12 +1,9 @@
 import { createHostedResourceUri, parseResourceUri } from '@lite-wiki/core'
-import type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
-
-export type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 
 const invalidDocumentPrefixPattern = /^[$@]/
 const invalidDocumentCharacterPattern = /[#?\\\r\n]/
 
-export function createDocumentPath(name: string): LiteWikiDocumentPath {
+export function createDocumentPath(name: string): string {
   const normalizedName = normalizeDocumentName(name)
   assertValidDocumentName(normalizedName)
   return normalizedName
@@ -29,13 +26,13 @@ export function normalizeDocumentTitle(title: string): string {
   return normalizedTitle
 }
 
-export function getDocumentSlug(path: LiteWikiDocumentPath): string {
+export function getDocumentSlug(path: string): string {
   return path.split('/').at(-1) ?? path
 }
 
 export function parseDocumentReference(value: string): {
   fragment: string | null
-  path: LiteWikiDocumentPath
+  path: string
 } | null {
   const [pathValue, fragment] = value.split('#', 2)
   if (!pathValue || (pathValue.startsWith('lw://') && parseResourceUri(pathValue)?.host !== 'home')) return null
@@ -51,10 +48,7 @@ export function parseDocumentReference(value: string): {
   }
 }
 
-export function createUniqueDocumentPath(
-  knownPaths: Iterable<LiteWikiDocumentPath>,
-  preferredName: string,
-): LiteWikiDocumentPath {
+export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferredName: string): string {
   const existingPaths = new Set(knownPaths)
   const baseName = sanitizeDocumentName(preferredName) || '未命名条目'
   let candidate = baseName
@@ -88,6 +82,6 @@ function decodeFragment(fragment: string): string {
   }
 }
 
-export function createDocumentReferenceUri(path: LiteWikiDocumentPath): string {
+export function createDocumentReferenceUri(path: string): string {
   return createHostedResourceUri('home', path)
 }

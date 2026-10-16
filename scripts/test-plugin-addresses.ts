@@ -1,10 +1,5 @@
-import {
-  createPluginResourcePath,
-  isPluginId,
-  parseResourceUri,
-  pluginIdMaxLength,
-  systemMainPath,
-} from '@lite-wiki/core'
+import { createPluginResourcePath, parseResourceUri } from '@lite-wiki/core'
+import { isPluginId, systemMainPath } from '@lite-wiki/core/build'
 import assert from 'node:assert/strict'
 import { createApplicationManifest } from './lib/application-manifest.ts'
 import { classifyPackage } from './lib/dependencies.ts'
@@ -43,7 +38,7 @@ assert.equal(isPluginId('favicon.ico'), false)
 assert.equal(isPluginId('@publisher/plugin/name'), false)
 assert.equal(isPluginId('@publisher/.plugin'), false)
 assert.equal(isPluginId('@publisher/plugin$'), false)
-assert.equal(isPluginId(`@example/${'a'.repeat(pluginIdMaxLength)}`), false)
+assert.equal(isPluginId(`@example/${'a'.repeat(214)}`), false)
 assert.equal(createPluginResourcePath('react', 'index.js'), 'lw://system/plugins/react/index.js')
 assert.throws(() => createPluginResourcePath('Workspace UI', 'layout.js'), /插件 ID 格式非法/)
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', ''), /相对路径格式非法/)

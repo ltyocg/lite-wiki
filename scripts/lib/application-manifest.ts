@@ -1,12 +1,11 @@
+import { createPluginResourcePath, type LiteWikiPlugin } from '@lite-wiki/core'
 import {
   type ApplicationLocaleManifest,
   type ApplicationManifest,
   applicationManifestPath,
   type ApplicationPluginDefinition,
   assertPluginId,
-  createPluginResourcePath,
-  type LiteWikiPlugin,
-} from '@lite-wiki/core'
+} from '@lite-wiki/core/build'
 import { firstPartyPluginDefinitions } from './first-party-plugin-catalog.ts'
 import type { LiteWikiResourceEntry } from './types.ts'
 

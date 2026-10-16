@@ -2,7 +2,6 @@ import type {
   EditorState,
   LiteWikiDocument,
   LiteWikiEntity,
-  LiteWikiEntityPath,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
 } from '@lite-wiki/document-organization/types.ts'
@@ -35,8 +34,8 @@ type LayoutWorkspaceProps = {
   onCancelEditing: () => void
   onDocumentParentChange: (parentId: string | null) => void
   onDeleteEntity: () => void
-  onOpenEntity: (path: LiteWikiEntityPath) => void
-  onOpenTab: (path: LiteWikiEntityPath) => void
+  onOpenEntity: (path: string) => void
+  onOpenTab: (path: string) => void
   onPreviewSourceChange: (value: string) => void
   onSaveEntry: () => void
   onSaveWorkspace: () => void

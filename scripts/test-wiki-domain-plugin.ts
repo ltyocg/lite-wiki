@@ -1,15 +1,15 @@
-import { PluginHost } from '@lite-wiki/core'
 import documentOrganizationPlugin, {
   type DocumentOrganizationServices,
   documentOrganizationServicesContributionId,
   documentOrganizationServicesContributionType,
-} from '@lite-wiki/document-organization/index.ts'
+} from '@lite-wiki/document-organization'
 import wikiDomainPlugin, {
   type WikiDomainServices,
   wikiDomainServicesContributionId,
   wikiDomainServicesContributionType,
-} from '@lite-wiki/wiki-domain/index.ts'
+} from '@lite-wiki/wiki-domain'
 import assert from 'node:assert/strict'
+import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
 
 const host = new PluginHost({})
 host.register(wikiDomainPlugin)
