@@ -29,7 +29,7 @@ async function main(): Promise<void> {
 }
 
 async function runCreate(args: string[]): Promise<void> {
-  const pluginId = takePositional(args, 'create 需要提供插件 ID，例如 @acme/example。')
+  const pluginId = takePositional(args, 'create 需要提供插件 ID，例如 example 或 @acme/example。')
   const directory = takeOption(args, '--directory')
   const shell = takeBooleanOption(args, '--shell')
   assertNoArguments(args)
@@ -95,6 +95,6 @@ function assertNoArguments(args: readonly string[]): void {
 
 function printHelp(): void {
   console.log(
-    `LiteWiki Plugin CLI\n\n命令：\n  create <@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>]\n\n示例：\n  pnpm plugin -- create @acme/reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check packages/reading-mode\n  pnpm plugin -- build packages/reading-mode\n`,
+    `LiteWiki Plugin CLI\n\n命令：\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>]\n\n示例：\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n`,
   )
 }

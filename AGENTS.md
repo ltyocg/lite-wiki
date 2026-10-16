@@ -40,8 +40,8 @@
 
 插件身份与资源地址约定：
 
-- 插件 `id` 是插件市场的全局唯一身份，也是 `lw://system/plugins/<scope>/<name>/...` 的资源路径根，不再额外维护 `resourceNamespace`；
-- 插件 ID 使用 npm Scoped Package 形式 `@scope/name`；scope 和 name 只能包含小写 ASCII 字母、数字、点号、下划线和连字符，必须以字母或数字开头和结尾，且 ID 总长度不超过 214 个字符；
+- 插件 `id` 是插件市场的全局唯一身份，也是 `lw://system/plugins/<plugin-id>/...` 的资源路径根，不再额外维护 `resourceNamespace`；
+- 插件 ID 使用 npm 包名形式 `name` 或 `@scope/name`；使用小写 ASCII 字母、数字、点号、下划线和连字符，非 scoped name 不得以 `.`, `_`, `-` 开头且不能是 `node_modules` 或 `favicon.ico`，scoped name 不得以点号开头，完整 ID 总长度不超过 214 个字符；
 - 插件市场负责分配和保证完整插件 ID 的全局唯一性；构建期和运行时都必须拒绝非法或重复 ID；
 - `@lite-wiki/core` 是唯一的 Core 包，构建器通过精确包名识别它；其他 LiteWiki Plugin 包必须在 `package.json` 声明 `liteWiki.kind: "plugin"`，不得根据 npm scope 推断插件身份。
 - Build Host 根据插件 `index.ts` 所在目录推导源码目录，并根据依赖包的 `liteWiki.kind` 读取第三方依赖归属；插件目录可以只包含这一个入口文件，源码目录不属于插件公共身份，也不进入运行时 Manifest。

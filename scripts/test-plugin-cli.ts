@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { buildPluginPackage } from '../packages/plugin-cli/src/plugin-build.ts'
-import { createPluginPackage, inspectPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
+import { createPluginPackage, getPluginName, inspectPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
 
 const projectRoot = process.cwd()
 const packageDirectory = path.join(projectRoot, 'plugins', '.plugin-cli-fixture')
 const outputDirectory = path.join(projectRoot, 'dist', '.plugin-cli-fixture')
+
+assert.equal(getPluginName('react'), 'react')
+assert.equal(getPluginName('@acme/react'), 'react')
 
 await fs.rm(packageDirectory, { recursive: true, force: true })
 await fs.rm(outputDirectory, { recursive: true, force: true })

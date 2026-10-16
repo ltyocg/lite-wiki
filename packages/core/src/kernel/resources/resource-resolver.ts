@@ -1,70 +1,40 @@
-import { createHomeResourceUri, parseResourceUri, type ResourceAddress } from './resource-address.ts'
+import { createHostedResourceUri, parseResourceUri, type ResourceAddress } from './resource-address.ts'
 
-export type ResourceNode = {
-  path: string
-}
-
-export type ResourceCatalog = {
-  resources: readonly ResourceNode[]
-}
-
-export type ResourceResolveContext = {
-  currentResourcePath?: string
-}
-
-export type ResolvedResource = {
+/** 资源引用解析结果，以及它是否对应当前索引中的实体路径。 */
+export interface ResolvedResource {
+  /** 解析后的规范化资源地址。 */
   address: ResourceAddress
+  /** 在给定资源路径列表中命中的实体路径；未命中时为 null。 */
   entityPath: string | null
 }
 
+/**
+ * 将绝对资源 URI 或相对于当前资源的引用解析为资源地址。
+ *
+ * 相对引用仅在提供当前资源路径时有意义，路径解析交给原生 URL 完成。
+ */
 export function resolveResourceReference(
   reference: string,
-  catalog: ResourceCatalog,
-  context?: ResourceResolveContext,
+  resources: readonly string[],
+  currentResourcePath?: string,
 ): ResolvedResource | null {
-  const canonicalReference = resolveCanonicalReference(reference, context)
+  const canonicalReference = resolveCanonicalReference(reference, currentResourcePath)
   const address = canonicalReference ? parseResourceUri(canonicalReference) : null
   if (!address) return null
 
-  const entity = catalog.resources.find((resource) => normalizeStoredPath(resource.path) === address.path)
-  return { address, entityPath: entity?.path ?? null }
+  const entityPath = resources.find((path) => path === address.path) ?? null
+  return { address, entityPath }
 }
 
-export function createResourceReference(path: string): string {
-  return createHomeResourceUri(path)
-}
+/** 先尝试绝对资源地址，再按 home host 作为基准解析相对引用。 */
+function resolveCanonicalReference(reference: string, currentResourcePath?: string): string | null {
+  const absoluteAddress = parseResourceUri(reference)
+  if (absoluteAddress) return absoluteAddress.canonicalUri
+  if (!currentResourcePath) return null
 
-function resolveCanonicalReference(reference: string, context?: ResourceResolveContext): string | null {
-  if (reference.startsWith('lw://')) return reference
-  if (!context?.currentResourcePath || !isRelativeSpecifier(reference)) return null
-
-  const resourcePath = normalizeStoredPath(context.currentResourcePath)
-  const relativePath = resolveRelativePath(resourcePath, reference)
-  return relativePath ? createHomeResourceUri(relativePath) : null
-}
-
-function normalizeStoredPath(path: string): string {
-  const address = parseResourceUri(path)
-  return address?.host === 'home' ? address.path : path
-}
-
-function isRelativeSpecifier(value: string): boolean {
-  return value.startsWith('./') || value.startsWith('../')
-}
-
-function resolveRelativePath(fromFilePath: string, specifier: string): string | null {
-  const segments = fromFilePath.split('/')
-  segments.pop()
-
-  for (const segment of specifier.split('/')) {
-    if (segment === '' || segment === '.') continue
-    if (segment === '..') {
-      if (segments.length === 0) return null
-      segments.pop()
-      continue
-    }
-    segments.push(segment)
+  try {
+    return new URL(reference, createHostedResourceUri('home', currentResourcePath)).href
+  } catch {
+    return null
   }
-
-  return segments.join('/')
 }

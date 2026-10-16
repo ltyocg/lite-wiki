@@ -13,7 +13,6 @@ type ResourceRecord = {
   attributes?: {
     type?: string
     title?: string
-    tags?: readonly string[]
     [key: string]: unknown
   }
   createdAt?: string
@@ -55,7 +54,7 @@ lw://system/plugins/@lite-wiki/preview/index.js
 lw://vendor/packages/react.js
 ```
 
-`lw://home/` 下的资源统一由 Resource Store 管理。MIME 类型和插件写入的业务属性共同帮助上层解释内容；Kernel 只约定通用的 `title`、`tags` 属性，不解释插件自定义的 `resourceType`：
+`lw://home/` 下的资源统一由 Resource Store 管理。MIME 类型和插件写入的业务属性共同帮助上层解释内容；Kernel 只约定通用的 `title` 属性，不解释插件自定义的 `resourceType` 或 `tags`：
 
 | 业务用途 | 地址示例                     | MIME 类型                     | 插件属性 `attributes.resourceType` |
 | -------- | ---------------------------- | ----------------------------- | ---------------------------------- |
@@ -64,20 +63,15 @@ lw://vendor/packages/react.js
 | 样式     | `lw://home/Panel.module.css` | `text/css`                    | `style`                            |
 | 变量     | `lw://home/theme.json`       | `application/json`            | `variable`                         |
 
-这些分类是插件业务元数据，不改变资源的存储、快照、事务和事件模型。`title` 和 `tags` 是 Kernel 保留的通用资源元数据。
+这些分类是插件业务元数据，不改变资源的存储、快照、事务和事件模型。`title` 是 Kernel 保留的通用资源元数据；`tags` 等其他字段由领域插件自行定义。
 
 ## 3. 资源地址规则
 
-资源地址必须包含 host、斜杠和非空路径。例如，`lw://home` 本身不是合法资源地址。
+资源地址的解析、相对路径解析、路径规范化和编码均以浏览器原生 `URL` 类为准。`lw://home` 会按 URL 语义规范化为 `lw://home/`；`.` 和 `..` 路径段也由 `URL` 负责规范化，而不是由 Kernel 自己拒绝或实现一套路径算法。
 
-规范化地址会对每个路径段进行 URI 编码，斜杠仍然是路径分隔符。资源路径不能包含：
+`ResourceAddress` 当前只表达 `host` 和 `path`，因此 query 和 fragment 不属于资源身份。解析资源地址时，如果 URL 含有 query 或 fragment，会在资源模型边界被拒绝；文档链接中的 fragment 则由 Wiki Domain 在调用资源解析前单独处理。
 
-- 查询参数 `?`；
-- fragment `#`；
-- 空路径段；
-- `.` 或 `..` 路径段；
-- 开头或结尾的斜杠；
-- 换行。
+插件资源相对路径同样先通过 `URL` 相对地址算法解析，只有解析结果越出 `lw://system/plugins/<plugin-id>/` 根目录时才会被拒绝。这是插件资源命名空间约束，不是对 URL `..` 语义的重新实现。
 
 fragment 不属于资源地址本身。文档链接由 Wiki Domain 单独拆分 fragment：
 
@@ -129,8 +123,8 @@ ResourceRecord
 lw://system/main.js
 lw://system/manifest/application.json
 lw://system/runtime/lite-wiki.js
-lw://system/plugins/<scope>/<name>/index.js
-lw://system/plugins/<scope>/<name>/locales/zh-CN.json
+lw://system/plugins/<plugin-id>/index.js
+lw://system/plugins/<plugin-id>/locales/zh-CN.json
 ```
 
 第三方依赖构建产物使用：
@@ -139,19 +133,20 @@ lw://system/plugins/<scope>/<name>/locales/zh-CN.json
 lw://vendor/packages/<package>-<hash>.js
 ```
 
-`system` 和 `vendor` 不是用户资源的业务类型，它们代表来源、信任边界和存储层：
+`system` 和 `vendor` 不是用户资源的业务类型，它们代表来源和信任边界；Resource Store 将它们放在同一个只读层：
 
 ```text
-system    → LiteWiki 自己提供的只读资源
-vendor    → 第三方依赖的只读资源
-home      → 用户内容所在的可写层
-runtime   → 运行时变量和动态覆盖所在的层
-state     → 应用状态所在的可写层
-temp      → 可清理临时资源所在的可写层
-drafts    → 编辑过程中的草稿覆盖层
+system     → LiteWiki 自己提供的只读资源
+vendor     → 第三方依赖的只读资源
+home       → 用户内容，进入 persistent 层
+state      → 应用状态，进入 persistent 层
+temp       → 可清理临时资源，进入 temp 层
+drafts     → 编辑过程中的草稿覆盖层
+persistent → home 和 state 的持久化资源层
+readonly   → system 和 vendor 的只读资源层
 ```
 
-地址 host 和 Resource Store layer 是两个独立维度。`lw://home/` 资源通常进入 home 或 runtime 层，`lw://state/` 资源进入 state 层，`lw://temp/` 资源进入 temp 层，`lw://system/` 资源进入 system 层，`lw://vendor/` 资源进入 vendor 层。
+地址 host 和 Resource Store layer 是两个独立维度。`lw://home/` 和 `lw://state/` 资源进入 persistent 层，`lw://temp/` 资源进入 temp 层，`lw://system/` 和 `lw://vendor/` 资源进入 readonly 层。变量资源仍然使用 `lw://home/*.json` 地址，通过 MIME 类型和资源属性识别，不再单独占用 runtime 层。
 
 ## 6. 构建、运行时和源码的边界
 
@@ -228,7 +223,7 @@ LiteWiki 采用：
 统一 ResourceRecord
 + 统一 Resource Store
 + 统一 lw://home/ 地址空间
-+ Kernel 保留 title / tags，插件通过 attributes.resourceType 等自定义属性扩展
++ Kernel 保留 title，插件通过 attributes.resourceType、attributes.tags 等自定义属性扩展
 + 独立的 system/vendor namespace
 + 独立的 layer 和 capability 权限
 ```

@@ -37,9 +37,7 @@ export function getThirdPartyDependencies(
   rootDir: string,
 ): Readonly<Record<string, string>> {
   return Object.fromEntries(
-    Object.entries(dependencies ?? {}).filter(
-      ([packageName]) => classifyPackage(packageName, rootDir) === 'external',
-    ),
+    Object.entries(dependencies ?? {}).filter(([packageName]) => classifyPackage(packageName, rootDir) === 'external'),
   )
 }
 

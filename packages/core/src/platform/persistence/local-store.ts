@@ -3,22 +3,16 @@ import {
   applicationResourcesSchemaVersion,
   applicationResourcesStoreName,
 } from '../../kernel/index.ts'
+import { readHtmlJsonStore } from '../html.ts'
 
 export type { ApplicationResourceEntry } from '../../kernel/index.ts'
 
 export function readApplicationResourceEntries(): ApplicationResourceEntry[] {
-  const scriptElement = [...document.scripts].find(
-    (element) => element.type === 'application/json' && element.dataset.liteWikiStore === applicationResourcesStoreName,
+  const candidate = readHtmlJsonStore<{ entries?: unknown; schemaVersion?: unknown }>(
+    applicationResourcesStoreName,
+    applicationResourcesSchemaVersion,
+    'LiteWiki 应用资源包',
   )
-
-  if (!scriptElement) throw new Error('未找到 LiteWiki 应用资源包，无法读取本地内容种子。')
-  if (scriptElement.dataset.schemaVersion !== String(applicationResourcesSchemaVersion)) {
-    throw new Error(`不支持的 LiteWiki 应用资源包版本：${scriptElement.dataset.schemaVersion ?? 'unknown'}`)
-  }
-
-  const parsedValue = JSON.parse(scriptElement.textContent ?? '{}') as unknown
-  if (!parsedValue || typeof parsedValue !== 'object') throw new Error('LiteWiki 应用资源包格式无效。')
-  const candidate = parsedValue as { entries?: unknown; schemaVersion?: unknown }
   if (candidate.schemaVersion !== applicationResourcesSchemaVersion || !Array.isArray(candidate.entries)) {
     throw new Error('LiteWiki 应用资源包内容无效。')
   }

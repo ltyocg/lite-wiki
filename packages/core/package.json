@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/kernel/index.ts"
+    ".": "./src/kernel/index.ts",
+    "./application": "./src/application/index.ts"
   },
   "dependencies": {
     "i18next": "^26.4.3"

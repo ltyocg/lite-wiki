@@ -1,6 +1,5 @@
 import { parseResourceUri, type ResourceAddress } from '../../kernel/resources/resource-address.ts'
 import type {
-  CommitResult,
   ResourceAttributes,
   ResourceChange,
   ResourceContent,
@@ -13,11 +12,9 @@ import type {
   ResourceResolution,
   ResourceSnapshot,
   ResourceStore,
-  ResourceTransaction,
 } from '../../kernel/resources/resource-types.ts'
 
 export type {
-  CommitResult,
   ResourceAttributes,
   ResourceChange,
   ResourceContent,
@@ -30,7 +27,6 @@ export type {
   ResourceResolution,
   ResourceSnapshot,
   ResourceStore,
-  ResourceTransaction,
 } from '../../kernel/resources/resource-types.ts'
 
 type StoredResource = {
@@ -52,21 +48,17 @@ type ResourceOperation =
       address: ResourceAddress
       type: 'delete'
     }
-  | {
-      from: ResourceAddress
-      to: ResourceAddress
-      type: 'rename'
-    }
 
-type ResourceLayerName = 'system' | 'vendor' | 'home' | 'state' | 'temp' | 'runtime' | 'drafts'
+type ResourceLayerName = 'readonly' | 'persistent' | 'temp' | 'drafts'
 
 type ResourceLayerStore = ResourceStore & {
   clear(): void
-  deleteNow(address: string | ResourceAddress): ResourceChange[]
+  commitOperations(operations: readonly ResourceOperation[]): ResourceChange[]
+  delete(address: string | ResourceAddress): ResourceChange[]
   getLayerName(): string
   hasTombstone(address: ResourceAddress): boolean
   isReadOnly(): boolean
-  writeNow(
+  write(
     address: string | ResourceAddress,
     content: ResourceContent,
     metadata?: ResourceRecordMetadata,
@@ -79,25 +71,21 @@ type DraftResourceLayerStore = ResourceLayerStore & {
 
 type ResourceStoreLayers = {
   drafts: DraftResourceLayerStore
-  runtime: ResourceLayerStore
-  system: ResourceLayerStore
-  vendor: ResourceLayerStore
-  home: ResourceLayerStore
-  state: ResourceLayerStore
+  persistent: ResourceLayerStore
   temp: ResourceLayerStore
+  readonly: ResourceLayerStore
 }
 
 type InternalResourceStore = ResourceLayerStore
+
+const resourceChangeEventType = 'resource-change'
 
 export class MemoryResourceStore implements InternalResourceStore {
   protected readonly records = new Map<string, StoredResource>()
   protected revision = 0
   private readonly layerName: string
   private readonly readOnly: boolean
-  private readonly listeners = new Set<{
-    listener: ResourceListener
-    query: ResourceQuery
-  }>()
+  private readonly events = new EventTarget()
 
   constructor(layerName: string, records: readonly ResourceRecord[] = [], readOnly = false) {
     this.layerName = layerName
@@ -134,7 +122,7 @@ export class MemoryResourceStore implements InternalResourceStore {
     return this.readOnly
   }
 
-  deleteNow(address: string | ResourceAddress): ResourceChange[] {
+  delete(address: string | ResourceAddress): ResourceChange[] {
     if (this.readOnly) throw new Error(`资源层 ${this.layerName} 是只读的。`)
     return this.commitOperations([{ address: toAddress(address), type: 'delete' }])
   }
@@ -149,7 +137,7 @@ export class MemoryResourceStore implements InternalResourceStore {
   read(address: string | ResourceAddress): ResourceContent | null {
     const parsedAddress = toAddress(address)
     const record = this.records.get(parsedAddress.canonicalUri)
-    return record ? cloneContent(record.content) : null
+    return record ? structuredClone(record.content) : null
   }
 
   resolve(reference: string): ResourceResolution | null {
@@ -177,7 +165,7 @@ export class MemoryResourceStore implements InternalResourceStore {
     return record ? this.createMetadata(record) : null
   }
 
-  writeNow(
+  write(
     address: string | ResourceAddress,
     content: ResourceContent,
     metadata: ResourceRecordMetadata = {},
@@ -186,41 +174,34 @@ export class MemoryResourceStore implements InternalResourceStore {
     return this.commitOperations([
       {
         address: toAddress(address),
-        content: cloneContent(content),
+        content: structuredClone(content),
         metadata,
         type: 'write',
       },
     ])
   }
 
-  subscribe(query: ResourceQuery, listener: ResourceListener): () => void {
-    const entry = { listener, query }
-    this.listeners.add(entry)
-    return () => this.listeners.delete(entry)
+  subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void {
+    this.events.addEventListener(
+      resourceChangeEventType,
+      (event) => {
+        const resourceEvent = (event as CustomEvent<ResourceEvent>).detail
+        if (
+          resourceEvent.changes.some((change) => {
+            const metadata = change.next ?? change.previous
+            return matchesQuery(change.address, query, metadata?.mimeType)
+          })
+        ) {
+          listener(resourceEvent)
+        }
+      },
+      options,
+    )
   }
 
-  async transaction<T>(callback: (transaction: ResourceTransaction) => T | Promise<T>): Promise<CommitResult<T>> {
+  commitOperations(operations: readonly ResourceOperation[]): ResourceChange[] {
     if (this.readOnly) throw new Error(`资源层 ${this.layerName} 是只读的。`)
 
-    const operations: ResourceOperation[] = []
-    const transaction: ResourceTransaction = {
-      delete: (address) => operations.push({ address: toAddress(address), type: 'delete' }),
-      rename: (from, to) => operations.push({ from: toAddress(from), to: toAddress(to), type: 'rename' }),
-      write: (address, content, metadata = {}) =>
-        operations.push({ address: toAddress(address), content: cloneContent(content), metadata, type: 'write' }),
-    }
-    const value = await callback(transaction)
-    if (operations.length === 0) return { changes: [], revision: this.revision, value }
-
-    const changes = this.commitOperations(operations)
-    if (changes.length > 0) {
-      return { changes, revision: this.revision, value }
-    }
-
-    return { changes: [], revision: this.revision, value }
-  }
-
-  protected commitOperations(operations: readonly ResourceOperation[]): ResourceChange[] {
     const previousRecords = new Map(
       [...this.records.entries()].map(([address, record]) => [address, cloneStoredResource(record)] as const),
     )
@@ -272,24 +253,7 @@ export class MemoryResourceStore implements InternalResourceStore {
         if (!previousRecord) continue
         this.records.delete(operation.address.canonicalUri)
         changes.push({ address: operation.address, previous: this.createMetadata(previousRecord), type: 'delete' })
-        continue
       }
-
-      const previousRecord = this.records.get(operation.from.canonicalUri)
-      if (!previousRecord) continue
-      const existingTarget = this.records.get(operation.to.canonicalUri)
-      if (existingTarget) {
-        throw new Error(`资源地址已存在，无法重命名：${operation.to.canonicalUri}`)
-      }
-      this.records.delete(operation.from.canonicalUri)
-      const nextRecord = { ...previousRecord, address: operation.to }
-      this.records.set(operation.to.canonicalUri, nextRecord)
-      changes.push({
-        address: operation.to,
-        next: this.createMetadata(nextRecord),
-        previous: this.createMetadata(previousRecord),
-        type: 'rename',
-      })
     }
     return changes
   }
@@ -309,15 +273,7 @@ export class MemoryResourceStore implements InternalResourceStore {
   }
 
   protected emit(event: ResourceEvent): void {
-    for (const { listener, query } of this.listeners) {
-      if (
-        event.changes.some((change) => {
-          const metadata = change.next ?? change.previous
-          return matchesQuery(change.address, query, metadata?.mimeType)
-        })
-      )
-        listener(event)
-    }
+    this.events.dispatchEvent(new CustomEvent(resourceChangeEventType, { detail: event }))
   }
 }
 
@@ -386,12 +342,8 @@ export class DraftOverlayResourceStore extends MemoryResourceStore {
         if (!changes.some((change) => change.address.canonicalUri === operation.address.canonicalUri)) {
           changes.push({ address: operation.address, type: 'delete' })
         }
-      } else if (operation.type === 'write') {
-        this.tombstones.delete(operation.address.canonicalUri)
       } else {
-        this.tombstones.delete(operation.from.canonicalUri)
-        this.tombstones.add(operation.from.canonicalUri)
-        this.tombstones.delete(operation.to.canonicalUri)
+        this.tombstones.delete(operation.address.canonicalUri)
       }
     }
     return changes
@@ -405,15 +357,7 @@ export class CompositeResourceStore implements ResourceStore {
 
   constructor(layers: ResourceStoreLayers) {
     this.layers = layers
-    this.layersInPriorityOrder = [
-      layers.drafts,
-      layers.runtime,
-      layers.temp,
-      layers.home,
-      layers.state,
-      layers.vendor,
-      layers.system,
-    ]
+    this.layersInPriorityOrder = [layers.drafts, layers.temp, layers.persistent, layers.readonly]
     for (const layer of this.layersInPriorityOrder) {
       layer.subscribe({}, (event) => {
         this.revision += event.changes.length > 0 ? 1 : 0
@@ -483,18 +427,13 @@ export class CompositeResourceStore implements ResourceStore {
     return null
   }
 
-  subscribe(query: ResourceQuery, listener: ResourceListener): () => void {
-    const unsubscribers = this.layersInPriorityOrder.map((layer) =>
-      layer.subscribe(query, (event) => listener({ ...event, revision: this.revision })),
-    )
-    return () => unsubscribers.forEach((unsubscribe) => unsubscribe())
+  subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void {
+    for (const layer of this.layersInPriorityOrder) {
+      layer.subscribe(query, (event) => listener({ ...event, revision: this.revision }), options)
+    }
   }
 
-  transaction<T>(callback: (transaction: ResourceTransaction) => T | Promise<T>): Promise<CommitResult<T>> {
-    return this.layers.drafts.transaction(callback)
-  }
-
-  async commitDrafts(): Promise<CommitResult> {
+  async commitDrafts(): Promise<ResourceChange[]> {
     const draftSnapshot = this.layers.drafts.snapshot()
     const deletedAddresses = this.layers.drafts.getDeletedAddresses()
     const changes: ResourceChange[] = []
@@ -521,17 +460,11 @@ export class CompositeResourceStore implements ResourceStore {
 
     for (const [layerName, operations] of operationsByLayer) {
       const layer = this.layers[layerName]
-      const result = await layer.transaction((transaction) => {
-        for (const operation of operations) {
-          if (operation.type === 'write') transaction.write(operation.address, operation.content, operation.metadata)
-          else if (operation.type === 'delete') transaction.delete(operation.address)
-        }
-      })
-      changes.push(...result.changes)
+      changes.push(...layer.commitOperations(operations))
     }
 
     this.layers.drafts.clear()
-    return { changes, revision: this.revision, value: undefined }
+    return changes
   }
 
   discardDrafts(): void {
@@ -555,7 +488,7 @@ export function createTextResourceRecord(
 function fromStoredResource(record: StoredResource): ResourceRecord {
   return {
     address: record.address,
-    content: cloneContent(record.content),
+    content: structuredClone(record.content),
     attributes: record.attributes,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -566,7 +499,7 @@ function cloneStoredResource(record: StoredResource): StoredResource {
   return {
     address: record.address,
     attributes: record.attributes,
-    content: cloneContent(record.content),
+    content: structuredClone(record.content),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }
@@ -585,20 +518,11 @@ function matchesQuery(address: ResourceAddress, query?: ResourceQuery, mimeType?
   return true
 }
 
-function cloneContent(content: ResourceContent): ResourceContent {
-  return content.kind === 'text'
-    ? { ...content }
-    : {
-        ...content,
-        bytes: content.bytes.slice(),
-      }
-}
-
-function getWritableLayerName(address: ResourceAddress): Exclude<ResourceLayerName, 'system' | 'vendor' | 'runtime' | 'drafts'> {
+function getWritableLayerName(address: ResourceAddress): Exclude<ResourceLayerName, 'readonly' | 'drafts'> {
   if (address.host === 'system' || address.host === 'vendor') {
     throw new Error(`只读资源不可写入：${address.canonicalUri}`)
   }
-  return address.host
+  return address.host === 'temp' ? 'temp' : 'persistent'
 }
 
 function toAddress(value: string | ResourceAddress): ResourceAddress {
@@ -613,7 +537,7 @@ function toStoredResource(record: ResourceRecord): StoredResource {
   return {
     address,
     attributes: record.attributes ?? {},
-    content: cloneContent(record.content),
+    content: structuredClone(record.content),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   }

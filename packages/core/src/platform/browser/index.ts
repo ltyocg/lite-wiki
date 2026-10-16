@@ -1,9 +1,8 @@
 import { systemMainPath } from '../../kernel/index.ts'
+import { pruneHtmlRuntimeNodes } from '../html.ts'
 import { startHtmlRuntime } from './html-runtime-loader.ts'
 
-const bootstrapScriptSelector = 'script[data-lite-wiki-bootstrap][type="module"]'
-
-resetHtml()
+pruneHtmlRuntimeNodes(document)
 startLiteWiki().catch(renderBootstrapError)
 
 async function startLiteWiki(): Promise<void> {
@@ -15,27 +14,6 @@ async function startLiteWiki(): Promise<void> {
   entryScript.type = 'module'
   entryScript.src = entryUrl
   document.body.appendChild(entryScript)
-}
-
-function resetHtml(): void {
-  const titleElement = document.head.querySelector('title')
-  if (titleElement) {
-    let nextHeadSibling = titleElement.nextSibling
-    while (nextHeadSibling) {
-      const nodeToRemove = nextHeadSibling
-      nextHeadSibling = nextHeadSibling.nextSibling
-      titleElement.parentNode?.removeChild(nodeToRemove)
-    }
-  }
-
-  const bootstrapScriptElement = document.body.querySelector(bootstrapScriptSelector)
-  if (!(bootstrapScriptElement instanceof HTMLScriptElement) || bootstrapScriptElement.src !== '') return
-  let nextSibling = bootstrapScriptElement.nextSibling
-  while (nextSibling) {
-    const nodeToRemove = nextSibling
-    nextSibling = nextSibling.nextSibling
-    bootstrapScriptElement.parentNode?.removeChild(nodeToRemove)
-  }
 }
 
 function renderBootstrapError(error: unknown): void {

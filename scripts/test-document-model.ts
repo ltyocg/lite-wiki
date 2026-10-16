@@ -105,46 +105,46 @@ assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
 assert.equal(savedWorkspace.persistence.saveStatus, 'clean')
 
 const resourceEvents: string[] = []
+const drafts = new DraftOverlayResourceStore()
+const readonly = new MemoryResourceStore(
+  'readonly',
+  [createTextResourceRecord('lw://system/platform/readonly.js', 'system', 'application/javascript')],
+  true,
+)
 const resourceStore = new CompositeResourceStore({
-  drafts: new DraftOverlayResourceStore(),
-  runtime: new MemoryResourceStore('runtime'),
-  system: new MemoryResourceStore(
-    'system',
-    [createTextResourceRecord('lw://system/platform/readonly.js', 'system', 'application/javascript')],
-    true,
-  ),
-  vendor: new MemoryResourceStore('vendor'),
-  home: new MemoryResourceStore('home', [createTextResourceRecord('lw://home/Button.tsx', '旧组件', 'text/tsx')]),
-  state: new MemoryResourceStore('state'),
+  drafts,
+  persistent: new MemoryResourceStore('persistent', [
+    createTextResourceRecord('lw://home/Button.tsx', '旧组件', 'text/tsx'),
+  ]),
   temp: new MemoryResourceStore('temp'),
+  readonly,
 })
 resourceStore.subscribe({ prefix: 'lw://home/' }, (event) => {
   resourceEvents.push(`${event.layer}:${event.changes.length}`)
 })
 
 assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
-assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'home')
-await resourceStore.transaction((transaction) => {
-  transaction.write('lw://home/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
-})
+assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'persistent')
+drafts.write('lw://home/Button.tsx', { kind: 'text', mimeType: 'text/tsx', text: '新组件' })
 assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
 assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'drafts')
 assert.equal(resourceStore.stat('lw://home/Button.tsx')?.readonly, false)
 await resourceStore.commitDrafts()
-assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'home')
+assert.equal(resourceStore.resolve('lw://home/Button.tsx')?.layer, 'persistent')
 assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
 assert.ok(resourceEvents.length > 0)
 
-await resourceStore.transaction((transaction) => {
-  transaction.delete('lw://home/Button.tsx')
-})
+drafts.delete('lw://home/Button.tsx')
 assert.equal(resourceStore.read('lw://home/Button.tsx'), null)
 resourceStore.discardDrafts()
 assert.equal(resourceStore.read('lw://home/Button.tsx')?.kind, 'text')
-await assert.rejects(
-  resourceStore.getLayer('system').transaction((transaction) => {
-    transaction.write('lw://system/platform/readonly.js', { kind: 'text', mimeType: 'text/javascript', text: '禁止' })
-  }),
+assert.throws(
+  () =>
+    readonly.write('lw://system/platform/readonly.js', {
+      kind: 'text',
+      mimeType: 'text/javascript',
+      text: '禁止',
+    }),
   /只读/,
 )
 

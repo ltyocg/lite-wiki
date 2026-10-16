@@ -61,8 +61,7 @@ export function createPluginSourcePathMapper(
       }))
       .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
       .find(
-        ({ sourceDirectory }) =>
-          normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`),
+        ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`),
       )
     if (systemMapping) {
       const systemRelativePath = normalizedPath.slice(systemMapping.sourceDirectory.length).replace(/^\/+/, '')

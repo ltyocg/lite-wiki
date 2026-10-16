@@ -18,9 +18,10 @@ export function resolveDocumentReferencePath(
 ): LiteWikiDocumentPath | null {
   const [referenceTarget] = referencePath.split('#', 2)
   if (referenceTarget.startsWith('lw://home/')) {
-    return resolveResourceReference(referenceTarget, {
-      resources: documents.map((document) => ({ path: document.canonicalPath })),
-    })?.entityPath as LiteWikiDocumentPath | null
+    return resolveResourceReference(
+      referenceTarget,
+      documents.map((document) => document.canonicalPath),
+    )?.entityPath as LiteWikiDocumentPath | null
   }
 
   let normalizedReferencePath: LiteWikiDocumentPath

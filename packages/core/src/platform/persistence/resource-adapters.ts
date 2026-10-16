@@ -1,5 +1,7 @@
+import type { ResourceSnapshotPersistence } from '../../kernel/index.ts'
 import { applicationResourcesStoreName } from '../../kernel/index.ts'
 import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import { findHtmlStoreScript, pruneHtmlRuntimeNodes } from '../html.ts'
 import { createTextResourceRecord, type ResourceRecord, type ResourceSnapshot } from '../resources/resource-store.ts'
 import {
   type ApplicationResourceEntry,
@@ -12,12 +14,6 @@ export type OpfsDraftAdapterOptions = {
   fileName?: string
 }
 
-export type DraftPersistenceAdapter = {
-  clear(): Promise<void>
-  load(): Promise<ResourceSnapshot | null>
-  save(snapshot: ResourceSnapshot): Promise<void>
-}
-
 export class HtmlApplicationResourcesAdapter {
   load(): ResourceSnapshot {
     return {
@@ -28,16 +24,13 @@ export class HtmlApplicationResourcesAdapter {
 
   createHtmlDocument(entries: readonly ApplicationResourceEntry[], title: string): string {
     const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
-    pruneRuntimeNodes(nextDocumentElement)
+    pruneHtmlRuntimeNodes(nextDocumentElement)
 
     const titleElement = nextDocumentElement.querySelector('head > title')
     if (titleElement) titleElement.textContent = title
 
-    const applicationResourcesScript = [...nextDocumentElement.querySelectorAll('script')].find(
-      (element) =>
-        element.type === 'application/json' && element.dataset.liteWikiStore === applicationResourcesStoreName,
-    )
-    if (!(applicationResourcesScript instanceof HTMLScriptElement)) {
+    const applicationResourcesScript = findHtmlStoreScript(nextDocumentElement, applicationResourcesStoreName)
+    if (!applicationResourcesScript) {
       throw new Error('未找到 LiteWiki 应用资源包脚本，无法导出当前页面。')
     }
     applicationResourcesScript.textContent = serializeApplicationResources(entries)
@@ -45,7 +38,7 @@ export class HtmlApplicationResourcesAdapter {
   }
 }
 
-export class OpfsDraftAdapter implements DraftPersistenceAdapter {
+export class OpfsDraftAdapter implements ResourceSnapshotPersistence {
   private readonly directoryName: string
   private readonly fileName: string
 
@@ -97,7 +90,7 @@ export class OpfsDraftAdapter implements DraftPersistenceAdapter {
   }
 }
 
-export function createDraftPersistenceAdapter(): DraftPersistenceAdapter {
+export function createSnapshotPersistenceAdapter(): ResourceSnapshotPersistence {
   return new OpfsDraftAdapter()
 }
 
@@ -183,28 +176,6 @@ function serializeResourceSnapshot(snapshot: ResourceSnapshot): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
-function pruneRuntimeNodes(documentElement: HTMLHtmlElement) {
-  const titleElement = documentElement.querySelector('head > title')
-  if (titleElement) {
-    let nextSibling = titleElement.nextSibling
-    while (nextSibling) {
-      const nodeToRemove = nextSibling
-      nextSibling = nextSibling.nextSibling
-      nodeToRemove.parentNode?.removeChild(nodeToRemove)
-    }
-  }
-
-  const bootstrapScriptElement = documentElement.querySelector('script[data-lite-wiki-bootstrap][type="module"]')
-  if (!(bootstrapScriptElement instanceof HTMLScriptElement)) return
-
-  let nextSibling = bootstrapScriptElement.nextSibling
-  while (nextSibling) {
-    const nodeToRemove = nextSibling
-    nextSibling = nextSibling.nextSibling
-    nodeToRemove.parentNode?.removeChild(nodeToRemove)
-  }
 }
 
 function isNotFoundError(error: unknown): boolean {

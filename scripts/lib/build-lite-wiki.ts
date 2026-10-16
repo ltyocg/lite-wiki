@@ -49,8 +49,27 @@ export type LiteWikiBuildOptions = {
   rootDir?: string
 }
 
-const appIgnoredDirectories = new Set(['.git', '.idea', 'content', 'dist', 'docs', 'node_modules', 'scripts', 'tmp', 'var'])
-const appIgnoredResourceDirectories = new Set(['.git', '.idea', 'dist', 'docs', 'node_modules', 'scripts', 'tmp', 'var'])
+const appIgnoredDirectories = new Set([
+  '.git',
+  '.idea',
+  'content',
+  'dist',
+  'docs',
+  'node_modules',
+  'scripts',
+  'tmp',
+  'var',
+])
+const appIgnoredResourceDirectories = new Set([
+  '.git',
+  '.idea',
+  'dist',
+  'docs',
+  'node_modules',
+  'scripts',
+  'tmp',
+  'var',
+])
 
 export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<LiteWikiBuildResult> {
   const rootDir = options?.rootDir ?? process.cwd()

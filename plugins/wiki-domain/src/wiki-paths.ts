@@ -1,4 +1,4 @@
-import { createHomeResourceUri, getResourcePath, parseResourceUri } from '@lite-wiki/core'
+import { createHostedResourceUri, getResourcePath, parseResourceUri } from '@lite-wiki/core'
 
 export type LiteWikiDocumentPath = string
 export type LiteWikiComponentPath = `lw://home/${string}`
@@ -12,7 +12,7 @@ const invalidFileCharacterPattern = /[\\:*?"<>|]/
 export function createComponentPath(relativePath: string): LiteWikiComponentPath {
   const normalizedPath = normalizeComponentRelativePath(relativePath)
   assertValidComponentRelativePath(normalizedPath)
-  return createHomeResourceUri(normalizedPath) as LiteWikiComponentPath
+  return createHostedResourceUri('home', normalizedPath) as LiteWikiComponentPath
 }
 
 export function createLocalComponentFilePath(path: LiteWikiComponentPath): string {
@@ -23,7 +23,7 @@ export function createLocalComponentFilePath(path: LiteWikiComponentPath): strin
 export function createLocalStylePath(relativePath: string): LiteWikiLocalStylePath {
   const normalizedPath = normalizeComponentRelativePath(relativePath)
   assertValidLocalStyleRelativePath(normalizedPath)
-  return createHomeResourceUri(normalizedPath) as LiteWikiLocalStylePath
+  return createHostedResourceUri('home', normalizedPath) as LiteWikiLocalStylePath
 }
 
 export function parseLocalComponentFilePath(value: string): {

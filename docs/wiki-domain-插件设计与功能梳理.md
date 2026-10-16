@@ -74,13 +74,13 @@ flowchart TD
 
 要区分两类路径：
 
-| 路径 | 含义 | 典型例子 | 所属层 |
-| --- | --- | --- | --- |
-| 插件源码/语言资源路径 | 插件自身的系统资源 | `lw://system/plugins/@lite-wiki/wiki-domain/locales/zh-CN.json` | Build Host / Core |
-| Wiki 内容资源路径 | 用户或应用内容 | `lw://home/Button.tsx`、`lw://home/site.json` | Wiki Domain 领域模型 |
-| 工作区状态路径 | 文档元数据和正文索引 | `lw://state/workspace/documents.json` | Document Organization |
+| 路径                  | 含义                 | 典型例子                                                        | 所属层                |
+| --------------------- | -------------------- | --------------------------------------------------------------- | --------------------- |
+| 插件源码/语言资源路径 | 插件自身的系统资源   | `lw://system/plugins/@lite-wiki/wiki-domain/locales/zh-CN.json` | Build Host / Core     |
+| Wiki 内容资源路径     | 用户或应用内容       | `lw://home/Button.tsx`、`lw://home/site.json`                   | Wiki Domain 领域模型  |
+| 工作区状态路径        | 文档元数据和正文索引 | `lw://state/workspace/documents.json`                           | Document Organization |
 
-Core 将插件资源放在 `system` host 下：`packages/core/src/kernel/resources/resource-address.ts:34-38`；Wiki Domain 的组件和样式则固定使用 `home` host，并通过 `createHomeResourceUri` 生成规范化地址：`plugins/wiki-domain/src/wiki-paths.ts:1-26`。
+Core 将插件资源放在 `system` host 下：`packages/core/src/kernel/resources/resource-address.ts`；Wiki Domain 的组件和样式则固定使用 `home` host，并通过 `createHostedResourceUri('home', ...)` 生成规范化地址：`plugins/wiki-domain/src/wiki-paths.ts:1-26`。
 
 因此，`@lite-wiki/wiki-domain` 这个插件 ID 不是用户内容的资源命名空间。插件代码属于 `system/plugins`，而内容组件、样式和变量文件属于 `home`。
 
@@ -90,14 +90,14 @@ Core 将插件资源放在 `system` host 下：`packages/core/src/kernel/resourc
 
 `plugins/wiki-domain/package.json` 的设计很小而明确：
 
-| 配置 | 当前值 | 作用 |
-| --- | --- | --- |
-| npm 包名 | `@lite-wiki/wiki-domain` | 插件市场及 workspace 依赖身份 |
-| 导出 | `. -> src/index.ts`、`./* -> src/*` | 既支持根入口，也支持按领域模块导入 |
-| check | `lite-wiki-plugin check .` | 验证插件结构、入口和边界 |
-| build | `lite-wiki-plugin build .` | 独立构建插件模块 |
-| 运行时依赖 | `@lite-wiki/core`、`i18next` | Core 契约/资源地址与类型翻译函数 |
-| 插件标记 | `liteWiki.kind = "plugin"` | 供 Build Host 识别为 LiteWiki Plugin |
+| 配置       | 当前值                              | 作用                                 |
+| ---------- | ----------------------------------- | ------------------------------------ |
+| npm 包名   | `@lite-wiki/wiki-domain`            | 插件市场及 workspace 依赖身份        |
+| 导出       | `. -> src/index.ts`、`./* -> src/*` | 既支持根入口，也支持按领域模块导入   |
+| check      | `lite-wiki-plugin check .`          | 验证插件结构、入口和边界             |
+| build      | `lite-wiki-plugin build .`          | 独立构建插件模块                     |
+| 运行时依赖 | `@lite-wiki/core`、`i18next`        | Core 契约/资源地址与类型翻译函数     |
+| 插件标记   | `liteWiki.kind = "plugin"`          | 供 Build Host 识别为 LiteWiki Plugin |
 
 证据：`plugins/wiki-domain/package.json:1-22`。
 
@@ -118,14 +118,14 @@ Core 将插件资源放在 `system` host 下：`packages/core/src/kernel/resourc
 
 入口插件对象位于 `plugins/wiki-domain/src/index.ts`：
 
-| 字段 | 当前实现 | 设计含义 |
-| --- | --- | --- |
-| `id` | `@lite-wiki/wiki-domain` | 全局唯一插件身份 |
-| `shell` | `false` | 不提供应用 Shell |
-| `version` | `1.0.0` | 运行时插件版本 |
-| `requires` | 未声明 | 不依赖其他插件才能完成自身注册 |
-| `register` | 注册一个服务 Contribution | 向宿主公开领域服务 |
-| `activate/deactivate` | 未实现 | 当前无额外启动/停止副作用 |
+| 字段                  | 当前实现                  | 设计含义                       |
+| --------------------- | ------------------------- | ------------------------------ |
+| `id`                  | `@lite-wiki/wiki-domain`  | 全局唯一插件身份               |
+| `shell`               | `false`                   | 不提供应用 Shell               |
+| `version`             | `1.0.0`                   | 运行时插件版本                 |
+| `requires`            | 未声明                    | 不依赖其他插件才能完成自身注册 |
+| `register`            | 注册一个服务 Contribution | 向宿主公开领域服务             |
+| `activate/deactivate` | 未实现                    | 当前无额外启动/停止副作用      |
 
 入口的核心代码是：
 
@@ -165,10 +165,10 @@ PluginHost.start()
 PluginHost.stop()
         │
         ├─ 逆序 deactivate
-        └─ 释放 register/activate 期间登记的 Disposable
+        └─ abort 插件生命周期 AbortController，移除 register/activate 期间的注册
 ```
 
-Wiki Domain 没有 `activate`，所以它在 `register` 阶段完成全部运行时工作：登记 `wiki-domain.services/default`。宿主创建 Contribution 时会把返回的 Disposable 记录在插件注册状态中；停止宿主时，Contribution 会被移除：`packages/core/src/kernel/plugin-host.ts:97-151`、`packages/core/src/kernel/plugin-host.ts:154-197`。
+Wiki Domain 没有 `activate`，所以它在 `register` 阶段完成全部运行时工作：登记 `wiki-domain.services/default`。宿主创建 Contribution 时将其绑定到插件的 `AbortSignal`；停止宿主时，PluginHost 终止该 signal，Contribution 会自动移除：`packages/core/src/kernel/plugin-host.ts`。
 
 这意味着：
 
@@ -182,11 +182,11 @@ Wiki Domain 没有 `activate`，所以它在 `register` 阶段完成全部运行
 
 Wiki Domain 目前支持三组 MIME-like 内容类型：
 
-| 领域对象 | 类型联合 | 默认类型 | 可选类型 |
-| --- | --- | --- | --- |
-| 文档 | `text/markdown`、`text/mdx` | `text/mdx` | Markdown / MDX |
-| 用户组件 | `text/jsx`、`text/tsx` | `text/tsx` | JSX / TSX |
-| 用户样式 | `text/css` | `text/css` | 仅 CSS |
+| 领域对象 | 类型联合                    | 默认类型   | 可选类型       |
+| -------- | --------------------------- | ---------- | -------------- |
+| 文档     | `text/markdown`、`text/mdx` | `text/mdx` | Markdown / MDX |
+| 用户组件 | `text/jsx`、`text/tsx`      | `text/tsx` | JSX / TSX      |
+| 用户样式 | `text/css`                  | `text/css` | 仅 CSS         |
 
 类型联合定义在 `plugins/wiki-domain/src/types.ts:5-12`，默认值和选项定义在 `plugins/wiki-domain/src/wiki-content.ts:11-25`。
 
@@ -201,11 +201,11 @@ LiteWikiEntity
 └─ LiteWikiUserStyleEntity
 ```
 
-| Entity | 稳定身份 | 关键字段 | 资源路径 |
-| --- | --- | --- | --- |
-| `LiteWikiDocument` | `id`，通常为 `doc_...` | `contentType`、`source`、`title`、时间戳、`kind: "document"` | 文档的逻辑路径不在 Wiki Domain 内定义为树节点 |
-| `LiteWikiUserComponentEntity` | `id` + `path` | `source`、`previewSource`、`parent`、`contentType`、`kind: "component"` | `lw://home/**/*.jsx` 或 `lw://home/**/*.tsx` |
-| `LiteWikiUserStyleEntity` | `id` + `path` | `source`、`parent: null`、`contentType`、`kind: "style"` | `lw://home/**/*.module.css` |
+| Entity                        | 稳定身份               | 关键字段                                                                | 资源路径                                      |
+| ----------------------------- | ---------------------- | ----------------------------------------------------------------------- | --------------------------------------------- |
+| `LiteWikiDocument`            | `id`，通常为 `doc_...` | `contentType`、`source`、`title`、时间戳、`kind: "document"`            | 文档的逻辑路径不在 Wiki Domain 内定义为树节点 |
+| `LiteWikiUserComponentEntity` | `id` + `path`          | `source`、`previewSource`、`parent`、`contentType`、`kind: "component"` | `lw://home/**/*.jsx` 或 `lw://home/**/*.tsx`  |
+| `LiteWikiUserStyleEntity`     | `id` + `path`          | `source`、`parent: null`、`contentType`、`kind: "style"`                | `lw://home/**/*.module.css`                   |
 
 共同字段由 `LiteWikiBaseEntity` 提供：
 
@@ -322,7 +322,7 @@ type LiteWikiLocalStylePath = `lw://home/${string}.module.css`
     ├─ 检查空路径、.、..、重复斜杠
     ├─ 检查非法文件字符
     ├─ 检查 .jsx / .tsx 后缀
-    └─ 通过 Core.createHomeResourceUri 生成规范地址
+    └─ 通过 Core.createHostedResourceUri('home', ...) 生成规范地址
 ```
 
 实现位于 `plugins/wiki-domain/src/wiki-paths.ts:12-16`、`plugins/wiki-domain/src/wiki-paths.ts:106-116`。
@@ -353,16 +353,16 @@ type LiteWikiLocalStylePath = `lw://home/${string}.module.css`
 
 以下函数负责在资源 URI 与相对路径之间转换：
 
-| 函数 | 作用 |
-| --- | --- |
-| `createLocalComponentFilePath` | 从组件 URI 得到 `lw://home/...` 形式的本地组件资源路径 |
-| `createLocalStylePath` | 从相对路径创建样式资源 URI |
-| `parseLocalComponentFilePath` | 仅接受 `lw://home/` 前缀，再解析为组件路径和相对路径 |
-| `parseLocalStyleFilePath` | 仅接受 `lw://home/` 前缀并校验 `.module.css` |
-| `parseComponentReference` | 解析任意资源 URI，要求 host 为 `home`，再按组件规则校验 |
-| `parseStyleReference` | 解析任意资源 URI，要求 host 为 `home`，再按样式规则校验 |
-| `getComponentRelativePath` | 从 URI 中取出 Core 解析后的逻辑相对路径 |
-| `getComponentFileName` | 取组件相对路径最后一段 |
+| 函数                           | 作用                                                    |
+| ------------------------------ | ------------------------------------------------------- |
+| `createLocalComponentFilePath` | 从组件 URI 得到 `lw://home/...` 形式的本地组件资源路径  |
+| `createLocalStylePath`         | 从相对路径创建样式资源 URI                              |
+| `parseLocalComponentFilePath`  | 仅接受 `lw://home/` 前缀，再解析为组件路径和相对路径    |
+| `parseLocalStyleFilePath`      | 仅接受 `lw://home/` 前缀并校验 `.module.css`            |
+| `parseComponentReference`      | 解析任意资源 URI，要求 host 为 `home`，再按组件规则校验 |
+| `parseStyleReference`          | 解析任意资源 URI，要求 host 为 `home`，再按样式规则校验 |
+| `getComponentRelativePath`     | 从 URI 中取出 Core 解析后的逻辑相对路径                 |
+| `getComponentFileName`         | 取组件相对路径最后一段                                  |
 
 源码：`plugins/wiki-domain/src/wiki-paths.ts:18-82`、`plugins/wiki-domain/src/wiki-paths.ts:100-104`。
 
@@ -396,13 +396,13 @@ type LiteWikiLocalStylePath = `lw://home/${string}.module.css`
 
 对应归一化函数：
 
-| 函数 | 输入 | 输出 |
-| --- | --- | --- |
-| `normalizeDocumentContentType` | 任意值 | `text/markdown` 或 `text/mdx` |
-| `normalizeComponentContentType` | 任意值 | `text/jsx` 或 `text/tsx` |
-| `normalizeStyleContentType` | 任意值 | `text/css` |
-| `getComponentContentTypeExtension` | JSX/TSX 类型 | `.jsx` / `.tsx` |
-| `getComponentContentTypeFromExtension` | `.jsx` / `.tsx` | 对应 MIME-like 类型 |
+| 函数                                   | 输入            | 输出                          |
+| -------------------------------------- | --------------- | ----------------------------- |
+| `normalizeDocumentContentType`         | 任意值          | `text/markdown` 或 `text/mdx` |
+| `normalizeComponentContentType`        | 任意值          | `text/jsx` 或 `text/tsx`      |
+| `normalizeStyleContentType`            | 任意值          | `text/css`                    |
+| `getComponentContentTypeExtension`     | JSX/TSX 类型    | `.jsx` / `.tsx`               |
+| `getComponentContentTypeFromExtension` | `.jsx` / `.tsx` | 对应 MIME-like 类型           |
 
 ### 7.2 编辑器文案和预览文案
 
@@ -434,14 +434,14 @@ type LiteWikiLocalStylePath = `lw://home/${string}.module.css`
 
 Wiki Domain 还提供一批无 UI 框架依赖的纯函数：
 
-| 函数 | 行为 |
-| --- | --- |
-| `normalizeTitle` | 只做 `trim()`，空白标题会变成空字符串 |
-| `countCharacters` | 使用展开运算符按 Unicode code point 计数 |
-| `getMonogram` | 标题为空返回 `TW`，否则取前两个字符并转大写 |
-| `getEntityIcon` | 系统实体显示 `S`，组件/样式显示 `C`，文档取标题首字符 |
-| `getDocumentIcon` | 系统文档显示 `S`，普通文档取标题首字符 |
-| `createInitialDraftBody` | 根据标题和 i18n 生成初始文档正文 |
+| 函数                     | 行为                                                  |
+| ------------------------ | ----------------------------------------------------- |
+| `normalizeTitle`         | 只做 `trim()`，空白标题会变成空字符串                 |
+| `countCharacters`        | 使用展开运算符按 Unicode code point 计数              |
+| `getMonogram`            | 标题为空返回 `TW`，否则取前两个字符并转大写           |
+| `getEntityIcon`          | 系统实体显示 `S`，组件/样式显示 `C`，文档取标题首字符 |
+| `getDocumentIcon`        | 系统文档显示 `S`，普通文档取标题首字符                |
+| `createInitialDraftBody` | 根据标题和 i18n 生成初始文档正文                      |
 
 实现：`plugins/wiki-domain/src/wiki-content.ts:83-111`。
 
@@ -455,9 +455,7 @@ Wiki Domain 还提供一批无 UI 框架依赖的纯函数：
 
 ```tsx
 export default function Button() {
-  return (
-    <div />
-  )
+  return <div />
 }
 ```
 
@@ -489,17 +487,17 @@ Workspace UI 在生成草稿路径时会显式调用 `getComponentExportName`，
 
 ### 9.1 API 总览
 
-| API | 作用 |
-| --- | --- |
-| `collectStaticImportStatements` | 收集静态 import/export-from 的 specifier 和源码位置 |
-| `collectModuleSpecifiers` | 提取去重后的静态模块 specifier |
-| `rewriteModuleSpecifiers` | 按 specifier 位置进行局部文本替换 |
-| `resolveComponentDependencyPath` | 将组件 import 解析为规范组件路径 |
-| `resolveLocalCssModuleFilePath` | 将 CSS Module import 解析为规范样式路径 |
-| `isRelativeImportSpecifier` | 判断是否为 `./` 或 `../` 相对导入 |
-| `rewriteComponentImportSpecifier` | 根据组件移动/重命名后的路径生成新导入 |
-| `rewriteLocalStyleImportSpecifier` | 根据组件移动后的目录生成新 CSS Module 导入 |
-| `createRelativeImportSpecifier` | 计算两个资源文件间的相对导入 |
+| API                                | 作用                                                |
+| ---------------------------------- | --------------------------------------------------- |
+| `collectStaticImportStatements`    | 收集静态 import/export-from 的 specifier 和源码位置 |
+| `collectModuleSpecifiers`          | 提取去重后的静态模块 specifier                      |
+| `rewriteModuleSpecifiers`          | 按 specifier 位置进行局部文本替换                   |
+| `resolveComponentDependencyPath`   | 将组件 import 解析为规范组件路径                    |
+| `resolveLocalCssModuleFilePath`    | 将 CSS Module import 解析为规范样式路径             |
+| `isRelativeImportSpecifier`        | 判断是否为 `./` 或 `../` 相对导入                   |
+| `rewriteComponentImportSpecifier`  | 根据组件移动/重命名后的路径生成新导入               |
+| `rewriteLocalStyleImportSpecifier` | 根据组件移动后的目录生成新 CSS Module 导入          |
+| `createRelativeImportSpecifier`    | 计算两个资源文件间的相对导入                        |
 
 导出位置：`plugins/wiki-domain/src/component-imports.ts:13-166`。
 
@@ -589,13 +587,13 @@ result:   lw://home/forms/Panel.module.css
 
 当组件路径发生变化时，重写逻辑区分两类 specifier：
 
-| 原导入 | 组件移动后的处理 |
-| --- | --- |
+| 原导入                           | 组件移动后的处理                                 |
+| -------------------------------- | ------------------------------------------------ |
 | `./Button.tsx` / `../Button.tsx` | 先解析为绝对目标，再按新 origin 重新计算相对路径 |
-| `lw://home/Button.tsx` | 直接替换为新绝对路径 |
-| 相对 CSS Module | 只因 origin 目录变化而重新计算相对路径 |
-| 动态 `import()` | 不参与自动重写 |
-| 无法确认的外部模块 | 保持原样 |
+| `lw://home/Button.tsx`           | 直接替换为新绝对路径                             |
+| 相对 CSS Module                  | 只因 origin 目录变化而重新计算相对路径           |
+| 动态 `import()`                  | 不参与自动重写                                   |
+| 无法确认的外部模块               | 保持原样                                         |
 
 相对路径重写函数位于 `plugins/wiki-domain/src/component-imports.ts:120-166`。Document Organization 使用这些 API 扫描所有文档、组件源码和组件 `previewSource`：`plugins/document-organization/src/component-rename.ts:13-62`、`plugins/document-organization/src/component-rename.ts:65-127`。
 
@@ -646,14 +644,14 @@ export const wikiDomainServices = {
 
 ### 10.2 Contribution 中包含什么
 
-| 服务 | 作用 |
-| --- | --- |
-| `createComponentPath` | 创建并校验组件资源路径 |
-| `createDocumentId` | 创建稳定文档 ID |
+| 服务                        | 作用                                 |
+| --------------------------- | ------------------------------------ |
+| `createComponentPath`       | 创建并校验组件资源路径               |
+| `createDocumentId`          | 创建稳定文档 ID                      |
 | `createUniqueComponentPath` | 在已知路径集合中生成不冲突的组件路径 |
-| `getComponentFileName` | 从组件路径得到文件名 |
-| `getComponentRelativePath` | 从组件 URI 得到相对路径 |
-| `normalizeTitle` | 去除标题首尾空白 |
+| `getComponentFileName`      | 从组件路径得到文件名                 |
+| `getComponentRelativePath`  | 从组件 URI 得到相对路径              |
+| `normalizeTitle`            | 去除标题首尾空白                     |
 
 ### 10.3 Contribution 没有包含什么
 
@@ -696,7 +694,7 @@ export type OpenDocumentEvent = {
 
 Workspace UI 同时支持两种来源：
 
-1. PluginHost EventBus；
+1. PluginHost EventTarget；
 2. 浏览器窗口上的 DOM CustomEvent。
 
 处理流程：
@@ -708,10 +706,10 @@ Workspace UI 同时支持两种来源：
 Workspace UI window listener
                     │
                     ├─ 校验 detail.path
-                    └─ host.events.emit('lite-wiki:open-document', ...)
+                    └─ host.events.dispatchEvent(CustomEvent)
                                       │
                                       ▼
-Workspace UI EventBus listener
+Workspace UI EventTarget listener
                                       │
                                       ▼
 parseDocumentReference(path)
@@ -728,7 +726,7 @@ openEntity(documentPath)
 
 ### 11.3 TiddlyWiki Shell 的事件来源
 
-TiddlyWiki Shell 读取条目后，将普通文档路径包装为 `lw://home` URI，再通过 Host EventBus 发出同一个事件：
+TiddlyWiki Shell 读取条目后，将普通文档路径包装为 `lw://home` URI，再通过 Host EventTarget 发出同一个事件：
 
 `plugins/tiddlywiki-shell/src/layout.ts:653-655`。
 
@@ -920,7 +918,7 @@ Core 只负责通用资源 Store、Draft Overlay 和 HTML 保存，不需要了�
 
 ### 插件层
 
-- 插件 ID 必须是合法的 `@scope/name` 形式；Core 统一校验：`packages/core/src/kernel/plugin-types.ts:11-26`。
+- 插件 ID 必须是合法的 npm 包名形式 `name` 或 `@scope/name`；Core 统一校验：`packages/core/src/kernel/plugin-types.ts`。
 - Wiki Domain 的运行时 ID 必须是 `@lite-wiki/wiki-domain`。
 - Wiki Domain 不是 Shell，不应提供应用挂载入口。
 - 服务 Contribution 类型和 ID 固定为 `wiki-domain.services/default`。
@@ -1104,47 +1102,47 @@ pnpm typecheck
 
 ## 18. 关键文件索引
 
-| 文件 | 主要职责 | 阅读建议 |
-| --- | --- | --- |
-| `plugins/wiki-domain/package.json` | 包导出、依赖、插件标记、check/build | 先看包边界 |
-| `plugins/wiki-domain/src/index.ts` | 插件定义、Contribution 标识、根入口导出 | 先看运行时入口 |
-| `plugins/wiki-domain/src/types.ts` | 内容类型、Seed、Entity、路径联合 | 再看数据模型 |
-| `plugins/wiki-domain/src/document-id.ts` | 文档 ID 生成和校验 | 需要理解稳定身份时看 |
-| `plugins/wiki-domain/src/wiki-paths.ts` | 组件/样式路径创建、解析、唯一化 | 需要理解资源地址时看 |
-| `plugins/wiki-domain/src/wiki-content.ts` | 内容类型、默认值、i18n 文案、编辑辅助 | 需要理解编辑器语义时看 |
-| `plugins/wiki-domain/src/component-template.ts` | 组件初始源码、默认导出名校验 | 需要理解新建组件时看 |
-| `plugins/wiki-domain/src/component-imports.ts` | 静态 import 扫描、依赖解析和重写 | 需要理解 Preview/重命名时看 |
-| `plugins/wiki-domain/src/services.ts` | Runtime Contribution 聚合 | 需要理解插件间调用时看 |
-| `plugins/wiki-domain/src/protocol.ts` | 打开文档事件协议 | 需要理解 Shell/UI 解耦时看 |
-| `plugins/wiki-domain/src/locales/zh-CN.json` | 简体中文语言资源 | 需要修改中文文案时看 |
-| `plugins/wiki-domain/src/locales/en.json` | 英文语言资源 | 需要修改英文文案时看 |
-| `plugins/document-organization/src/types.ts` | 组织层在 Wiki Entity 上增加的字段 | 需要区分领域与组织时看 |
-| `plugins/document-organization/src/document-model.ts` | canonical path、父子关系和循环检测 | 需要理解文档树时看 |
-| `plugins/document-organization/src/local-store.ts` | 工作区资源种子读取与资源写回 | 需要理解持久化时看 |
-| `plugins/document-organization/src/component-rename.ts` | 组件移动/重命名联动 | 需要理解源码引用改写时看 |
-| `plugins/preview/src/preview-compiler.ts` | 消费静态 import 解析并构建依赖闭包 | 需要理解预览时看 |
-| `plugins/workspace-ui/src/workspace-helpers.ts` | 消费内容模板、路径和内容类型工具 | 需要理解编辑器行为时看 |
-| `plugins/workspace-ui/src/layout.tsx` | 消费事件协议并挂载 UI | 需要理解打开文档时看 |
-| `scripts/lib/first-party-plugin-catalog.ts` | 将插件定义纳入第一方组合 | 需要理解构建组合时看 |
-| `scripts/lib/application-manifest.ts` | 生成插件、locale、Shell Manifest | 需要理解运行时资源时看 |
-| `scripts/test-wiki-domain-plugin.ts` | 插件服务和生命周期测试 | 需要确认注册契约时看 |
-| `scripts/test-quality-matrix.ts` | import、路径和预览质量矩阵 | 需要确认静态解析边界时看 |
-| `scripts/test-architecture-boundaries.ts` | 模块依赖方向测试 | 需要确认架构边界时看 |
+| 文件                                                    | 主要职责                                | 阅读建议                    |
+| ------------------------------------------------------- | --------------------------------------- | --------------------------- |
+| `plugins/wiki-domain/package.json`                      | 包导出、依赖、插件标记、check/build     | 先看包边界                  |
+| `plugins/wiki-domain/src/index.ts`                      | 插件定义、Contribution 标识、根入口导出 | 先看运行时入口              |
+| `plugins/wiki-domain/src/types.ts`                      | 内容类型、Seed、Entity、路径联合        | 再看数据模型                |
+| `plugins/wiki-domain/src/document-id.ts`                | 文档 ID 生成和校验                      | 需要理解稳定身份时看        |
+| `plugins/wiki-domain/src/wiki-paths.ts`                 | 组件/样式路径创建、解析、唯一化         | 需要理解资源地址时看        |
+| `plugins/wiki-domain/src/wiki-content.ts`               | 内容类型、默认值、i18n 文案、编辑辅助   | 需要理解编辑器语义时看      |
+| `plugins/wiki-domain/src/component-template.ts`         | 组件初始源码、默认导出名校验            | 需要理解新建组件时看        |
+| `plugins/wiki-domain/src/component-imports.ts`          | 静态 import 扫描、依赖解析和重写        | 需要理解 Preview/重命名时看 |
+| `plugins/wiki-domain/src/services.ts`                   | Runtime Contribution 聚合               | 需要理解插件间调用时看      |
+| `plugins/wiki-domain/src/protocol.ts`                   | 打开文档事件协议                        | 需要理解 Shell/UI 解耦时看  |
+| `plugins/wiki-domain/src/locales/zh-CN.json`            | 简体中文语言资源                        | 需要修改中文文案时看        |
+| `plugins/wiki-domain/src/locales/en.json`               | 英文语言资源                            | 需要修改英文文案时看        |
+| `plugins/document-organization/src/types.ts`            | 组织层在 Wiki Entity 上增加的字段       | 需要区分领域与组织时看      |
+| `plugins/document-organization/src/document-model.ts`   | canonical path、父子关系和循环检测      | 需要理解文档树时看          |
+| `plugins/document-organization/src/local-store.ts`      | 工作区资源种子读取与资源写回            | 需要理解持久化时看          |
+| `plugins/document-organization/src/component-rename.ts` | 组件移动/重命名联动                     | 需要理解源码引用改写时看    |
+| `plugins/preview/src/preview-compiler.ts`               | 消费静态 import 解析并构建依赖闭包      | 需要理解预览时看            |
+| `plugins/workspace-ui/src/workspace-helpers.ts`         | 消费内容模板、路径和内容类型工具        | 需要理解编辑器行为时看      |
+| `plugins/workspace-ui/src/layout.tsx`                   | 消费事件协议并挂载 UI                   | 需要理解打开文档时看        |
+| `scripts/lib/first-party-plugin-catalog.ts`             | 将插件定义纳入第一方组合                | 需要理解构建组合时看        |
+| `scripts/lib/application-manifest.ts`                   | 生成插件、locale、Shell Manifest        | 需要理解运行时资源时看      |
+| `scripts/test-wiki-domain-plugin.ts`                    | 插件服务和生命周期测试                  | 需要确认注册契约时看        |
+| `scripts/test-quality-matrix.ts`                        | import、路径和预览质量矩阵              | 需要确认静态解析边界时看    |
+| `scripts/test-architecture-boundaries.ts`               | 模块依赖方向测试                        | 需要确认架构边界时看        |
 
 ## 19. 按问题快速定位源码
 
-| 如果要回答这个问题 | 首先阅读 |
-| --- | --- |
-| “如何创建一个合法文档 ID？” | `document-id.ts` |
-| “组件为什么必须位于 `lw://home`？” | `wiki-paths.ts` + Core `resource-address.ts` |
-| “组件重命名会不会自动改 import？” | `component-imports.ts` + Document Organization `component-rename.ts` |
-| “文档重命名为什么会影响子文档路径？” | Document Organization `document-model.ts` + `document-workspace.ts` |
-| “Preview 如何找到组件依赖？” | `component-imports.ts` + Preview `preview-compiler.ts` |
-| “新建组件源码从哪里来？” | `component-template.ts` + Workspace UI `workspace-helpers.ts` |
-| “内容组件如何打开文档？” | `protocol.ts` + `content/components/StoryLink.tsx` + Workspace UI `layout.tsx` |
-| “默认中文/英文文案如何进入运行时？” | `locales/*.json` + `application-manifest.ts` + Core i18n |
-| “默认示例内容是否在插件里？” | `scripts/lib/application-content.ts`，而不是 `plugins/wiki-domain/` |
-| “为什么 Wiki Domain 不处理文档树和保存？” | `types.ts` + Document Organization `types.ts` / `local-store.ts` |
+| 如果要回答这个问题                        | 首先阅读                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| “如何创建一个合法文档 ID？”               | `document-id.ts`                                                               |
+| “组件为什么必须位于 `lw://home`？”        | `wiki-paths.ts` + Core `resource-address.ts`                                   |
+| “组件重命名会不会自动改 import？”         | `component-imports.ts` + Document Organization `component-rename.ts`           |
+| “文档重命名为什么会影响子文档路径？”      | Document Organization `document-model.ts` + `document-workspace.ts`            |
+| “Preview 如何找到组件依赖？”              | `component-imports.ts` + Preview `preview-compiler.ts`                         |
+| “新建组件源码从哪里来？”                  | `component-template.ts` + Workspace UI `workspace-helpers.ts`                  |
+| “内容组件如何打开文档？”                  | `protocol.ts` + `content/components/StoryLink.tsx` + Workspace UI `layout.tsx` |
+| “默认中文/英文文案如何进入运行时？”       | `locales/*.json` + `application-manifest.ts` + Core i18n                       |
+| “默认示例内容是否在插件里？”              | `scripts/lib/application-content.ts`，而不是 `plugins/wiki-domain/`            |
+| “为什么 Wiki Domain 不处理文档树和保存？” | `types.ts` + Document Organization `types.ts` / `local-store.ts`               |
 
 ## 20. 总结
 

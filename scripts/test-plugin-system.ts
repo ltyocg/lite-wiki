@@ -1,20 +1,31 @@
-import { type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
+import { bindCapability, defineCapability, type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 
 const log: string[] = []
+let externalPluginSignal: AbortSignal | undefined
+const sharedCapability = defineCapability<string>('test.shared-value')
 const host = new PluginHost({
-  capabilities: {
-    'test.shared-value': '同一公开能力',
-  },
+  capabilities: [bindCapability(sharedCapability, '同一公开能力')],
 })
+assert.throws(
+  () =>
+    new PluginHost({
+      capabilities: [
+        bindCapability(sharedCapability, '第一个实现'),
+        bindCapability(defineCapability<string>('test.shared-value'), '重复实现'),
+      ],
+    }),
+  /能力已注册/,
+)
 
 const firstPartyPlugin: LiteWikiPlugin = {
   id: '@lite-wiki/first-party-test',
   version: '1.0.0',
   register(context) {
-    assert.equal(context.capabilities.get<string>('test.shared-value'), '同一公开能力')
+    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
     assert.equal('register' in context.contributions, false)
     assert.equal('emit' in context.events, false)
+    assert.equal('dispatchEvent' in context.events, false)
     context.registerContribution('test.extension', 'first-party', { kind: 'first-party' })
     log.push('register:first-party')
   },
@@ -22,7 +33,7 @@ const firstPartyPlugin: LiteWikiPlugin = {
     log.push('activate:first-party')
   },
   deactivate(context) {
-    assert.equal(context.capabilities.get<string>('test.shared-value'), '同一公开能力')
+    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
     log.push('deactivate:first-party')
   },
 }
@@ -32,7 +43,8 @@ const externalPlugin: LiteWikiPlugin = {
   version: 'dev',
   requires: ['@lite-wiki/first-party-test'],
   register(context) {
-    assert.equal(context.capabilities.get<string>('test.shared-value'), '同一公开能力')
+    externalPluginSignal = context.signal
+    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
     context.registerEvent('test.event', (payload: string) => log.push(`event:${payload}`))
     context.registerContribution('test.extension', 'external', { kind: 'external' })
     log.push('register:external')
@@ -41,7 +53,7 @@ const externalPlugin: LiteWikiPlugin = {
     log.push('activate:external')
   },
   deactivate(context) {
-    assert.equal(context.capabilities.get<string>('test.shared-value'), '同一公开能力')
+    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
     log.push('deactivate:external')
   },
 }
@@ -57,7 +69,7 @@ assert.deepEqual(log.slice(0, 4), [
   'activate:first-party',
   'activate:external',
 ])
-host.events.emit('test.event', 'payload')
+host.events.dispatchEvent(new CustomEvent('test.event', { detail: 'payload' }))
 assert.equal(log.at(-1), 'event:payload')
 assert.deepEqual(host.contributions.list('test.extension'), [
   { id: 'first-party', value: { kind: 'first-party' } },
@@ -67,6 +79,10 @@ assert.deepEqual(host.contributions.list('test.extension'), [
 await host.stop()
 assert.deepEqual(log.slice(-2), ['deactivate:external', 'deactivate:first-party'])
 assert.equal(host.contributions.list('test.extension').length, 0)
+assert.equal(externalPluginSignal?.aborted, true)
+const logLengthAfterStop = log.length
+host.events.dispatchEvent(new CustomEvent('test.event', { detail: 'after-stop' }))
+assert.equal(log.length, logLengthAfterStop)
 
 const missingDependencyHost = new PluginHost({})
 missingDependencyHost.register({
@@ -101,7 +117,7 @@ assert.throws(
 
 const metadataHost = new PluginHost({})
 assert.throws(
-  () => metadataHost.register({ id: 'invalid-plugin', version: '1.0.0', register() {} }),
+  () => metadataHost.register({ id: '-invalid-plugin', version: '1.0.0', register() {} }),
   /插件 ID 格式非法/,
 )
 assert.throws(

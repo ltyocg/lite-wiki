@@ -1,4 +1,4 @@
-import type { ApplicationResourceEntry } from '@lite-wiki/core'
+import type { ApplicationResourceEntry, ResourceStore } from '@lite-wiki/core'
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type {
   LiteWikiUserComponentEntity,
@@ -41,7 +41,8 @@ type LocalDocumentRecord = {
   slug?: unknown
 }
 
-export function readWorkspaceSeeds(files: readonly ApplicationResourceEntry[]): OrganizationWorkspaceSeeds {
+export function readWorkspaceSeeds(resourceStore: ResourceStore): OrganizationWorkspaceSeeds {
+  const files = listTextResourceEntries(resourceStore)
   const docsFile = files.find((file) => file.path === localDocsFilePath)
   if (!docsFile) {
     return {
@@ -59,18 +60,39 @@ export function readWorkspaceSeeds(files: readonly ApplicationResourceEntry[]): 
 }
 
 export function replaceWorkspaceResourceEntries(
-  entries: readonly ApplicationResourceEntry[],
+  resourceStore: ResourceStore,
   options: {
     documents: readonly OrganizedDocument[]
     userComponents: readonly LiteWikiUserComponentEntity[]
     userStyles: readonly LiteWikiUserStyleEntity[]
     varFiles: readonly StoredVarFile[]
   },
-): ApplicationResourceEntry[] {
-  return [
-    ...entries.filter((entry) => !isManagedApplicationResourceEntry(entry.path)),
-    ...createManagedApplicationResourceEntries(options),
-  ].sort((left, right) => left.path.localeCompare(right.path))
+): { entries: ApplicationResourceEntry[]; replacePaths: string[] } {
+  const replacePaths = resourceStore
+    .list()
+    .map((metadata) => metadata.address.canonicalUri)
+    .filter(isManagedApplicationResourceEntry)
+  return {
+    entries: createManagedApplicationResourceEntries(options),
+    replacePaths,
+  }
+}
+
+function listTextResourceEntries(resourceStore: ResourceStore): ApplicationResourceEntry[] {
+  return resourceStore.list().flatMap((metadata) => {
+    const content = resourceStore.read(metadata.address)
+    if (!content || content.kind !== 'text') return []
+    return [
+      {
+        attributes: metadata.attributes,
+        createdAt: metadata.createdAt,
+        path: metadata.address.canonicalUri,
+        text: content.text,
+        type: content.mimeType,
+        updatedAt: metadata.updatedAt,
+      },
+    ]
+  })
 }
 
 function createManagedApplicationResourceEntries(options: {

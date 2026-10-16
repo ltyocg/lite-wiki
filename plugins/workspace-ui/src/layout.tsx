@@ -1,15 +1,19 @@
 import {
-  type ApplicationResourceEntry,
-  applicationResourcesCapabilityId,
   type ApplicationShellContext,
-  createHomeResourceUri,
-  localizationCapabilityId,
+  createHostedResourceUri,
+  localizationCapability,
   type ResourceQuery,
   type ResourceStore,
-  resourceStoreCapabilityId,
-  workspaceUiPlatformCapabilityId,
-  type WorkspaceUiPlatformServices,
+  resourceStoreCapability,
 } from '@lite-wiki/core'
+import {
+  type ApplicationResourceExporter,
+  applicationResourceExporterCapability,
+  type ResourceOverlayStoreFactory,
+  resourceOverlayStoreFactoryCapability,
+  type ResourceSnapshotPersistenceFactory,
+  resourceSnapshotPersistenceFactoryCapability,
+} from '@lite-wiki/core/application'
 import {
   documentOrganizationServicesContributionId,
   documentOrganizationServicesContributionType,
@@ -44,7 +48,6 @@ import * as editable from '@zag-js/editable'
 import { normalizeProps, useMachine } from '@zag-js/react'
 import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
-import type { i18n as I18nInstance } from 'i18next'
 import { Component, FileCode2, FileText, Folder, HardDrive, Type } from 'lucide-react'
 import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -94,10 +97,11 @@ import { createWorkspaceState } from './workspace-state.ts'
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
 type RootLayoutProps = WorkspaceAppProps & {
-  applicationResources: readonly ApplicationResourceEntry[]
   host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
-  platform: WorkspaceUiPlatformServices
+  applicationResourceExporter: ApplicationResourceExporter
+  overlayStoreFactory: ResourceOverlayStoreFactory
+  snapshotPersistenceFactory: ResourceSnapshotPersistenceFactory
   resourceStore: ResourceStore
   domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
@@ -122,12 +126,13 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
     previewProviderContributionId,
   )
   if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
-  const platform = context.host.get<WorkspaceUiPlatformServices>(workspaceUiPlatformCapabilityId)
-  const resourceStore = context.host.get<ResourceStore>(resourceStoreCapabilityId)
+  const applicationResourceExporter = context.host.get(applicationResourceExporterCapability)
+  const overlayStoreFactory = context.host.get(resourceOverlayStoreFactoryCapability)
+  const snapshotPersistenceFactory = context.host.get(resourceSnapshotPersistenceFactoryCapability)
+  const resourceStore = context.host.get(resourceStoreCapability)
 
-  const applicationResources = context.host.get<readonly ApplicationResourceEntry[]>(applicationResourcesCapabilityId)
-  const seeds = documentOrganization.readWorkspaceSeeds(applicationResources)
-  const i18n = context.host.get<I18nInstance>(localizationCapabilityId)
+  const seeds = documentOrganization.readWorkspaceSeeds(resourceStore)
+  const i18n = context.host.get(localizationCapability)
   initReactI18next.init(i18n)
   const components = listTextResources(resourceStore, { host: 'system' })
   const container = context.container as HTMLElement
@@ -149,13 +154,14 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
     <StrictMode>
       {createPortal(
         <RootLayout
-          applicationResources={applicationResources}
           host={context.host}
           previewProvider={previewProvider}
-          platform={platform}
+          applicationResourceExporter={applicationResourceExporter}
+          overlayStoreFactory={overlayStoreFactory}
+          snapshotPersistenceFactory={snapshotPersistenceFactory}
           resourceStore={resourceStore}
           seeds={seeds}
-           domain={domain}
+          domain={domain}
           workspaceUi={workspaceUi}
         />,
         container,
@@ -173,9 +179,10 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
 }
 
 function RootLayout({
-  applicationResources,
   host,
-  platform,
+  applicationResourceExporter,
+  overlayStoreFactory,
+  snapshotPersistenceFactory,
   previewProvider,
   resourceStore,
   seeds,
@@ -227,8 +234,8 @@ function RootLayout({
       userStyles: initialWorkspace.userStyles,
     })
   })
-  const draftOverlay = useMemo(() => platform.createDraftOverlay(), [platform])
-  const draftPersistence = useMemo(() => platform.createDraftPersistenceAdapter(), [platform])
+  const draftOverlay = useMemo(() => overlayStoreFactory.create(), [overlayStoreFactory])
+  const draftPersistence = useMemo(() => snapshotPersistenceFactory.create(), [snapshotPersistenceFactory])
   const draftSaveQueue = useRef(Promise.resolve())
   const { documents, userComponents, userStyles } = workspace.domain
   const { activeEntityPath } = workspace.session
@@ -433,9 +440,15 @@ function RootLayout({
   )
 
   useEffect(() => {
-    return resourceStore.subscribe({ prefix: 'lw://home/' }, () => {
-      dispatch({ type: 'runtime/variables-changed' })
-    })
+    const controller = new AbortController()
+    resourceStore.subscribe(
+      { prefix: 'lw://home/' },
+      () => {
+        dispatch({ type: 'runtime/variables-changed' })
+      },
+      { signal: controller.signal },
+    )
+    return () => controller.abort()
   }, [resourceStore])
 
   useEffect(() => {
@@ -446,7 +459,7 @@ function RootLayout({
     }
 
     const address = getEditorDraftResourceAddress(editorState, t)
-    draftOverlay.writeNow(
+    draftOverlay.write(
       address,
       {
         kind: 'text',
@@ -579,14 +592,24 @@ function RootLayout({
     const detail = (event as CustomEvent<Partial<OpenDocumentEvent>>).detail
     if (typeof detail?.path !== 'string') return
 
-    host.events.emit<OpenDocumentEvent>(openDocumentEventName, { path: detail.path })
+    host.events.dispatchEvent(
+      new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
+        detail: { path: detail.path },
+      }),
+    )
   })
 
   useEffect(() => {
-    const unsubscribe = host.events.on<OpenDocumentEvent>(openDocumentEventName, openDocument)
+    const controller = new AbortController()
+    const handleOpenDocumentEvent = (event: Event) => {
+      openDocument((event as CustomEvent<OpenDocumentEvent>).detail)
+    }
+    host.events.addEventListener(openDocumentEventName, handleOpenDocumentEvent, {
+      signal: controller.signal,
+    })
     window.addEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
     return () => {
-      unsubscribe.dispose()
+      controller.abort()
       window.removeEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
     }
   }, [host])
@@ -622,8 +645,8 @@ function RootLayout({
     const nextVarFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
       (file) => file.attributes?.resourceType === 'variable',
     )
-    platform.saveWorkspaceHtml({
-      entries: replaceWorkspaceResourceEntries(applicationResources, {
+    applicationResourceExporter.saveHtml({
+      ...replaceWorkspaceResourceEntries(resourceStore, {
         documents: nextDocuments,
         userComponents: nextUserComponents,
         userStyles: nextUserStyles,
@@ -916,7 +939,7 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
 }
 
 function getEditorDraftResourceAddress(editorState: EditorState, t: ReturnType<typeof useTranslation>['t']): string {
-  if (editorState.kind === 'document') return createHomeResourceUri(editorState.path)
+  if (editorState.kind === 'document') return createHostedResourceUri('home', editorState.path)
   if (editorState.kind === 'component') return getDraftComponentPath(editorState, t)
   return editorState.path
 }

@@ -101,7 +101,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
     errors.push('package.json 的 exports["."] 必须指向 "./src/index.ts"。')
   }
   if (typeof packageJson.name !== 'string' || !isPluginId(packageJson.name)) {
-    errors.push('package.json 的 name 必须使用合法的 @scope/name 插件 ID。')
+    errors.push('package.json 的 name 必须使用合法的 npm 包名插件 ID（name 或 @scope/name）。')
   }
   if (!packageJson.dependencies?.['@lite-wiki/core']) {
     errors.push('插件必须在 dependencies 中声明 @lite-wiki/core。')
@@ -195,7 +195,10 @@ export function resolvePluginDirectory(directory: string, projectRoot = process.
   return path.resolve(projectRoot, looksLikePath ? candidate : path.join('plugins', candidate))
 }
 
-export async function resolvePluginProjectRoot(packageDirectory: string, fallbackRoot = process.cwd()): Promise<string> {
+export async function resolvePluginProjectRoot(
+  packageDirectory: string,
+  fallbackRoot = process.cwd(),
+): Promise<string> {
   let currentDirectory = path.resolve(packageDirectory)
   while (true) {
     if (await fileExists(path.join(currentDirectory, 'pnpm-workspace.yaml'))) return currentDirectory
@@ -206,7 +209,8 @@ export async function resolvePluginProjectRoot(packageDirectory: string, fallbac
 }
 
 export function getPluginName(pluginId: PluginId): string {
-  return pluginId.slice(pluginId.indexOf('/') + 1)
+  const separatorIndex = pluginId.indexOf('/')
+  return separatorIndex < 0 ? pluginId : pluginId.slice(separatorIndex + 1)
 }
 
 function assertPluginModule(plugin: unknown, entryFile: string): asserts plugin is ApplicationPluginModule {

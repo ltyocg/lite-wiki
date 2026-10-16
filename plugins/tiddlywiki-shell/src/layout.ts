@@ -1,20 +1,16 @@
 import {
-  type ApplicationResourceEntry,
-  applicationResourcesCapabilityId,
   type ApplicationShellContext,
-  createHomeResourceUri,
-  localizationCapabilityId,
+  createHostedResourceUri,
+  localizationCapability,
   parseResourceUri,
   type ResourceStore,
-  resourceStoreCapabilityId,
+  resourceStoreCapability,
 } from '@lite-wiki/core'
 import { readWorkspaceSeeds } from '@lite-wiki/document-organization/local-store.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
+import type { i18n as I18nInstance } from 'i18next'
 
-type Localization = {
-  on?: (event: 'languageChanged', listener: () => void) => { off?: () => void } | (() => void)
-  t?: (key: string, options?: Record<string, unknown>) => string
-}
+type Localization = Pick<I18nInstance, 'on' | 't'>
 
 type WorkspaceDocumentSeed = {
   contentType?: string
@@ -73,9 +69,9 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
     throw new Error('TiddlyWiki Shell 需要挂载到 HTMLElement。')
   }
 
-  const resourceStore = host.get<ResourceStore>(resourceStoreCapabilityId)
-  const seeds = readWorkspaceSeeds(host.get<readonly ApplicationResourceEntry[]>(applicationResourcesCapabilityId))
-  const localization = host.get<Localization>(localizationCapabilityId)
+  const resourceStore = host.get(resourceStoreCapability)
+  const seeds = readWorkspaceSeeds(resourceStore)
+  const localization = host.get(localizationCapability)
   const state: ShellState = {
     filter: '',
     openPaths: [],
@@ -170,7 +166,7 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   renderHeader()
   renderContent()
 
-  const unsubscribe = resourceStore.subscribe({}, renderContent)
+  resourceStore.subscribe({}, renderContent)
   const languageChanged = localization.on?.('languageChanged', () => {
     Object.assign(labels, createLabels(localization))
     renderHeader()
@@ -178,7 +174,6 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   })
 
   // Shell 生命周期由宿主管理；这里的订阅只依赖页面存在期间的根节点。
-  void unsubscribe
   void languageChanged
 }
 
@@ -504,7 +499,7 @@ function readTiddlers(resourceStore: ResourceStore, seeds: WorkspaceSeeds): Tidd
     .map((record) => {
       const path = paths.get(record.id ?? '')
       if (!path) return null
-      const resource = resourceStore.read(createHomeResourceUri(path))
+      const resource = resourceStore.read(createHostedResourceUri('home', path))
       const text = typeof record.source === 'string' ? record.source : resource?.kind === 'text' ? resource.text : ''
       return {
         contentType: record.contentType === 'text/markdown' ? 'text/markdown' : 'text/mdx',
@@ -651,8 +646,12 @@ function appendText(container: HTMLElement, text: string): void {
 }
 
 function dispatchOpenDocument(host: ApplicationShellContext['host'], path: string): void {
-  const resourcePath = createHomeResourceUri(path)
-  host.events.emit<OpenDocumentEvent>(openDocumentEventName, { path: resourcePath })
+  const resourcePath = createHostedResourceUri('home', path)
+  host.events.dispatchEvent(
+    new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
+      detail: { path: resourcePath },
+    }),
+  )
 }
 
 function normalizePathSegment(value: string): string {

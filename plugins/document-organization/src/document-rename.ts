@@ -1,4 +1,4 @@
-import { createHomeResourceUri, parseResourceUri } from '@lite-wiki/core'
+import { createHostedResourceUri, parseResourceUri } from '@lite-wiki/core'
 import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
 import type { OrganizedDocument } from './types.ts'
 
@@ -60,7 +60,9 @@ function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<str
     const isEncodedReference = rawPath !== address.path
     const shouldEncodePath =
       isEncodedReference || (isAngleReference ? /[<>]/.test(nextPath) : /[\s"'<>`()\x5B\x5D{}]/.test(nextPath))
-    const nextReference = shouldEncodePath ? createHomeResourceUri(nextPath) : `${documentResourcePrefix}${nextPath}`
+    const nextReference = shouldEncodePath
+      ? createHostedResourceUri('home', nextPath)
+      : `${documentResourcePrefix}${nextPath}`
     return `${nextReference}${fragment}`
   }
 

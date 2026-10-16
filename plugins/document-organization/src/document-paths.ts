@@ -1,4 +1,4 @@
-import { createHomeResourceUri, parseResourceUri } from '@lite-wiki/core'
+import { createHostedResourceUri, parseResourceUri } from '@lite-wiki/core'
 import type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 
 export type { LiteWikiDocumentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
@@ -38,8 +38,7 @@ export function parseDocumentReference(value: string): {
   path: LiteWikiDocumentPath
 } | null {
   const [pathValue, fragment] = value.split('#', 2)
-  if (!pathValue || (pathValue.startsWith('lw://') && parseResourceUri(pathValue)?.host !== 'home'))
-    return null
+  if (!pathValue || (pathValue.startsWith('lw://') && parseResourceUri(pathValue)?.host !== 'home')) return null
 
   const resourcePath = parseResourceUri(pathValue)
   try {
@@ -90,5 +89,5 @@ function decodeFragment(fragment: string): string {
 }
 
 export function createDocumentReferenceUri(path: LiteWikiDocumentPath): string {
-  return createHomeResourceUri(path)
+  return createHostedResourceUri('home', path)
 }

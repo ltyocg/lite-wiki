@@ -2,12 +2,12 @@ import {
   type ApplicationManifest,
   applicationManifestPath,
   type ApplicationResourceEntry,
-  applicationResourcesSchemaVersion,
-  applicationResourcesStoreName,
   modulePackSchemaVersion,
   modulePackStoreName,
 } from '../../kernel/index.ts'
 import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
+import { readHtmlJsonStore } from '../html.ts'
+import { readApplicationResourceEntries } from '../persistence/local-store.ts'
 import {
   CompositeResourceStore,
   createTextResourceRecord,
@@ -16,11 +16,6 @@ import {
   type ResourceRecord,
 } from '../resources/resource-store.ts'
 import { setApplicationResourceStore } from './application-resource-context.ts'
-
-type ApplicationResourcesData = {
-  entries?: unknown
-  schemaVersion?: unknown
-}
 
 type ModulePackData = {
   importMap?: {
@@ -35,23 +30,18 @@ export type HtmlRuntimeLoaderResult = {
   resourceStore: CompositeResourceStore
 }
 
-const homeResourcePrefix = 'lw://home/'
-const stateResourcePrefix = 'lw://state/'
-const tempResourcePrefix = 'lw://temp/'
-
 export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
-  const applicationResources = readApplicationResources()
+  const applicationEntries = readApplicationResourceEntries()
   const modulePack = readModulePack()
-  const applicationManifest = readApplicationManifest(applicationResources.entries)
-  const runtimeComponents = applicationResources.entries.filter((entry) => !isRuntimeFile(entry.path))
-  const runtimeFiles = applicationResources.entries.filter((entry) => isRuntimeFile(entry.path))
-  const resourceStore = createResourceStore(runtimeComponents, runtimeFiles, modulePack.modules)
+  const applicationManifest = readApplicationManifest(applicationEntries)
+  const applicationModules = applicationEntries.filter((entry) => !isApplicationFile(entry.path))
+  const resourceStore = createResourceStore(applicationEntries, modulePack.modules)
   setApplicationResourceStore(resourceStore)
   const componentUrls: Record<string, string> = {}
   const moduleUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
 
-  for (const component of runtimeComponents)
+  for (const component of applicationModules)
     if (isImportableComponent(component))
       componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], { type: component.type }))
 
@@ -69,51 +59,22 @@ export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
   }
 
   installImportMap(imports)
-  await loadApplicationAssets(applicationManifest, runtimeComponents, componentUrls)
+  await loadApplicationAssets(applicationManifest, applicationModules, componentUrls)
 
   return { componentUrls, resourceStore }
-}
-
-function readApplicationResources(): { entries: ApplicationResourceEntry[] } {
-  const element = findStoreScript(applicationResourcesStoreName, applicationResourcesSchemaVersion)
-  const value = parseStoreJson(element, 'LiteWiki 应用资源包') as ApplicationResourcesData
-  if (value.schemaVersion !== applicationResourcesSchemaVersion || !Array.isArray(value.entries)) {
-    throw new Error(`LiteWiki 应用资源包版本或内容无效：${String(value.schemaVersion ?? 'unknown')}`)
-  }
-  return { entries: value.entries as ApplicationResourceEntry[] }
 }
 
 function readModulePack(): {
   importMap?: { imports?: Record<string, string> }
   modules: ApplicationResourceEntry[]
 } {
-  const element = findStoreScript(modulePackStoreName, modulePackSchemaVersion)
-  const value = parseStoreJson(element, 'LiteWiki 模块包') as ModulePackData
+  const value = readHtmlJsonStore<ModulePackData>(modulePackStoreName, modulePackSchemaVersion, 'LiteWiki 模块包')
   if (value.schemaVersion !== modulePackSchemaVersion || !Array.isArray(value.modules)) {
     throw new Error(`LiteWiki 模块包版本或内容无效：${String(value.schemaVersion ?? 'unknown')}`)
   }
   return {
     importMap: value.importMap,
     modules: value.modules as ApplicationResourceEntry[],
-  }
-}
-
-function findStoreScript(storeName: string, schemaVersion: number): HTMLScriptElement {
-  const element = [...document.scripts].find(
-    (candidate) => candidate.type === 'application/json' && candidate.dataset.liteWikiStore === storeName,
-  )
-  if (!(element instanceof HTMLScriptElement)) throw new Error(`未找到 LiteWiki ${storeName} 数据包。`)
-  if (element.dataset.schemaVersion !== String(schemaVersion)) {
-    throw new Error(`LiteWiki ${storeName} 的 schema 版本无效：${element.dataset.schemaVersion ?? 'unknown'}`)
-  }
-  return element
-}
-
-function parseStoreJson(element: HTMLScriptElement, label: string): unknown {
-  try {
-    return JSON.parse(element.textContent ?? '{}') as unknown
-  } catch (error) {
-    throw new Error(`${label}解析失败。`, { cause: error })
   }
 }
 
@@ -179,18 +140,18 @@ function installImportMap(imports: Readonly<Record<string, string>>): void {
 }
 
 function createResourceStore(
-  components: ApplicationResourceEntry[],
-  files: ApplicationResourceEntry[],
+  applicationEntries: ApplicationResourceEntry[],
   moduleEntries: ApplicationResourceEntry[],
 ): CompositeResourceStore {
   const layers = {
     drafts: new DraftOverlayResourceStore(),
-    runtime: new MemoryResourceStore('runtime', toResourceRecords(files, 'runtime')),
-    system: new MemoryResourceStore('system', toResourceRecords(components, 'system'), true),
-    vendor: new MemoryResourceStore('vendor', toResourceRecords(moduleEntries, 'vendor'), true),
-    home: new MemoryResourceStore('home', toResourceRecords(files, 'home')),
-    state: new MemoryResourceStore('state', toResourceRecords(files, 'state')),
-    temp: new MemoryResourceStore('temp', toResourceRecords(files, 'temp')),
+    persistent: new MemoryResourceStore('persistent', toResourceRecords(applicationEntries, 'persistent')),
+    temp: new MemoryResourceStore('temp', toResourceRecords(applicationEntries, 'temp')),
+    readonly: new MemoryResourceStore(
+      'readonly',
+      toResourceRecords([...applicationEntries, ...moduleEntries], 'readonly'),
+      true,
+    ),
   }
   const resourceStore = new CompositeResourceStore(layers)
 
@@ -199,7 +160,7 @@ function createResourceStore(
 
 function toResourceRecords(
   entries: readonly ApplicationResourceEntry[],
-  targetLayer: 'runtime' | 'system' | 'vendor' | 'home' | 'state' | 'temp',
+  targetLayer: 'readonly' | 'persistent' | 'temp',
 ): ResourceRecord[] {
   return entries
     .filter((entry) => getResourceLayer(entry.path) === targetLayer)
@@ -213,24 +174,18 @@ function toResourceRecords(
     })
 }
 
-function getResourceLayer(path: string): 'runtime' | 'system' | 'vendor' | 'home' | 'state' | 'temp' | null {
+function getResourceLayer(path: string): 'readonly' | 'persistent' | 'temp' | null {
   const address = parseResourceUri(path)
   if (!address) return null
-  if (address.host === 'vendor') return 'vendor'
-  if (address.host === 'home') return isVariableResource(path) ? 'runtime' : 'home'
-  if (address.host === 'state') return 'state'
+  if (address.host === 'system' || address.host === 'vendor') return 'readonly'
+  if (address.host === 'home' || address.host === 'state') return 'persistent'
   if (address.host === 'temp') return 'temp'
-  return 'system'
+  return null
 }
 
-function isVariableResource(path: string): boolean {
-  return parseResourceUri(path)?.host === 'home' && path.endsWith('.json')
-}
-
-function isRuntimeFile(path: string): boolean {
-  return (
-    path.startsWith(stateResourcePrefix) || path.startsWith(tempResourcePrefix) || path.startsWith(homeResourcePrefix)
-  )
+function isApplicationFile(path: string): boolean {
+  const host = parseResourceUri(path)?.host
+  return host === 'home' || host === 'state' || host === 'temp'
 }
 
 function isImportableComponent(component: ApplicationResourceEntry): boolean {

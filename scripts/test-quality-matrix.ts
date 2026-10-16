@@ -1,4 +1,4 @@
-import { createHomeResourceUri, parseResourceUri } from '@lite-wiki/core'
+import { createHostedResourceUri, parseResourceUri, resolveResourceReference } from '@lite-wiki/core'
 import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import { createLocalCssModuleSource } from '@lite-wiki/preview/runtime-css-module.ts'
 import {
@@ -76,17 +76,33 @@ function testImportMatrix() {
 }
 
 function testResourceAddressMatrix() {
-  const address = createHomeResourceUri('中文 页面/第一章')
+  const address = createHostedResourceUri('home', '中文 页面/第一章')
   assert.equal(address, 'lw://home/%E4%B8%AD%E6%96%87%20%E9%A1%B5%E9%9D%A2/%E7%AC%AC%E4%B8%80%E7%AB%A0')
   assert.deepEqual(parseResourceUri(address), {
     canonicalUri: address,
     host: 'home',
     path: '中文 页面/第一章',
   })
-  assert.equal(parseResourceUri('lw://home/../secret'), null)
+  assert.deepEqual(parseResourceUri('lw://home/../secret'), {
+    canonicalUri: 'lw://home/secret',
+    host: 'home',
+    path: 'secret',
+  })
+  assert.equal(createHostedResourceUri('home', 'assets/../Button.tsx'), 'lw://home/Button.tsx')
+  assert.equal(parseResourceUri('lw://home/a?version=1'), null)
+  assert.equal(parseResourceUri('lw://home/a#section'), null)
   assert.equal(parseResourceUri('lw://resource/legacy'), null)
   assert.equal(parseResourceUri('lw://unknown/value'), null)
-  assert.equal(createHomeResourceUri('Button.tsx'), 'lw://home/Button.tsx')
+  assert.equal(createHostedResourceUri('home', 'Button.tsx'), 'lw://home/Button.tsx')
+
+  assert.deepEqual(resolveResourceReference('../shared/Button.tsx', ['shared/Button.tsx'], 'forms/Panel.tsx'), {
+    address: {
+      canonicalUri: 'lw://home/shared/Button.tsx',
+      host: 'home',
+      path: 'shared/Button.tsx',
+    },
+    entityPath: 'shared/Button.tsx',
+  })
 }
 
 function testHtmlExportMatrix() {

@@ -1,7 +1,7 @@
 import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
 import { HtmlApplicationResourcesAdapter } from './resource-adapters.ts'
 
-export function saveLiteWikiHtml(options: { entries: readonly ApplicationResourceEntry[]; title?: string }) {
+export function saveApplicationHtml(options: { entries: readonly ApplicationResourceEntry[]; title?: string }) {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const adapter = new HtmlApplicationResourcesAdapter()
   const serializedHtml = adapter.createHtmlDocument(options.entries, title)
