@@ -29,6 +29,19 @@ assert.deepEqual(parseKernelResourceUri(canonicalUri), {
 assert.equal(contract.resolve(canonicalUri)?.layer, 'persistent')
 assert.equal(contract.read(canonicalUri)?.kind, 'text')
 
+const directUri = createHostedResourceUri('home', 'direct-write.txt')
+contract.write(directUri, { kind: 'text', mimeType: 'text/plain', text: 'written by store' })
+assert.equal(contract.read(directUri)?.kind, 'text')
+assert.deepEqual(
+  contract.delete(directUri).map((change) => change.type),
+  ['delete'],
+)
+assert.equal(contract.read(directUri), null)
+assert.throws(
+  () => contract.write('lw://system/readonly.js', { kind: 'text', mimeType: 'text/plain', text: 'nope' }),
+  /只读资源不可写入/,
+)
+
 layers.drafts.write('lw://home/theme.json', {
   kind: 'text',
   mimeType: 'application/json',

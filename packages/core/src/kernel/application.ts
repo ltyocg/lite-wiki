@@ -17,11 +17,17 @@ export const localizationCapability = defineCapability<I18nInstance>('lite-wiki.
 /** 应用资源持久化使用的固定存储名称。 */
 export const applicationResourcesStoreName = 'application-resources'
 
+/** 应用运行时可变状态使用的固定存储名称。 */
+export const applicationStateStoreName = 'application-state'
+
 /** 模块包持久化使用的固定存储名称。 */
 export const modulePackStoreName = 'module-pack'
 
 /** 应用资源存储格式版本；格式变化时应显式递增。 */
 export const applicationResourcesSchemaVersion = 1
+
+/** 应用运行时状态存储格式版本；格式变化时应显式递增。 */
+export const applicationStateSchemaVersion = 1
 
 /** 模块包存储格式版本；格式变化时应显式递增。 */
 export const modulePackSchemaVersion = 1

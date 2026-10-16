@@ -97,7 +97,7 @@ export type DocumentOrganizationServices = {
   getDocumentSlug: typeof import('./document-paths.ts').getDocumentSlug
   parseDocumentReference: typeof import('./document-paths.ts').parseDocumentReference
   readWorkspaceSeeds: typeof import('./local-store.ts').readWorkspaceSeeds
-  replaceWorkspaceResourceEntries: typeof import('./local-store.ts').replaceWorkspaceResourceEntries
+  syncWorkspaceResourceEntries: typeof import('./local-store.ts').syncWorkspaceResourceEntries
   renameComponentReferencesInWorkspace: typeof import('./component-rename.ts').renameComponentReferencesInWorkspace
   resolveDocumentReferencePath: typeof import('./document-links.ts').resolveDocumentReferencePath
 }

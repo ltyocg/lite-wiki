@@ -1,40 +1,85 @@
-import type { ResourceSnapshotPersistence } from '../../kernel/index.ts'
-import { applicationResourcesStoreName } from '../../kernel/index.ts'
+import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
+import type { ResourceSnapshotPersistence, ResourceStore } from '../../kernel/index.ts'
+import { applicationStateStoreName } from '../../kernel/index.ts'
 import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
 import { findHtmlStoreScript, pruneHtmlRuntimeNodes } from '../html.ts'
-import { createTextResourceRecord, type ResourceRecord, type ResourceSnapshot } from '../resources/resource-store.ts'
-import {
-  type ApplicationResourceEntry,
-  readApplicationResourceEntries,
-  serializeApplicationResources,
-} from './local-store.ts'
+import { type ResourceRecord, type ResourceSnapshot } from '../resources/resource-store.ts'
+import { serializeApplicationState } from './local-store.ts'
 
 export type OpfsDraftAdapterOptions = {
   directoryName?: string
   fileName?: string
 }
 
-export class HtmlApplicationResourcesAdapter {
-  load(): ResourceSnapshot {
-    return {
-      entries: readApplicationResourceEntries().map(toResourceRecord),
-      revision: 0,
-    }
+export class HtmlApplicationStatePersistence {
+  private scheduled = false
+  private started = false
+  private controller = new AbortController()
+  private readonly resourceStore: ResourceStore
+
+  constructor(resourceStore: ResourceStore) {
+    this.resourceStore = resourceStore
   }
 
-  createHtmlDocument(entries: readonly ApplicationResourceEntry[], title: string): string {
+  start(): void {
+    if (this.started) return
+    if (this.controller.signal.aborted) this.controller = new AbortController()
+    this.started = true
+    const schedule = () => this.schedule()
+    this.resourceStore.subscribe({ host: 'home' }, schedule, { signal: this.controller.signal })
+    this.resourceStore.subscribe({ host: 'state' }, schedule, { signal: this.controller.signal })
+    this.sync()
+
+    window.addEventListener('pagehide', () => this.flush(), { signal: this.controller.signal })
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'hidden') this.flush()
+      },
+      { signal: this.controller.signal },
+    )
+  }
+
+  stop(): void {
+    this.controller.abort()
+    this.started = false
+  }
+
+  flush(): void {
+    this.scheduled = false
+    this.sync()
+  }
+
+  createHtmlDocument(title: string): string {
+    this.flush()
     const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
     pruneHtmlRuntimeNodes(nextDocumentElement)
 
     const titleElement = nextDocumentElement.querySelector('head > title')
     if (titleElement) titleElement.textContent = title
 
-    const applicationResourcesScript = findHtmlStoreScript(nextDocumentElement, applicationResourcesStoreName)
-    if (!applicationResourcesScript) {
-      throw new Error('未找到 LiteWiki 应用资源包脚本，无法导出当前页面。')
+    const applicationStateScript = findHtmlStoreScript(nextDocumentElement, applicationStateStoreName)
+    if (!applicationStateScript) {
+      throw new Error('未找到 LiteWiki 应用状态脚本，无法导出当前页面。')
     }
-    applicationResourcesScript.textContent = serializeApplicationResources(entries)
     return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
+  }
+
+  private schedule(): void {
+    if (this.scheduled) return
+    this.scheduled = true
+    queueMicrotask(() => {
+      if (!this.scheduled) return
+      this.flush()
+    })
+  }
+
+  private sync(): void {
+    const applicationStateScript = findHtmlStoreScript(document, applicationStateStoreName)
+    if (!applicationStateScript) {
+      throw new Error('未找到 LiteWiki 应用状态脚本，无法同步当前页面。')
+    }
+    applicationStateScript.textContent = serializeApplicationState(readPersistentTextEntries(this.resourceStore))
   }
 }
 
@@ -94,13 +139,23 @@ export function createSnapshotPersistenceAdapter(): ResourceSnapshotPersistence 
   return new OpfsDraftAdapter()
 }
 
-function toResourceRecord(entry: ApplicationResourceEntry): ResourceRecord {
-  const address = parseResourceUri(entry.path)
-  if (!address) throw new Error(`HTML manifest 中包含非法资源地址：${entry.path}`)
-  return createTextResourceRecord(address, entry.text, entry.type, {
-    attributes: entry.attributes,
-    createdAt: entry.createdAt,
-    updatedAt: entry.updatedAt,
+function readPersistentTextEntries(resourceStore: ResourceStore): ApplicationResourceEntry[] {
+  return [...resourceStore.list({ host: 'home' }), ...resourceStore.list({ host: 'state' })].flatMap((metadata) => {
+    const content = resourceStore.read(metadata.address)
+    if (!content) return []
+    if (content.kind !== 'text') {
+      throw new Error(`持久化资源必须是文本：${metadata.address.canonicalUri}`)
+    }
+    return [
+      {
+        attributes: metadata.attributes,
+        createdAt: metadata.createdAt,
+        path: metadata.address.canonicalUri,
+        text: content.text,
+        type: content.mimeType,
+        updatedAt: metadata.updatedAt,
+      },
+    ]
   })
 }
 

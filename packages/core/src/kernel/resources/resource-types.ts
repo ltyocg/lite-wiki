@@ -125,8 +125,10 @@ export interface ResourceResolution {
   layer: string | null
 }
 
-/** Resource Store 的只读查询和订阅契约。 */
+/** Resource Store 的查询、写入和订阅契约。 */
 export interface ResourceStore {
+  /** 删除资源；只读资源或不允许写入的地址会抛出错误。 */
+  delete(address: string | ResourceAddress): ResourceChange[]
   /** 列出满足查询条件的资源元数据。 */
   list(query?: ResourceQuery): ResourceMetadata[]
   /** 读取资源内容；资源不存在时返回 null。 */
@@ -137,6 +139,12 @@ export interface ResourceStore {
   snapshot(): ResourceSnapshot
   /** 获取单个资源的元数据；资源不存在时返回 null。 */
   stat(address: string | ResourceAddress): ResourceMetadata | null
+  /** 写入资源；返回本次操作产生的变化。 */
+  write(
+    address: string | ResourceAddress,
+    content: ResourceContent,
+    metadata?: ResourceRecordMetadata,
+  ): ResourceChange[]
   /** 订阅匹配查询的变化，signal 终止时自动解除订阅。 */
   subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void
 }

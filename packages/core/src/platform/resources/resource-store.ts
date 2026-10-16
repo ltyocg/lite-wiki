@@ -369,6 +369,20 @@ export class CompositeResourceStore implements ResourceStore {
     return this.layers[name]
   }
 
+  delete(address: string | ResourceAddress): ResourceChange[] {
+    const parsedAddress = toAddress(address)
+    return this.layers[getWritableLayerName(parsedAddress)].delete(parsedAddress)
+  }
+
+  write(
+    address: string | ResourceAddress,
+    content: ResourceContent,
+    metadata: ResourceRecordMetadata = {},
+  ): ResourceChange[] {
+    const parsedAddress = toAddress(address)
+    return this.layers[getWritableLayerName(parsedAddress)].write(parsedAddress, content, metadata)
+  }
+
   list(query?: ResourceQuery): ResourceMetadata[] {
     const visible = new Map<string, ResourceMetadata>()
     for (const layer of this.layersInPriorityOrder) {

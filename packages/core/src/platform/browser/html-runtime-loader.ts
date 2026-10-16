@@ -7,7 +7,7 @@ import {
 } from '../../kernel/index.ts'
 import { parseResourceUri } from '../../kernel/resources/resource-address.ts'
 import { readHtmlJsonStore } from '../html.ts'
-import { readApplicationResourceEntries } from '../persistence/local-store.ts'
+import { readApplicationResourceEntries, readApplicationStateEntries } from '../persistence/local-store.ts'
 import {
   CompositeResourceStore,
   createTextResourceRecord,
@@ -32,10 +32,11 @@ export type HtmlRuntimeLoaderResult = {
 
 export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
   const applicationEntries = readApplicationResourceEntries()
+  const applicationStateEntries = readApplicationStateEntries()
   const modulePack = readModulePack()
   const applicationManifest = readApplicationManifest(applicationEntries)
   const applicationModules = applicationEntries.filter((entry) => !isApplicationFile(entry.path))
-  const resourceStore = createResourceStore(applicationEntries, modulePack.modules)
+  const resourceStore = createResourceStore(applicationEntries, applicationStateEntries, modulePack.modules)
   setApplicationResourceStore(resourceStore)
   const componentUrls: Record<string, string> = {}
   const moduleUrls: Record<string, string> = {}
@@ -141,11 +142,15 @@ function installImportMap(imports: Readonly<Record<string, string>>): void {
 
 function createResourceStore(
   applicationEntries: ApplicationResourceEntry[],
+  applicationStateEntries: ApplicationResourceEntry[],
   moduleEntries: ApplicationResourceEntry[],
 ): CompositeResourceStore {
   const layers = {
     drafts: new DraftOverlayResourceStore(),
-    persistent: new MemoryResourceStore('persistent', toResourceRecords(applicationEntries, 'persistent')),
+    persistent: new MemoryResourceStore(
+      'persistent',
+      toResourceRecords([...applicationEntries, ...applicationStateEntries], 'persistent'),
+    ),
     temp: new MemoryResourceStore('temp', toResourceRecords(applicationEntries, 'temp')),
     readonly: new MemoryResourceStore(
       'readonly',

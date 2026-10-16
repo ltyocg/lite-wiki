@@ -32,9 +32,18 @@ export type WorkspaceCommandResult =
   | { action?: undefined; error: string }
   | null
 
+export type CommitEditorOptions = {
+  keepEditing?: boolean
+}
+
 export type WorkspaceUiActions = {
   cancelEditing(state: WorkspaceState): WorkspaceCommandResult
-  commitEditorDraft(state: WorkspaceState, t: TFunction, now?: string): WorkspaceCommandResult
+  commitEditorDraft(
+    state: WorkspaceState,
+    t: TFunction,
+    now?: string,
+    options?: CommitEditorOptions,
+  ): WorkspaceCommandResult
   createComponentDraft(state: WorkspaceState, directory: string | undefined, t: TFunction): WorkspaceCommandResult
   createDocumentDraft(
     state: WorkspaceState,
@@ -54,7 +63,7 @@ export function createWorkspaceUiActions(options: {
   const domain: WorkspaceDomainServices = { ...options.wikiDomain, ...options.documentOrganization }
   return {
     cancelEditing,
-    commitEditorDraft: (state, t, now) => commitEditorDraft(state, t, domain, now),
+    commitEditorDraft: (state, t, now, commitOptions) => commitEditorDraft(state, t, domain, now, commitOptions),
     createComponentDraft,
     createDocumentDraft: (state, options, t) => createDocumentDraft(state, options, t, domain),
     deleteActiveEntity: (state) => deleteActiveEntity(state, domain),
@@ -155,6 +164,7 @@ export function commitEditorDraft(
   t: TFunction,
   domain: WorkspaceDomainServices,
   now = new Date().toISOString(),
+  options: CommitEditorOptions = {},
 ): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   const activeEntity = getActiveEntity(state)
@@ -227,6 +237,7 @@ export function commitEditorDraft(
             }),
             nextActivePath,
           ),
+          isEditing: options.keepEditing === true,
           type: 'entity/commit',
           userComponents: documentMutation.userComponents,
           userStyles: state.domain.userStyles,
@@ -257,6 +268,7 @@ export function commitEditorDraft(
         documents: state.domain.documents,
         editorState: buildEditorState(nextStyle),
         openTabs: prependUniquePath(state.session.openTabs, nextStyle.path),
+        isEditing: options.keepEditing === true,
         type: 'entity/commit',
         userComponents: state.domain.userComponents,
         userStyles:
@@ -309,6 +321,7 @@ export function commitEditorDraft(
         documents: state.domain.documents,
         editorState: buildEditorState(nextComponent),
         openTabs: nextOpenTabs,
+        isEditing: options.keepEditing === true,
         type: 'entity/commit',
         userComponents: [nextComponent, ...state.domain.userComponents],
         userStyles: state.domain.userStyles,
@@ -333,6 +346,7 @@ export function commitEditorDraft(
         documents: renamedWorkspace.documents,
         editorState: buildEditorState(nextComponent),
         openTabs: nextOpenTabs,
+        isEditing: options.keepEditing === true,
         type: 'entity/commit',
         userComponents: renamedWorkspace.userComponents,
         userStyles: state.domain.userStyles,

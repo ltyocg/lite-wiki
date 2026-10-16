@@ -1,12 +1,18 @@
 import { createPluginResourcePath } from '@lite-wiki/core'
 import previewPlugin from '@lite-wiki/preview'
-import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './types.ts'
+import type {
+  LiteWikiApplicationResources,
+  LiteWikiApplicationState,
+  LiteWikiModulePack,
+  LiteWikiResourceEntry,
+} from './types.ts'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
   bootstrapBytes: number
   builtInResourceBytes: number
   applicationResourcesBytes: number
+  applicationStateBytes: number
   contentSeedBytes: number
   modulePackBytes: number
   duplicateResourceCount: number
@@ -29,10 +35,12 @@ export type LiteWikiBuildReport = {
 export function createLiteWikiBuildReport(options: {
   bootScript: string
   applicationResources: LiteWikiApplicationResources
+  applicationState: LiteWikiApplicationState
   modulePack: LiteWikiModulePack
   html: string
 }): LiteWikiBuildReport {
-  const allModules = [...options.applicationResources.entries, ...options.modulePack.modules]
+  const allApplicationEntries = [...options.applicationResources.entries, ...options.applicationState.entries]
+  const allModules = [...allApplicationEntries, ...options.modulePack.modules]
   const contentSeedEntries = allModules.filter(isContentSeed)
   const largestModule = allModules.reduce(
     (largest, entry) => {
@@ -52,6 +60,7 @@ export function createLiteWikiBuildReport(options: {
     bootstrapBytes: byteLength(options.bootScript),
     builtInResourceBytes: sumBytes(allModules.filter(isBuiltInResource)),
     applicationResourcesBytes: byteLength(serializeJson(options.applicationResources)),
+    applicationStateBytes: byteLength(serializeJson(options.applicationState)),
     contentSeedBytes: sumBytes(contentSeedEntries),
     modulePackBytes: byteLength(serializeJson(options.modulePack)),
     duplicateResourceCount: allModules.length - new Set(allModules.map((entry) => entry.path)).size,
@@ -60,15 +69,11 @@ export function createLiteWikiBuildReport(options: {
     previewCompilerVendorBytes,
     previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
     previewWorkerBytes,
-    totalResourceCount: options.applicationResources.entries.length,
-    userComponentCount: options.applicationResources.entries.filter(
-      (entry) => entry.attributes?.resourceType === 'component',
-    ).length,
-    userDocumentCount: countDocumentSeeds(options.applicationResources.entries),
-    userStyleCount: options.applicationResources.entries.filter((entry) => entry.attributes?.resourceType === 'style')
-      .length,
-    variableCount: options.applicationResources.entries.filter((entry) => entry.attributes?.resourceType === 'variable')
-      .length,
+    totalResourceCount: allApplicationEntries.length,
+    userComponentCount: allApplicationEntries.filter((entry) => entry.attributes?.resourceType === 'component').length,
+    userDocumentCount: countDocumentSeeds(allApplicationEntries),
+    userStyleCount: allApplicationEntries.filter((entry) => entry.attributes?.resourceType === 'style').length,
+    variableCount: allApplicationEntries.filter((entry) => entry.attributes?.resourceType === 'variable').length,
     vendorBytes: sumBytes(allModules.filter((entry) => entry.path.startsWith('lw://vendor/'))),
   }
 }

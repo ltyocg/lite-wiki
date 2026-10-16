@@ -1,10 +1,6 @@
-import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
-import { HtmlApplicationResourcesAdapter } from './resource-adapters.ts'
-
-export function saveApplicationHtml(options: { entries: readonly ApplicationResourceEntry[]; title?: string }) {
+export function saveApplicationHtml(options: { createDocument: (title: string) => string; title?: string }) {
   const title = options.title?.trim() || document.title || 'lite-wiki'
-  const adapter = new HtmlApplicationResourcesAdapter()
-  const serializedHtml = adapter.createHtmlDocument(options.entries, title)
+  const serializedHtml = options.createDocument(title)
   const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))
   const anchor = document.createElement('a')
 

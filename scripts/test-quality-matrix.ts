@@ -15,7 +15,12 @@ import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
 import { buildResourceComponents } from './lib/resources.ts'
-import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './lib/types.ts'
+import type {
+  LiteWikiApplicationResources,
+  LiteWikiApplicationState,
+  LiteWikiModulePack,
+  LiteWikiResourceEntry,
+} from './lib/types.ts'
 
 testImportMatrix()
 testResourceAddressMatrix()
@@ -124,16 +129,28 @@ function testHtmlExportMatrix() {
     schemaVersion: 1,
   }
   const applicationResources: LiteWikiApplicationResources = {
+    entries: [],
+    schemaVersion: 1,
+  }
+  const applicationState: LiteWikiApplicationState = {
     entries,
     schemaVersion: 1,
   }
-  const html = buildHtml(applicationResources, modulePack, 'console.log("boot")', '标题 <测试> & "引号"')
+  const html = buildHtml(
+    applicationResources,
+    applicationState,
+    modulePack,
+    'console.log("boot")',
+    '标题 <测试> & "引号"',
+  )
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
   assert.match(html, /\\u003Cscript>const value/)
 
   const resourcesStore = html.match(/data-lite-wiki-store="application-resources"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  const stateStore = html.match(/data-lite-wiki-store="application-state"[^>]*>([\s\S]*?)<\/script>/)?.[1]
   const modulePackStore = html.match(/data-lite-wiki-store="module-pack"[^>]*>([\s\S]*?)<\/script>/)?.[1]
   assert.deepEqual(JSON.parse(resourcesStore ?? ''), applicationResources)
+  assert.deepEqual(JSON.parse(stateStore ?? ''), applicationState)
   assert.deepEqual(JSON.parse(modulePackStore ?? ''), modulePack)
 }
 
@@ -375,7 +392,14 @@ function testPerformanceBudgetMatrix() {
   }
   const report = createLiteWikiBuildReport({
     bootScript: 'x'.repeat(10),
-    applicationResources: { entries, schemaVersion: 1 },
+    applicationResources: {
+      entries: entries.filter((entry) => entry.path.startsWith('lw://system/')),
+      schemaVersion: 1,
+    },
+    applicationState: {
+      entries: entries.filter((entry) => !entry.path.startsWith('lw://system/')),
+      schemaVersion: 1,
+    },
     modulePack,
     html: '<!doctype html>',
   })

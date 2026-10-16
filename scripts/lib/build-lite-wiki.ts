@@ -1,6 +1,7 @@
 import {
   type ApplicationPluginDefinition,
   applicationResourcesSchemaVersion,
+  applicationStateSchemaVersion,
   modulePackSchemaVersion,
   systemMainPath,
 } from '@lite-wiki/core'
@@ -25,7 +26,12 @@ import { resolveBuildPluginDefinitions } from './plugin-build-definition.ts'
 import { createReactCompilerPlugin } from './react-compiler-plugin.ts'
 import { buildResourceComponents } from './resources.ts'
 import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
-import type { LiteWikiApplicationResources, LiteWikiModulePack, LiteWikiResourceEntry } from './types.ts'
+import type {
+  LiteWikiApplicationResources,
+  LiteWikiApplicationState,
+  LiteWikiModulePack,
+  LiteWikiResourceEntry,
+} from './types.ts'
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
@@ -230,22 +236,30 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ),
       includesWikiDomain ? loadApplicationContent(rootDir) : Promise.resolve([]),
     ])
-    const applicationResourceEntries = mergeResourcesByPath([
+    const allApplicationResourceEntries = mergeResourcesByPath([
       ...toResourceEntries(moduleArtifacts),
       ...toResourceEntries(previewWorkerArtifacts),
       ...toResourceEntries(previewCompilerVendorArtifacts),
       ...resourceComponents,
       ...localComponents,
     ]).toSorted((a, b) => a.path.localeCompare(b.path))
-    const applicationManifest = createApplicationManifest(applicationResourceEntries, pluginDefinitions)
-    applicationResourceEntries.push({
+    const applicationManifest = createApplicationManifest(allApplicationResourceEntries, pluginDefinitions)
+    allApplicationResourceEntries.push({
       path: applicationManifestPath,
       text: JSON.stringify(applicationManifest),
       type: 'application/json',
     })
+    const applicationStateEntries = allApplicationResourceEntries.filter(isPersistentApplicationEntry)
+    const applicationResourceEntries = allApplicationResourceEntries.filter(
+      (entry) => !isPersistentApplicationEntry(entry),
+    )
     const applicationResources: LiteWikiApplicationResources = {
       entries: applicationResourceEntries,
       schemaVersion: applicationResourcesSchemaVersion,
+    }
+    const applicationState: LiteWikiApplicationState = {
+      entries: applicationStateEntries,
+      schemaVersion: applicationStateSchemaVersion,
     }
     const modulePack: LiteWikiModulePack = {
       modules: toResourceEntries(dependencyArtifacts),
@@ -256,14 +270,22 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     }
     assertNoDuplicateVirtualPaths([
       ...applicationResources.entries.map((entry) => entry.path),
+      ...applicationState.entries.map((entry) => entry.path),
       ...modulePack.modules.map((module) => module.path),
     ])
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(applicationResources, modulePack, bootScript, await readHtmlTitle(siteConfigFile))
+    const html = buildHtml(
+      applicationResources,
+      applicationState,
+      modulePack,
+      bootScript,
+      await readHtmlTitle(siteConfigFile),
+    )
     const report = createLiteWikiBuildReport({
       bootScript,
       applicationResources,
+      applicationState,
       modulePack,
       html,
     })
@@ -292,11 +314,15 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       performanceBudgetViolations,
       report,
       reportFile,
-      resourceCount: applicationResources.entries.length,
+      resourceCount: applicationResources.entries.length + applicationState.entries.length,
       outputFile,
     }
   }
   return runBuild()
+}
+
+function isPersistentApplicationEntry(entry: LiteWikiResourceEntry): boolean {
+  return entry.path.startsWith('lw://home/') || entry.path.startsWith('lw://state/')
 }
 
 function normalizeOutputFileName(value: string | undefined): string {

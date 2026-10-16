@@ -2,6 +2,7 @@
 import {
   type ApplicationResourceEntry,
   applicationResourcesSchemaVersion,
+  applicationStateSchemaVersion,
   modulePackSchemaVersion,
 } from '@lite-wiki/core'
 
@@ -15,6 +16,11 @@ export type LiteWikiImportMap = {
 export type LiteWikiApplicationResources = {
   entries: LiteWikiResourceEntry[]
   schemaVersion: typeof applicationResourcesSchemaVersion
+}
+
+export type LiteWikiApplicationState = {
+  entries: LiteWikiResourceEntry[]
+  schemaVersion: typeof applicationStateSchemaVersion
 }
 
 export type LiteWikiModulePack = {

@@ -17,6 +17,7 @@ export type WorkspaceAction =
       activeEntityPath: LiteWikiEntityPath
       documents: LiteWikiDocument[]
       editorState: EditorState
+      isEditing?: boolean
       openTabs: LiteWikiEntityPath[]
       userComponents: LiteWikiUserComponentEntity[]
       userStyles: LiteWikiUserStyleEntity[]
@@ -122,7 +123,7 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           },
           navigatorState: {
             ...state.session.navigatorState,
-            isEditing: false,
+            isEditing: action.isEditing ?? false,
           },
           openTabs: action.openTabs,
         },

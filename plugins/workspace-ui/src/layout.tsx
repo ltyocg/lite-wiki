@@ -19,7 +19,6 @@ import {
   documentOrganizationServicesContributionType,
 } from '@lite-wiki/document-organization'
 import { type LiteWikiDocumentPath, parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
-import { replaceWorkspaceResourceEntries } from '@lite-wiki/document-organization/local-store.ts'
 import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
 import type {
   EditorState,
@@ -90,7 +89,7 @@ import type {
   WorkspaceTab,
 } from './layout.types.ts'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
-import { workspaceReducer } from './workspace-reducer.ts'
+import { type WorkspaceAction, workspaceReducer } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
 import { createWorkspaceState } from './workspace-state.ts'
 
@@ -268,6 +267,12 @@ function RootLayout({
     [documents, userComponents, userStyles, varFiles],
   )
   const hasPageChanges = isDirty || currentPageSignature !== savedPageSignature
+
+  useEffect(() => {
+    if (isDirty || currentPageSignature === savedPageSignature) return
+    dispatch({ signature: currentPageSignature, type: 'persistence/saved' })
+  }, [currentPageSignature, isDirty, savedPageSignature])
+
   const previewWorkspace = useMemo(
     () => buildPreviewWorkspace(documents, userComponents, userStyles, editorState, t),
     [documents, editorState, t, userComponents, userStyles],
@@ -484,6 +489,51 @@ function RootLayout({
     draftSaveQueue.current = draftSaveQueue.current.then(() => draftPersistence.save(snapshot)).catch(() => undefined)
   }, [draftOverlay, draftPersistence, editorState, isDirty, t])
 
+  const syncWorkspaceState = (
+    nextDocuments: typeof documents,
+    nextUserComponents: typeof userComponents,
+    nextUserStyles: typeof userStyles,
+  ): string => {
+    const nextVarFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
+      (file) => file.attributes?.resourceType === 'variable',
+    )
+    domain.syncWorkspaceResourceEntries(resourceStore, {
+      documents: nextDocuments,
+      userComponents: nextUserComponents,
+      userStyles: nextUserStyles,
+      varFiles: nextVarFiles,
+    })
+    return createPageSnapshotSignature({
+      documents: nextDocuments,
+      userComponents: nextUserComponents,
+      userStyles: nextUserStyles,
+      varFiles: nextVarFiles,
+    })
+  }
+
+  const commitWorkspaceAction = (action: WorkspaceAction): void => {
+    if (action.type === 'entity/commit') {
+      const signature = syncWorkspaceState(action.documents, action.userComponents, action.userStyles)
+      dispatch(action)
+      dispatch({ signature, type: 'persistence/saved' })
+      return
+    }
+
+    dispatch(action)
+  }
+
+  const autoSaveEditor = useEffectEvent(() => {
+    const result = workspaceUi.commitEditorDraft(workspace, t, undefined, { keepEditing: true })
+    if (result?.action) commitWorkspaceAction(result.action)
+  })
+
+  useEffect(() => {
+    if (!isDirty) return
+
+    const timer = window.setTimeout(autoSaveEditor, 250)
+    return () => window.clearTimeout(timer)
+  }, [editorState, isDirty, workspace])
+
   useEffect(() => {
     if (activeEntityPath === editorState.path && editorState.mode === 'new') {
       return
@@ -620,14 +670,11 @@ function RootLayout({
       window.alert(result.error)
       return
     }
-    if (result?.action) dispatch(result.action)
+    if (result?.action) commitWorkspaceAction(result.action)
   }
 
   const saveWorkspace = () => {
-    let nextDocuments = documents
-    let nextUserComponents = userComponents
-    let nextUserStyles = userStyles
-
+    let signature = createPageSnapshotSignature({ documents, userComponents, userStyles, varFiles })
     if (isDirty) {
       const result = workspaceUi.commitEditorDraft(workspace, t)
       if (result?.error) {
@@ -636,31 +683,13 @@ function RootLayout({
       }
       if (!result?.action || result.action.type !== 'entity/commit') return
 
+      signature = syncWorkspaceState(result.action.documents, result.action.userComponents, result.action.userStyles)
       dispatch(result.action)
-      nextDocuments = result.action.documents
-      nextUserComponents = result.action.userComponents
-      nextUserStyles = result.action.userStyles
     }
 
-    const nextVarFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
-      (file) => file.attributes?.resourceType === 'variable',
-    )
-    applicationResourceExporter.saveHtml({
-      ...replaceWorkspaceResourceEntries(resourceStore, {
-        documents: nextDocuments,
-        userComponents: nextUserComponents,
-        userStyles: nextUserStyles,
-        varFiles: nextVarFiles,
-      }),
-      title: document.title,
-    })
+    applicationResourceExporter.saveHtml({ title: document.title })
     dispatch({
-      signature: createPageSnapshotSignature({
-        documents: nextDocuments,
-        userComponents: nextUserComponents,
-        userStyles: nextUserStyles,
-        varFiles: nextVarFiles,
-      }),
+      signature,
       type: 'persistence/saved',
     })
   }
@@ -684,7 +713,19 @@ function RootLayout({
       window.alert(result.error)
       return
     }
-    if (result?.action) dispatch(result.action)
+    if (result?.action && result.action.type === 'entity/delete') {
+      syncWorkspaceState(result.action.documents, result.action.userComponents, result.action.userStyles)
+      dispatch(result.action)
+      dispatch({
+        signature: createPageSnapshotSignature({
+          documents: result.action.documents,
+          userComponents: result.action.userComponents,
+          userStyles: result.action.userStyles,
+          varFiles,
+        }),
+        type: 'persistence/saved',
+      })
+    }
   }
 
   const activeDocumentPath =

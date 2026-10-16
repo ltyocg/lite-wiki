@@ -1,4 +1,3 @@
-import type { ApplicationResourceEntry } from '../kernel/application-types.ts'
 import { defineCapability } from '../kernel/plugin-types.ts'
 import type { ResourceOverlayStore, ResourceSnapshotPersistence } from '../kernel/resources/resource-types.ts'
 
@@ -12,14 +11,10 @@ export interface ResourceSnapshotPersistenceFactory {
   create(): ResourceSnapshotPersistence
 }
 
-/** 导出应用资源时需要写入的内容和文档标题。 */
+/** 导出当前应用 HTML 时使用的文档标题。 */
 export interface ApplicationHtmlExportOptions {
-  /** 需要写入 application-resources 的资源。 */
-  entries: readonly ApplicationResourceEntry[]
-  /** 需要从原始 application-resources 中移除并由 entries 替换的路径。 */
-  replacePaths: readonly string[]
   /** 生成 HTML 文档的标题。 */
-  title: string
+  title?: string
 }
 
 /** 将应用资源导出为可恢复 HTML 的服务。 */

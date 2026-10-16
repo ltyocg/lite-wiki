@@ -59,7 +59,7 @@ export function readWorkspaceSeeds(resourceStore: ResourceStore): OrganizationWo
   }
 }
 
-export function replaceWorkspaceResourceEntries(
+export function syncWorkspaceResourceEntries(
   resourceStore: ResourceStore,
   options: {
     documents: readonly OrganizedDocument[]
@@ -67,14 +67,41 @@ export function replaceWorkspaceResourceEntries(
     userStyles: readonly LiteWikiUserStyleEntity[]
     varFiles: readonly StoredVarFile[]
   },
-): { entries: ApplicationResourceEntry[]; replacePaths: string[] } {
-  const replacePaths = resourceStore
+): void {
+  const nextEntries = createManagedApplicationResourceEntries(options)
+  const nextPaths = new Set(nextEntries.map((entry) => entry.path))
+  const currentEntries = resourceStore
     .list()
     .map((metadata) => metadata.address.canonicalUri)
     .filter(isManagedApplicationResourceEntry)
-  return {
-    entries: createManagedApplicationResourceEntries(options),
-    replacePaths,
+
+  for (const path of currentEntries) {
+    if (!nextPaths.has(path)) resourceStore.delete(path)
+  }
+
+  for (const entry of nextEntries) {
+    const currentContent = resourceStore.read(entry.path)
+    const currentMetadata = resourceStore.stat(entry.path)
+    if (
+      currentContent?.kind === 'text' &&
+      currentContent.text === entry.text &&
+      currentContent.mimeType === entry.type &&
+      currentMetadata?.createdAt === entry.createdAt &&
+      currentMetadata?.updatedAt === entry.updatedAt &&
+      JSON.stringify(currentMetadata?.attributes ?? {}) === JSON.stringify(entry.attributes ?? {})
+    ) {
+      continue
+    }
+
+    resourceStore.write(
+      entry.path,
+      { kind: 'text', mimeType: entry.type, text: entry.text },
+      {
+        attributes: entry.attributes,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+      },
+    )
   }
 }
 

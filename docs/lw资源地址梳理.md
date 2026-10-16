@@ -207,13 +207,23 @@ type ApplicationResourceEntry = {
 }
 ```
 
+静态资源和可变资源分开保存：
+
+```text
+application-resources
+    system/vendor 静态资源、插件入口、locale 和 Manifest
+
+application-state
+    lw://home/ 和 lw://state/ 下的用户内容与应用状态
+```
+
 文档的树结构仍然保存在：
 
 ```text
 lw://state/workspace/documents.json
 ```
 
-文档正文、用户组件、CSS Module 和运行时变量都作为 `lw://home/` 条目参与 HTML 保存和恢复，文档树索引保存在 `lw://state/workspace/documents.json`。
+文档正文、用户组件、CSS Module 和运行时变量都作为 `lw://home/` 条目参与 HTML 保存和恢复；应用运行时会在资源变化后将这些条目同步回当前页面的 `application-state` 节点。
 
 ## 9. 设计结论
 

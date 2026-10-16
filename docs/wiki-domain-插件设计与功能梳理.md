@@ -846,7 +846,7 @@ Workspace UI 的创建命令把两个插件的服务合并为一个领域对象�
 - `createDocumentSlug`；
 - `createDocumentPath`；
 - `commitDocumentWorkspaceMutation`；
-- `replaceWorkspaceResourceEntries`。
+- `syncWorkspaceResourceEntries`。
 
 这证明文档创建流程是“Wiki Domain 提供内容语义 + Document Organization 提供组织语义 + Workspace UI 负责编排”。
 

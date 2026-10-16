@@ -52,6 +52,8 @@ export {
   applicationManifestPath,
   applicationResourcesSchemaVersion,
   applicationResourcesStoreName,
+  applicationStateSchemaVersion,
+  applicationStateStoreName,
   localizationCapability,
   modulePackSchemaVersion,
   modulePackStoreName,

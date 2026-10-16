@@ -106,5 +106,3 @@ export interface ApplicationShellContribution {
   /** 将 Shell 挂载到应用容器。 */
   mount(context: ApplicationShellContext): void | Promise<void>
 }
-
-/** 保存工作区 HTML 时需要写入的内容和文档标题。 */
