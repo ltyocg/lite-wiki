@@ -90,6 +90,7 @@ type VirtualDependencyRequest = {
   needsAllExports: boolean
   needsDefaultExport: boolean
   resolvedPath: string
+  specifier: string
 }
 
 export async function collectDependencyBuildPlan(
@@ -116,9 +117,20 @@ export async function collectDependencyBuildPlan(
     }
   }
 
-  const resolvedSpecifiers = [...usagesBySpecifier.keys()]
-    .filter((specifier) => !isLiteWikiPackageSpecifier(specifier, rootDir))
-    .sort((a, b) => a.localeCompare(b))
+  const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
+  const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
+  const resolvedSpecifierSet = new Set(
+    [...usagesBySpecifier.keys()].filter((specifier) => !isLiteWikiPackageSpecifier(specifier, rootDir)),
+  )
+  if ([...resolvedSpecifierSet].some((specifier) => specifier === 'react-dom' || specifier === 'react-dom/client')) {
+    try {
+      await resolveDependency(resolveFromRoot, 'scheduler', importResolveParent)
+      resolvedSpecifierSet.add('scheduler')
+    } catch {
+      // React DOM 依赖的 scheduler 无法解析时，保留原始依赖错误路径。
+    }
+  }
+  const resolvedSpecifiers = [...resolvedSpecifierSet].sort((a, b) => a.localeCompare(b))
   if (resolvedSpecifiers.length === 0) {
     return {
       entries: [],
@@ -127,8 +139,6 @@ export async function collectDependencyBuildPlan(
     }
   }
 
-  const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
-  const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
   const entries: ModuleEntry[] = []
   const imports: LiteWikiImportAliases = {}
   const bundlesByKey = new Map<string, string>()
@@ -147,6 +157,7 @@ export async function collectDependencyBuildPlan(
       entries.push({
         absolutePath: createVirtualDependencyId({
           resolvedPath,
+          specifier,
           exportMode,
           hasSideEffectImport: usage.hasSideEffectImport,
           namedExports: [...usage.namedExports].sort((left, right) => left.localeCompare(right)),

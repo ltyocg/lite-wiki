@@ -14,7 +14,7 @@ import { createPluginSourcePathMapper, normalizePath, toDependencyPath } from '.
 import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
 import { buildResourceComponents } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
-import type { LiteWikiResourceEntry, ModuleEntry } from './build/types.ts'
+import type { BuildResourceEntry, ModuleEntry } from './build/types.ts'
 import {
   inspectPluginPackage,
   type LoadedPluginPackage,
@@ -87,7 +87,6 @@ export async function buildPluginPackage(options: {
   })
   const sourcePathMapper = createPluginSourcePathMapper([buildDefinition])
   const moduleArtifacts = await buildCodeArtifacts({
-    chunkDirectory: '_chunks',
     distDir: outputDirectory,
     entries: moduleEntries,
     external: dependencyBuildPlan.specifiers,
@@ -102,12 +101,16 @@ export async function buildPluginPackage(options: {
     dependencyBuildPlan.entries.length === 0
       ? []
       : await buildCodeArtifacts({
-          chunkDirectory: 'vendor-chunks',
           distDir: outputDirectory,
           entries: dependencyBuildPlan.entries,
           external: [],
           pathMapper: toDependencyPath,
-          plugins: [createLiteWikiBuildPlugin(sourceRootDirectory, toDependencyPath)],
+          plugins: [
+            createLiteWikiBuildPlugin(sourceRootDirectory, toDependencyPath, {
+              dependencyResourceIds: dependencyBuildPlan.imports,
+              externalizeInternalModules: false,
+            }),
+          ],
           rootDir: projectRoot,
         })
   const resourceFiles = await collectSourceFiles(pluginPackage.sourceRoot, new Set(resourceTypes.keys()))
@@ -116,11 +119,7 @@ export async function buildPluginPackage(options: {
     pathMapper: sourcePathMapper,
   })
   const artifacts = [...moduleArtifacts, ...dependencyArtifacts, ...resourceEntries]
-  const manifest = createPluginBuildManifest(
-    pluginPackage.plugin,
-    buildDefinition.dependencies,
-    artifacts,
-  )
+  const manifest = createPluginBuildManifest(pluginPackage.plugin, buildDefinition.dependencies, artifacts)
   await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
 
   return {
@@ -154,7 +153,7 @@ async function collectPluginModuleEntries(
 function createPluginBuildManifest(
   plugin: ApplicationPluginDefinition,
   dependencies: Readonly<Record<string, string>>,
-  artifacts: readonly (BuiltCodeArtifact | LiteWikiResourceEntry)[],
+  artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
 ): LiteWikiPluginBuildManifest {
   return {
     assets: (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
@@ -170,7 +169,7 @@ function createPluginBuildManifest(
 
 async function writePluginArtifacts(
   outputDirectory: string,
-  artifacts: readonly (BuiltCodeArtifact | LiteWikiResourceEntry)[],
+  artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
   manifest: LiteWikiPluginBuildManifest,
   pluginId: string,
 ): Promise<void> {
@@ -189,6 +188,7 @@ function toOutputPath(resourcePath: string, pluginId: string): string {
   if (resourcePath.startsWith(pluginPrefix))
     return `system/plugins/${pluginId}/${resourcePath.slice(pluginPrefix.length)}`
   if (resourcePath.startsWith('$:/core/')) return `core/${resourcePath.slice('$:/core/'.length)}`
-  if (resourcePath.startsWith('$:/dependencies/')) return `dependencies/${resourcePath.slice('$:/dependencies/'.length)}`
+  if (resourcePath.startsWith('$:/dependencies/'))
+    return `dependencies/${resourcePath.slice('$:/dependencies/'.length)}`
   throw new Error(`插件构建产物使用了不支持的资源地址：${resourcePath}`)
 }

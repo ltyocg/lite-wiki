@@ -8,6 +8,7 @@
     "./build": "./src/build/index.ts"
   },
   "dependencies": {
+    "@lite-wiki/runtime-bridge": "workspace:*",
     "i18next": "^26.4.3"
   }
 }

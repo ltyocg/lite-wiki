@@ -5,26 +5,12 @@ import {
   resourceStoreCapability,
 } from '@lite-wiki/core'
 import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
+import type { OrganizedDocument } from '@lite-wiki/document-organization/types.ts'
+import { createInitialWorkspace } from '@lite-wiki/document-organization/wiki-storage.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
 import type { i18n as I18nInstance } from 'i18next'
 
 type Localization = Pick<I18nInstance, 'on' | 't'>
-
-type WorkspaceDocumentSeed = {
-  contentType?: string
-  createdAt?: string
-  id?: string
-  parentId?: string | null
-  slug?: string
-  source?: string
-  system?: boolean
-  title?: string
-  updatedAt?: string
-}
-
-type WorkspaceSeeds = {
-  documents?: readonly WorkspaceDocumentSeed[]
-}
 
 type Tiddler = {
   contentType: string
@@ -68,7 +54,8 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   }
 
   const resourceStore = host.get(resourceStoreCapability)
-  const seeds = readWorkspaceResources(resourceStore)
+  const resources = readWorkspaceResources(resourceStore)
+  const documents = createInitialWorkspace(resources).documents
   const localization = host.get(localizationCapability)
   const state: ShellState = {
     filter: '',
@@ -115,7 +102,7 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   }
 
   const renderContent = () => {
-    const tiddlers = readTiddlers(resourceStore, seeds)
+    const tiddlers = readTiddlers(resourceStore, documents)
     const visibleTiddlers = filterTiddlers(tiddlers, state.filter)
     const tiddlersByPath = new Map(tiddlers.map((tiddler) => [tiddler.path, tiddler]))
     state.openPaths = state.openPaths.filter((path) => tiddlersByPath.has(path))
@@ -489,52 +476,22 @@ function appendInlineMarkdown(
   appendText(container, source.slice(lastIndex))
 }
 
-function readTiddlers(resourceStore: ResourceStore, seeds: WorkspaceSeeds): Tiddler[] {
-  const records = [...(seeds.documents ?? [])]
-  const paths = buildCanonicalPaths(records)
-  return records
-    .map((record) => {
-      const path = paths.get(record.id ?? '')
-      if (!path) return null
-      const resource = resourceStore.read(record.id ?? '')
-      const text = resource?.content.kind === 'text' ? resource.content.text : (record.source ?? '')
+function readTiddlers(resourceStore: ResourceStore, documents: readonly OrganizedDocument[]): Tiddler[] {
+  return documents
+    .map((document) => {
+      const resource = resourceStore.read(document.id)
+      const text = resource?.content.kind === 'text' ? resource.content.text : document.source
       return {
-        contentType: record.contentType === 'text/markdown' ? 'text/markdown' : 'text/mdx',
-        path,
+        contentType: document.contentType,
+        path: document.canonicalPath,
         source: text,
-        system: record.system === true,
-        tags: record.system === true ? ['system'] : [],
-        title: record.title?.trim() || path.split('/').at(-1) || path,
-        updatedAt: record.updatedAt ?? '',
+        system: document.system === true,
+        tags: document.system === true ? ['system'] : [],
+        title: document.title || document.canonicalPath.split('/').at(-1) || document.canonicalPath,
+        updatedAt: document.updatedAt,
       } satisfies Tiddler
     })
-    .filter((tiddler): tiddler is Tiddler => Boolean(tiddler))
     .sort(compareTiddlers)
-}
-
-function buildCanonicalPaths(records: readonly WorkspaceDocumentSeed[]): Map<string, string> {
-  const byId = new Map(records.flatMap((record) => (record.id ? [[record.id, record] as const] : [])))
-  const paths = new Map<string, string>()
-  const visiting = new Set<string>()
-
-  const resolve = (id: string): string | null => {
-    const cached = paths.get(id)
-    if (cached) return cached
-    if (visiting.has(id)) return null
-    const record = byId.get(id)
-    if (!record) return null
-    visiting.add(id)
-    const slug = normalizePathSegment(record.slug || record.title || id)
-    const parentPath = record.parentId ? resolve(record.parentId) : null
-    visiting.delete(id)
-    if (!slug || (record.parentId && !parentPath)) return null
-    const path = parentPath ? `${parentPath}/${slug}` : slug
-    paths.set(id, path)
-    return path
-  }
-
-  for (const record of records) if (record.id) resolve(record.id)
-  return paths
 }
 
 function resolveDocumentPath(
@@ -633,10 +590,6 @@ function dispatchOpenDocument(host: ApplicationShellContext['host'], path: strin
       detail: { path },
     }),
   )
-}
-
-function normalizePathSegment(value: string): string {
-  return value.trim().replaceAll('/', '／').replaceAll('\\', '／')
 }
 
 function compareTiddlers(left: Tiddler, right: Tiddler): number {

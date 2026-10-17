@@ -1,36 +1,24 @@
-import type { ResourceStore } from '@lite-wiki/core'
-import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
+import type { ResourceRecord, ResourceStore } from '@lite-wiki/core'
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
-import type {
-  LiteWikiUserComponentEntity,
-  LiteWikiUserComponentSeed,
-  LiteWikiUserStyleEntity,
-  LiteWikiUserStyleSeed,
-} from '@lite-wiki/wiki-domain/types.ts'
-import {
-  createComponentPath,
-  createLocalComponentFilePath,
-  createLocalStylePath,
-  parseLocalComponentFilePath,
-  parseLocalStyleFilePath,
-} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
+import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import type {
-  OrganizationWorkspaceSeeds,
-  OrganizedDocument,
-  OrganizedDocumentSeed,
-  StoredVariableResource,
-} from './types.ts'
+import type { OrganizedDocument, StoredVariableResource } from './types.ts'
 
-const defaultSeedTimestamp = '2026-05-19T00:00:00.000Z'
+const managedResourceTypes = new Set(['document', 'component', 'style', 'variable'])
 
-export function readWorkspaceResources(resourceStore: ResourceStore): OrganizationWorkspaceSeeds {
-  const files = listTextResourceEntries(resourceStore)
-  return {
-    components: readComponentSeeds(files),
-    documents: readDocumentSeeds(files),
-    styles: readStyleSeeds(files),
-  }
+export function readWorkspaceResources(resourceStore: ResourceStore): ResourceRecord[] {
+  return resourceStore
+    .list()
+    .filter(
+      (metadata) =>
+        typeof metadata.fields.resourceType === 'string' && managedResourceTypes.has(metadata.fields.resourceType),
+    )
+    .flatMap((metadata) => {
+      const record = resourceStore.read(metadata.id)
+      return record?.content.kind === 'text' ? [record] : []
+    })
+    .sort((left, right) => left.id.localeCompare(right.id))
 }
 
 export function syncWorkspaceResources(
@@ -42,212 +30,173 @@ export function syncWorkspaceResources(
     varFiles: readonly StoredVariableResource[]
   },
 ): void {
-  const nextEntries = createManagedApplicationResourceEntries(options)
-  const nextPaths = new Set(nextEntries.map((entry) => entry.path))
-  const currentEntries = resourceStore
-    .list()
-    .filter((metadata) => isManagedResourceType(metadata.fields.resourceType))
-    .map((metadata) => metadata.id)
+  const nextRecords = [
+    ...options.documents.map(createDocumentResourceRecord),
+    ...options.userComponents.map(createComponentResourceRecord),
+    ...options.userStyles.map(createStyleResourceRecord),
+    ...options.varFiles.map(createVariableResourceRecord),
+  ]
+  const nextIds = new Set(nextRecords.map((record) => record.id))
 
-  for (const path of currentEntries) {
-    if (!nextPaths.has(path)) resourceStore.delete(path)
-  }
-
-  for (const entry of nextEntries) {
-    const currentRecord = resourceStore.read(entry.path)
-    const currentMetadata = resourceStore.stat(entry.path)
-    if (
-      currentRecord?.content.kind === 'text' &&
-      currentRecord.content.text === entry.text &&
-      currentRecord.content.mimeType === entry.type &&
-      currentMetadata?.createdAt === entry.createdAt &&
-      currentMetadata?.updatedAt === entry.updatedAt &&
-      JSON.stringify(currentMetadata?.fields ?? {}) === JSON.stringify(entry.fields ?? {})
-    ) {
-      continue
+  resourceStore.transaction((store) => {
+    for (const record of readWorkspaceResources(store)) {
+      if (!nextIds.has(record.id)) store.delete(record.id)
     }
 
-    resourceStore.write(
-      entry.path,
-      {
-        content: { kind: 'text', mimeType: entry.type, text: entry.text },
-        fields: entry.fields,
+    for (const record of nextRecords) {
+      const current = store.read(record.id)
+      if (sameResourceRecord(current, record)) continue
+      store.write(record.id, {
+        content: record.content,
+        fields: record.fields,
         persistence: 'document',
-        createdAt: entry.createdAt,
-        updatedAt: entry.updatedAt,
-      },
-    )
-  }
-}
-
-function listTextResourceEntries(resourceStore: ResourceStore): ApplicationResourceEntry[] {
-  return resourceStore.list().flatMap((metadata) => {
-    const record = resourceStore.read(metadata.id)
-    if (!record || record.content.kind !== 'text') return []
-    return [
-      {
-        fields: metadata.fields,
-        createdAt: metadata.createdAt,
-        path: metadata.id,
-        text: record.content.text,
-        type: record.content.mimeType,
-        updatedAt: metadata.updatedAt,
-      },
-    ]
+        createdAt: record.createdAt,
+        updatedAt: record.updatedAt,
+      })
+    }
   })
 }
 
-function createManagedApplicationResourceEntries(options: {
-  documents: readonly OrganizedDocument[]
-  userComponents: readonly LiteWikiUserComponentEntity[]
-  userStyles: readonly LiteWikiUserStyleEntity[]
-  varFiles: readonly StoredVariableResource[]
-}): ApplicationResourceEntry[] {
-  return [
-    ...options.documents.map((document) => ({
-      createdAt: document.createdAt,
-      path: document.id,
-      fields: {
-        contentType: document.contentType,
-        documentId: document.id,
-        parentId: document.parentId,
-        resourceType: 'document',
-        slug: document.slug,
-        ...(document.system ? { system: true } : {}),
-        title: document.title,
-      },
-      text: document.source,
-      type: document.contentType,
-      updatedAt: document.updatedAt,
-    })),
-    ...options.userComponents.map((component) => ({
-      createdAt: component.createdAt,
-      path: createLocalComponentFilePath(component.path),
-      fields: {
-        resourceType: 'component',
-        ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
-        title: component.title,
-      },
-      text: component.source,
-      type: component.contentType,
-      updatedAt: component.updatedAt,
-    })),
-    ...options.userStyles.map((style) => ({
-      createdAt: style.createdAt,
-      path: style.path,
-      fields: { resourceType: 'style', title: style.title },
-      text: style.source,
-      type: style.contentType,
-      updatedAt: style.updatedAt,
-    })),
-    ...options.varFiles.map((file) => ({
-      path: file.path,
-      fields: { ...(file.fields ?? {}), resourceType: file.fields?.resourceType ?? 'variable' },
-      text: file.text,
-      type: file.type,
-    })),
-  ]
-}
-
-function isManagedResourceType(resourceType: unknown): boolean {
-  return resourceType === 'document' || resourceType === 'component' || resourceType === 'style' || resourceType === 'variable'
-}
-
-function readDocumentSeeds(files: readonly ApplicationResourceEntry[]): OrganizedDocumentSeed[] {
-  return files
-    .filter((file) => file.fields?.resourceType === 'document')
-    .map((file, index) => normalizeDocumentSeed(file, index))
-}
-
-function readComponentSeeds(files: readonly ApplicationResourceEntry[]): LiteWikiUserComponentSeed[] {
-  return files
-    .filter((file) => parseLocalComponentFilePath(file.path) !== null)
-    .map((file) => normalizeComponentSeed(file))
-    .filter((seed): seed is LiteWikiUserComponentSeed => seed !== null)
-}
-
-function readStyleSeeds(files: readonly ApplicationResourceEntry[]): LiteWikiUserStyleSeed[] {
-  return files
-    .filter((file) => file.type === 'text/css' && parseLocalStyleFilePath(file.path) !== null)
-    .map((file) => normalizeStyleSeed(file))
-    .filter((seed): seed is LiteWikiUserStyleSeed => seed !== null)
-}
-
-function normalizeDocumentSeed(file: ApplicationResourceEntry, index: number): OrganizedDocumentSeed {
-    const fields = file.fields ?? {}
-  assertDocumentId(file.path, `文档资源[${index}]`)
-  const slug = typeof fields.slug === 'string' ? createDocumentSlug(fields.slug) : null
-  const title = typeof fields.title === 'string' ? normalizeDocumentTitle(fields.title) : null
-  const source = file.text
-  if (!slug || !title || source === null) {
-    throw new Error(`文档资源[${index}] 缺少 title 或 slug。`)
-  }
-
-  const parentId =
-    fields.parentId === null ? null : typeof fields.parentId === 'string' ? fields.parentId : undefined
-  if (parentId !== null && parentId !== undefined) assertDocumentId(parentId, `文档资源[${index}].parentId`)
-  if (parentId === undefined) {
-    throw new Error(`文档资源[${index}] 缺少 parentId。`)
-  }
-
+function createDocumentResourceRecord(document: OrganizedDocument): ResourceRecord {
   return {
-    contentType:
-      file.type === 'text/markdown' || file.type === 'text/mdx'
-        ? file.type
-        : undefined,
-    createdAt: file.createdAt ?? defaultSeedTimestamp,
-    id: file.path,
+    id: document.id,
+    content: { kind: 'text', mimeType: document.contentType, text: document.source },
+    fields: {
+      contentType: document.contentType,
+      documentId: document.id,
+      parentId: document.parentId,
+      resourceType: 'document',
+      slug: document.slug,
+      ...(document.system ? { system: true } : {}),
+      title: document.title,
+    },
+    origin: { kind: 'user' },
+    persistence: 'document',
+    createdAt: document.createdAt,
+    updatedAt: document.updatedAt,
+  }
+}
+
+function createComponentResourceRecord(component: LiteWikiUserComponentEntity): ResourceRecord {
+  return {
+    id: createLocalComponentFilePath(component.path),
+    content: { kind: 'text', mimeType: component.contentType, text: component.source },
+    fields: {
+      resourceType: 'component',
+      ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
+      ...(component.system ? { system: true } : {}),
+      title: component.title,
+    },
+    origin: { kind: 'user' },
+    persistence: 'document',
+    createdAt: component.createdAt,
+    updatedAt: component.updatedAt,
+  }
+}
+
+function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceRecord {
+  return {
+    id: style.path,
+    content: { kind: 'text', mimeType: style.contentType, text: style.source },
+    fields: {
+      resourceType: 'style',
+      ...(style.system ? { system: true } : {}),
+      title: style.title,
+    },
+    origin: { kind: 'user' },
+    persistence: 'document',
+    createdAt: style.createdAt,
+    updatedAt: style.updatedAt,
+  }
+}
+
+function createVariableResourceRecord(record: StoredVariableResource): ResourceRecord {
+  if (record.content.kind !== 'text') throw new Error(`变量资源必须是文本：${record.id}`)
+  return {
+    ...structuredClone(record),
+    fields: { ...record.fields, resourceType: 'variable' },
+    origin: { kind: 'user' },
+    persistence: 'document',
+  }
+}
+
+function sameResourceRecord(left: ResourceRecord | null, right: ResourceRecord): boolean {
+  return Boolean(
+    left &&
+    left.content.kind === right.content.kind &&
+    left.content.mimeType === right.content.mimeType &&
+    left.content.kind === 'text' &&
+    right.content.kind === 'text' &&
+    left.content.text === right.content.text &&
+    JSON.stringify(left.fields) === JSON.stringify(right.fields) &&
+    left.createdAt === right.createdAt &&
+    left.updatedAt === right.updatedAt,
+  )
+}
+
+export function readDocumentResourceRecord(record: ResourceRecord, index = 0) {
+  if (record.content.kind !== 'text' || record.fields.resourceType !== 'document') return null
+  assertDocumentId(record.id, `文档资源[${index}]`)
+  const title = typeof record.fields.title === 'string' ? normalizeDocumentTitle(record.fields.title) : null
+  const slug = typeof record.fields.slug === 'string' ? createDocumentSlug(record.fields.slug) : null
+  const parentId =
+    record.fields.parentId === null || typeof record.fields.parentId === 'string' ? record.fields.parentId : undefined
+  if (!title || !slug || parentId === undefined) throw new Error(`文档资源[${index}] 缺少 title、slug 或 parentId。`)
+  if (parentId !== null) assertDocumentId(parentId, `文档资源[${index}].parentId`)
+  return {
+    contentType: record.content.mimeType === 'text/mdx' ? 'text/mdx' : 'text/markdown',
+    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
+    id: record.id,
     parentId,
-    source,
-    ...(fields.system === true ? { system: true } : {}),
+    source: record.content.text,
+    ...(record.fields.system === true ? { system: true } : {}),
     title,
-    updatedAt: file.updatedAt ?? defaultSeedTimestamp,
+    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
     slug,
   }
 }
 
-function normalizeComponentSeed(file: ApplicationResourceEntry): LiteWikiUserComponentSeed | null {
-  const componentReference = parseLocalComponentFilePath(file.path)
-  if (!componentReference) return null
-
-  const componentPath = createComponentPath(componentReference.relativePath)
+export function readComponentResourceRecord(record: ResourceRecord) {
+  if (record.content.kind !== 'text' || record.fields.resourceType !== 'component') return null
+  if (!/\.(jsx|tsx)$/i.test(record.id)) return null
   return {
-    contentType: file.type === 'text/jsx' || file.type === 'text/tsx' ? file.type : undefined,
-    createdAt: file.createdAt ?? defaultSeedTimestamp,
+    contentType:
+      record.content.mimeType === 'text/jsx' || record.content.mimeType === 'text/tsx'
+        ? record.content.mimeType
+        : 'text/tsx',
+    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     parent: null,
-    path: componentPath,
-    previewSource: typeof file.fields?.previewSource === 'string' ? file.fields.previewSource : '',
-    source: file.text,
-    system: true,
+    path: record.id,
+    previewSource: typeof record.fields.previewSource === 'string' ? record.fields.previewSource : '',
+    source: record.content.text,
+    ...(record.fields.system === true ? { system: true } : {}),
     title:
-      typeof file.fields?.title === 'string' && file.fields.title.trim() !== ''
-        ? file.fields.title
-        : getComponentTitle(componentReference.relativePath),
-    updatedAt: file.updatedAt ?? defaultSeedTimestamp,
+      typeof record.fields.title === 'string' && record.fields.title.trim() !== ''
+        ? record.fields.title
+        : record.id
+            .split('/')
+            .at(-1)!
+            .replace(/\.(jsx|tsx)$/i, ''),
+    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
   }
 }
 
-function getComponentTitle(relativePath: string): string {
-  const fileName = relativePath.split('/').at(-1) ?? relativePath
-  return fileName.replace(/\.(jsx|tsx)$/i, '')
-}
-
-function normalizeStyleSeed(file: ApplicationResourceEntry): LiteWikiUserStyleSeed | null {
-  const styleReference = parseLocalStyleFilePath(file.path)
-  if (!styleReference || file.type !== 'text/css') return null
-
+export function readStyleResourceRecord(record: ResourceRecord) {
+  if (
+    record.content.kind !== 'text' ||
+    record.fields.resourceType !== 'style' ||
+    record.content.mimeType !== 'text/css'
+  )
+    return null
+  if (!record.id.endsWith('.module.css')) return null
   return {
-    contentType: 'text/css',
-    createdAt: file.createdAt ?? defaultSeedTimestamp,
+    contentType: 'text/css' as const,
+    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     parent: null,
-    path: createLocalStylePath(styleReference.relativePath),
-    source: file.text,
-    system: true,
-    title: getStyleTitle(styleReference.relativePath),
-    updatedAt: file.updatedAt ?? defaultSeedTimestamp,
+    path: record.id,
+    source: record.content.text,
+    ...(record.fields.system === true ? { system: true } : {}),
+    title: record.id.split('/').at(-1) ?? record.id,
+    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
   }
-}
-
-function getStyleTitle(relativePath: string): string {
-  return relativePath.split('/').at(-1) ?? relativePath
 }

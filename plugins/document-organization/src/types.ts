@@ -1,25 +1,18 @@
-import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
+import type { ResourceId, ResourceRecord } from '@lite-wiki/core'
 import type {
-  LiteWikiComponentPath,
   LiteWikiDocument as WikiContentDocument,
   LiteWikiEntityContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserComponentSeed,
   LiteWikiUserStyleEntity,
-  LiteWikiUserStyleSeed,
 } from '@lite-wiki/wiki-domain/types.ts'
 
 export type {
-  LiteWikiComponentPath,
   LiteWikiDocumentContentType,
   LiteWikiEntityContentType,
-  LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserComponentSeed,
   LiteWikiUserStyleContentType,
   LiteWikiUserStyleEntity,
-  LiteWikiUserStyleSeed,
 } from '@lite-wiki/wiki-domain/types.ts'
 
 type LiteWikiBaseSeed = {
@@ -48,12 +41,6 @@ export type OrganizedEntity = OrganizedDocument | LiteWikiUserComponentEntity | 
 export type LiteWikiDocument = OrganizedDocument
 export type LiteWikiEntity = OrganizedEntity
 
-export type OrganizationWorkspaceSeeds = {
-  components?: LiteWikiUserComponentSeed[]
-  documents: OrganizedDocumentSeed[]
-  styles?: LiteWikiUserStyleSeed[]
-}
-
 export type OrganizationWorkspaceState = {
   activeEntityPath: string | null
   documents: OrganizedDocument[]
@@ -68,7 +55,7 @@ export type EditorState = {
   kind: LiteWikiEntity['kind']
   mode: 'new' | 'edit'
   originalPath: string | null
-  parent: string | LiteWikiComponentPath | null
+  parent: ResourceId | null
   path: string
   previewSource: string
   source: string
@@ -76,10 +63,10 @@ export type EditorState = {
 }
 
 export type WorkspaceAppProps = {
-  seeds: OrganizationWorkspaceSeeds
+  resources: readonly ResourceRecord[]
 }
 
-export type StoredVariableResource = Pick<ApplicationResourceEntry, 'fields' | 'path' | 'text' | 'type'>
+export type StoredVariableResource = ResourceRecord
 
 export type DocumentOrganizationServices = {
   buildDocumentCanonicalPathMap: typeof import('./document-model.ts').buildDocumentCanonicalPathMap

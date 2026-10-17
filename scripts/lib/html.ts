@@ -1,11 +1,7 @@
 import type { ResourceSeedPackage } from '@lite-wiki/core/build'
 import { resourceSeedStoreName } from '@lite-wiki/core/build'
 
-export function buildHtml(
-  resourceSeed: ResourceSeedPackage,
-  bootScript: string,
-  title = 'LiteWiki MVP',
-): string {
+export function buildHtml(resourceSeed: ResourceSeedPackage, bootScript: string, title = 'LiteWiki MVP'): string {
   const serializedResourceSeed = JSON.stringify(resourceSeed).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 

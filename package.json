@@ -37,6 +37,7 @@
     "@lite-wiki/document-organization": "workspace:*",
     "@lite-wiki/minimal-shell": "workspace:*",
     "@lite-wiki/preview": "workspace:*",
+    "@lite-wiki/runtime-bridge": "workspace:*",
     "@lite-wiki/tiddlywiki-shell": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",
     "@lite-wiki/workspace-ui": "workspace:*",

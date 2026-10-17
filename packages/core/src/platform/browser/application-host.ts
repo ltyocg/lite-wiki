@@ -6,7 +6,7 @@ import type { LiteWikiPlugin } from '../../kernel/plugin-types.ts'
 import { bindCapability } from '../../kernel/plugin-types.ts'
 import { sharedObjectRegistryCapability } from '../../kernel/shared-objects.ts'
 import i18n from '../localization/i18n.ts'
-import { HtmlApplicationStatePersistence } from '../persistence/resource-adapters.ts'
+import { HtmlResourceStorePersistence } from '../persistence/resource-adapters.ts'
 import { saveApplicationHtml } from '../persistence/save-html.ts'
 import { getApplicationRuntimeContext } from './application-runtime-context.ts'
 
@@ -24,9 +24,10 @@ type ShellModule = {
 }
 
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
-  const { manifest, resourceStore, sharedObjects } = getApplicationRuntimeContext()
-  const htmlPersistence = new HtmlApplicationStatePersistence(resourceStore)
+  const { manifest, moduleUrls, resourceStore, sharedObjects } = getApplicationRuntimeContext()
+  const htmlPersistence = new HtmlResourceStorePersistence(resourceStore)
   htmlPersistence.start()
+  await loadApplicationAssets(manifest, resourceStore, moduleUrls)
 
   const host = new PluginHost({
     capabilities: [
@@ -54,9 +55,49 @@ export async function startApplication(container: unknown = document.body): Prom
   return { host, manifest }
 }
 
-function createApplicationResourceExporter(
-  htmlPersistence: HtmlApplicationStatePersistence,
-): ApplicationResourceExporter {
+async function loadApplicationAssets(
+  manifest: ApplicationManifest,
+  resourceStore: import('../../kernel/resources/index.ts').ResourceStore,
+  moduleUrls: Readonly<Record<string, string>>,
+): Promise<void> {
+  for (const asset of manifest.assets) {
+    const record = resourceStore.read(asset.path)
+    const url = moduleUrls[asset.path]
+    if (!record || record.content.kind !== 'text' || !url) throw new Error(`未找到应用资源：${asset.path}`)
+
+    if (asset.kind === 'stylesheet') {
+      const link = document.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = url
+      document.head.appendChild(link)
+      continue
+    }
+
+    await loadClassicScript(url, record.content.text, asset.path)
+  }
+}
+
+async function loadClassicScript(url: string, source: string, id: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const script = document.createElement('script')
+    if (location.protocol === 'file:') {
+      if (!source) {
+        reject(new Error(`无法读取应用资源源码：${id}`))
+        return
+      }
+      script.textContent = source
+      document.head.appendChild(script)
+      resolve()
+      return
+    }
+    script.src = url
+    script.onload = () => resolve()
+    script.onerror = () => reject(new Error(`无法加载应用资源：${id}`))
+    document.head.appendChild(script)
+  })
+}
+
+function createApplicationResourceExporter(htmlPersistence: HtmlResourceStorePersistence): ApplicationResourceExporter {
   return {
     saveHtml(options) {
       saveApplicationHtml({

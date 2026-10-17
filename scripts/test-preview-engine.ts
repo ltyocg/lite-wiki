@@ -22,6 +22,7 @@ const request = {
     source: "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# 测试\n\n<Button />",
     title: '测试',
   },
+  modules: [],
   styles: [
     {
       path: 'Button.module.css',

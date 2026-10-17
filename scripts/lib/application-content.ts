@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { normalizePath } from './paths.ts'
-import type { LiteWikiResourceEntry } from './types.ts'
+import type { BuildResourceEntry } from './types.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
@@ -15,9 +15,9 @@ type ComponentMetadataRecord = {
   previewSource?: unknown
 }
 
-export async function loadApplicationContent(rootDir: string): Promise<LiteWikiResourceEntry[]> {
+export async function loadApplicationContent(rootDir: string): Promise<BuildResourceEntry[]> {
   const contentDirectory = path.join(rootDir, 'content')
-  const files: LiteWikiResourceEntry[] = []
+  const files: BuildResourceEntry[] = []
   const documentsFile = path.join(contentDirectory, 'documents.json')
   const [documentsStats, documentsText, componentMetadata] = await Promise.all([
     fs.stat(documentsFile),
@@ -25,7 +25,9 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
     readComponentMetadata(contentDirectory),
   ])
 
-  files.push(...loadDocumentEntries(documentsText, documentsStats.birthtime.toISOString(), documentsStats.mtime.toISOString()))
+  files.push(
+    ...loadDocumentEntries(documentsText, documentsStats.birthtime.toISOString(), documentsStats.mtime.toISOString()),
+  )
 
   const componentsDir = path.join(contentDirectory, 'components')
   const componentFiles = await collectOptionalSourceFiles(
@@ -37,7 +39,7 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
   )
 
   const componentEntries = await Promise.all(
-    componentFiles.map(async (absolutePath): Promise<LiteWikiResourceEntry | null> => {
+    componentFiles.map(async (absolutePath): Promise<BuildResourceEntry | null> => {
       const extension = path.extname(absolutePath)
       const type = componentContentTypeByExtension.get(extension)
       if (!type) return null
@@ -57,7 +59,7 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
         text,
         type,
         updatedAt: stats.mtime.toISOString(),
-      } satisfies LiteWikiResourceEntry
+      } satisfies BuildResourceEntry
     }),
   )
   const cssModuleEntries = await Promise.all(
@@ -71,12 +73,12 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
         text,
         type: 'text/css',
         updatedAt: stats.mtime.toISOString(),
-      } satisfies LiteWikiResourceEntry
+      } satisfies BuildResourceEntry
     }),
   )
 
   files.push(
-    ...componentEntries.filter((entry: LiteWikiResourceEntry | null): entry is LiteWikiResourceEntry => entry !== null),
+    ...componentEntries.filter((entry: BuildResourceEntry | null): entry is BuildResourceEntry => entry !== null),
   )
   files.push(...cssModuleEntries)
 
@@ -87,7 +89,7 @@ function loadDocumentEntries(
   documentsText: string,
   defaultCreatedAt: string,
   defaultUpdatedAt: string,
-): LiteWikiResourceEntry[] {
+): BuildResourceEntry[] {
   const value = JSON.parse(documentsText) as {
     documents?: unknown
     format?: unknown
@@ -126,10 +128,9 @@ function loadDocumentEntries(
       text: source,
       type: contentType,
       updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt,
-    } satisfies LiteWikiResourceEntry
+    } satisfies BuildResourceEntry
   })
 }
-
 
 async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {
   const metadataFile = path.join(contentDirectory, componentMetadataFile)

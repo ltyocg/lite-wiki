@@ -1,14 +1,9 @@
-import { systemMainPath } from '../../kernel/application.ts'
-import { pruneHtmlRuntimeNodes } from '../html.ts'
-import { startHtmlRuntime } from './html-runtime-loader.ts'
+import { startHtmlRuntime } from './runtime.ts'
 
-pruneHtmlRuntimeNodes(document)
 startLiteWiki().catch(renderBootstrapError)
 
 async function startLiteWiki(): Promise<void> {
-  const { componentUrls } = await startHtmlRuntime()
-  const entryUrl = componentUrls[systemMainPath]
-  if (!entryUrl) throw new Error(`未找到入口模块 ${systemMainPath}`)
+  const entryUrl = startHtmlRuntime()
 
   const entryScript = document.createElement('script')
   entryScript.type = 'module'

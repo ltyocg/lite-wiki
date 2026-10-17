@@ -1,3 +1,4 @@
+import type { ResourceId } from '@lite-wiki/core'
 import { createDocumentPath, createUniqueDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import type {
   EditorState,
@@ -17,8 +18,6 @@ import {
   createComponentPath,
   createUniqueComponentPath,
   getComponentFileName,
-  type LiteWikiComponentPath,
-  type LiteWikiLocalStylePath,
 } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import type { TFunction } from 'i18next'
 
@@ -43,7 +42,7 @@ export function buildEditorState(entity: LiteWikiEntity): EditorState {
 export function createNewEditorState(options: {
   id: string
   kind: LiteWikiEntity['kind']
-  parent?: string | LiteWikiComponentPath | null
+  parent?: ResourceId | null
   path?: string
   t: TFunction
   title?: string
@@ -66,7 +65,7 @@ export function createNewEditorState(options: {
       (options.kind === 'component'
         ? createComponentPath(options.id)
         : options.kind === 'style'
-          ? (options.id as LiteWikiLocalStylePath)
+          ? options.id
           : createDocumentPath(title)),
     previewSource: '',
     source:
@@ -86,7 +85,7 @@ export function normalizeComponentEditorTitle(title: string): string {
 export function createDraftComponentPath(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'path' | 'title'>,
   t: TFunction,
-): LiteWikiComponentPath {
+): ResourceId {
   if (editorState.kind !== 'component') {
     throw new Error('仅组件支持文件名路径推导。')
   }
@@ -101,7 +100,7 @@ export function createDraftComponentPath(
     throw new Error(t('invalidComponentName'))
   }
 
-  const componentDirectory = getComponentDirectory(editorState.path as LiteWikiComponentPath)
+  const componentDirectory = getComponentDirectory(editorState.path)
   const extension = getComponentContentTypeExtension(editorState.contentType as LiteWikiUserComponentContentType)
   const nextRelativePath = componentDirectory
     ? `${componentDirectory}/${componentTitle}${extension}`
@@ -157,7 +156,7 @@ export function prependUniquePath(paths: string[], path: string): string[] {
   return [path, ...paths.filter((currentPath) => currentPath !== path)]
 }
 
-function getComponentDirectory(path: LiteWikiComponentPath): string {
+function getComponentDirectory(path: ResourceId): string {
   const relativePath = path
   const lastSlash = relativePath.lastIndexOf('/')
   return lastSlash >= 0 ? relativePath.slice(0, lastSlash) : ''

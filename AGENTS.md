@@ -19,7 +19,7 @@
 - `packages/core/` 是剩余的核心包，放 Kernel 契约、平台实现和应用入口：`packages/core/src/kernel/` 放插件生命周期、Capability、Event、Contribution、Resource Store、Locale Registry 和 Application Manifest 类型；`packages/core/src/platform/` 放浏览器启动、Persistence、i18n 和 Resource Store 实现。
 - `plugins/wiki-domain/` 是内容领域插件，放文档、组件、样式实体、内容类型和通用内容工具；默认示例内容不属于插件。
 - `plugins/document-organization/` 是文档组织插件，当前提供树状路径、父子关系、文档链接解析、文档变更和工作区组织服务。
-- `content/` 放当前应用随附的文档、示例组件和样式种子，由 `scripts/lib/application-content.ts` 在构建时转换为 `lw://state` 和 `lw://home` 资源。
+- `content/` 放当前应用随附的文档、示例组件和样式种子，由 `scripts/lib/application-content.ts` 在构建时转换为统一的 Resource Seed records；它不是运行时权威数据。
 - `plugins/preview/` 是预览插件，放 MDX/TSX/CSS Module 编译和运行时。
 - `plugins/workspace-ui/` 是 Workspace UI 插件，放 React Shell、Workspace 状态和编辑交互。
 - `plugins/minimal-shell/` 和 `plugins/tiddlywiki-shell/` 是独立的 Application Shell 插件。
@@ -38,15 +38,15 @@
 - `plugins/workspace-ui/` 通过 Application Host capability 使用 Runtime、Resource Store 和 Persistence；
 - Application Manifest 由 `scripts/lib/first-party-plugin-catalog.ts` 聚合各插件包的默认插件模块生成；插件包自身只维护插件定义，不在构建脚本中重复维护插件身份。
 
-插件身份与资源地址约定：
+插件身份与资源身份约定：
 
-- 插件 `id` 是插件市场的全局唯一身份，也是 `lw://system/plugins/<plugin-id>/...` 的资源路径根，不再额外维护 `resourceNamespace`；
+- 插件 `id` 是插件市场的全局唯一身份，也是 `$:/plugins/<plugin-id>/...` 的资源 ID 根，不再额外维护 `resourceNamespace`；
 - 插件 ID 使用 npm 包名形式 `name` 或 `@scope/name`；使用小写 ASCII 字母、数字、点号、下划线和连字符，非 scoped name 不得以 `.`, `_`, `-` 开头且不能是 `node_modules` 或 `favicon.ico`，scoped name 不得以点号开头，完整 ID 总长度不超过 214 个字符；
 - 插件市场负责分配和保证完整插件 ID 的全局唯一性；构建期和运行时都必须拒绝非法或重复 ID；
 - `@lite-wiki/core` 是唯一的 Core 包，构建器通过精确包名识别它；其他 LiteWiki Plugin 包必须在 `package.json` 声明 `liteWiki.kind: "plugin"`，不得根据 npm scope 推断插件身份。
 - Build Host 根据插件 `index.ts` 所在目录推导源码目录，并根据依赖包的 `liteWiki.kind` 读取第三方依赖归属；插件目录可以只包含这一个入口文件，源码目录不属于插件公共身份，也不进入运行时 Manifest。
-- `lw://` 资源地址的 host 固定为 `home`、`system`、`vendor`、`state`、`temp`；用户内容统一放在 `lw://home/`，应用状态放在 `lw://state/`，可清理的临时资源放在 `lw://temp/`，不得将用户目录扩展为新的顶层 host。
-- Resource Address 使用 `host` 表示 URL host，使用 `path` 表示 host 下的逻辑路径；不要再使用 `namespace` 表示资源 host。
+- `$:/` 是 Core、插件和运行时资源的保留 ResourceId 前缀；普通用户资源可以使用任意名称，`/` 不表示目录，也不会自动创建父资源。
+- ResourceId 是不透明字符串。资源来源、覆盖关系和持久化策略由 ResourceRecord 的字段表达，不通过 URL host 或 Store layer 表达。
 
 ## 开发与验证
 
@@ -68,10 +68,10 @@
 | 文档模型、路径和父子关系 | `scripts/test-document-model.ts`：ID、中文标题、重命名、移动、循环、删除保护、引用重写                       |
 | 预览编译链路             | `scripts/test-preview-engine.ts`：MDX/TSX、缓存、取消、CSS/变量依赖、结构化诊断                              |
 | 插件宿主与领域插件       | `scripts/test-plugin-system.ts`、`scripts/test-wiki-domain-plugin.ts`、`scripts/test-workspace-ui-plugin.ts` |
-| Resource Store 契约      | `scripts/test-resource-store-contract.ts`：地址、分层 Store、事务和兼容实现                                  |
+| Resource Store 契约      | `scripts/test-resource-store-contract.ts`：ResourceId、seed/user 覆盖、事务和对象隔离                        |
 | Locale Registry          | `scripts/test-locale-registry.ts`：注册、切换、订阅和重复检测                                                |
 | 架构依赖边界             | `scripts/test-architecture-boundaries.ts`：Kernel、Platform、Preview、Wiki Domain、Workspace UI 依赖方向     |
-| 导入解析和资源地址       | `scripts/test-quality-matrix.ts`：引号、注释、模板字符串、`export from`、动态 import 边界、编码地址          |
+| 导入解析和资源身份       | `scripts/test-quality-matrix.ts`：引号、注释、模板字符串、`export from`、动态 import 边界、编码 ResourceId   |
 | CSS Module               | `scripts/test-quality-matrix.ts`：`@media`、`@supports`、属性选择器、`:global`、keyframes、本地 `composes`   |
 | 构建态/运行态一致性      | `scripts/test-quality-matrix.ts`：CSS Module 类名、动画名和导出映射一致                                      |
 | HTML 保存和恢复边界      | `scripts/test-quality-matrix.ts`：标题转义、`<script>` 内容转义、JSON store 重新解析                         |

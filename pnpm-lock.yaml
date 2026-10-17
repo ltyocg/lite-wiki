@@ -78,6 +78,9 @@ importers:
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:plugins/preview
+      '@lite-wiki/runtime-bridge':
+        specifier: workspace:*
+        version: link:packages/runtime-bridge
       '@lite-wiki/tiddlywiki-shell':
         specifier: workspace:*
         version: link:plugins/tiddlywiki-shell
@@ -124,8 +127,17 @@ importers:
         specifier: ^8.71.1
         version: 8.71.1(eslint@10.12.0)(typescript@6.0.3)
 
+  packages/boot:
+    dependencies:
+      '@lite-wiki/runtime-bridge':
+        specifier: workspace:*
+        version: link:../runtime-bridge
+
   packages/core:
     dependencies:
+      '@lite-wiki/runtime-bridge':
+        specifier: workspace:*
+        version: link:../runtime-bridge
       i18next:
         specifier: ^26.4.3
         version: 26.4.3(typescript@6.0.3)
@@ -150,6 +162,8 @@ importers:
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
+
+  packages/runtime-bridge: {}
 
   plugins/css-modules:
     dependencies:

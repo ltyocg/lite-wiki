@@ -24,7 +24,7 @@ export interface ResourceFields {
 /** 资源的来源；来源不决定 Store 层级或是否可覆盖。 */
 export type ResourceOrigin =
   | { kind: 'core'; id: string }
-  | { kind: 'plugin'; id: string; version?: string }
+  | { kind: 'plugin'; id: string; version: string }
   | { kind: 'dependency'; specifier: string; version?: string }
   | { kind: 'seed'; id: string }
   | { kind: 'user' }

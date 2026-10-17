@@ -9,7 +9,7 @@ type BuildPluginDefinition = {
 const dependencyPrefix = '$:/dependencies/'
 const runtimePrefix = '$:/runtime/'
 const sourcePrefix = '$:/core/'
-const bootPrefix = '$:/core/boot/'
+const bootPrefix = '$:/boot/'
 
 export function normalizePath(filePath: string): string {
   return filePath.split(path.sep).join('/')
@@ -66,7 +66,10 @@ export function createPluginSourcePathMapper(
     if (systemMapping) {
       const systemRelativePath = normalizedPath.slice(systemMapping.sourceDirectory.length).replace(/^\/+/, '')
       if (!systemRelativePath) throw new Error(`系统资源路径不能为空：${relativePath}`)
-      return toSourcePath(`${systemMapping.outputDirectory}/${systemRelativePath}`)
+      const systemOutputPath = systemMapping.outputDirectory
+        ? `${systemMapping.outputDirectory}/${systemRelativePath}`
+        : systemRelativePath
+      return toSourcePath(systemOutputPath)
     }
     if (!mapping) return toSourcePath(normalizedPath)
 
@@ -88,4 +91,9 @@ export function toDependencyPath(relativePath: string): string {
 
 export function toRuntimePath(relativePath: string): string {
   return `${runtimePrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
+}
+
+export function toCssModuleRuntimePath(resourcePath: string): string {
+  if (!resourcePath.endsWith('.module.css')) throw new Error(`不是 CSS Module 资源路径：${resourcePath}`)
+  return `${resourcePath}.js`
 }

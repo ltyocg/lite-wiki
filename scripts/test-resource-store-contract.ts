@@ -50,6 +50,18 @@ assert.equal(overrideDeletion[0]?.type, 'reveal')
 assert.equal(readText(contract, '$:/core/main.js'), 'boot entry')
 assert.throws(() => contract.delete('$:/core/main.js'), /基线资源不可直接删除/)
 
+const documentSubscriptionEvents: ResourceEvent[] = []
+const documentSubscriptionController = new AbortController()
+contract.subscribe({ persistence: 'document' }, (event) => documentSubscriptionEvents.push(event), {
+  signal: documentSubscriptionController.signal,
+})
+const dependencyOverrideDeletion = contract.delete('react')
+assert.equal(dependencyOverrideDeletion[0]?.type, 'reveal')
+assert.equal(dependencyOverrideDeletion[0]?.next?.persistence, 'seed')
+assert.equal(documentSubscriptionEvents.length, 1)
+assert.equal(documentSubscriptionEvents[0]?.changes[0]?.type, 'reveal')
+documentSubscriptionController.abort()
+
 const reorderedFrameworkRecords = new MemoryResourceStore([
   createTextResourceRecord('$:/core/reordered.js', 'override', 'application/javascript', {
     origin: { kind: 'user' },
@@ -71,7 +83,7 @@ contract.write('生存/死亡是个问题', {
   fields: { resourceType: 'document' },
 })
 assert.deepEqual(
-  contract.list({ prefix: '@/'}).map((metadata) => metadata.id),
+  contract.list({ prefix: '@/' }).map((metadata) => metadata.id),
   ['@/react'],
 )
 assert.deepEqual(
@@ -92,7 +104,10 @@ const transaction = contract.transaction((transactionStore) => {
   return 'committed'
 })
 assert.equal(transaction.value, 'committed')
-assert.deepEqual(transaction.changes.map((change) => change.id), ['transaction/a', 'transaction/b'])
+assert.deepEqual(
+  transaction.changes.map((change) => change.id),
+  ['transaction/a', 'transaction/b'],
+)
 assert.equal(transactionEvents.length, 1)
 assert.equal(transactionEvents[0]?.changes.length, 2)
 

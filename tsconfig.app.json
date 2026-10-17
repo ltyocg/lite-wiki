@@ -22,5 +22,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["packages/core", "plugins"]
+  "include": ["packages/boot", "packages/core", "packages/runtime-bridge", "plugins"]
 }

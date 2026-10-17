@@ -1,44 +1,34 @@
-export type LiteWikiComponentPath = string & { readonly __liteWikiComponentPath: unique symbol }
-export type LiteWikiLocalStylePath = string & { readonly __liteWikiLocalStylePath: unique symbol }
+import type { ResourceId } from '@lite-wiki/core'
 
 const localStyleSuffix = '.module.css'
-const invalidComponentSegmentPattern = /(^\/|\/$|\/\/|(?:^|\/)\.\.?(?:\/|$))/
-const invalidFileCharacterPattern = /[\\:*?"<>|]/
 
-export function createComponentPath(resourceId: string): LiteWikiComponentPath {
-  const normalizedPath = normalizeComponentRelativePath(resourceId)
-  assertValidComponentRelativePath(normalizedPath)
-  return normalizedPath as LiteWikiComponentPath
+/** 创建组件资源 ID；ResourceId 中的斜杠只是名称的一部分，不产生目录资源。 */
+export function createComponentPath(resourceId: string): ResourceId {
+  const value = resourceId.trim()
+  assertComponentResourceId(value)
+  return value
 }
 
-export function createLocalComponentFilePath(path: LiteWikiComponentPath): string {
-  return getComponentRelativePath(path)
+export function createLocalComponentFilePath(resourceId: ResourceId): ResourceId {
+  return getComponentRelativePath(resourceId)
 }
 
-export function createLocalStylePath(resourceId: string): LiteWikiLocalStylePath {
-  const normalizedPath = normalizeComponentRelativePath(resourceId)
-  assertValidLocalStyleRelativePath(normalizedPath)
-  return normalizedPath as LiteWikiLocalStylePath
+/** 创建 CSS Module 资源 ID；ResourceId 中的斜杠只是名称的一部分。 */
+export function createLocalStylePath(resourceId: string): ResourceId {
+  const value = resourceId.trim()
+  assertStyleResourceId(value)
+  return value
 }
 
-export function parseLocalComponentFilePath(value: string): {
-  path: LiteWikiComponentPath
-  relativePath: string
-} | null {
+export function parseLocalComponentFilePath(value: string): { path: ResourceId; relativePath: string } | null {
   return parseComponentReference(value)
 }
 
-export function parseLocalStyleFilePath(value: string): {
-  path: LiteWikiLocalStylePath
-  relativePath: string
-} | null {
+export function parseLocalStyleFilePath(value: string): { path: ResourceId; relativePath: string } | null {
   return parseStyleReference(value)
 }
 
-export function parseComponentReference(value: string): {
-  path: LiteWikiComponentPath
-  relativePath: string
-} | null {
+export function parseComponentReference(value: string): { path: ResourceId; relativePath: string } | null {
   try {
     const path = createComponentPath(value)
     return { path, relativePath: path }
@@ -47,10 +37,7 @@ export function parseComponentReference(value: string): {
   }
 }
 
-export function parseStyleReference(value: string): {
-  path: LiteWikiLocalStylePath
-  relativePath: string
-} | null {
+export function parseStyleReference(value: string): { path: ResourceId; relativePath: string } | null {
   try {
     const path = createLocalStylePath(value)
     return { path, relativePath: path }
@@ -59,15 +46,15 @@ export function parseStyleReference(value: string): {
   }
 }
 
-export function getComponentFileName(path: LiteWikiComponentPath): string {
-  return getComponentRelativePath(path).split('/').at(-1) ?? 'Component.tsx'
+export function getComponentFileName(resourceId: ResourceId): string {
+  return getComponentRelativePath(resourceId).split('/').at(-1) ?? 'Component.tsx'
 }
 
 export function createUniqueComponentPath(
-  knownPaths: Iterable<LiteWikiComponentPath>,
+  knownPaths: Iterable<ResourceId>,
   preferredTitle: string,
   extension: '.jsx' | '.tsx' = '.tsx',
-): LiteWikiComponentPath {
+): ResourceId {
   const existingPaths = new Set(knownPaths)
   const baseName = sanitizeComponentFileStem(preferredTitle) || 'Component'
   let candidate = `${baseName}${extension}`
@@ -79,29 +66,21 @@ export function createUniqueComponentPath(
   return createComponentPath(candidate)
 }
 
-export function getComponentRelativePath(path: LiteWikiComponentPath): string {
-  assertValidComponentRelativePath(path)
-  return path
+export function getComponentRelativePath(resourceId: ResourceId): string {
+  assertComponentResourceId(resourceId)
+  return resourceId
 }
 
-function normalizeComponentRelativePath(value: string): string {
-  return value.trim().replace(/^\/+/, '').replace(/\\/g, '/')
-}
-
-function assertValidComponentRelativePath(value: string) {
+function assertComponentResourceId(value: string): void {
   if (value === '') throw new Error('组件资源名称不能为空。')
-  if (invalidComponentSegmentPattern.test(value)) throw new Error(`无效的组件资源名称：${value}`)
-  if (!/\.(jsx|tsx)$/.test(value)) throw new Error(`组件资源名称必须以 .jsx 或 .tsx 结尾：${value}`)
-  if (value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment)))
-    throw new Error(`无效的组件资源名称片段：${value}`)
+  if (/[\r\n]/.test(value)) throw new Error(`组件资源名称不能包含换行：${value}`)
+  if (!/\.(jsx|tsx)$/i.test(value)) throw new Error(`组件资源名称必须以 .jsx 或 .tsx 结尾：${value}`)
 }
 
-function assertValidLocalStyleRelativePath(value: string) {
+function assertStyleResourceId(value: string): void {
   if (value === '') throw new Error('样式资源名称不能为空。')
-  if (invalidComponentSegmentPattern.test(value)) throw new Error(`无效的样式资源名称：${value}`)
+  if (/[\r\n]/.test(value)) throw new Error(`样式资源名称不能包含换行：${value}`)
   if (!value.endsWith(localStyleSuffix)) throw new Error(`样式资源名称必须以 ${localStyleSuffix} 结尾：${value}`)
-  if (value.split('/').some((segment) => segment === '' || invalidFileCharacterPattern.test(segment)))
-    throw new Error(`无效的样式资源名称片段：${value}`)
 }
 
 function sanitizeComponentFileStem(value: string): string {

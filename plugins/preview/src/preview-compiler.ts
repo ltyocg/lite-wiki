@@ -1,13 +1,17 @@
+import type { ResourceId } from '@lite-wiki/core'
 import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules'
 import {
+  collectDynamicImportDiagnostics,
   collectModuleRequests,
+  isRelativeImportSpecifier,
   type ModuleRequest,
   normalizeLiteWikiImportAttributes,
+  normalizeModuleAttributesForCompiler,
   parseLiteWikiUserResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
+  restoreModuleAttributesAfterCompiler,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
-import type { LiteWikiComponentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
 import type {
   CompiledPreviewModule,
@@ -48,28 +52,30 @@ export async function compilePreviewRequest(
 ): Promise<PreviewCompileResult> {
   const cache = options.cache ?? createPreviewCompilerCache()
   const stats = { hits: 0, misses: 0 }
-  const componentMap = new Map<LiteWikiComponentPath, PreviewCompileEntity>()
+  const componentMap = new Map<ResourceId, PreviewCompileEntity>()
   const styleMap = new Map<string, PreviewCompileResource>()
   const variableMap = new Map<string, PreviewCompileResource>()
+  const moduleIds = new Set(request.modules.map((module) => module.path))
+  const moduleAliases = new Set(request.modules.flatMap((module) => (module.moduleAlias ? [module.moduleAlias] : [])))
 
   for (const component of request.components) {
-    if (component.kind === 'component') componentMap.set(component.path as LiteWikiComponentPath, component)
+    if (component.kind === 'component') componentMap.set(component.path, component)
   }
   for (const style of request.styles) styleMap.set(style.path, style)
   for (const variable of request.variables) variableMap.set(variable.path, variable)
 
-  const compiledComponents = new Map<LiteWikiComponentPath, CompiledPreviewModule>()
+  const compiledComponents = new Map<ResourceId, CompiledPreviewModule>()
   const compiledStyles = new Map<string, CompiledPreviewResource>()
   const compiledVariables = new Map<string, CompiledPreviewResource>()
   const current = await compileEntity(request.currentEntity)
-  const componentStack: LiteWikiComponentPath[] = []
+  const componentStack: ResourceId[] = []
 
   if (request.currentEntity.kind === 'component') {
-    compiledComponents.set(request.currentEntity.path as LiteWikiComponentPath, current)
+    compiledComponents.set(request.currentEntity.path, current)
   }
 
   if (request.currentEntity.kind === 'component') {
-    componentStack.push(request.currentEntity.path as LiteWikiComponentPath)
+    componentStack.push(request.currentEntity.path)
     try {
       await ensureDependencies(current)
     } finally {
@@ -81,24 +87,23 @@ export async function compilePreviewRequest(
 
   let previewSource: string | null = null
   if (request.currentEntity.kind === 'component' && (request.currentEntity.previewSource?.trim() ?? '') !== '') {
-    previewSource = compileComponentPreviewSource(request.currentEntity)
+    previewSource = compileComponentPreviewSource(request.currentEntity, moduleIds, moduleAliases)
   }
 
   const runtimeSources = [
     {
-      originPath:
-        request.currentEntity.kind === 'component' ? (request.currentEntity.path as LiteWikiComponentPath) : undefined,
+      originPath: request.currentEntity.kind === 'component' ? request.currentEntity.path : undefined,
       source: current.source,
     },
     ...[...compiledComponents.values()].map((module) => ({
-      originPath: module.path as LiteWikiComponentPath,
+      originPath: module.path,
       source: module.source,
     })),
     ...(previewSource && request.currentEntity.kind === 'component'
-      ? [{ originPath: request.currentEntity.path as LiteWikiComponentPath, source: previewSource }]
+      ? [{ originPath: request.currentEntity.path, source: previewSource }]
       : []),
   ]
-  const runtimeDependencies = new Map<string, { originPath: LiteWikiComponentPath | undefined; request: ModuleRequest }>()
+  const runtimeDependencies = new Map<string, { originPath: ResourceId | undefined; request: ModuleRequest }>()
   for (const { originPath, source } of runtimeSources) {
     for (const request of collectModuleRequests(source)) {
       const specifier = request.specifier
@@ -106,9 +111,10 @@ export async function compilePreviewRequest(
       if (
         request.attributes.liteWiki === 'user-resource' ||
         userResourceId !== null ||
-        resolveComponentDependencyPath(specifier, originPath) ||
-        resolveLocalCssModuleFilePath(specifier, originPath) ||
-        isVarFileSpecifier(specifier)
+        (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath)) ||
+        (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath)) ||
+        isVarFileSpecifier(request) ||
+        isRuntimeModuleSpecifier(request, moduleIds, moduleAliases)
       ) {
         runtimeDependencies.set(createModuleRequestKey(request), { originPath, request })
       }
@@ -192,7 +198,7 @@ export async function compilePreviewRequest(
       continue
     }
 
-    if (isVarFileSpecifier(specifier)) {
+    if (isVarFileSpecifier(request)) {
       const variablePath = canonicalVariablePath(specifier)
       const variable = variableMap.get(variablePath)
       if (!variable) {
@@ -234,13 +240,12 @@ export async function compilePreviewRequest(
       entity.path,
       async () => {
         const source =
-          entity.kind === 'component' ? compileComponentSource(entity) : await compileDocumentSource(entity)
+          entity.kind === 'component'
+            ? compileComponentSource(entity, moduleIds, moduleAliases)
+            : await compileDocumentSource(entity, moduleIds, moduleAliases)
         return {
           cacheKey,
-          dependencies: collectComponentDependencies(
-            source,
-            entity.kind === 'component' ? (entity.path as LiteWikiComponentPath) : undefined,
-          ),
+          dependencies: collectComponentDependencies(source, entity.kind === 'component' ? entity.path : undefined),
           path: entity.path,
           source,
         }
@@ -251,12 +256,10 @@ export async function compilePreviewRequest(
 
   async function ensureDependencies(module: CompiledPreviewModule) {
     assertNotCancelled()
-    await Promise.all(
-      module.dependencies.map((dependency) => ensureCompiledComponent(dependency as LiteWikiComponentPath)),
-    )
+    await Promise.all(module.dependencies.map((dependency) => ensureCompiledComponent(dependency)))
   }
 
-  async function ensureCompiledComponent(path: LiteWikiComponentPath) {
+  async function ensureCompiledComponent(path: ResourceId) {
     assertNotCancelled()
     if (componentStack.includes(path)) {
       throw createPreviewCompileError(
@@ -368,69 +371,108 @@ function setBoundedCacheValue<T>(cache: Map<string, T>, maxEntries: number, key:
   }
 }
 
-async function compileDocumentSource(entity: PreviewCompileEntity): Promise<string> {
+async function compileDocumentSource(
+  entity: PreviewCompileEntity,
+  moduleIds: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>,
+): Promise<string> {
   const source = await getPreviewCompilerDependencies().compileMdx(
-    normalizeLiteWikiImportAttributes(entity.source),
+    normalizeModuleAttributesForCompiler(normalizeLiteWikiImportAttributes(entity.source)),
     entity.contentType === 'text/markdown' ? 'md' : 'mdx',
   )
-  validateSupportedImports(source, 'lite-wiki:document-import')
-  return source
+  const restoredSource = restoreModuleAttributesAfterCompiler(source)
+  validateSupportedImports(restoredSource, 'lite-wiki:document-import', undefined, moduleIds, moduleAliases)
+  return restoredSource
 }
 
-function compileComponentSource(entity: PreviewCompileEntity): string {
-  const normalizedSource = normalizeLiteWikiImportAttributes(entity.source)
+function compileComponentSource(
+  entity: PreviewCompileEntity,
+  moduleIds: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>,
+): string {
+  const normalizedSource = normalizeModuleAttributesForCompiler(normalizeLiteWikiImportAttributes(entity.source))
   validateJsxModuleSource(normalizedSource)
-  const source = transpileJsxModule(normalizedSource, {
-    fileName: entity.id ?? entity.path,
-    typescript: entity.contentType === 'text/tsx',
-  })
-  validateSupportedImports(source, 'lite-wiki:component-import', entity.path as LiteWikiComponentPath)
+  const source = restoreModuleAttributesAfterCompiler(
+    transpileJsxModule(normalizedSource, {
+      fileName: entity.id ?? entity.path,
+      typescript: entity.contentType === 'text/tsx',
+    }),
+  )
+  validateSupportedImports(source, 'lite-wiki:component-import', entity.path, moduleIds, moduleAliases)
   return source
 }
 
-function compileComponentPreviewSource(entity: PreviewCompileEntity): string {
-  const previewSource = normalizeLiteWikiImportAttributes(entity.previewSource ?? '')
+function compileComponentPreviewSource(
+  entity: PreviewCompileEntity,
+  moduleIds: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>,
+): string {
+  const previewSource = normalizeModuleAttributesForCompiler(
+    normalizeLiteWikiImportAttributes(entity.previewSource ?? ''),
+  )
   validatePreviewModuleSource(previewSource)
-  const source = transpileJsxModule(previewSource, {
-    fileName: `${entity.id ?? entity.path}.preview`,
-    typescript: entity.contentType === 'text/tsx',
-  })
-  validateSupportedImports(source, 'lite-wiki:component-preview', entity.path as LiteWikiComponentPath)
+  const source = restoreModuleAttributesAfterCompiler(
+    transpileJsxModule(previewSource, {
+      fileName: `${entity.id ?? entity.path}.preview`,
+      typescript: entity.contentType === 'text/tsx',
+    }),
+  )
+  validateSupportedImports(source, 'lite-wiki:component-preview', entity.path, moduleIds, moduleAliases)
   return source
 }
 
-function collectComponentDependencies(
-  source: string,
-  originPath: LiteWikiComponentPath | undefined,
-): LiteWikiComponentPath[] {
+function collectComponentDependencies(source: string, originPath: ResourceId | undefined): ResourceId[] {
   return collectModuleRequests(source)
     .map((request) => {
       const userResourceId = parseLiteWikiUserResourceSpecifier(request.specifier)
       if (userResourceId !== null) {
-        return userResourceId as LiteWikiComponentPath
+        return userResourceId
       }
-      return resolveComponentDependencyPath(request.specifier, originPath)
+      return isRelativeImportSpecifier(request.specifier)
+        ? resolveComponentDependencyPath(request.specifier, originPath)
+        : null
     })
-    .filter((path): path is LiteWikiComponentPath => Boolean(path))
+    .filter((path): path is ResourceId => Boolean(path))
 }
 
-function validateSupportedImports(source: string, origin: string, originPath?: LiteWikiComponentPath) {
+function validateSupportedImports(
+  source: string,
+  origin: string,
+  originPath: ResourceId | undefined,
+  moduleIds: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>,
+) {
+  const dynamicImportPositions = collectDynamicImportDiagnostics(source)
+  if (dynamicImportPositions.length > 0) {
+    throw createPreviewCompileError(
+      '动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。',
+      origin,
+      'dynamic-import-not-static',
+    )
+  }
   for (const request of collectModuleRequests(source)) {
-    if (!isSupportedSpecifier(request, originPath)) {
+    if (!isSupportedSpecifier(request, originPath, moduleIds, moduleAliases)) {
       throw createPreviewCompileError(`不支持的模块导入：${request.specifier}`, origin, 'unsupported-import')
     }
   }
 }
 
-function isSupportedSpecifier(request: ModuleRequest, originPath?: LiteWikiComponentPath): boolean {
+function isSupportedSpecifier(
+  request: ModuleRequest,
+  originPath: ResourceId | undefined,
+  moduleIds: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>,
+): boolean {
   const specifier = request.specifier
   return (
     parseLiteWikiUserResourceSpecifier(specifier) !== null ||
     specifier === 'react' ||
     specifier === 'react/jsx-runtime' ||
-    resolveComponentDependencyPath(specifier, originPath) !== null ||
-    resolveLocalCssModuleFilePath(specifier, originPath) !== null ||
-    isVarFileSpecifier(specifier)
+    (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
+    (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
+    isVarFileSpecifier(request) ||
+    isRuntimeModuleSpecifier(request, moduleIds, moduleAliases) ||
+    request.attributes.type !== undefined
   )
 }
 
@@ -438,13 +480,30 @@ function createModuleRequestKey(request: ModuleRequest): string {
   return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).sort())}`
 }
 
-function isVarFileSpecifier(specifier: string): boolean {
-  return !specifier.startsWith('$:/') && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specifier) && specifier.endsWith('.json')
+function isVarFileSpecifier(request: ModuleRequest): boolean {
+  const specifier = request.specifier
+  return (
+    request.attributes.liteWiki === 'user-resource' &&
+    !specifier.startsWith('$:/') &&
+    !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specifier) &&
+    specifier.endsWith('.json')
+  )
+}
+
+function isRuntimeModuleSpecifier(
+  request: ModuleRequest,
+  moduleIds: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>,
+): boolean {
+  if (request.attributes.type !== undefined) return false
+  if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return true
+  if (request.specifier.startsWith('$:/')) return moduleIds.has(request.specifier)
+  return moduleAliases.has(request.specifier)
 }
 
 function canonicalVariablePath(specifier: string): string {
-  if (!isVarFileSpecifier(specifier)) {
-    throw createPreviewCompileError(`不是有效的变量资源地址：${specifier}`, 'lite-wiki:var-import')
+  if (!specifier.endsWith('.json')) {
+    throw createPreviewCompileError(`不是有效的变量资源 ID：${specifier}`, 'lite-wiki:var-import')
   }
   return specifier
 }

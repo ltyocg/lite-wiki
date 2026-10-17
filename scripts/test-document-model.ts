@@ -140,13 +140,9 @@ const renamedDocuments = previousDocuments.map((document) =>
       : document,
 )
 const boundaryReferenceComponent = createComponent(
-  [
-    '[精确](旧首页/子页#章节)',
-    '[带空格](<旧首页/子页>)',
-    'not旧首页/子页',
-    '旧首页/子页-extra',
-    '旧首页/子页',
-  ].join('\n'),
+  ['[精确](旧首页/子页#章节)', '[带空格](<旧首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '旧首页/子页'].join(
+    '\n',
+  ),
   '<旧首页/子页>',
 )
 const renamedWorkspace = commitDocumentWorkspaceMutation({
@@ -164,13 +160,9 @@ assert.equal(renamedWorkspace.userComponents[0]?.source, '[子页](<新首页/�
 assert.equal(renamedWorkspace.documents[1]?.source, '[返回](新首页#顶部)')
 assert.equal(
   renamedWorkspace.userComponents[1]?.source,
-  [
-    '[精确](新首页/子页#章节)',
-    '[带空格](<新首页/子页>)',
-    'not旧首页/子页',
-    '旧首页/子页-extra',
-    '新首页/子页',
-  ].join('\n'),
+  ['[精确](新首页/子页#章节)', '[带空格](<新首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '新首页/子页'].join(
+    '\n',
+  ),
 )
 assert.equal(renamedWorkspace.userComponents[1]?.previewSource, '<新首页/子页>')
 
@@ -182,20 +174,14 @@ const spacedPreviousDocuments = previousDocuments.map((document) => {
 const spacedNextDocuments = spacedPreviousDocuments.map((document) =>
   document.id === 'doc_root' ? { ...document, slug: '新 首页', title: '新 首页' } : document,
 )
-const encodedReferenceComponent = createComponent(
-  '<旧 首页/子页>',
-  '<旧 首页/子页>',
-)
+const encodedReferenceComponent = createComponent('<旧 首页/子页>', '<旧 首页/子页>')
 const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: spacedNextDocuments,
   previousDocuments: spacedPreviousDocuments,
   updatedAt: '2026-10-12T00:00:00.000Z',
   userComponents: [encodedReferenceComponent],
 })
-assert.equal(
-  spacedRenameWorkspace.userComponents[0]?.source,
-  '<新 首页/子页>',
-)
+assert.equal(spacedRenameWorkspace.userComponents[0]?.source, '<新 首页/子页>')
 assert.equal(spacedRenameWorkspace.userComponents[0]?.previewSource, '<新 首页/子页>')
 
 const movedDocuments = previousDocuments.map((document) =>

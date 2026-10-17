@@ -126,8 +126,10 @@ export class MemoryResourceStore implements ResourceStore {
       (event) => {
         const resourceEvent = (event as CustomEvent<ResourceEvent>).detail
         const changes = resourceEvent.changes.filter((change) => {
-          const metadata = change.next ?? change.previous
-          return metadata ? matchesResourceQuery(metadata, query) : false
+          return (
+            (change.previous ? matchesResourceQuery(change.previous, query) : false) ||
+            (change.next ? matchesResourceQuery(change.next, query) : false)
+          )
         })
         if (changes.length > 0) listener({ changes })
       },

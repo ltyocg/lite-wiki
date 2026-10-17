@@ -20,6 +20,7 @@ export type PreviewCompileEntity = {
 }
 
 export type PreviewCompileResource = {
+  moduleAlias?: string
   path: string
   text: string
   type: string
@@ -65,6 +66,7 @@ export type PreviewCompileResult = {
 export type PreviewCompileRequest = {
   components: PreviewCompileEntity[]
   currentEntity: PreviewCompileEntity
+  modules: PreviewCompileResource[]
   styles: PreviewCompileResource[]
   variables: PreviewCompileResource[]
 }

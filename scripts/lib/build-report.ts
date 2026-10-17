@@ -92,9 +92,7 @@ function isBuiltInResource(record: ResourceRecord): boolean {
 }
 
 function isContentSeed(record: ResourceRecord): boolean {
-  return (
-    ['component', 'document', 'style', 'variable'].includes(String(record.fields.resourceType ?? ''))
-  )
+  return ['component', 'document', 'style', 'variable'].includes(String(record.fields.resourceType ?? ''))
 }
 
 function countDocumentSeeds(records: readonly ResourceRecord[]): number {

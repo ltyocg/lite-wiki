@@ -1,6 +1,7 @@
 import {
   type ApplicationShellContext,
   localizationCapability,
+  type ResourceId,
   type ResourceQuery,
   type ResourceStore,
   resourceStoreCapability,
@@ -21,12 +22,7 @@ import {
   getContentTypeLabel,
   getEditorPlaceholder,
 } from '@lite-wiki/wiki-domain/wiki-content.ts'
-import {
-  getComponentRelativePath,
-  type LiteWikiComponentPath,
-  type LiteWikiLocalStylePath,
-  parseComponentReference,
-} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import { getComponentRelativePath, parseComponentReference } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import * as editable from '@zag-js/editable'
 import { normalizeProps, useMachine } from '@zag-js/react'
 import * as select from '@zag-js/select'
@@ -99,7 +95,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   const applicationResourceExporter = context.host.get(applicationResourceExporterCapability)
   const resourceStore = context.host.get(resourceStoreCapability)
 
-  const seeds = documentOrganization.readWorkspaceResources(resourceStore)
+  const resources = documentOrganization.readWorkspaceResources(resourceStore)
   const i18n = context.host.get(localizationCapability)
   initReactI18next.init(i18n)
   const components = listTextResources(resourceStore, { prefix: '$:/plugins/' })
@@ -126,7 +122,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
           previewProvider={previewProvider}
           applicationResourceExporter={applicationResourceExporter}
           resourceStore={resourceStore}
-          seeds={seeds}
+          resources={resources}
           domain={domain}
           workspaceUi={workspaceUi}
         />,
@@ -149,13 +145,13 @@ function RootLayout({
   applicationResourceExporter,
   previewProvider,
   resourceStore,
-  seeds,
+  resources,
   domain,
   workspaceUi,
 }: RootLayoutProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
-    const initialWorkspace = domain.createInitialWorkspace(seeds)
+    const initialWorkspace = domain.createInitialWorkspace(resources)
     const initialEntity =
       findEntityByPath(
         initialWorkspace.activeEntityPath,
@@ -185,9 +181,7 @@ function RootLayout({
         documents: initialWorkspace.documents,
         userComponents: initialWorkspace.userComponents,
         userStyles: initialWorkspace.userStyles,
-        varFiles: listTextResources(resourceStore, { resourceType: 'variable' }).filter(
-          (file) => file.fields?.resourceType === 'variable',
-        ),
+        varFiles: listTextResources(resourceStore, { resourceType: 'variable' }),
       }),
       sidebarTreeMode:
         initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
@@ -204,9 +198,7 @@ function RootLayout({
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
-  const varFiles = listTextResources(resourceStore, { resourceType: 'variable' }).filter(
-    (file) => file.fields?.resourceType === 'variable',
-  )
+  const varFiles = listTextResources(resourceStore, { resourceType: 'variable' })
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
   }, [workspace])
@@ -273,7 +265,7 @@ function RootLayout({
         .map((document) => ({ id: document.id, label: document.canonicalPath })),
     ]
   }, [documents, editorState.id, editorState.kind, t, domain])
-  const sidebarComponentTreePaths = useMemo<Set<LiteWikiComponentPath | LiteWikiLocalStylePath>>(
+  const sidebarComponentTreePaths = useMemo<Set<ResourceId>>(
     () => new Set([...sidebarUserComponents, ...sidebarUserStyles].map((entity) => entity.path)),
     [sidebarUserComponents, sidebarUserStyles],
   )
@@ -365,7 +357,7 @@ function RootLayout({
       : noTreeFocusValue,
   )
   const previousActiveDocumentPathRef = useRef<string | null>(null)
-  const previousActiveComponentPathRef = useRef<LiteWikiComponentPath | LiteWikiLocalStylePath | null>(null)
+  const previousActiveComponentPathRef = useRef<ResourceId | null>(null)
   const CurrentEntityIcon =
     editorState.kind === 'component' ? Component : editorState.kind === 'style' ? FileCode2 : FileText
   const workspaceStatusLabel = hasPageChanges ? t('workspaceDirty') : t('workspaceReady')
@@ -423,9 +415,7 @@ function RootLayout({
     nextUserComponents: typeof userComponents,
     nextUserStyles: typeof userStyles,
   ): string => {
-    const nextVarFiles = listTextResources(resourceStore, { resourceType: 'variable' }).filter(
-      (file) => file.fields?.resourceType === 'variable',
-    )
+    const nextVarFiles = listTextResources(resourceStore, { resourceType: 'variable' })
     domain.syncWorkspaceResources(resourceStore, {
       documents: nextDocuments,
       userComponents: nextUserComponents,
@@ -660,9 +650,8 @@ function RootLayout({
   const activeDocumentPath =
     activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as string) ? (activeEntityPath as string) : null
   const activeComponentTreePath =
-    activeEntityPath &&
-    sidebarComponentTreePaths.has(activeEntityPath as LiteWikiComponentPath | LiteWikiLocalStylePath)
-      ? (activeEntityPath as LiteWikiComponentPath | LiteWikiLocalStylePath)
+    activeEntityPath && sidebarComponentTreePaths.has(activeEntityPath as ResourceId)
+      ? (activeEntityPath as ResourceId)
       : null
 
   useEffect(() => {
@@ -760,7 +749,7 @@ function RootLayout({
       onExpandedChange: ({ expandedValue }) => setExpandedComponentPaths(expandedValue),
       onFocusChange: ({ focusedValue }) => setComponentTreeFocusedValue(focusedValue ?? noTreeFocusValue),
       onSelectionChange: ({ selectedValue }) => {
-        const nextPath = selectedValue[0] as LiteWikiComponentPath | LiteWikiLocalStylePath | undefined
+        const nextPath = selectedValue[0] as ResourceId | undefined
         if (!nextPath || nextPath === activeEntityPath) {
           return
         }
@@ -879,14 +868,7 @@ function listTextResources(resourceStore: ResourceStore, query: ResourceQuery = 
   return resourceStore.list(query).flatMap((metadata) => {
     const record = resourceStore.read(metadata.id)
     if (!record || record.content.kind !== 'text') return []
-    return [
-      {
-        fields: metadata.fields,
-        path: metadata.id,
-        text: record.content.text,
-        type: record.content.mimeType,
-      },
-    ]
+    return [record]
   })
 }
 
@@ -896,7 +878,7 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
   }
 
   if (parseComponentReference(node.value)) {
-    return getRelativeDirectory(getComponentRelativePath(node.value as LiteWikiComponentPath))
+    return getRelativeDirectory(getComponentRelativePath(node.value))
   }
 
   return ''

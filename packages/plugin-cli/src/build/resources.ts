@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { normalizePath, toSourcePath } from './paths.ts'
-import type { LiteWikiResourceEntry } from './types.ts'
+import type { BuildResourceEntry } from './types.ts'
 
 export async function buildResourceComponents(
   absolutePaths: string[],
@@ -14,8 +14,8 @@ export async function buildResourceComponents(
     minify?: boolean
     pathMapper?: (relativePath: string) => string
   },
-): Promise<LiteWikiResourceEntry[]> {
-  const components: LiteWikiResourceEntry[] = []
+): Promise<BuildResourceEntry[]> {
+  const components: BuildResourceEntry[] = []
   const cssModuleFiles: Array<{ absolutePath: string; relativePath: string }> = []
   const minify = options?.minify ?? true
   const pathMapper = options?.pathMapper ?? toSourcePath
@@ -62,18 +62,45 @@ async function bundleCssResource(absolutePath: string, srcDir: string, minify: b
 async function buildCssModuleResources(
   files: Array<{ absolutePath: string; relativePath: string }>,
   pathMapper: (relativePath: string) => string,
-): Promise<LiteWikiResourceEntry[]> {
+): Promise<BuildResourceEntry[]> {
   const components = await Promise.all(
     files.map(async ({ absolutePath, relativePath }) => {
+      const sourcePath = pathMapper(relativePath)
+      const source = await fs.readFile(absolutePath, 'utf8')
       return {
-        fields: { resourceType: 'style' },
-        path: pathMapper(relativePath),
-        text: await fs.readFile(absolutePath, 'utf8'),
-        type: 'text/css',
-      } satisfies LiteWikiResourceEntry
+        source: {
+          fields: { resourceType: 'style' },
+          path: sourcePath,
+          text: source,
+          type: 'text/css',
+        } satisfies BuildResourceEntry,
+        runtime: {
+          fields: { resourceType: 'module', cssModuleSource: sourcePath },
+          path: `${sourcePath}.js`,
+          text: createCssModuleRuntimeModuleSource(sourcePath),
+          type: 'application/javascript',
+        } satisfies BuildResourceEntry,
+      }
     }),
   )
-  return components.sort((left, right) => left.path.localeCompare(right.path))
+  return components
+    .flatMap(({ runtime, source }) => [source, runtime])
+    .sort((left, right) => left.path.localeCompare(right.path))
+}
+
+function createCssModuleRuntimeModuleSource(sourcePath: string): string {
+  return `const bridge = globalThis[Symbol.for('lite-wiki.runtime-bridge')]
+if (!bridge) throw new Error('未找到 LiteWiki Runtime Bridge。')
+const candidates = bridge.records.filter((record) => record?.id === ${JSON.stringify(sourcePath)})
+const record = candidates.find((candidate) => candidate.persistence === 'ephemeral') ??
+  candidates.find((candidate) => candidate.persistence === 'document') ??
+  candidates.find((candidate) => candidate.persistence === 'seed')
+if (!record || record.content?.kind !== 'text') throw new Error('未找到 CSS Module 资源：${sourcePath}')
+const sharedObjects = globalThis[Symbol.for('lite-wiki.shared-object-registry')]
+if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
+const runtime = sharedObjects.get('lite-wiki.css-modules.runtime')
+if (!runtime) throw new Error('未找到 LiteWiki CSS Module 运行时。')
+export default runtime.createModule(record.content.text, ${JSON.stringify(sourcePath)})`
 }
 
 function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {
@@ -106,7 +133,7 @@ function isExternalCssImport(specifier: string): boolean {
 }
 
 function isBareCssImport(specifier: string): boolean {
-  return !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('lw://')
+  return !specifier.startsWith('.') && !specifier.startsWith('/')
 }
 
 function isCssModuleFile(filePath: string): boolean {

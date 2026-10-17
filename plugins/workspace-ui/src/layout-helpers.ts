@@ -1,4 +1,4 @@
-import type { ApplicationResourceEntry } from '@lite-wiki/core/application'
+import type { ResourceId, ResourceRecord } from '@lite-wiki/core'
 import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
 import {
   createDocumentSlug,
@@ -7,11 +7,9 @@ import {
 } from '@lite-wiki/document-organization/document-paths.ts'
 import type {
   EditorState,
-  LiteWikiComponentPath,
   LiteWikiDocument,
   LiteWikiDocumentContentType,
   LiteWikiEntity,
-  LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
@@ -36,7 +34,7 @@ export function createPageSnapshotSignature(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
-  varFiles: Pick<ApplicationResourceEntry, 'path' | 'text' | 'type'>[]
+  varFiles: ResourceRecord[]
 }): string {
   return JSON.stringify({
     documents: options.documents.map((document) => ({
@@ -67,9 +65,9 @@ export function createPageSnapshotSignature(options: {
       title: style.title,
     })),
     varFiles: options.varFiles.map((file) => ({
-      path: file.path,
-      text: file.text,
-      type: file.type,
+      id: file.id,
+      content: file.content,
+      fields: file.fields,
     })),
   })
 }
@@ -150,7 +148,7 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
       id: editorState.id,
       kind: 'style',
       parent: null,
-      path: editorState.path as LiteWikiLocalStylePath,
+      path: editorState.path,
       source: editorState.source,
       title,
       updatedAt: now,
@@ -186,11 +184,11 @@ export function getEditorDisplayTitle(
 export function getDraftComponentPath(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'path' | 'title'>,
   t: TFunction,
-): LiteWikiComponentPath {
+): ResourceId {
   try {
     return createDraftComponentPath(editorState, t)
   } catch {
-    return editorState.path as LiteWikiComponentPath
+    return editorState.path
   }
 }
 

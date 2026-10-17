@@ -8,11 +8,12 @@ import {
   firstPartyPluginDefinitions,
   firstPartyPluginReferences,
 } from './lib/first-party-plugin-catalog.ts'
-import { createPluginSourcePathMapper } from './lib/paths.ts'
+import { createPluginSourcePathMapper, toBootPath } from './lib/paths.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
 assert.equal(systemMainPath, '$:/core/main.js')
+assert.equal(toBootPath('index.js'), '$:/boot/index.js')
 assert.equal(
   createPluginResourcePath('@lite-wiki/workspace-ui', 'layout.js'),
   '$:/plugins/@lite-wiki/workspace-ui/layout.js',
@@ -98,19 +99,35 @@ assert.deepEqual(localeManifest.locales, [
   },
 ])
 
+const unscopedPlugin = {
+  ...firstPartyPluginDefinitions[0],
+  assets: [],
+  id: 'example-plugin',
+  shell: false,
+}
+const unscopedLocaleManifest = createApplicationManifest(
+  [{ path: '$:/plugins/example-plugin/locales/zh-CN.json', text: '{}', type: 'application/json' }],
+  [...firstPartyPluginDefinitions, unscopedPlugin],
+)
+assert.deepEqual(unscopedLocaleManifest.locales, [
+  {
+    locale: 'zh-CN',
+    namespace: 'example-plugin',
+    path: '$:/plugins/example-plugin/locales/zh-CN.json',
+    pluginId: 'example-plugin',
+  },
+])
+
 const sourcePathMapper = createPluginSourcePathMapper(
   resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
   {
     entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
-    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: 'core/src' }],
+    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }],
   },
 )
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
-assert.equal(
-  sourcePathMapper('packages/core/src/platform/browser/index.ts'),
-  '$:/core/core/src/platform/browser/index.js',
-)
+assert.equal(sourcePathMapper('packages/core/src/platform/browser/index.ts'), '$:/core/platform/browser/index.js')
 
 assert.throws(
   () => createApplicationManifest([], [firstPartyPluginDefinitions[0], { ...firstPartyPluginDefinitions[0] }]),

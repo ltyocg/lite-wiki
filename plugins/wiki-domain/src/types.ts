@@ -1,6 +1,4 @@
-import type { LiteWikiComponentPath, LiteWikiLocalStylePath } from './wiki-paths.ts'
-
-export type { LiteWikiComponentPath, LiteWikiLocalStylePath } from './wiki-paths.ts'
+import type { ResourceId } from '@lite-wiki/core'
 
 export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
 export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'
@@ -19,15 +17,15 @@ type LiteWikiBaseSeed = {
 
 export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
   contentType?: string
-  parent: LiteWikiComponentPath | null
-  path: LiteWikiComponentPath
+  parent: ResourceId | null
+  path: ResourceId
   previewSource?: string
 }
 
 export type LiteWikiUserStyleSeed = LiteWikiBaseSeed & {
   contentType?: string
   parent: null
-  path: LiteWikiLocalStylePath
+  path: ResourceId
 }
 
 type LiteWikiBaseEntity = {
@@ -47,8 +45,8 @@ export type LiteWikiDocument = LiteWikiBaseEntity & {
 export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
   contentType: LiteWikiUserComponentContentType
   kind: 'component'
-  parent: LiteWikiComponentPath | null
-  path: LiteWikiComponentPath
+  parent: ResourceId | null
+  path: ResourceId
   previewSource: string
 }
 
@@ -56,7 +54,7 @@ export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
   contentType: LiteWikiUserStyleContentType
   kind: 'style'
   parent: null
-  path: LiteWikiLocalStylePath
+  path: ResourceId
 }
 
 export type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity

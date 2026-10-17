@@ -3,7 +3,7 @@ import type { ResourceStore } from '../../kernel/index.ts'
 import { findHtmlStoreScript, pruneHtmlRuntimeNodes } from '../html.ts'
 import { serializeResourceSeed } from './local-store.ts'
 
-export class HtmlApplicationStatePersistence {
+export class HtmlResourceStorePersistence {
   #scheduled = false
   #started = false
   #controller = new AbortController()

@@ -7,20 +7,20 @@ import {
   assertPluginId,
 } from '@lite-wiki/core/build'
 import { firstPartyPluginDefinitions } from './first-party-plugin-catalog.ts'
-import type { LiteWikiResourceEntry } from './types.ts'
+import type { BuildResourceEntry } from './types.ts'
 
 export function createApplicationManifest(
-  components: readonly LiteWikiResourceEntry[],
+  components: readonly BuildResourceEntry[],
   pluginDefinitions: readonly ApplicationPluginDefinition[] = firstPartyPluginDefinitions,
 ): ApplicationManifest {
   assertPluginDefinitions(pluginDefinitions)
   const locales: ApplicationLocaleManifest[] = []
   const pluginIds = new Set(pluginDefinitions.map((plugin) => plugin.id))
   for (const component of components) {
-    const match = component.path.match(/^\$:\/plugins\/([^/]+\/[^/]+)\/locales\/([^/]+)\.json$/i)
-    if (!match) continue
-    const [, pluginId, locale] = match
-    if (!pluginIds.has(pluginId)) throw new Error(`Locale 资源未声明所属插件：${component.path}`)
+    const pluginId = [...pluginIds].find((id) => component.path.startsWith(`$:/plugins/${id}/locales/`))
+    if (!pluginId) continue
+    const locale = component.path.slice(`$:/plugins/${pluginId}/locales/`.length).match(/^([^/]+)\.json$/i)?.[1]
+    if (!locale) continue
     locales.push({
       locale,
       namespace: pluginId,

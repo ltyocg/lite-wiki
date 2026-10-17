@@ -1,3 +1,4 @@
+import type { ResourceRecord } from '@lite-wiki/core'
 import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserComponentSeed,
@@ -17,15 +18,11 @@ import {
 import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import type {
-  OrganizationWorkspaceSeeds,
-  OrganizationWorkspaceState,
-  OrganizedDocument,
-  OrganizedDocumentSeed,
-} from './types.ts'
+import { readComponentResourceRecord, readDocumentResourceRecord, readStyleResourceRecord } from './local-store.ts'
+import type { OrganizationWorkspaceState, OrganizedDocument, OrganizedDocumentSeed } from './types.ts'
 
-export function createInitialWorkspace(seeds: OrganizationWorkspaceSeeds): OrganizationWorkspaceState {
-  const workspace = buildSeedWorkspace(seeds)
+export function createInitialWorkspace(resources: readonly ResourceRecord[]): OrganizationWorkspaceState {
+  const workspace = buildResourceWorkspace(resources)
   const initialActiveEntityPath =
     workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
   const openEntityPaths = getInitialOpenEntityPaths(
@@ -51,12 +48,15 @@ export function suggestUntitledComponentTitle(): string {
   return 'UserComponent'
 }
 
-function buildSeedWorkspace(seeds: OrganizationWorkspaceSeeds): {
+function buildResourceWorkspace(resources: readonly ResourceRecord[]): {
   documents: OrganizedDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 } {
-  const documentSeeds = seeds.documents.map((seed) => normalizeSeedDocument(seed))
+  const documentSeeds = resources
+    .map((record, index) => readDocumentResourceRecord(record, index))
+    .filter((seed): seed is NonNullable<ReturnType<typeof readDocumentResourceRecord>> => seed !== null)
+    .map((seed) => normalizeSeedDocument(seed))
   const canonicalPathById = buildDocumentCanonicalPathMap(documentSeeds)
 
   return {
@@ -65,8 +65,14 @@ function buildSeedWorkspace(seeds: OrganizationWorkspaceSeeds): {
       canonicalPath: canonicalPathById.get(seed.id) as string,
       kind: 'document' as const,
     })),
-    userComponents: (seeds.components ?? []).map((seed) => normalizeSeedUserComponent(seed)),
-    userStyles: (seeds.styles ?? []).map((seed) => normalizeSeedUserStyle(seed)),
+    userComponents: resources
+      .map(readComponentResourceRecord)
+      .filter((seed): seed is NonNullable<ReturnType<typeof readComponentResourceRecord>> => seed !== null)
+      .map((seed) => normalizeSeedUserComponent(seed)),
+    userStyles: resources
+      .map(readStyleResourceRecord)
+      .filter((seed): seed is NonNullable<ReturnType<typeof readStyleResourceRecord>> => seed !== null)
+      .map((seed) => normalizeSeedUserStyle(seed)),
   }
 }
 

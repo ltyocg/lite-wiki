@@ -1,10 +1,9 @@
+import type { ResourceId } from '@lite-wiki/core'
 import { getDocumentSlug } from '@lite-wiki/document-organization/document-paths.ts'
 import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
 import type {
-  LiteWikiComponentPath,
   LiteWikiDocument,
   LiteWikiDocumentContentType,
-  LiteWikiLocalStylePath,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
@@ -253,7 +252,7 @@ export function commitEditorDraft(
       id: editorState.id,
       kind: 'style',
       parent: null,
-      path: editorState.path as LiteWikiLocalStylePath,
+      path: editorState.path,
       source: editorState.source,
       ...(activeEntity?.system ? { system: true } : {}),
       title: normalizedTitle || t('untitledEntry'),
@@ -277,14 +276,14 @@ export function commitEditorDraft(
     }
   }
 
-  let nextComponentPath: LiteWikiComponentPath
+  let nextComponentPath: ResourceId
   try {
     nextComponentPath = createDraftComponentPath(editorState, t)
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) }
   }
 
-  const originalPath = editorState.originalPath as LiteWikiComponentPath | null
+  const originalPath = editorState.originalPath as ResourceId | null
   if (
     state.domain.userComponents.some(
       (component) => component.path === nextComponentPath && component.path !== (originalPath ?? nextComponentPath),
