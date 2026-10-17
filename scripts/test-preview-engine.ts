@@ -9,7 +9,7 @@ const request = {
       contentType: 'text/tsx' as const,
       id: 'Button.tsx',
       kind: 'component' as const,
-      path: 'lw://home/Button.tsx',
+      path: 'Button.tsx',
       source:
         "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
       title: 'Button',
@@ -18,13 +18,13 @@ const request = {
   currentEntity: {
     contentType: 'text/mdx' as const,
     kind: 'document' as const,
-    path: 'lw://home/测试',
-    source: "import Button from 'lw://home/Button.tsx'\n\n# 测试\n\n<Button />",
+    path: '测试',
+    source: "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# 测试\n\n<Button />",
     title: '测试',
   },
   styles: [
     {
-      path: 'lw://home/Button.module.css',
+      path: 'Button.module.css',
       text: '.root { color: red; }',
       type: 'text/css',
     },
@@ -34,8 +34,8 @@ const request = {
 
 const firstResult = await compilePreviewRequest(request, { cache })
 assert.match(firstResult.current.source, /react\/jsx-runtime/)
-assert.equal(firstResult.components['lw://home/Button.tsx']?.dependencies[0], undefined)
-assert.ok(firstResult.styles['lw://home/Button.module.css'])
+assert.equal(firstResult.components['Button.tsx']?.dependencies[0], undefined)
+assert.ok(firstResult.styles['Button.module.css'])
 assert.ok(firstResult.cache.misses >= 3)
 
 const secondResult = await compilePreviewRequest(request, { cache })
@@ -50,7 +50,7 @@ await assert.rejects(
         contentType: 'text/tsx',
         id: 'Broken.tsx',
         kind: 'component',
-        path: 'lw://home/Broken.tsx',
+        path: 'Broken.tsx',
         source: '<div />',
         title: 'Broken',
       },

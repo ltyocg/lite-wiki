@@ -1,20 +1,13 @@
+import type { ResourceRecord } from '@lite-wiki/core'
 import { createPluginResourcePath } from '@lite-wiki/core'
+import type { ResourceSeedPackage } from '@lite-wiki/core/build'
 import previewPlugin from '@lite-wiki/preview'
-import type {
-  LiteWikiApplicationResources,
-  LiteWikiApplicationState,
-  LiteWikiModulePack,
-  LiteWikiResourceEntry,
-} from './types.ts'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
   bootstrapBytes: number
   builtInResourceBytes: number
-  applicationResourcesBytes: number
-  applicationStateBytes: number
   contentSeedBytes: number
-  modulePackBytes: number
   duplicateResourceCount: number
   htmlBytes: number
   largestModule: {
@@ -24,6 +17,7 @@ export type LiteWikiBuildReport = {
   previewCompilerVendorBytes: number
   previewRuntimeBytes: number
   previewWorkerBytes: number
+  resourceSeedBytes: number
   totalResourceCount: number
   userComponentCount: number
   userDocumentCount: number
@@ -34,84 +28,81 @@ export type LiteWikiBuildReport = {
 
 export function createLiteWikiBuildReport(options: {
   bootScript: string
-  applicationResources: LiteWikiApplicationResources
-  applicationState: LiteWikiApplicationState
-  modulePack: LiteWikiModulePack
+  resourceSeed: ResourceSeedPackage
   html: string
 }): LiteWikiBuildReport {
-  const allApplicationEntries = [...options.applicationResources.entries, ...options.applicationState.entries]
-  const allModules = [...allApplicationEntries, ...options.modulePack.modules]
-  const contentSeedEntries = allModules.filter(isContentSeed)
-  const largestModule = allModules.reduce(
-    (largest, entry) => {
-      const bytes = byteLength(entry.text)
-      return bytes > largest.bytes ? { bytes, path: entry.path } : largest
+  const records = [...options.resourceSeed.records]
+  const contentSeedRecords = records.filter(isContentSeed)
+  const largestModule = records.reduce(
+    (largest, record) => {
+      const bytes = getRecordBytes(record)
+      return bytes > largest.bytes ? { bytes, path: record.id } : largest
     },
     { bytes: 0, path: '' },
   )
-  const previewWorkerBytes = getModuleBytes(allModules, createPluginResourcePath(previewPlugin.id, 'preview-worker.js'))
-  const previewCompilerVendorBytes = getModuleBytes(
-    allModules,
+  const previewWorkerBytes = getRecordBytesById(
+    records,
+    createPluginResourcePath(previewPlugin.id, 'preview-worker.js'),
+  )
+  const previewCompilerVendorBytes = getRecordBytesById(
+    records,
     createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js'),
   )
 
   return {
-    applicationBytes: sumBytes(allModules.filter(isApplicationModule)),
+    applicationBytes: sumBytes(records.filter(isApplicationModule)),
     bootstrapBytes: byteLength(options.bootScript),
-    builtInResourceBytes: sumBytes(allModules.filter(isBuiltInResource)),
-    applicationResourcesBytes: byteLength(serializeJson(options.applicationResources)),
-    applicationStateBytes: byteLength(serializeJson(options.applicationState)),
-    contentSeedBytes: sumBytes(contentSeedEntries),
-    modulePackBytes: byteLength(serializeJson(options.modulePack)),
-    duplicateResourceCount: allModules.length - new Set(allModules.map((entry) => entry.path)).size,
+    builtInResourceBytes: sumBytes(records.filter(isBuiltInResource)),
+    contentSeedBytes: sumBytes(contentSeedRecords),
+    duplicateResourceCount: records.length - new Set(records.map((record) => record.id)).size,
     htmlBytes: byteLength(options.html),
     largestModule,
     previewCompilerVendorBytes,
     previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
     previewWorkerBytes,
-    totalResourceCount: allApplicationEntries.length,
-    userComponentCount: allApplicationEntries.filter((entry) => entry.attributes?.resourceType === 'component').length,
-    userDocumentCount: countDocumentSeeds(allApplicationEntries),
-    userStyleCount: allApplicationEntries.filter((entry) => entry.attributes?.resourceType === 'style').length,
-    variableCount: allApplicationEntries.filter((entry) => entry.attributes?.resourceType === 'variable').length,
-    vendorBytes: sumBytes(allModules.filter((entry) => entry.path.startsWith('lw://vendor/'))),
+    resourceSeedBytes: byteLength(serializeJson(options.resourceSeed)),
+    totalResourceCount: records.length,
+    userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
+    userDocumentCount: countDocumentSeeds(records),
+    userStyleCount: records.filter((record) => record.fields.resourceType === 'style').length,
+    variableCount: records.filter((record) => record.fields.resourceType === 'variable').length,
+    vendorBytes: sumBytes(records.filter((record) => record.id.startsWith('$:/dependencies/'))),
   }
 }
 
-function getModuleBytes(entries: readonly LiteWikiResourceEntry[], path: string): number {
-  const entry = entries.find((candidate) => candidate.path === path)
-  return entry ? byteLength(entry.text) : 0
+function getRecordBytesById(records: readonly ResourceRecord[], id: string): number {
+  const record = records.find((candidate) => candidate.id === id)
+  return record ? getRecordBytes(record) : 0
 }
 
-function isApplicationModule(entry: LiteWikiResourceEntry): boolean {
+function getRecordBytes(record: ResourceRecord): number {
+  return record.content.kind === 'text' ? byteLength(record.content.text) : record.content.bytes.byteLength
+}
+
+function isApplicationModule(record: ResourceRecord): boolean {
   return (
-    entry.path.startsWith('lw://system/') &&
-    (entry.type === 'application/javascript' || entry.type === 'text/javascript')
+    (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) &&
+    record.content.kind === 'text' &&
+    (record.content.mimeType === 'application/javascript' || record.content.mimeType === 'text/javascript')
   )
 }
 
-function isBuiltInResource(entry: LiteWikiResourceEntry): boolean {
-  return entry.path.startsWith('lw://system/') && !isApplicationModule(entry)
+function isBuiltInResource(record: ResourceRecord): boolean {
+  return (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) && !isApplicationModule(record)
 }
 
-function isContentSeed(entry: LiteWikiResourceEntry): boolean {
-  return entry.path.startsWith('lw://home/') || entry.path === 'lw://state/workspace/documents.json'
+function isContentSeed(record: ResourceRecord): boolean {
+  return (
+    ['component', 'document', 'style', 'variable'].includes(String(record.fields.resourceType ?? ''))
+  )
 }
 
-function countDocumentSeeds(entries: readonly LiteWikiResourceEntry[]): number {
-  const documentsEntry = entries.find((entry) => entry.path === 'lw://state/workspace/documents.json')
-  if (!documentsEntry) return entries.filter((entry) => entry.attributes?.resourceType === 'document').length
-
-  try {
-    const value = JSON.parse(documentsEntry.text) as { documents?: unknown }
-    return Array.isArray(value.documents) ? value.documents.length : 0
-  } catch {
-    return 0
-  }
+function countDocumentSeeds(records: readonly ResourceRecord[]): number {
+  return records.filter((record) => record.fields.resourceType === 'document').length
 }
 
-function sumBytes(entries: readonly LiteWikiResourceEntry[]): number {
-  return entries.reduce((total, entry) => total + byteLength(entry.text), 0)
+function sumBytes(records: readonly ResourceRecord[]): number {
+  return records.reduce((total, record) => total + getRecordBytes(record), 0)
 }
 
 function serializeJson(value: unknown): string {

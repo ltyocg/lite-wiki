@@ -24,8 +24,6 @@ import type {
   OrganizedDocumentSeed,
 } from './types.ts'
 
-const legacyRuntimeIndexDocumentTitle = '运行时索引'
-
 export function createInitialWorkspace(seeds: OrganizationWorkspaceSeeds): OrganizationWorkspaceState {
   const workspace = buildSeedWorkspace(seeds)
   const initialActiveEntityPath =
@@ -45,7 +43,6 @@ export function createInitialWorkspace(seeds: OrganizationWorkspaceSeeds): Organ
     userStyles: workspace.userStyles,
   }
 }
-
 export function suggestUntitledTitle(t: TFunction): string {
   return t('@lite-wiki/wiki-domain:newEntryTitleBase')
 }
@@ -59,9 +56,7 @@ function buildSeedWorkspace(seeds: OrganizationWorkspaceSeeds): {
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 } {
-  const documentSeeds = seeds.documents
-    .map((seed) => normalizeSeedDocument(seed))
-    .filter((document) => !isLegacyRuntimeIndexDocument(document))
+  const documentSeeds = seeds.documents.map((seed) => normalizeSeedDocument(seed))
   const canonicalPathById = buildDocumentCanonicalPathMap(documentSeeds)
 
   return {
@@ -119,8 +114,4 @@ function normalizeSeedUserStyle(seed: LiteWikiUserStyleSeed): LiteWikiUserStyleE
     id: parseLocalStyleFilePath(seed.path)?.relativePath ?? seed.path,
     kind: 'style',
   }
-}
-
-function isLegacyRuntimeIndexDocument(document: OrganizedDocumentSeed): boolean {
-  return document.system === true && document.title === legacyRuntimeIndexDocumentTitle
 }

@@ -25,13 +25,7 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
     readComponentMetadata(contentDirectory),
   ])
 
-  files.push({
-    createdAt: documentsStats.birthtime.toISOString(),
-    path: 'lw://state/workspace/documents.json',
-    text: documentsText,
-    type: 'application/json',
-    updatedAt: documentsStats.mtime.toISOString(),
-  })
+  files.push(...loadDocumentEntries(documentsText, documentsStats.birthtime.toISOString(), documentsStats.mtime.toISOString()))
 
   const componentsDir = path.join(contentDirectory, 'components')
   const componentFiles = await collectOptionalSourceFiles(
@@ -50,13 +44,13 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
 
       const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-      const componentPath = `lw://home/${relativePath}`
+      const componentPath = relativePath
       const previewSource = componentMetadata.get(componentPath)
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `lw://home/${relativePath}`,
-        attributes: {
+        path: relativePath,
+        fields: {
           resourceType: 'component',
           ...(previewSource ? { previewSource } : {}),
         },
@@ -72,8 +66,8 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: `lw://home/${normalizePath(path.relative(componentsDir, absolutePath))}`,
-        attributes: { resourceType: 'style' },
+        path: normalizePath(path.relative(componentsDir, absolutePath)),
+        fields: { resourceType: 'style' },
         text,
         type: 'text/css',
         updatedAt: stats.mtime.toISOString(),
@@ -88,6 +82,54 @@ export async function loadApplicationContent(rootDir: string): Promise<LiteWikiR
 
   return files.sort((left, right) => left.path.localeCompare(right.path))
 }
+
+function loadDocumentEntries(
+  documentsText: string,
+  defaultCreatedAt: string,
+  defaultUpdatedAt: string,
+): LiteWikiResourceEntry[] {
+  const value = JSON.parse(documentsText) as {
+    documents?: unknown
+    format?: unknown
+    schemaVersion?: unknown
+  }
+  if (value.format !== 'lite-wiki' || value.schemaVersion !== 2 || !Array.isArray(value.documents)) {
+    throw new Error('content/documents.json 必须使用 lite-wiki schema v2。')
+  }
+
+  return value.documents.map((rawRecord, index) => {
+    if (!rawRecord || typeof rawRecord !== 'object') {
+      throw new Error(`content/documents.json 的 documents[${index}] 必须是对象。`)
+    }
+    const record = rawRecord as Record<string, unknown>
+    const id = typeof record.id === 'string' ? record.id : ''
+    const title = typeof record.title === 'string' ? record.title.trim() : ''
+    const slug = typeof record.slug === 'string' ? record.slug.trim() : ''
+    const source = typeof record.source === 'string' ? record.source : null
+    const contentType = record.contentType === 'text/mdx' ? 'text/mdx' : 'text/markdown'
+    const parentId = record.parentId === null || typeof record.parentId === 'string' ? record.parentId : undefined
+    if (!/^doc_[A-Za-z0-9-]+$/.test(id) || title === '' || slug === '' || source === null || parentId === undefined) {
+      throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 id、title、slug、parentId 或 source。`)
+    }
+    return {
+      createdAt: typeof record.createdAt === 'string' ? record.createdAt : defaultCreatedAt,
+      path: id,
+      fields: {
+        contentType,
+        documentId: id,
+        parentId,
+        resourceType: 'document',
+        slug,
+        ...(record.system === true ? { system: true } : {}),
+        title,
+      },
+      text: source,
+      type: contentType,
+      updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt,
+    } satisfies LiteWikiResourceEntry
+  })
+}
+
 
 async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {
   const metadataFile = path.join(contentDirectory, componentMetadataFile)
@@ -139,9 +181,9 @@ async function collectSourceFiles(directory: string, allowedExtensions: Set<stri
 
 function normalizeComponentMetadataPath(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const normalizedPath = normalizePath(value.startsWith('lw://home/') ? value.slice('lw://home/'.length) : value)
+  const normalizedPath = normalizePath(value)
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
-  return `lw://home/${normalizedPath}`
+  return normalizedPath
 }
 
 function isComponentPreviewModuleFile(fileName: string): boolean {

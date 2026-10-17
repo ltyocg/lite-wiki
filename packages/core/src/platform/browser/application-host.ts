@@ -4,6 +4,7 @@ import { localizationCapability, resourceStoreCapability } from '../../kernel/ap
 import { PluginHost } from '../../kernel/plugin-host.ts'
 import type { LiteWikiPlugin } from '../../kernel/plugin-types.ts'
 import { bindCapability } from '../../kernel/plugin-types.ts'
+import { sharedObjectRegistryCapability } from '../../kernel/shared-objects.ts'
 import i18n from '../localization/i18n.ts'
 import { HtmlApplicationStatePersistence } from '../persistence/resource-adapters.ts'
 import { saveApplicationHtml } from '../persistence/save-html.ts'
@@ -23,14 +24,15 @@ type ShellModule = {
 }
 
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
-  const { manifest, resourceStore } = getApplicationRuntimeContext()
-  const htmlPersistence = new HtmlApplicationStatePersistence(resourceStore.getLayer('persistent'))
+  const { manifest, resourceStore, sharedObjects } = getApplicationRuntimeContext()
+  const htmlPersistence = new HtmlApplicationStatePersistence(resourceStore)
   htmlPersistence.start()
 
   const host = new PluginHost({
     capabilities: [
       bindCapability(localizationCapability, i18n),
       bindCapability(resourceStoreCapability, resourceStore),
+      bindCapability(sharedObjectRegistryCapability, sharedObjects),
       bindCapability(applicationResourceExporterCapability, createApplicationResourceExporter(htmlPersistence)),
     ],
   })

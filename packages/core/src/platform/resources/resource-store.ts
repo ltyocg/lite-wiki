@@ -1,303 +1,123 @@
-import {
-  parseResourceUri,
-  type ResourceAddress,
-  type ResourceAttributes,
-  type ResourceChange,
-  type ResourceContent,
-  type ResourceEvent,
-  type ResourceListener,
-  type ResourceMetadata,
-  type ResourceQuery,
-  type ResourceRecordMetadata,
-  type ResourceResolution,
-  type ResourceStore,
-} from '../../kernel/resources/index.ts'
-import type { ResourceRecord } from '../../kernel/resources/resource-types.ts'
-
-export type {
-  ResourceAttributes,
+import type {
   ResourceChange,
   ResourceContent,
   ResourceEvent,
+  ResourceId,
   ResourceListener,
   ResourceMetadata,
+  ResourcePersistence,
   ResourceQuery,
-  ResourceRecordMetadata,
-  ResourceResolution,
+  ResourceRecord,
+  ResourceSource,
   ResourceStore,
+  ResourceWrite,
+  TransactionResult,
 } from '../../kernel/resources/index.ts'
-export type { ResourceRecord } from '../../kernel/resources/resource-types.ts'
 
-type StoredResource = {
-  address: ResourceAddress
-  attributes: ResourceAttributes
-  content: ResourceContent
-  createdAt?: string
-  updatedAt?: string
-}
-
-type ResourceLayerName = 'readonly' | 'persistent' | 'temp'
-
-type ResourceLayerStore = ResourceStore & {
-  clear(): void
-  delete(address: string | ResourceAddress): ResourceChange[]
-  getLayerName(): string
-  write(
-    address: string | ResourceAddress,
-    content: ResourceContent,
-    metadata?: ResourceRecordMetadata,
-  ): ResourceChange[]
-}
-
-type ResourceStoreLayers = {
-  persistent: ResourceLayerStore
-  temp: ResourceLayerStore
-  readonly: ResourceLayerStore
-}
+export type {
+  ResourceChange,
+  ResourceContent,
+  ResourceEvent,
+  ResourceFields,
+  ResourceId,
+  ResourceListener,
+  ResourceMetadata,
+  ResourceOrigin,
+  ResourcePersistence,
+  ResourceQuery,
+  ResourceRecord,
+  ResourceSource,
+  ResourceStore,
+  ResourceWrite,
+  TransactionResult,
+} from '../../kernel/resources/index.ts'
 
 const resourceChangeEventType = 'resource-change'
-const compositeResourceLayerName = 'composite'
+const persistencePriority: ResourcePersistence[] = ['ephemeral', 'document', 'seed']
 
-type VisibleResource = {
-  layer: string
-  metadata: ResourceMetadata
+type StoredRecordMap = Map<ResourcePersistence, ResourceRecord>
+
+type PendingChange = {
+  id: ResourceId
+  previous?: ResourceMetadata
+  next?: ResourceMetadata
 }
 
-export class MemoryResourceStore implements ResourceLayerStore {
-  protected readonly records = new Map<string, StoredResource>()
-  readonly #layerName: string
-  readonly #readOnly: boolean
+export class MemoryResourceStore implements ResourceStore {
+  #records = new Map<ResourceId, StoredRecordMap>()
   #events = new EventTarget()
+  #transactionDepth = 0
+  #transactionChanges = new Map<ResourceId, PendingChange>()
 
-  constructor(layerName: string, records: readonly ResourceRecord[] = [], readOnly = false) {
-    this.#layerName = layerName
-    this.#readOnly = readOnly
-    for (const record of records) {
-      const stored = this.#toStoredResource(record)
-      this.records.set(stored.address.canonicalUri, stored)
+  constructor(records: readonly ResourceRecord[] = []) {
+    for (const record of records) this.#storeInitialRecord(record)
+    for (const [id, variants] of this.#records) {
+      if (id.startsWith('$:/') && variants.has('document') && !variants.has('seed')) {
+        throw new Error(`框架保留资源的用户记录缺少可覆盖的 seed：${id}`)
+      }
     }
   }
 
-  clear(): void {
-    if (this.#readOnly) throw new Error(`资源层 ${this.#layerName} 是只读的。`)
-    if (this.records.size === 0) return
+  delete(id: ResourceId): ResourceChange[] {
+    assertResourceId(id)
+    const variants = this.#records.get(id)
+    if (!variants) return []
 
-    const previous = [...this.records.values()].map((record) => this.createMetadata(record))
-    this.records.clear()
-    this.emit({
-      changes: previous.map((metadata) => ({ address: metadata.address, previous: metadata, type: 'delete' as const })),
-      layer: this.#layerName,
-    })
-  }
+    const persistence = variants.has('ephemeral') ? 'ephemeral' : 'document'
+    if (!variants.has(persistence)) {
+      if (variants.has('seed')) throw new Error(`基线资源不可直接删除：${id}`)
+      return []
+    }
 
-  getLayerName(): string {
-    return this.#layerName
-  }
-
-  delete(address: string | ResourceAddress): ResourceChange[] {
-    if (this.#readOnly) throw new Error(`资源层 ${this.#layerName} 是只读的。`)
-    const parsedAddress = toAddress(address)
-    const previousRecord = this.records.get(parsedAddress.canonicalUri)
-    if (!previousRecord) return []
-
-    this.records.delete(parsedAddress.canonicalUri)
-    const changes: ResourceChange[] = [
-      {
-        address: parsedAddress,
-        previous: this.createMetadata(previousRecord),
-        type: 'delete',
-      },
-    ]
-    this.emit({ changes, layer: this.#layerName })
-    return changes
+    const previous = this.#readMetadata(id)
+    variants.delete(persistence)
+    if (variants.size === 0) this.#records.delete(id)
+    const next = this.#readMetadata(id)
+    const change = this.#commitEffectiveChange(id, previous, next)
+    return change ? [change] : []
   }
 
   list(query?: ResourceQuery): ResourceMetadata[] {
-    return [...this.records.values()]
-      .filter((record) => matchesResourceQuery(record.address, query, record.content.mimeType))
-      .map((record) => this.createMetadata(record))
-      .sort((left, right) => left.address.canonicalUri.localeCompare(right.address.canonicalUri))
+    return [...this.#records.keys()]
+      .map((id) => this.#readMetadata(id))
+      .filter((metadata): metadata is ResourceMetadata => metadata !== null)
+      .filter((metadata) => matchesResourceQuery(metadata, query))
+      .sort((left, right) => left.id.localeCompare(right.id))
   }
 
-  read(address: string | ResourceAddress): ResourceContent | null {
-    const parsedAddress = toAddress(address)
-    const record = this.records.get(parsedAddress.canonicalUri)
-    return record ? structuredClone(record.content) : null
+  read(id: ResourceId): ResourceRecord | null {
+    assertResourceId(id)
+    const record = this.#readEffectiveRecord(id)
+    return record ? cloneResourceRecord(record) : null
   }
 
-  resolve(reference: string): ResourceResolution | null {
-    const address = parseResourceUri(reference)
-    if (!address) return null
-    return {
-      address,
-      exists: this.records.has(address.canonicalUri),
-      layer: this.records.has(address.canonicalUri) ? this.#layerName : null,
+  stat(id: ResourceId): ResourceMetadata | null {
+    assertResourceId(id)
+    return this.#readMetadata(id)
+  }
+
+  write(id: ResourceId, write: ResourceWrite): ResourceChange[] {
+    assertResourceId(id)
+    const persistence = write.persistence ?? 'document'
+    const variants = this.#records.get(id)
+    if (id.startsWith('$:/') && persistence === 'document' && !variants?.has('seed')) {
+      throw new Error(`普通用户不能新建框架保留资源：${id}`)
     }
-  }
 
-  stat(address: string | ResourceAddress): ResourceMetadata | null {
-    const parsedAddress = toAddress(address)
-    const record = this.records.get(parsedAddress.canonicalUri)
-    return record ? this.createMetadata(record) : null
-  }
-
-  write(
-    address: string | ResourceAddress,
-    content: ResourceContent,
-    metadata: ResourceRecordMetadata = {},
-  ): ResourceChange[] {
-    if (this.#readOnly) throw new Error(`资源层 ${this.#layerName} 是只读的。`)
-    const parsedAddress = toAddress(address)
-    const previousRecord = this.records.get(parsedAddress.canonicalUri)
-    const nextRecord = this.#toStoredResource({
-      address: parsedAddress,
-      content,
-      ...metadata,
-      createdAt: metadata.createdAt ?? previousRecord?.createdAt,
-    })
-    this.records.set(parsedAddress.canonicalUri, nextRecord)
-
-    const changes: ResourceChange[] = [
-      {
-        address: parsedAddress,
-        next: this.createMetadata(nextRecord),
-        previous: previousRecord ? this.createMetadata(previousRecord) : undefined,
-        type: previousRecord ? 'update' : 'create',
-      },
-    ]
-    this.emit({ changes, layer: this.#layerName })
-    return changes
-  }
-
-  subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void {
-    this.#events.addEventListener(
-      resourceChangeEventType,
-      (event) => {
-        const resourceEvent = (event as CustomEvent<ResourceEvent>).detail
-        if (
-          resourceEvent.changes.some((change) => {
-            const metadata = change.next ?? change.previous
-            return matchesResourceQuery(change.address, query, metadata?.mimeType)
-          })
-        ) {
-          listener(resourceEvent)
-        }
-      },
-      options,
-    )
-  }
-
-  protected createMetadata(record: StoredResource): ResourceMetadata {
-    return {
-      address: cloneResourceAddress(record.address),
-      attributes: structuredClone(record.attributes),
-      byteLength: this.#getByteLength(record.content),
-      createdAt: record.createdAt,
-      contentKind: record.content.kind,
-      mimeType: record.content.mimeType,
-      readonly: this.#readOnly,
-      updatedAt: record.updatedAt,
+    const previous = this.#readMetadata(id)
+    const record: ResourceRecord = {
+      id,
+      content: structuredClone(write.content),
+      fields: structuredClone(write.fields ?? {}),
+      origin: persistence === 'ephemeral' ? { kind: 'runtime', id: 'resource-store' } : { kind: 'user' },
+      persistence,
+      createdAt: write.createdAt ?? this.#readEffectiveRecord(id)?.createdAt,
+      updatedAt: write.updatedAt,
     }
-  }
-
-  protected emit(event: ResourceEvent): void {
-    this.#events.dispatchEvent(new CustomEvent(resourceChangeEventType, { detail: event }))
-  }
-
-  #getByteLength(content: ResourceContent): number {
-    return content.kind === 'text' ? new TextEncoder().encode(content.text).byteLength : content.bytes.byteLength
-  }
-
-  #toStoredResource(record: ResourceRecord): StoredResource {
-    const address = toAddress(record.address)
-    return {
-      address,
-      attributes: structuredClone(record.attributes ?? {}),
-      content: structuredClone(record.content),
-      createdAt: record.createdAt,
-      updatedAt: record.updatedAt,
-    }
-  }
-}
-
-export class CompositeResourceStore implements ResourceStore {
-  #layersInPriorityOrder: ResourceLayerStore[]
-  #layers: ResourceStoreLayers
-  #events = new EventTarget()
-  #visibleResources = new Map<string, VisibleResource>()
-
-  constructor(layers: ResourceStoreLayers) {
-    this.#layers = layers
-    this.#layersInPriorityOrder = [layers.temp, layers.persistent, layers.readonly]
-
-    for (const layer of this.#layersInPriorityOrder) {
-      for (const metadata of layer.list()) {
-        if (!this.#visibleResources.has(metadata.address.canonicalUri)) {
-          this.#visibleResources.set(metadata.address.canonicalUri, {
-            layer: layer.getLayerName(),
-            metadata: cloneResourceMetadata(metadata),
-          })
-        }
-      }
-      layer.subscribe({}, (event) => this.#handleLayerEvent(layer, event))
-    }
-  }
-
-  getLayer(name: ResourceLayerName): ResourceStore {
-    return this.#layers[name]
-  }
-
-  delete(address: string | ResourceAddress): ResourceChange[] {
-    const parsedAddress = toAddress(address)
-    return this.#layers[this.#getWritableLayerName(parsedAddress)].delete(parsedAddress)
-  }
-
-  write(
-    address: string | ResourceAddress,
-    content: ResourceContent,
-    metadata: ResourceRecordMetadata = {},
-  ): ResourceChange[] {
-    const parsedAddress = toAddress(address)
-    return this.#layers[this.#getWritableLayerName(parsedAddress)].write(parsedAddress, content, metadata)
-  }
-
-  list(query?: ResourceQuery): ResourceMetadata[] {
-    const visible = new Map<string, ResourceMetadata>()
-    for (const layer of this.#layersInPriorityOrder) {
-      for (const metadata of layer.list(query)) {
-        if (!visible.has(metadata.address.canonicalUri)) visible.set(metadata.address.canonicalUri, metadata)
-      }
-    }
-    return [...visible.values()].sort((left, right) =>
-      left.address.canonicalUri.localeCompare(right.address.canonicalUri),
-    )
-  }
-
-  read(address: string | ResourceAddress): ResourceContent | null {
-    const parsedAddress = toAddress(address)
-    for (const layer of this.#layersInPriorityOrder) {
-      const content = layer.read(parsedAddress)
-      if (content) return content
-    }
-    return null
-  }
-
-  resolve(reference: string): ResourceResolution | null {
-    const address = parseResourceUri(reference)
-    if (!address) return null
-    for (const layer of this.#layersInPriorityOrder) {
-      if (layer.stat(address)) return { address, exists: true, layer: layer.getLayerName() }
-    }
-    return { address, exists: false, layer: null }
-  }
-
-  stat(address: string | ResourceAddress): ResourceMetadata | null {
-    const parsedAddress = toAddress(address)
-    for (const layer of this.#layersInPriorityOrder) {
-      const metadata = layer.stat(parsedAddress)
-      if (metadata) return metadata
-    }
-    return null
+    this.#storeRecord(record)
+    const next = this.#readMetadata(id)
+    const change = this.#commitEffectiveChange(id, previous, next)
+    return change ? [change] : []
   }
 
   subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void {
@@ -307,116 +127,209 @@ export class CompositeResourceStore implements ResourceStore {
         const resourceEvent = (event as CustomEvent<ResourceEvent>).detail
         const changes = resourceEvent.changes.filter((change) => {
           const metadata = change.next ?? change.previous
-          return matchesResourceQuery(change.address, query, metadata?.mimeType)
+          return metadata ? matchesResourceQuery(metadata, query) : false
         })
-        if (changes.length > 0) listener({ ...resourceEvent, changes })
+        if (changes.length > 0) listener({ changes })
       },
       options,
     )
   }
 
-  #getWritableLayerName(address: ResourceAddress): Exclude<ResourceLayerName, 'readonly'> {
-    if (address.host === 'system' || address.host === 'vendor') {
-      throw new Error(`只读资源不可写入：${address.canonicalUri}`)
-    }
-    return address.host === 'temp' ? 'temp' : 'persistent'
+  readSources(id: ResourceId): ResourceSource[] {
+    assertResourceId(id)
+    const variants = this.#records.get(id)
+    if (!variants) return []
+    const effectivePersistence = this.#readEffectiveRecord(id)?.persistence
+    return [...variants.entries()]
+      .sort(([left], [right]) => persistencePriority.indexOf(left) - persistencePriority.indexOf(right))
+      .map(([persistence, record]) => ({
+        effective: persistence === effectivePersistence,
+        record: cloneResourceRecord(record),
+      }))
   }
 
-  #handleLayerEvent(sourceLayer: ResourceLayerStore, event: ResourceEvent): void {
-    const addresses = new Map<string, ResourceAddress>()
-    for (const change of event.changes) addresses.set(change.address.canonicalUri, change.address)
+  hasOverride(id: ResourceId): boolean {
+    assertResourceId(id)
+    const variants = this.#records.get(id)
+    return Boolean(variants?.has('document') && variants.has('seed'))
+  }
 
-    const changes: ResourceChange[] = []
-    const sourceLayerName = sourceLayer.getLayerName()
-    for (const address of addresses.values()) {
-      const previous = this.#visibleResources.get(address.canonicalUri)
-      const next = this.#readVisibleResource(address)
-      const sourceWasVisible = previous?.layer === sourceLayerName
+  exportRecords(): ResourceRecord[] {
+    return [...this.#records.values()]
+      .flatMap((variants) => [...variants.values()])
+      .filter((record) => record.persistence !== 'ephemeral')
+      .sort((left, right) => left.id.localeCompare(right.id) || left.persistence.localeCompare(right.persistence))
+      .map(cloneResourceRecord)
+  }
 
-      if (!previous && next) {
-        changes.push({
-          address: cloneResourceAddress(address),
-          next: cloneResourceMetadata(next.metadata),
-          type: 'create',
-        })
-      } else if (previous && !next) {
-        changes.push({
-          address: cloneResourceAddress(address),
-          previous: cloneResourceMetadata(previous.metadata),
-          type: 'delete',
-        })
-      } else if (previous && next && (sourceWasVisible || previous.layer !== next.layer)) {
-        changes.push({
-          address: cloneResourceAddress(address),
-          next: cloneResourceMetadata(next.metadata),
-          previous: cloneResourceMetadata(previous.metadata),
-          type: 'update',
-        })
+  transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T> {
+    const isRootTransaction = this.#transactionDepth === 0
+    const snapshot = isRootTransaction ? cloneRecordMap(this.#records) : null
+    if (isRootTransaction) this.#transactionChanges.clear()
+    this.#transactionDepth += 1
+
+    try {
+      const value = callback(this)
+      this.#transactionDepth -= 1
+      const changes = isRootTransaction ? this.#flushTransactionChanges() : []
+      return { changes, value }
+    } catch (error) {
+      this.#transactionDepth -= 1
+      if (isRootTransaction && snapshot) {
+        this.#records = snapshot
+        this.#transactionChanges.clear()
       }
-
-      if (next) this.#visibleResources.set(address.canonicalUri, next)
-      else this.#visibleResources.delete(address.canonicalUri)
-    }
-
-    if (changes.length > 0) {
-      this.#events.dispatchEvent(
-        new CustomEvent<ResourceEvent>(resourceChangeEventType, {
-          detail: { changes, layer: compositeResourceLayerName },
-        }),
-      )
+      throw error
     }
   }
 
-  #readVisibleResource(address: ResourceAddress): VisibleResource | null {
-    for (const layer of this.#layersInPriorityOrder) {
-      const metadata = layer.stat(address)
-      if (metadata) return { layer: layer.getLayerName(), metadata }
+  #storeInitialRecord(record: ResourceRecord): void {
+    assertResourceId(record.id)
+    const variants = this.#records.get(record.id) ?? new Map<ResourcePersistence, ResourceRecord>()
+    if (variants.has(record.persistence)) {
+      throw new Error(`资源记录重复：${record.id} (${record.persistence})`)
+    }
+    variants.set(record.persistence, cloneResourceRecord(record))
+    this.#records.set(record.id, variants)
+  }
+
+  #storeRecord(record: ResourceRecord): void {
+    const variants = this.#records.get(record.id) ?? new Map<ResourcePersistence, ResourceRecord>()
+    variants.set(record.persistence, cloneResourceRecord(record))
+    this.#records.set(record.id, variants)
+  }
+
+  #readEffectiveRecord(id: ResourceId): ResourceRecord | null {
+    const variants = this.#records.get(id)
+    if (!variants) return null
+    for (const persistence of persistencePriority) {
+      const record = variants.get(persistence)
+      if (record) return record
     }
     return null
+  }
+
+  #readMetadata(id: ResourceId): ResourceMetadata | null {
+    const record = this.#readEffectiveRecord(id)
+    if (!record) return null
+    return createMetadata(record, this.hasOverride(id))
+  }
+
+  #commitEffectiveChange(id: ResourceId, previous?: ResourceMetadata | null, next?: ResourceMetadata | null) {
+    const change = createEffectiveChange(id, previous ?? undefined, next ?? undefined)
+    if (this.#transactionDepth > 0) {
+      const pending = this.#transactionChanges.get(id)
+      if (pending) {
+        pending.next = next ?? undefined
+      } else {
+        this.#transactionChanges.set(id, {
+          id,
+          next: next ?? undefined,
+          previous: previous ?? undefined,
+        })
+      }
+      return change
+    }
+    if (change) this.#emit({ changes: [change] })
+    return change
+  }
+
+  #flushTransactionChanges(): ResourceChange[] {
+    const changes = [...this.#transactionChanges.values()]
+      .map((pending) => createEffectiveChange(pending.id, pending.previous, pending.next))
+      .filter((change): change is ResourceChange => change !== null)
+    this.#transactionChanges.clear()
+    if (changes.length > 0) this.#emit({ changes })
+    return changes
+  }
+
+  #emit(event: ResourceEvent): void {
+    this.#events.dispatchEvent(new CustomEvent(resourceChangeEventType, { detail: event }))
   }
 }
 
 export function createTextResourceRecord(
-  address: string | ResourceAddress,
+  id: ResourceId,
   text: string,
   mimeType: string,
-  metadata?: ResourceRecordMetadata,
+  options: Partial<Omit<ResourceRecord, 'id' | 'content'>> = {},
 ): ResourceRecord {
   return {
-    address,
+    id,
     content: { kind: 'text', mimeType, text },
-    ...metadata,
+    fields: {},
+    origin: { kind: 'user' },
+    persistence: 'document',
+    ...options,
   }
 }
 
-function toAddress(value: string | ResourceAddress): ResourceAddress {
-  if (typeof value !== 'string') return cloneResourceAddress(value)
-  const address = parseResourceUri(value)
-  if (!address) throw new Error(`不是有效的资源地址：${value}`)
-  return address
+function assertResourceId(id: ResourceId): void {
+  if (typeof id !== 'string' || id.length === 0 || /[\r\n]/.test(id)) {
+    throw new Error(`资源 ID 非法：${String(id)}`)
+  }
 }
 
-function cloneResourceMetadata(metadata: ResourceMetadata): ResourceMetadata {
+function createMetadata(record: ResourceRecord, overridden: boolean): ResourceMetadata {
   return {
-    ...metadata,
-    address: cloneResourceAddress(metadata.address),
-    attributes: structuredClone(metadata.attributes),
+    id: record.id,
+    fields: structuredClone(record.fields),
+    byteLength: getByteLength(record.content),
+    createdAt: record.createdAt,
+    contentKind: record.content.kind,
+    mimeType: record.content.mimeType,
+    overridden,
+    origin: structuredClone(record.origin),
+    persistence: record.persistence,
+    updatedAt: record.updatedAt,
   }
 }
 
-function matchesResourceQuery(address: ResourceAddress, query?: ResourceQuery, mimeType?: string): boolean {
+function createEffectiveChange(
+  id: ResourceId,
+  previous?: ResourceMetadata,
+  next?: ResourceMetadata,
+): ResourceChange | null {
+  if (!previous && !next) return null
+  if (!previous && next) return { id, next, type: 'create' }
+  if (previous && !next) return { id, previous, type: 'delete' }
+  if (previous && next) {
+    return {
+      id,
+      next,
+      previous,
+      type: previous.persistence === 'document' && next.persistence === 'seed' ? 'reveal' : 'update',
+    }
+  }
+  return null
+}
+
+function cloneResourceRecord(record: ResourceRecord): ResourceRecord {
+  return structuredClone(record)
+}
+
+function cloneRecordMap(source: Map<ResourceId, StoredRecordMap>): Map<ResourceId, StoredRecordMap> {
+  const cloned = new Map<ResourceId, StoredRecordMap>()
+  for (const [id, variants] of source) {
+    cloned.set(
+      id,
+      new Map([...variants.entries()].map(([persistence, record]) => [persistence, cloneResourceRecord(record)])),
+    )
+  }
+  return cloned
+}
+
+function getByteLength(content: ResourceContent): number {
+  return content.kind === 'text' ? new TextEncoder().encode(content.text).byteLength : content.bytes.byteLength
+}
+
+function matchesResourceQuery(metadata: ResourceMetadata, query?: ResourceQuery): boolean {
   if (!query) return true
-  if (query.host && address.host !== query.host) return false
-  if (query.prefix && !address.canonicalUri.startsWith(query.prefix)) return false
-  if (query.paths && !query.paths.includes(address.canonicalUri)) return false
-  if (query.mimeType && mimeType !== query.mimeType) return false
+  if (query.ids && !query.ids.includes(metadata.id)) return false
+  if (query.mimeType && metadata.mimeType !== query.mimeType) return false
+  if (query.prefix && !metadata.id.startsWith(query.prefix)) return false
+  if (query.resourceType && metadata.fields.resourceType !== query.resourceType) return false
+  if (query.originKind && metadata.origin.kind !== query.originKind) return false
+  if (query.persistence && metadata.persistence !== query.persistence) return false
   return true
-}
-
-function cloneResourceAddress(address: ResourceAddress): ResourceAddress {
-  return {
-    canonicalUri: address.canonicalUri,
-    host: address.host,
-    path: address.path,
-  }
 }

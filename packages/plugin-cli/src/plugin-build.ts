@@ -44,7 +44,6 @@ export type LiteWikiPluginBuildManifest = {
   entry: string
   files: readonly LiteWikiPluginBuildFile[]
   id: string
-  importMap?: { imports: Readonly<Record<string, string>> }
   requires?: readonly string[]
   schemaVersion: 1
   version: string
@@ -121,7 +120,6 @@ export async function buildPluginPackage(options: {
     pluginPackage.plugin,
     buildDefinition.dependencies,
     artifacts,
-    dependencyBuildPlan.imports,
   )
   await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
 
@@ -157,7 +155,6 @@ function createPluginBuildManifest(
   plugin: ApplicationPluginDefinition,
   dependencies: Readonly<Record<string, string>>,
   artifacts: readonly (BuiltCodeArtifact | LiteWikiResourceEntry)[],
-  imports: Readonly<Record<string, string>>,
 ): LiteWikiPluginBuildManifest {
   return {
     assets: (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
@@ -165,7 +162,6 @@ function createPluginBuildManifest(
     entry: createPluginResourcePath(plugin.id, 'index.js'),
     files: artifacts.map(({ path: artifactPath, type }) => ({ path: artifactPath, type })),
     id: plugin.id,
-    ...(Object.keys(imports).length > 0 ? { importMap: { imports } } : {}),
     ...(plugin.requires ? { requires: plugin.requires } : {}),
     schemaVersion: 1,
     version: plugin.version,
@@ -189,10 +185,10 @@ async function writePluginArtifacts(
 }
 
 function toOutputPath(resourcePath: string, pluginId: string): string {
-  const pluginPrefix = `lw://system/plugins/${pluginId}/`
+  const pluginPrefix = `$:/plugins/${pluginId}/`
   if (resourcePath.startsWith(pluginPrefix))
     return `system/plugins/${pluginId}/${resourcePath.slice(pluginPrefix.length)}`
-  if (resourcePath.startsWith('lw://system/')) return `system/${resourcePath.slice('lw://system/'.length)}`
-  if (resourcePath.startsWith('lw://vendor/')) return `vendor/${resourcePath.slice('lw://vendor/'.length)}`
+  if (resourcePath.startsWith('$:/core/')) return `core/${resourcePath.slice('$:/core/'.length)}`
+  if (resourcePath.startsWith('$:/dependencies/')) return `dependencies/${resourcePath.slice('$:/dependencies/'.length)}`
   throw new Error(`插件构建产物使用了不支持的资源地址：${resourcePath}`)
 }

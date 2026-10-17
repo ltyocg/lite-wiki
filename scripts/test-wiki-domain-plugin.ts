@@ -1,13 +1,8 @@
 import documentOrganizationPlugin, {
   type DocumentOrganizationServices,
-  documentOrganizationServicesContributionId,
-  documentOrganizationServicesContributionType,
+  documentOrganizationServicesContributionKey,
 } from '@lite-wiki/document-organization'
-import wikiDomainPlugin, {
-  type WikiDomainServices,
-  wikiDomainServicesContributionId,
-  wikiDomainServicesContributionType,
-} from '@lite-wiki/wiki-domain'
+import wikiDomainPlugin, { type WikiDomainServices, wikiDomainServicesContributionKey } from '@lite-wiki/wiki-domain'
 import assert from 'node:assert/strict'
 import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
 
@@ -16,15 +11,9 @@ host.register(wikiDomainPlugin)
 host.register(documentOrganizationPlugin)
 await host.start()
 
-const services = host.contributions.get<WikiDomainServices>(
-  wikiDomainServicesContributionType,
-  wikiDomainServicesContributionId,
-)
+const services = host.contributions.get<WikiDomainServices>(wikiDomainServicesContributionKey)
 assert.ok(services)
-const organization = host.contributions.get<DocumentOrganizationServices>(
-  documentOrganizationServicesContributionType,
-  documentOrganizationServicesContributionId,
-)
+const organization = host.contributions.get<DocumentOrganizationServices>(documentOrganizationServicesContributionKey)
 assert.ok(organization)
 
 const documentId = services.createDocumentId()
@@ -76,10 +65,7 @@ const remainingDocuments = organization.deleteDocumentFromWorkspace(documents, '
 assert.equal(remainingDocuments.length, 1)
 
 await host.stop()
-assert.equal(host.contributions.get(wikiDomainServicesContributionType, wikiDomainServicesContributionId), undefined)
-assert.equal(
-  host.contributions.get(documentOrganizationServicesContributionType, documentOrganizationServicesContributionId),
-  undefined,
-)
+assert.equal(host.contributions.get(wikiDomainServicesContributionKey), undefined)
+assert.equal(host.contributions.get(documentOrganizationServicesContributionKey), undefined)
 
 console.log('Wiki Domain 第一方插件和类型化服务贡献测试通过。')

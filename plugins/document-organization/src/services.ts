@@ -9,7 +9,7 @@ import {
   parseDocumentReference,
 } from './document-paths.ts'
 import { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from './document-workspace.ts'
-import { readWorkspaceSeeds, syncWorkspaceResourceEntries } from './local-store.ts'
+import { readWorkspaceResources, syncWorkspaceResources } from './local-store.ts'
 import { createInitialWorkspace } from './wiki-storage.ts'
 
 export const documentOrganizationServices = {
@@ -23,8 +23,8 @@ export const documentOrganizationServices = {
   getDocumentDescendantIds,
   getDocumentSlug,
   parseDocumentReference,
-  readWorkspaceSeeds,
-  syncWorkspaceResourceEntries,
+  readWorkspaceResources,
+  syncWorkspaceResources,
   renameComponentReferencesInWorkspace,
   resolveDocumentReferencePath,
 } as const

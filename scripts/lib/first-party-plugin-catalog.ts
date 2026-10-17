@@ -1,4 +1,5 @@
 import type { ApplicationPluginDefinition } from '@lite-wiki/core/build'
+import cssModulesPlugin from '@lite-wiki/css-modules'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
 import previewPlugin from '@lite-wiki/preview'
@@ -12,6 +13,10 @@ export type ApplicationPluginReference = {
 }
 
 export const firstPartyPluginReferences: readonly ApplicationPluginReference[] = [
+  {
+    definition: cssModulesPlugin,
+    sourceUrl: new URL('../../plugins/css-modules/src/index.ts', import.meta.url).href,
+  },
   {
     definition: wikiDomainPlugin,
     sourceUrl: new URL('../../plugins/wiki-domain/src/index.ts', import.meta.url).href,

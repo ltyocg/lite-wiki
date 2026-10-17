@@ -1,7 +1,9 @@
+import { defineSharedObjectKey, getGlobalSharedObjectRegistry } from '@lite-wiki/core'
+
 const styleMarkerAttribute = 'data-lite-wiki-style'
-const globalStyleRefresh = globalThis as typeof globalThis & {
-  __liteWikiRefreshAdoptedStyleSheet?: (stylesheet: CSSStyleSheet) => void
-}
+const globalStyleRefreshKey = defineSharedObjectKey<(stylesheet: CSSStyleSheet) => void>(
+  'lite-wiki.workspace-ui.refresh-adopted-style-sheet',
+)
 
 export function ensureDocumentStyles(targetDocument: Document = document) {
   const canAdoptStyleSheet =
@@ -10,9 +12,12 @@ export function ensureDocumentStyles(targetDocument: Document = document) {
     Array.isArray(targetDocument.adoptedStyleSheets)
 
   if (canAdoptStyleSheet) {
-    globalStyleRefresh.__liteWikiRefreshAdoptedStyleSheet ??= (stylesheet: CSSStyleSheet) => {
-      if (!document.adoptedStyleSheets.includes(stylesheet)) return
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets]
+    const sharedObjects = getGlobalSharedObjectRegistry()
+    if (!sharedObjects.has(globalStyleRefreshKey)) {
+      sharedObjects.set(globalStyleRefreshKey, (stylesheet: CSSStyleSheet) => {
+        if (!document.adoptedStyleSheets.includes(stylesheet)) return
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets]
+      })
     }
     return
   }

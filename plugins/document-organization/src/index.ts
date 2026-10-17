@@ -7,16 +7,11 @@ const documentOrganizationPlugin = {
   shell: false,
   version: '1.0.0',
   register(context) {
-    context.registerContribution(
-      documentOrganizationServicesContributionType,
-      documentOrganizationServicesContributionId,
-      documentOrganizationServices,
-    )
+    context.registerContribution(documentOrganizationServicesContributionKey, documentOrganizationServices)
   },
 } satisfies ApplicationPluginModule
 
-export const documentOrganizationServicesContributionType = 'document-organization.services'
-export const documentOrganizationServicesContributionId = 'default'
+export const documentOrganizationServicesContributionKey = 'document-organization.services'
 
 export type { DocumentOrganizationServices } from './services.ts'
 

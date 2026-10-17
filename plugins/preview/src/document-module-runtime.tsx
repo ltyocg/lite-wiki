@@ -1,9 +1,17 @@
-import { parseResourceUri, type ResourceStore } from '@lite-wiki/core'
 import {
-  collectModuleSpecifiers,
+  defineSharedObjectKey,
+  getGlobalSharedObjectRegistry,
+  type ResourceStore,
+  sharedObjectRegistryGlobalSymbolDescription,
+} from '@lite-wiki/core'
+import type { CssModuleServices } from '@lite-wiki/css-modules'
+import {
+  collectModuleRequests,
+  type ModuleRequest,
+  parseLiteWikiUserResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
-  rewriteModuleSpecifiers,
+  rewriteModuleRequests,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
 import type {
   LiteWikiDocumentContentType,
@@ -18,6 +26,7 @@ import { createPreviewEngine } from './preview-engine.ts'
 import type { PreviewCompileEntity } from './preview-types.ts'
 
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
+const previewModuleRegistryKey = defineSharedObjectKey<PreviewModuleRegistry>(previewModuleRegistryKeyDescription)
 
 export type PreviewDocument = {
   contentType: LiteWikiDocumentContentType
@@ -92,8 +101,8 @@ export type CompileEntityForPreviewOptions = {
   userStyles: PreviewStyle[]
 }
 
-export function createEntityPreviewCompiler(resourceStore: ResourceStore) {
-  const previewEngine = createPreviewEngine(resourceStore)
+export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssModules: CssModuleServices) {
+  const previewEngine = createPreviewEngine(resourceStore, cssModules)
 
   return async function compileEntityForPreview(
     options: CompileEntityForPreviewOptions,
@@ -225,25 +234,49 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore) {
     }
 
     async function createRuntimeModuleUrl(source: string, originPath?: LiteWikiComponentPath): Promise<string> {
-      const dependencyUrls = await Promise.all(
-        collectRuntimeDependencies(source, originPath).map(
-          async (specifier) => [specifier, await resolveDependencyModuleUrl(specifier, originPath)] as const,
-        ),
-      )
+      const dependencyUrls = new Map<string, string>()
+      for (const request of collectRuntimeDependencies(source, originPath)) {
+        dependencyUrls.set(
+          createModuleRequestKey(request),
+          await resolveDependencyModuleUrl(request, originPath),
+        )
+      }
 
       return createImportableModuleUrl(
-        rewriteModuleSpecifiers(
+        rewriteModuleRequests(
           source,
-          Object.fromEntries([
-            ['react', reactModuleUrl ?? ''],
-            ['react/jsx-runtime', jsxRuntimeModuleUrl ?? ''],
-            ...dependencyUrls,
-          ]),
+          (request) => {
+            if (
+              request.attributes.liteWiki === 'user-resource' ||
+              parseLiteWikiUserResourceSpecifier(request.specifier) !== null
+            ) {
+              return dependencyUrls.get(createModuleRequestKey(request)) ?? null
+            }
+            if (request.specifier === 'react') return reactModuleUrl
+            if (request.specifier === 'react/jsx-runtime') return jsxRuntimeModuleUrl
+            return dependencyUrls.get(createModuleRequestKey(request)) ?? null
+          },
+          { removeAttribute: 'liteWiki' },
         ),
       )
     }
 
-    async function resolveDependencyModuleUrl(specifier: string, originPath?: LiteWikiComponentPath): Promise<string> {
+    async function resolveDependencyModuleUrl(
+      request: ModuleRequest,
+      originPath?: LiteWikiComponentPath,
+    ): Promise<string> {
+      const specifier = request.specifier
+      const userResourceId = parseLiteWikiUserResourceSpecifier(specifier)
+      if (userResourceId !== null) {
+        if (compiledModuleCache.has(userResourceId as LiteWikiComponentPath)) {
+          return createComponentModuleUrl(userResourceId as LiteWikiComponentPath)
+        }
+        const directStyle = compileResult.styles[userResourceId]
+        if (directStyle) return createAuxiliaryModuleUrl(userResourceId, directStyle.source)
+        const directVariable = compileResult.variables[userResourceId]
+        if (directVariable) return createAuxiliaryModuleUrl(userResourceId, directVariable.source)
+      }
+
       const componentPath = resolveComponentDependencyPath(specifier, originPath)
       if (componentPath) {
         return createComponentModuleUrl(componentPath)
@@ -281,23 +314,25 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore) {
 }
 
 function listVariableResources(resourceStore: ResourceStore) {
-  return resourceStore.list({ prefix: 'lw://home/' }).flatMap((metadata) => {
-    if (metadata.attributes.resourceType !== 'variable') return []
-    const content = resourceStore.read(metadata.address)
-    if (!content || content.kind !== 'text') return []
+  return resourceStore.list({ resourceType: 'variable' }).flatMap((metadata) => {
+    if (metadata.fields.resourceType !== 'variable') return []
+    const record = resourceStore.read(metadata.id)
+    if (!record || record.content.kind !== 'text') return []
     return [
       {
-        path: metadata.address.canonicalUri,
-        text: content.text,
-        type: content.mimeType,
+        path: metadata.id,
+        text: record.content.text,
+        type: record.content.mimeType,
       },
     ]
   })
 }
 
-function collectRuntimeDependencies(source: string, originPath?: LiteWikiComponentPath): string[] {
-  return collectModuleSpecifiers(source).filter((specifier) => {
+function collectRuntimeDependencies(source: string, originPath?: LiteWikiComponentPath): ModuleRequest[] {
+  return collectModuleRequests(source).filter((request) => {
+    const specifier = request.specifier
     return (
+      parseLiteWikiUserResourceSpecifier(request.specifier) !== null ||
       resolveComponentDependencyPath(specifier, originPath) !== null ||
       resolveLocalCssModuleFilePath(specifier, originPath) !== null ||
       isVarFileSpecifier(specifier)
@@ -305,8 +340,12 @@ function collectRuntimeDependencies(source: string, originPath?: LiteWikiCompone
   })
 }
 
+function createModuleRequestKey(request: ModuleRequest): string {
+  return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).sort())}`
+}
+
 function isVarFileSpecifier(specifier: string): boolean {
-  return parseResourceUri(specifier)?.host === 'home' && specifier.endsWith('.json')
+  return !specifier.startsWith('$:/') && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specifier) && specifier.endsWith('.json')
 }
 
 function createImportableModuleUrl(source: string): string {
@@ -320,7 +359,9 @@ function createRegistryBackedModuleSource(
 ): string {
   const exportNames = Object.keys(exportsObject).filter(isSafeExportName)
   const serializedScopeId = JSON.stringify(scopeId)
-  return `const registry = globalThis[Symbol.for(${JSON.stringify(previewModuleRegistryKeyDescription)})] ?? {}
+  return `const sharedObjects = globalThis[Symbol.for(${JSON.stringify(sharedObjectRegistryGlobalSymbolDescription)})]
+if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
+const registry = sharedObjects.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
 const scope = registry[${serializedScopeId}]
 if (!scope) throw new Error('未找到 LiteWiki 预览模块作用域。')
 const exportsObject = scope[${JSON.stringify(registryField)}] ?? {}${
@@ -346,16 +387,12 @@ function unregisterPreviewScope(scopeId: string) {
 }
 
 function getPreviewModuleRegistry(): PreviewModuleRegistry {
-  const globalRecord = globalThis as Record<PropertyKey, unknown>
-  const registryKey = Symbol.for(previewModuleRegistryKeyDescription)
-  const existingRegistry = globalRecord[registryKey]
-
-  if (existingRegistry && typeof existingRegistry === 'object') {
-    return existingRegistry as PreviewModuleRegistry
-  }
+  const sharedObjects = getGlobalSharedObjectRegistry()
+  const existingRegistry = sharedObjects.get(previewModuleRegistryKey)
+  if (existingRegistry) return existingRegistry
 
   const nextRegistry: PreviewModuleRegistry = {}
-  globalRecord[registryKey] = nextRegistry
+  sharedObjects.set(previewModuleRegistryKey, nextRegistry)
   return nextRegistry
 }
 

@@ -1,8 +1,7 @@
-import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
-import { applicationStateStoreName } from '../../kernel/application.ts'
+import { resourceSeedStoreName } from '../../kernel/application.ts'
 import type { ResourceStore } from '../../kernel/index.ts'
 import { findHtmlStoreScript, pruneHtmlRuntimeNodes } from '../html.ts'
-import { serializeApplicationState } from './local-store.ts'
+import { serializeResourceSeed } from './local-store.ts'
 
 export class HtmlApplicationStatePersistence {
   #scheduled = false
@@ -19,8 +18,7 @@ export class HtmlApplicationStatePersistence {
     if (this.#controller.signal.aborted) this.#controller = new AbortController()
     this.#started = true
     const schedule = () => this.#schedule()
-    this.#resourceStore.subscribe({ host: 'home' }, schedule, { signal: this.#controller.signal })
-    this.#resourceStore.subscribe({ host: 'state' }, schedule, { signal: this.#controller.signal })
+    this.#resourceStore.subscribe({ persistence: 'document' }, schedule, { signal: this.#controller.signal })
     this.#sync()
 
     window.addEventListener('pagehide', () => this.flush(), { signal: this.#controller.signal })
@@ -51,9 +49,9 @@ export class HtmlApplicationStatePersistence {
     const titleElement = nextDocumentElement.querySelector('head > title')
     if (titleElement) titleElement.textContent = title
 
-    const applicationStateScript = findHtmlStoreScript(nextDocumentElement, applicationStateStoreName)
-    if (!applicationStateScript) {
-      throw new Error('未找到 LiteWiki 应用状态脚本，无法导出当前页面。')
+    const resourceSeedScript = findHtmlStoreScript(nextDocumentElement, resourceSeedStoreName)
+    if (!resourceSeedScript) {
+      throw new Error('未找到 LiteWiki Resource Seed 脚本，无法导出当前页面。')
     }
     return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
   }
@@ -68,32 +66,10 @@ export class HtmlApplicationStatePersistence {
   }
 
   #sync(): void {
-    const applicationStateScript = findHtmlStoreScript(document, applicationStateStoreName)
-    if (!applicationStateScript) {
-      throw new Error('未找到 LiteWiki 应用状态脚本，无法同步当前页面。')
+    const resourceSeedScript = findHtmlStoreScript(document, resourceSeedStoreName)
+    if (!resourceSeedScript) {
+      throw new Error('未找到 LiteWiki Resource Seed 脚本，无法同步当前页面。')
     }
-    applicationStateScript.textContent = serializeApplicationState(this.#readPersistentTextEntries())
-  }
-
-  #readPersistentTextEntries(): ApplicationResourceEntry[] {
-    return [...this.#resourceStore.list({ host: 'home' }), ...this.#resourceStore.list({ host: 'state' })].flatMap(
-      (metadata) => {
-        const content = this.#resourceStore.read(metadata.address)
-        if (!content) return []
-        if (content.kind !== 'text') {
-          throw new Error(`持久化资源必须是文本：${metadata.address.canonicalUri}`)
-        }
-        return [
-          {
-            attributes: metadata.attributes,
-            createdAt: metadata.createdAt,
-            path: metadata.address.canonicalUri,
-            text: content.text,
-            type: content.mimeType,
-            updatedAt: metadata.updatedAt,
-          },
-        ]
-      },
-    )
+    resourceSeedScript.textContent = serializeResourceSeed(this.#resourceStore.exportRecords())
   }
 }

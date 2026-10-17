@@ -1,84 +1,58 @@
-import type { ApplicationManifest, ApplicationResourceEntry } from '../../kernel/application-types.ts'
-import { applicationManifestPath, modulePackSchemaVersion, modulePackStoreName } from '../../kernel/application.ts'
-import { parseResourceUri } from '../../kernel/resources/index.ts'
-import { readHtmlJsonStore } from '../html.ts'
-import { readApplicationResourceEntries, readApplicationStateEntries } from '../persistence/local-store.ts'
+import type { ApplicationManifest } from '../../kernel/application-types.ts'
+import { applicationManifestPath } from '../../kernel/application.ts'
+import type { ResourceRecord } from '../../kernel/resources/index.ts'
 import {
-  CompositeResourceStore,
-  createTextResourceRecord,
-  MemoryResourceStore,
-  type ResourceRecord,
-} from '../resources/resource-store.ts'
+  getOrCreateGlobalSharedObjectRegistry,
+  sharedObjectRegistryGlobalSymbolDescription,
+} from '../../kernel/shared-objects.ts'
+import { readResourceSeedRecords } from '../persistence/local-store.ts'
+import { MemoryResourceStore } from '../resources/resource-store.ts'
 import { setApplicationRuntimeContext } from './application-runtime-context.ts'
-
-type ModulePackData = {
-  importMap?: {
-    imports?: Record<string, string>
-  }
-  modules?: unknown
-  schemaVersion?: unknown
-}
 
 export type HtmlRuntimeLoaderResult = {
   componentUrls: Readonly<Record<string, string>>
 }
 
 export async function startHtmlRuntime(): Promise<HtmlRuntimeLoaderResult> {
-  const applicationEntries = readApplicationResourceEntries()
-  const applicationStateEntries = readApplicationStateEntries()
-  const modulePack = readModulePack()
-  const applicationManifest = readApplicationManifest(applicationEntries)
-  const applicationModules = applicationEntries.filter((entry) => !isApplicationFile(entry.path))
-  const resourceStore = createResourceStore(applicationEntries, applicationStateEntries, modulePack.modules)
-  setApplicationRuntimeContext({ manifest: applicationManifest, resourceStore })
+  const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
+  const resourceRecords = readResourceSeedRecords()
+  const resourceStore = new MemoryResourceStore(resourceRecords)
+  const effectiveRecords = resourceStore
+    .list()
+    .flatMap((metadata) => {
+      const record = resourceStore.read(metadata.id)
+      return record ? [record] : []
+    })
+  const applicationManifest = readApplicationManifest(effectiveRecords)
+  setApplicationRuntimeContext({ manifest: applicationManifest, resourceStore, sharedObjects })
+
   const componentUrls: Record<string, string> = {}
-  const moduleUrls: Record<string, string> = {}
   const imports: Record<string, string> = {}
+  const importableRecords = effectiveRecords.filter(isImportableRecord)
 
-  for (const component of applicationModules)
-    if (isImportableComponent(component))
-      componentUrls[component.path] = URL.createObjectURL(new Blob([component.text], { type: component.type }))
-
-  for (const module of modulePack.modules)
-    if (isImportableComponent(module))
-      moduleUrls[module.path] = URL.createObjectURL(new Blob([module.text], { type: module.type }))
-
-  for (const [resourcePath, resourceUrl] of Object.entries(componentUrls)) imports[resourcePath] = resourceUrl
-  for (const [modulePath, moduleUrl] of Object.entries(moduleUrls)) imports[modulePath] = moduleUrl
-
-  for (const [specifier, modulePath] of Object.entries(modulePack.importMap?.imports ?? {})) {
-    const targetUrl = moduleUrls[modulePath]
-    if (!targetUrl) throw new Error(`未找到运行时依赖 ${specifier} 对应的模块 ${modulePath}`)
-    imports[specifier] = targetUrl
+  for (const record of importableRecords) {
+    const url = createImportableComponentUrl(record)
+    componentUrls[record.id] = url
+    imports[record.id] = url
+    const moduleAlias = typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : null
+    if (moduleAlias) imports[moduleAlias] = url
   }
 
   installImportMap(imports)
-  await loadApplicationAssets(applicationManifest, applicationModules, componentUrls)
+  await loadApplicationAssets(applicationManifest, effectiveRecords, componentUrls)
 
   return { componentUrls }
 }
 
-function readModulePack(): {
-  importMap?: { imports?: Record<string, string> }
-  modules: ApplicationResourceEntry[]
-} {
-  const value = readHtmlJsonStore<ModulePackData>(modulePackStoreName, 'LiteWiki 模块包')
-  if (value.schemaVersion !== modulePackSchemaVersion || !Array.isArray(value.modules)) {
-    throw new Error(`LiteWiki 模块包版本或内容无效：${String(value.schemaVersion ?? 'unknown')}`)
+function readApplicationManifest(records: readonly ResourceRecord[]): ApplicationManifest {
+  const manifest = records.find((record) => record.id === applicationManifestPath)
+  if (!manifest || manifest.content.kind !== 'text') {
+    throw new Error(`未找到应用 Manifest：${applicationManifestPath}`)
   }
-  return {
-    importMap: value.importMap,
-    modules: value.modules as ApplicationResourceEntry[],
-  }
-}
-
-function readApplicationManifest(entries: readonly ApplicationResourceEntry[]): ApplicationManifest {
-  const manifest = entries.find((entry) => entry.path === applicationManifestPath)
-  if (!manifest) throw new Error(`未找到应用 Manifest：${applicationManifestPath}`)
 
   let value: ApplicationManifest
   try {
-    value = JSON.parse(manifest.text) as ApplicationManifest
+    value = JSON.parse(manifest.content.text) as ApplicationManifest
   } catch (error) {
     throw new Error(`应用 Manifest 解析失败：${applicationManifestPath}`, { cause: error })
   }
@@ -88,14 +62,14 @@ function readApplicationManifest(entries: readonly ApplicationResourceEntry[]): 
 
 async function loadApplicationAssets(
   manifest: ApplicationManifest,
-  components: readonly ApplicationResourceEntry[],
+  records: readonly ResourceRecord[],
   componentUrls: Readonly<Record<string, string>>,
 ): Promise<void> {
-  const componentByPath = new Map(components.map((component) => [component.path, component]))
+  const recordById = new Map(records.map((record) => [record.id, record]))
   for (const asset of manifest.assets) {
-    const component = componentByPath.get(asset.path)
+    const record = recordById.get(asset.path)
     const url = componentUrls[asset.path]
-    if (!component || !url) throw new Error(`未找到应用资源：${asset.path}`)
+    if (!record || !url || record.content.kind !== 'text') throw new Error(`未找到应用资源：${asset.path}`)
 
     if (asset.kind === 'stylesheet') {
       const link = document.createElement('link')
@@ -105,16 +79,16 @@ async function loadApplicationAssets(
       continue
     }
 
-    await loadClassicScript(url, component.text, asset.path)
+    await loadClassicScript(url, record.content.text, asset.path)
   }
 }
 
-async function loadClassicScript(url: string, source: string, path: string): Promise<void> {
+async function loadClassicScript(url: string, source: string, id: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const script = document.createElement('script')
     if (location.protocol === 'file:') {
       if (!source) {
-        reject(new Error(`无法读取应用资源源码：${path}`))
+        reject(new Error(`无法读取应用资源源码：${id}`))
         return
       }
       script.textContent = source
@@ -124,7 +98,7 @@ async function loadClassicScript(url: string, source: string, path: string): Pro
     }
     script.src = url
     script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`无法加载应用资源：${path}`))
+    script.onerror = () => reject(new Error(`无法加载应用资源：${id}`))
     document.head.appendChild(script)
   })
 }
@@ -137,62 +111,27 @@ function installImportMap(imports: Readonly<Record<string, string>>): void {
   document.head.removeChild(importMapElement)
 }
 
-function createResourceStore(
-  applicationEntries: ApplicationResourceEntry[],
-  applicationStateEntries: ApplicationResourceEntry[],
-  moduleEntries: ApplicationResourceEntry[],
-): CompositeResourceStore {
-  const layers = {
-    persistent: new MemoryResourceStore(
-      'persistent',
-      toResourceRecords([...applicationEntries, ...applicationStateEntries], 'persistent'),
-    ),
-    temp: new MemoryResourceStore('temp', toResourceRecords(applicationEntries, 'temp')),
-    readonly: new MemoryResourceStore(
-      'readonly',
-      toResourceRecords([...applicationEntries, ...moduleEntries], 'readonly'),
-      true,
-    ),
-  }
-  const resourceStore = new CompositeResourceStore(layers)
-
-  return resourceStore
+function createImportableComponentUrl(record: ResourceRecord): string {
+  if (record.content.kind !== 'text') throw new Error(`模块资源必须是文本：${record.id}`)
+  const isCssModule = record.content.mimeType === 'text/css' && record.id.endsWith('.module.css')
+  const source = isCssModule ? createCssModuleRuntimeModuleSource(record.content.text, record.id) : record.content.text
+  const type = isCssModule ? 'application/javascript' : record.content.mimeType
+  return URL.createObjectURL(new Blob([source], { type }))
 }
 
-function toResourceRecords(
-  entries: readonly ApplicationResourceEntry[],
-  targetLayer: 'readonly' | 'persistent' | 'temp',
-): ResourceRecord[] {
-  return entries
-    .filter((entry) => getResourceLayer(entry.path) === targetLayer)
-    .map((entry) => {
-      const component = entry as ApplicationResourceEntry
-      return createTextResourceRecord(entry.path, entry.text, entry.type, {
-        attributes: component.attributes,
-        createdAt: entry.createdAt,
-        updatedAt: entry.updatedAt,
-      })
-    })
+function createCssModuleRuntimeModuleSource(cssText: string, moduleId: string): string {
+  return `const sharedObjects = globalThis[Symbol.for(${JSON.stringify(sharedObjectRegistryGlobalSymbolDescription)})]
+if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
+const runtime = sharedObjects.get('lite-wiki.css-modules.runtime')
+if (!runtime) throw new Error('未找到 LiteWiki CSS Module 运行时。')
+export default runtime.createModule(${JSON.stringify(cssText)}, ${JSON.stringify(moduleId)})`
 }
 
-function getResourceLayer(path: string): 'readonly' | 'persistent' | 'temp' | null {
-  const address = parseResourceUri(path)
-  if (!address) return null
-  if (address.host === 'system' || address.host === 'vendor') return 'readonly'
-  if (address.host === 'home' || address.host === 'state') return 'persistent'
-  if (address.host === 'temp') return 'temp'
-  return null
-}
-
-function isApplicationFile(path: string): boolean {
-  const host = parseResourceUri(path)?.host
-  return host === 'home' || host === 'state' || host === 'temp'
-}
-
-function isImportableComponent(component: ApplicationResourceEntry): boolean {
+function isImportableRecord(record: ResourceRecord): boolean {
   return (
-    component.type === 'application/javascript' ||
-    component.type === 'application/json' ||
-    component.type === 'text/css'
+    record.content.kind === 'text' &&
+    (record.content.mimeType === 'application/javascript' ||
+      record.content.mimeType === 'application/json' ||
+      record.content.mimeType === 'text/css')
   )
 }

@@ -362,7 +362,7 @@ function isBareModuleSpecifier(specifier: string): boolean {
     !specifier.startsWith('./') &&
     !specifier.startsWith('../') &&
     !specifier.startsWith('/') &&
-    !specifier.startsWith('lw://') &&
+    !specifier.startsWith('$:/') &&
     !specifier.startsWith('#') &&
     !path.isAbsolute(specifier)
   )

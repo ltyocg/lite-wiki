@@ -6,14 +6,11 @@ import {
   resourceStoreCapability,
 } from '@lite-wiki/core'
 import { type ApplicationResourceExporter, applicationResourceExporterCapability } from '@lite-wiki/core/application'
-import {
-  documentOrganizationServicesContributionId,
-  documentOrganizationServicesContributionType,
-} from '@lite-wiki/document-organization'
+import { documentOrganizationServicesContributionKey } from '@lite-wiki/document-organization'
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
 import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
 import type { LiteWikiUserComponentContentType, WorkspaceAppProps } from '@lite-wiki/document-organization/types.ts'
-import { previewProviderContributionId, previewProviderContributionType } from '@lite-wiki/preview'
+import { previewProviderContributionKey } from '@lite-wiki/preview'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
 import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
@@ -42,11 +39,7 @@ import { initReactI18next, useTranslation } from 'react-i18next'
 import LayoutSidebar from './components/LayoutSidebar.tsx'
 import LayoutWorkspace from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
-import {
-  type WorkspaceUiActions,
-  workspaceUiActionsContributionId,
-  workspaceUiActionsContributionType,
-} from './index.ts'
+import { type WorkspaceUiActions, workspaceUiActionsContributionKey } from './index.ts'
 import {
   buildEditorPreviewEntity,
   buildEditorState,
@@ -92,31 +85,24 @@ type RootLayoutProps = WorkspaceAppProps & {
 }
 
 export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
-  const wikiDomain = context.host.contributions.get<WikiDomainServices>('wiki-domain.services', 'default')
+  const wikiDomain = context.host.contributions.get<WikiDomainServices>('wiki-domain.services')
   if (!wikiDomain) throw new Error('未找到 Wiki Domain 插件服务。')
   const documentOrganization = context.host.contributions.get<DocumentOrganizationServices>(
-    documentOrganizationServicesContributionType,
-    documentOrganizationServicesContributionId,
+    documentOrganizationServicesContributionKey,
   )
   if (!documentOrganization) throw new Error('未找到 Document Organization 插件服务。')
   const domain: WorkspaceDomainServices = { ...wikiDomain, ...documentOrganization }
-  const workspaceUi = context.host.contributions.get<WorkspaceUiActions>(
-    workspaceUiActionsContributionType,
-    workspaceUiActionsContributionId,
-  )
+  const workspaceUi = context.host.contributions.get<WorkspaceUiActions>(workspaceUiActionsContributionKey)
   if (!workspaceUi) throw new Error('未找到 Workspace UI 插件服务。')
-  const previewProvider = context.host.contributions.get<PreviewProvider>(
-    previewProviderContributionType,
-    previewProviderContributionId,
-  )
+  const previewProvider = context.host.contributions.get<PreviewProvider>(previewProviderContributionKey)
   if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
   const applicationResourceExporter = context.host.get(applicationResourceExporterCapability)
   const resourceStore = context.host.get(resourceStoreCapability)
 
-  const seeds = documentOrganization.readWorkspaceSeeds(resourceStore)
+  const seeds = documentOrganization.readWorkspaceResources(resourceStore)
   const i18n = context.host.get(localizationCapability)
   initReactI18next.init(i18n)
-  const components = listTextResources(resourceStore, { host: 'system' })
+  const components = listTextResources(resourceStore, { prefix: '$:/plugins/' })
   const container = context.container as HTMLElement
 
   const updateDocumentTitle = () => {
@@ -199,8 +185,8 @@ function RootLayout({
         documents: initialWorkspace.documents,
         userComponents: initialWorkspace.userComponents,
         userStyles: initialWorkspace.userStyles,
-        varFiles: listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
-          (file) => file.attributes?.resourceType === 'variable',
+        varFiles: listTextResources(resourceStore, { resourceType: 'variable' }).filter(
+          (file) => file.fields?.resourceType === 'variable',
         ),
       }),
       sidebarTreeMode:
@@ -218,8 +204,8 @@ function RootLayout({
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
-  const varFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
-    (file) => file.attributes?.resourceType === 'variable',
+  const varFiles = listTextResources(resourceStore, { resourceType: 'variable' }).filter(
+    (file) => file.fields?.resourceType === 'variable',
   )
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
@@ -423,7 +409,7 @@ function RootLayout({
   useEffect(() => {
     const controller = new AbortController()
     resourceStore.subscribe(
-      { prefix: 'lw://home/' },
+      { originKind: 'user' },
       () => {
         dispatch({ type: 'runtime/variables-changed' })
       },
@@ -437,10 +423,10 @@ function RootLayout({
     nextUserComponents: typeof userComponents,
     nextUserStyles: typeof userStyles,
   ): string => {
-    const nextVarFiles = listTextResources(resourceStore, { prefix: 'lw://home/' }).filter(
-      (file) => file.attributes?.resourceType === 'variable',
+    const nextVarFiles = listTextResources(resourceStore, { resourceType: 'variable' }).filter(
+      (file) => file.fields?.resourceType === 'variable',
     )
-    domain.syncWorkspaceResourceEntries(resourceStore, {
+    domain.syncWorkspaceResources(resourceStore, {
       documents: nextDocuments,
       userComponents: nextUserComponents,
       userStyles: nextUserStyles,
@@ -891,14 +877,14 @@ function RootLayout({
 
 function listTextResources(resourceStore: ResourceStore, query: ResourceQuery = {}) {
   return resourceStore.list(query).flatMap((metadata) => {
-    const content = resourceStore.read(metadata.address)
-    if (!content || content.kind !== 'text') return []
+    const record = resourceStore.read(metadata.id)
+    if (!record || record.content.kind !== 'text') return []
     return [
       {
-        attributes: metadata.attributes,
-        path: metadata.address.canonicalUri,
-        text: content.text,
-        type: content.mimeType,
+        fields: metadata.fields,
+        path: metadata.id,
+        text: record.content.text,
+        type: record.content.mimeType,
       },
     ]
   })
@@ -911,10 +897,6 @@ function getComponentCreateDirectory(node: SidebarTreeNode): string {
 
   if (parseComponentReference(node.value)) {
     return getRelativeDirectory(getComponentRelativePath(node.value as LiteWikiComponentPath))
-  }
-
-  if (node.value.startsWith('lw://home/')) {
-    return getRelativeDirectory(node.value.slice('lw://home/'.length))
   }
 
   return ''

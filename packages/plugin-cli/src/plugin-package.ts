@@ -266,7 +266,7 @@ function validateDependencies(
 }
 
 function validateAssets(pluginId: string, assets: ApplicationPluginModule['assets'], errors: string[]): void {
-  const prefix = `lw://system/plugins/${pluginId}/`
+  const prefix = `$:/plugins/${pluginId}/`
   for (const asset of assets ?? []) {
     if (!asset.path.startsWith(prefix)) {
       errors.push(`插件 ${pluginId} 的资源不属于自身资源路径：${asset.path}`)

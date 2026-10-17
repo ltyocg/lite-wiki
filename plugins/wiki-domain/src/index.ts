@@ -6,16 +6,11 @@ const wikiDomainPlugin = {
   shell: false,
   version: '1.0.0',
   register(context) {
-    context.registerContribution(
-      wikiDomainServicesContributionType,
-      wikiDomainServicesContributionId,
-      wikiDomainServices,
-    )
+    context.registerContribution(wikiDomainServicesContributionKey, wikiDomainServices)
   },
 } satisfies ApplicationPluginModule
 
-export const wikiDomainServicesContributionType = 'wiki-domain.services'
-export const wikiDomainServicesContributionId = 'default'
+export const wikiDomainServicesContributionKey = 'wiki-domain.services'
 
 export type { WikiDomainServices } from './services.ts'
 export { openDocumentEventName, type OpenDocumentEvent } from './protocol.ts'

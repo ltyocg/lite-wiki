@@ -17,7 +17,7 @@ export function createApplicationManifest(
   const locales: ApplicationLocaleManifest[] = []
   const pluginIds = new Set(pluginDefinitions.map((plugin) => plugin.id))
   for (const component of components) {
-    const match = component.path.match(/^lw:\/\/system\/plugins\/([^/]+\/[^/]+)\/locales\/([^/]+)\.json$/i)
+    const match = component.path.match(/^\$:\/plugins\/([^/]+\/[^/]+)\/locales\/([^/]+)\.json$/i)
     if (!match) continue
     const [, pluginId, locale] = match
     if (!pluginIds.has(pluginId)) throw new Error(`Locale 资源未声明所属插件：${component.path}`)
@@ -58,7 +58,7 @@ function assertPluginDefinitions(pluginDefinitions: readonly ApplicationPluginDe
     pluginIds.add(plugin.id)
     for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
 
-    const resourcePrefix = `lw://system/plugins/${plugin.id}/`
+    const resourcePrefix = `$:/plugins/${plugin.id}/`
     for (const asset of plugin.assets ?? []) {
       if (!asset.path.startsWith(resourcePrefix)) {
         throw new Error(`插件资源不属于插件资源路径 ${plugin.id}：${asset.path}`)

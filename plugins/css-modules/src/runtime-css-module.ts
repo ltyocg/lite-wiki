@@ -1,31 +1,70 @@
+import {
+  defineSharedObjectKey,
+  getGlobalSharedObjectRegistry,
+  type SharedObjectRegistry,
+  sharedObjectRegistryGlobalSymbolDescription,
+} from '@lite-wiki/core'
 import { createCssModuleClassName } from './css-module-naming.ts'
 
-const localCssModuleRegistryKeyDescription = 'lite-wiki.local-css-module-registry'
-const localCssModuleSheetMapKeyDescription = 'lite-wiki.local-css-module-sheet-map'
+export const cssModuleRuntimeServiceKeyDescription = 'lite-wiki.css-modules.runtime'
+const cssModuleRuntimeKey = defineSharedObjectKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
+const localCssModuleRegistryKey = defineSharedObjectKey<
+  Map<string, { classes: Record<string, string>; cssText: string }>
+>('lite-wiki.local-css-module-registry')
+const localCssModuleSheetMapKey = defineSharedObjectKey<Map<string, CSSStyleSheet>>(
+  'lite-wiki.local-css-module-sheet-map',
+)
 const localCssModuleStyleAttribute = 'data-lite-wiki-local-css-module'
+let installedSharedObjects: SharedObjectRegistry | undefined
 
-type CompiledLocalCssModule = {
+export type CompiledLocalCssModule = {
   classes: Record<string, string>
   cssText: string
 }
 
-export function createLocalCssModuleSource(cssText: string, modulePath: string): string {
-  const compiled = compileLocalCssModule(cssText, modulePath)
-  return `const registry = globalThis[Symbol.for(${JSON.stringify(localCssModuleRegistryKeyDescription)})] ??= new Map()
-const modulePath = ${JSON.stringify(modulePath)}
-const cssText = ${JSON.stringify(compiled.cssText)}
-const classes = ${JSON.stringify(compiled.classes)}
-let record = registry.get(modulePath)
-if (!record || record.cssText !== cssText) {
-  applyLiteWikiLocalCssModule(modulePath, cssText)
-  record = { classes, cssText }
-  registry.set(modulePath, record)
+export type CssModuleRuntime = {
+  createModule(cssText: string, modulePath: string): Record<string, string>
 }
-export default record.classes
 
-function applyLiteWikiLocalCssModule(modulePath, cssText) {
+export function createLocalCssModuleSource(cssText: string, modulePath: string): string {
+  return `const sharedObjects = globalThis[Symbol.for(${JSON.stringify(sharedObjectRegistryGlobalSymbolDescription)})]
+if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
+const runtime = sharedObjects.get(${JSON.stringify(cssModuleRuntimeServiceKeyDescription)})
+if (!runtime) throw new Error('未找到 LiteWiki CSS Module 运行时。')
+export default runtime.createModule(${JSON.stringify(cssText)}, ${JSON.stringify(modulePath)})`
+}
+
+export function createLocalCssModule(cssText: string, modulePath: string): Record<string, string> {
+  const compiled = compileLocalCssModule(cssText, modulePath)
+  const sharedObjects = getCssModuleSharedObjects()
+  const registry = getOrCreateLocalCssModuleRegistry(sharedObjects)
+  let record = registry.get(modulePath)
+  if (!record || record.cssText !== compiled.cssText) {
+    applyLiteWikiLocalCssModule(modulePath, compiled.cssText)
+    record = { classes: compiled.classes, cssText: compiled.cssText }
+    registry.set(modulePath, record)
+  }
+  return record.classes
+}
+
+export const cssModuleRuntime: CssModuleRuntime = {
+  createModule: createLocalCssModule,
+}
+
+export function installCssModuleRuntime(sharedObjects: SharedObjectRegistry): void {
+  installedSharedObjects = sharedObjects
+  sharedObjects.set(cssModuleRuntimeKey, cssModuleRuntime)
+}
+
+export function uninstallCssModuleRuntime(sharedObjects: SharedObjectRegistry): void {
+  sharedObjects.delete(cssModuleRuntimeKey, cssModuleRuntime)
+  if (installedSharedObjects === sharedObjects) installedSharedObjects = undefined
+}
+
+function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void {
   if (supportsConstructableStylesheets()) {
-    const sheets = globalThis[Symbol.for(${JSON.stringify(localCssModuleSheetMapKeyDescription)})] ??= new Map()
+    const sharedObjects = getCssModuleSharedObjects()
+    const sheets = getOrCreateLocalCssModuleSheetMap(sharedObjects)
     let stylesheet = sheets.get(modulePath)
     if (!(stylesheet instanceof CSSStyleSheet)) {
       stylesheet = new CSSStyleSheet()
@@ -38,15 +77,15 @@ function applyLiteWikiLocalCssModule(modulePath, cssText) {
     return
   }
   let styleElement = null
-  for (const candidate of document.querySelectorAll('style[${localCssModuleStyleAttribute}]')) {
-    if (candidate.getAttribute(${JSON.stringify(localCssModuleStyleAttribute)}) === modulePath) {
+  for (const candidate of document.querySelectorAll(`style[${localCssModuleStyleAttribute}]`)) {
+    if (candidate.getAttribute(localCssModuleStyleAttribute) === modulePath) {
       styleElement = candidate
       break
     }
   }
   if (!(styleElement instanceof HTMLStyleElement)) {
-    styleElement = document.createElement("style")
-    styleElement.setAttribute(${JSON.stringify(localCssModuleStyleAttribute)}, modulePath)
+    styleElement = document.createElement('style')
+    styleElement.setAttribute(localCssModuleStyleAttribute, modulePath)
     document.head.append(styleElement)
   }
   if (styleElement.textContent !== cssText) {
@@ -54,16 +93,37 @@ function applyLiteWikiLocalCssModule(modulePath, cssText) {
   }
 }
 
-function supportsConstructableStylesheets() {
-  return (
-    typeof CSSStyleSheet !== "undefined" &&
-    "replaceSync" in CSSStyleSheet.prototype &&
-    Array.isArray(document.adoptedStyleSheets)
-  )
-}`
+function getCssModuleSharedObjects(): SharedObjectRegistry {
+  return installedSharedObjects ?? getGlobalSharedObjectRegistry()
 }
 
-function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
+function getOrCreateLocalCssModuleRegistry(
+  sharedObjects: SharedObjectRegistry,
+): Map<string, { classes: Record<string, string>; cssText: string }> {
+  const existing = sharedObjects.get(localCssModuleRegistryKey)
+  if (existing) return existing
+  const registry = new Map<string, { classes: Record<string, string>; cssText: string }>()
+  sharedObjects.set(localCssModuleRegistryKey, registry)
+  return registry
+}
+
+function getOrCreateLocalCssModuleSheetMap(sharedObjects: SharedObjectRegistry): Map<string, CSSStyleSheet> {
+  const existing = sharedObjects.get(localCssModuleSheetMapKey)
+  if (existing) return existing
+  const sheets = new Map<string, CSSStyleSheet>()
+  sharedObjects.set(localCssModuleSheetMapKey, sheets)
+  return sheets
+}
+
+function supportsConstructableStylesheets(): boolean {
+  return (
+    typeof CSSStyleSheet !== 'undefined' &&
+    'replaceSync' in CSSStyleSheet.prototype &&
+    Array.isArray(document.adoptedStyleSheets)
+  )
+}
+
+export function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
   const scopedClassNames = new Map<string, string>()
   const composedClassNames = new Map<string, string[]>()
   const scopedAnimationNames = collectAnimationNames(source, modulePath)

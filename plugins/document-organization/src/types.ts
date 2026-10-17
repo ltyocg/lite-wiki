@@ -79,7 +79,7 @@ export type WorkspaceAppProps = {
   seeds: OrganizationWorkspaceSeeds
 }
 
-export type StoredVariableResource = Pick<ApplicationResourceEntry, 'attributes' | 'path' | 'text' | 'type'>
+export type StoredVariableResource = Pick<ApplicationResourceEntry, 'fields' | 'path' | 'text' | 'type'>
 
 export type DocumentOrganizationServices = {
   buildDocumentCanonicalPathMap: typeof import('./document-model.ts').buildDocumentCanonicalPathMap
@@ -92,8 +92,8 @@ export type DocumentOrganizationServices = {
   getDocumentDescendantIds: typeof import('./document-model.ts').getDocumentDescendantIds
   getDocumentSlug: typeof import('./document-paths.ts').getDocumentSlug
   parseDocumentReference: typeof import('./document-paths.ts').parseDocumentReference
-  readWorkspaceSeeds: typeof import('./local-store.ts').readWorkspaceSeeds
-  syncWorkspaceResourceEntries: typeof import('./local-store.ts').syncWorkspaceResourceEntries
+  readWorkspaceResources: typeof import('./local-store.ts').readWorkspaceResources
+  syncWorkspaceResources: typeof import('./local-store.ts').syncWorkspaceResources
   renameComponentReferencesInWorkspace: typeof import('./component-rename.ts').renameComponentReferencesInWorkspace
   resolveDocumentReferencePath: typeof import('./document-links.ts').resolveDocumentReferencePath
 }

@@ -158,7 +158,7 @@ export function prependUniquePath(paths: string[], path: string): string[] {
 }
 
 function getComponentDirectory(path: LiteWikiComponentPath): string {
-  const relativePath = path.replace(/^lw:\/\/component\//, '')
+  const relativePath = path
   const lastSlash = relativePath.lastIndexOf('/')
   return lastSlash >= 0 ? relativePath.slice(0, lastSlash) : ''
 }

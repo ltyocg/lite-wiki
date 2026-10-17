@@ -6,10 +6,10 @@ type BuildPluginDefinition = {
   sourceDirectory: string
 }
 
-const dependencyPrefix = 'lw://vendor/'
-const runtimePrefix = 'lw://system/runtime/'
-const sourcePrefix = 'lw://system/'
-const bootPrefix = 'lw://system/boot/'
+const dependencyPrefix = '$:/dependencies/'
+const runtimePrefix = '$:/runtime/'
+const sourcePrefix = '$:/core/'
+const bootPrefix = '$:/core/boot/'
 
 export function normalizePath(filePath: string): string {
   return filePath.split(path.sep).join('/')

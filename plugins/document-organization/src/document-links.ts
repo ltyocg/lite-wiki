@@ -1,4 +1,3 @@
-import { resolveResourceReference } from '@lite-wiki/core'
 import { createDocumentPath } from './document-paths.ts'
 import type { OrganizedDocument } from './types.ts'
 
@@ -9,17 +8,9 @@ export function createAbsoluteDocumentReferencePath(path: string, documents: Doc
 }
 
 export function resolveDocumentReferencePath(referencePath: string, documents: DocumentPathNode[]): string | null {
-  const [referenceTarget] = referencePath.split('#', 2)
-  if (referenceTarget.startsWith('lw://home/')) {
-    return resolveResourceReference(
-      referenceTarget,
-      documents.map((document) => document.canonicalPath),
-    )?.entityPath as string | null
-  }
-
   let normalizedReferencePath: string
   try {
-    normalizedReferencePath = createDocumentPath(referencePath)
+    normalizedReferencePath = createDocumentPath(referencePath.split('#', 2)[0] ?? '')
   } catch {
     return null
   }

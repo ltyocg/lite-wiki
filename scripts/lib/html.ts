@@ -1,16 +1,12 @@
-import { applicationResourcesStoreName, applicationStateStoreName, modulePackStoreName } from '@lite-wiki/core/build'
-import type { LiteWikiApplicationResources, LiteWikiApplicationState, LiteWikiModulePack } from './types.ts'
+import type { ResourceSeedPackage } from '@lite-wiki/core/build'
+import { resourceSeedStoreName } from '@lite-wiki/core/build'
 
 export function buildHtml(
-  applicationResources: LiteWikiApplicationResources,
-  applicationState: LiteWikiApplicationState,
-  modulePack: LiteWikiModulePack,
+  resourceSeed: ResourceSeedPackage,
   bootScript: string,
   title = 'LiteWiki MVP',
 ): string {
-  const serializedResources = JSON.stringify(applicationResources).replace(/</g, '\\u003C')
-  const serializedState = JSON.stringify(applicationState).replace(/</g, '\\u003C')
-  const serializedModulePack = JSON.stringify(modulePack).replace(/</g, '\\u003C')
+  const serializedResourceSeed = JSON.stringify(resourceSeed).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
@@ -21,9 +17,7 @@ export function buildHtml(
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <script data-lite-wiki-store="${applicationResourcesStoreName}" type="application/json">${serializedResources}</script>
-  <script data-lite-wiki-store="${applicationStateStoreName}" type="application/json">${serializedState}</script>
-  <script data-lite-wiki-store="${modulePackStoreName}" type="application/json">${serializedModulePack}</script>
+  <script data-lite-wiki-store="${resourceSeedStoreName}" type="application/json">${serializedResourceSeed}</script>
   <script data-lite-wiki-bootstrap type="module">${inlinedBootScript}</script>
 </body>
 </html>

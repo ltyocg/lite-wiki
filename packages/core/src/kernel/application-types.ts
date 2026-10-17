@@ -1,13 +1,13 @@
 import type { LiteWikiPlugin, PluginDependencyList, PluginHostAccess } from './plugin-types.ts'
-import type { ResourceAttributes } from './resources/index.ts'
+import type { ResourceFields, ResourceRecord } from './resources/index.ts'
 
 /** 构建期收集并注入应用的一个文本资源。 */
 export interface ApplicationResourceEntry {
-  /** 由资源生产方附加的领域属性。 */
-  attributes?: ResourceAttributes
+  /** 由资源生产方附加的领域字段。 */
+  fields?: ResourceFields
   /** 资源创建时间，格式由资源生产方约定。 */
   createdAt?: string
-  /** 资源在所属 host 下的逻辑路径。 */
+  /** 资源的规范化身份。 */
   path: string
   /** 资源的 MIME 类型。 */
   type: string
@@ -15,6 +15,12 @@ export interface ApplicationResourceEntry {
   text: string
   /** 资源最后更新时间，格式由资源生产方约定。 */
   updatedAt?: string
+}
+
+/** 单一 HTML Resource Seed 数据包。records 可以包含同一 id 的 seed 和 document 记录。 */
+export interface ResourceSeedPackage {
+  records: readonly ResourceRecord[]
+  schemaVersion: 2
 }
 
 /** 构建产物中的插件元数据；用于校验运行时插件身份。 */

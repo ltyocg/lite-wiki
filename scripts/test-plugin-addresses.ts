@@ -1,4 +1,4 @@
-import { createPluginResourcePath, parseResourceUri } from '@lite-wiki/core'
+import { createPluginResourcePath } from '@lite-wiki/core'
 import { isPluginId, systemMainPath } from '@lite-wiki/core/build'
 import assert from 'node:assert/strict'
 import { createApplicationManifest } from './lib/application-manifest.ts'
@@ -12,16 +12,11 @@ import { createPluginSourcePathMapper } from './lib/paths.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
-assert.equal(systemMainPath, 'lw://system/main.js')
+assert.equal(systemMainPath, '$:/core/main.js')
 assert.equal(
   createPluginResourcePath('@lite-wiki/workspace-ui', 'layout.js'),
-  'lw://system/plugins/@lite-wiki/workspace-ui/layout.js',
+  '$:/plugins/@lite-wiki/workspace-ui/layout.js',
 )
-assert.deepEqual(parseResourceUri('lw://system/plugins/@lite-wiki/workspace-ui/layout.js'), {
-  canonicalUri: 'lw://system/plugins/@lite-wiki/workspace-ui/layout.js',
-  host: 'system',
-  path: 'plugins/@lite-wiki/workspace-ui/layout.js',
-})
 assert.equal(isPluginId('@example/plugin-name'), true)
 assert.equal(isPluginId('@publisher/plugin.name_2'), true)
 assert.equal(isPluginId('@-publisher/-plugin_name.'), true)
@@ -39,15 +34,16 @@ assert.equal(isPluginId('@publisher/plugin/name'), false)
 assert.equal(isPluginId('@publisher/.plugin'), false)
 assert.equal(isPluginId('@publisher/plugin$'), false)
 assert.equal(isPluginId(`@example/${'a'.repeat(214)}`), false)
-assert.equal(createPluginResourcePath('react', 'index.js'), 'lw://system/plugins/react/index.js')
+assert.equal(createPluginResourcePath('react', 'index.js'), '$:/plugins/react/index.js')
 assert.throws(() => createPluginResourcePath('Workspace UI', 'layout.js'), /插件 ID 格式非法/)
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', ''), /相对路径格式非法/)
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', '../layout.js'), /相对路径格式非法/)
 assert.equal(
   createPluginResourcePath('@lite-wiki/workspace-ui', 'assets/../layout.js'),
-  'lw://system/plugins/@lite-wiki/workspace-ui/layout.js',
+  '$:/plugins/@lite-wiki/workspace-ui/layout.js',
 )
 assert.equal(classifyPackage('@lite-wiki/core', process.cwd()), 'core')
+assert.equal(classifyPackage('@lite-wiki/css-modules', process.cwd()), 'plugin')
 assert.equal(classifyPackage('@lite-wiki/preview', process.cwd()), 'plugin')
 assert.equal(classifyPackage('react', process.cwd()), 'external')
 
@@ -70,7 +66,13 @@ assert.equal('@lite-wiki/core' in previewBuildDefinition.dependencies, false)
 const selectedWorkspacePlugins = resolveFirstPartyPluginDefinitions(['workspace-ui'])
 assert.deepEqual(
   selectedWorkspacePlugins.map((plugin) => plugin.id),
-  ['@lite-wiki/wiki-domain', '@lite-wiki/document-organization', '@lite-wiki/preview', '@lite-wiki/workspace-ui'],
+  [
+    '@lite-wiki/css-modules',
+    '@lite-wiki/wiki-domain',
+    '@lite-wiki/document-organization',
+    '@lite-wiki/preview',
+    '@lite-wiki/workspace-ui',
+  ],
 )
 
 const applicationManifest = createApplicationManifest([], firstPartyPluginDefinitions)
@@ -84,14 +86,14 @@ for (const plugin of applicationManifest.plugins) {
 assert.equal(applicationManifest.shell.entry, createPluginResourcePath('@lite-wiki/workspace-ui', 'layout.js'))
 
 const localeManifest = createApplicationManifest(
-  [{ path: 'lw://system/plugins/@lite-wiki/preview/locales/zh-CN.json', text: '{}', type: 'application/json' }],
+  [{ path: '$:/plugins/@lite-wiki/preview/locales/zh-CN.json', text: '{}', type: 'application/json' }],
   firstPartyPluginDefinitions,
 )
 assert.deepEqual(localeManifest.locales, [
   {
     locale: 'zh-CN',
     namespace: '@lite-wiki/preview',
-    path: 'lw://system/plugins/@lite-wiki/preview/locales/zh-CN.json',
+    path: '$:/plugins/@lite-wiki/preview/locales/zh-CN.json',
     pluginId: '@lite-wiki/preview',
   },
 ])
@@ -103,11 +105,11 @@ const sourcePathMapper = createPluginSourcePathMapper(
     systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: 'core/src' }],
   },
 )
-assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), 'lw://system/plugins/@lite-wiki/preview/index.js')
-assert.equal(sourcePathMapper('packages/core/src/main.ts'), 'lw://system/main.js')
+assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
+assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
 assert.equal(
   sourcePathMapper('packages/core/src/platform/browser/index.ts'),
-  'lw://system/core/src/platform/browser/index.js',
+  '$:/core/core/src/platform/browser/index.js',
 )
 
 assert.throws(

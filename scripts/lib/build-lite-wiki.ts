@@ -1,10 +1,6 @@
-import {
-  type ApplicationPluginDefinition,
-  applicationResourcesSchemaVersion,
-  applicationStateSchemaVersion,
-  modulePackSchemaVersion,
-  systemMainPath,
-} from '@lite-wiki/core/build'
+import type { ResourceRecord } from '@lite-wiki/core'
+import type { ResourceSeedPackage } from '@lite-wiki/core/build'
+import { type ApplicationPluginDefinition, resourceSeedSchemaVersion, systemMainPath } from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { loadApplicationContent } from './application-content.ts'
@@ -26,12 +22,7 @@ import { resolveBuildPluginDefinitions } from './plugin-build-definition.ts'
 import { createReactCompilerPlugin } from './react-compiler-plugin.ts'
 import { buildResourceComponents } from './resources.ts'
 import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
-import type {
-  LiteWikiApplicationResources,
-  LiteWikiApplicationState,
-  LiteWikiModulePack,
-  LiteWikiResourceEntry,
-} from './types.ts'
+import type { LiteWikiResourceEntry } from './types.ts'
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
@@ -249,44 +240,30 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       text: JSON.stringify(applicationManifest),
       type: 'application/json',
     })
-    const applicationStateEntries = allApplicationResourceEntries.filter(isPersistentApplicationEntry)
-    const applicationResourceEntries = allApplicationResourceEntries.filter(
-      (entry) => !isPersistentApplicationEntry(entry),
-    )
-    const applicationResources: LiteWikiApplicationResources = {
-      entries: applicationResourceEntries,
-      schemaVersion: applicationResourcesSchemaVersion,
-    }
-    const applicationState: LiteWikiApplicationState = {
-      entries: applicationStateEntries,
-      schemaVersion: applicationStateSchemaVersion,
-    }
-    const modulePack: LiteWikiModulePack = {
-      modules: toResourceEntries(dependencyArtifacts),
-      schemaVersion: modulePackSchemaVersion,
-      ...(Object.keys(dependencyBuildPlan.imports).length > 0
-        ? { importMap: { imports: dependencyBuildPlan.imports } }
-        : {}),
+    const dependencyEntries = toResourceEntries(dependencyArtifacts)
+    const resourceSeed: ResourceSeedPackage = {
+      records: [
+        ...allApplicationResourceEntries.map((entry) => toSeedResourceRecord(entry, 'seed')),
+        ...dependencyEntries.map((module) => {
+          const moduleAlias = findDependencyAlias(module.path, dependencyBuildPlan.imports)
+          return toSeedResourceRecord(module, 'seed', {
+            ...(moduleAlias ? { moduleAlias } : {}),
+            resourceType: 'module',
+          })
+        }),
+      ],
+      schemaVersion: resourceSeedSchemaVersion,
     }
     assertNoDuplicateVirtualPaths([
-      ...applicationResources.entries.map((entry) => entry.path),
-      ...applicationState.entries.map((entry) => entry.path),
-      ...modulePack.modules.map((module) => module.path),
+      ...allApplicationResourceEntries.map((entry) => entry.path),
+      ...dependencyEntries.map((module) => module.path),
     ])
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(
-      applicationResources,
-      applicationState,
-      modulePack,
-      bootScript,
-      await readHtmlTitle(siteConfigFile),
-    )
+    const html = buildHtml(resourceSeed, bootScript, await readHtmlTitle(siteConfigFile))
     const report = createLiteWikiBuildReport({
       bootScript,
-      applicationResources,
-      applicationState,
-      modulePack,
+      resourceSeed,
       html,
     })
     const performanceBudgetViolations = checkPerformanceBudget(report, defaultPerformanceBudget)
@@ -314,15 +291,11 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       performanceBudgetViolations,
       report,
       reportFile,
-      resourceCount: applicationResources.entries.length + applicationState.entries.length,
+      resourceCount: resourceSeed.records.length,
       outputFile,
     }
   }
   return runBuild()
-}
-
-function isPersistentApplicationEntry(entry: LiteWikiResourceEntry): boolean {
-  return entry.path.startsWith('lw://home/') || entry.path.startsWith('lw://state/')
 }
 
 function normalizeOutputFileName(value: string | undefined): string {
@@ -371,6 +344,26 @@ async function readHtmlTitle(siteConfigFile: string): Promise<string> {
 
 function toResourceEntries(artifacts: BuiltCodeArtifact[]): LiteWikiResourceEntry[] {
   return artifacts.map(({ fileName: _, ...component }) => component)
+}
+
+function toSeedResourceRecord(
+  entry: LiteWikiResourceEntry,
+  persistence: 'seed' | 'document',
+  extraFields: Record<string, unknown> = {},
+): ResourceRecord {
+  return {
+    id: entry.path,
+    content: { kind: 'text', mimeType: entry.type, text: entry.text },
+    fields: { ...(entry.fields ?? {}), ...extraFields },
+    origin: persistence === 'document' ? { kind: 'user' } : { kind: 'seed', id: 'build' },
+    persistence,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+  }
+}
+
+function findDependencyAlias(pathName: string, imports: Readonly<Record<string, string>>): string | null {
+  return Object.entries(imports).find(([, modulePath]) => modulePath === pathName)?.[0] ?? null
 }
 
 function mergeResourcesByPath(entries: LiteWikiResourceEntry[]): LiteWikiResourceEntry[] {

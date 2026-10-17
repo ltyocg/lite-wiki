@@ -81,8 +81,8 @@ function readLocaleResources(): Resource {
 }
 
 function readText(store: ResourceStore, path: string): string | null {
-  const content = store.read(path)
-  return content?.kind === 'text' ? content.text : null
+  const record = store.read(path)
+  return record?.content.kind === 'text' ? record.content.text : null
 }
 
 function resolveFallbackLanguage(locales: readonly string[]): string {

@@ -1,4 +1,5 @@
-import type { ResourceAddress, ResourceHost } from './resource-address.ts'
+/** 资源的规范化身份；它是一个不透明字符串，`/` 不自动表示目录。 */
+export type ResourceId = string
 
 /** 资源内容的统一表示；文本资源保留字符串，二进制资源保留字节。 */
 export type ResourceContent =
@@ -15,37 +16,56 @@ export type ResourceContent =
       bytes: Uint8Array
     }
 
-/** 资源的可扩展元数据；title 是内核约定的通用字段。 */
-export interface ResourceAttributes {
-  /** 供 UI 展示的资源标题。 */
-  readonly title?: string
-  /** 插件或领域可以扩展的自定义属性。 */
+/** 资源的可扩展字段；领域插件可以在其中保存自己的元数据。 */
+export interface ResourceFields {
   readonly [key: string]: unknown
 }
 
-/** 可写入 Resource Store 的完整资源记录。 */
+/** 资源的来源；来源不决定 Store 层级或是否可覆盖。 */
+export type ResourceOrigin =
+  | { kind: 'core'; id: string }
+  | { kind: 'plugin'; id: string; version?: string }
+  | { kind: 'dependency'; specifier: string; version?: string }
+  | { kind: 'seed'; id: string }
+  | { kind: 'user' }
+  | { kind: 'runtime'; id: string }
+
+/** 资源的持久化策略，同时用于 seed/user effective view 的优先级。 */
+export type ResourcePersistence = 'seed' | 'document' | 'ephemeral'
+
+/** Resource Store 中保存的完整资源记录。 */
 export interface ResourceRecord {
-  /** 资源地址可以是调用方输入，也可以是已解析的地址对象。 */
-  address: string | ResourceAddress
+  /** 资源的规范化身份。 */
+  id: ResourceId
   /** 资源的实际内容。 */
   content: ResourceContent
-  /** 资源的领域元数据。 */
-  attributes?: ResourceAttributes
+  /** 资源的领域字段。 */
+  fields: ResourceFields
+  /** 资源的来源。 */
+  origin: ResourceOrigin
+  /** 资源的保存策略。 */
+  persistence: ResourcePersistence
   /** 资源首次创建时间。 */
   createdAt?: string
   /** 资源最近一次更新的时间。 */
   updatedAt?: string
 }
 
-/** 写入资源时可单独提供的非内容元数据。 */
-export type ResourceRecordMetadata = Pick<ResourceRecord, 'attributes' | 'createdAt' | 'updatedAt'>
+/** 写入资源时可提供的内容和元数据。 */
+export interface ResourceWrite {
+  content: ResourceContent
+  fields?: ResourceFields
+  persistence?: Exclude<ResourcePersistence, 'seed'>
+  createdAt?: string
+  updatedAt?: string
+}
 
-/** Resource Store 对外暴露的资源索引信息，不包含实际内容。 */
+/** Resource Store 对外暴露的有效资源索引信息。 */
 export interface ResourceMetadata {
-  /** 已规范化的资源地址。 */
-  address: ResourceAddress
-  /** 资源的领域元数据。 */
-  attributes: ResourceAttributes
+  /** 资源的规范化身份。 */
+  id: ResourceId
+  /** 资源的领域字段。 */
+  fields: ResourceFields
   /** 内容按字节计算的大小。 */
   byteLength: number
   /** 资源创建时间。 */
@@ -54,78 +74,85 @@ export interface ResourceMetadata {
   contentKind: ResourceContent['kind']
   /** 内容的 MIME 类型。 */
   mimeType: string
-  /** 当前解析结果是否来自只读层。 */
-  readonly: boolean
+  /** 当前有效记录是否覆盖了 seed 记录。 */
+  overridden: boolean
+  /** 当前有效记录的来源。 */
+  origin: ResourceOrigin
+  /** 当前有效记录的持久化策略。 */
+  persistence: ResourcePersistence
   /** 资源更新时间。 */
   updatedAt?: string
 }
 
 /** 资源查询条件；未提供的字段不参与过滤。 */
 export interface ResourceQuery {
+  /** 仅匹配这些资源身份。 */
+  ids?: readonly ResourceId[]
   /** 按 MIME 类型精确过滤。 */
   mimeType?: string
-  /** 按资源地址 host 过滤。 */
-  host?: ResourceHost
-  /** 仅匹配这些逻辑路径。 */
-  paths?: readonly string[]
-  /** 匹配以指定路径开头的资源。 */
+  /** 匹配以指定字符串开头的资源身份；它不是目录语义。 */
   prefix?: string
+  /** 按领域资源类型过滤。 */
+  resourceType?: string
+  /** 按来源类型过滤。 */
+  originKind?: ResourceOrigin['kind']
+  /** 按持久化策略过滤。 */
+  persistence?: ResourcePersistence
 }
 
-/** 一项资源变化；next 和 previous 分别表示变化前后的索引信息。 */
+/** 一项资源变化；变化只描述 effective view。 */
 export interface ResourceChange {
-  /** 发生变化的资源地址。 */
-  address: ResourceAddress
-  /** 创建或更新后的资源元数据。 */
+  /** 发生变化的资源身份。 */
+  id: ResourceId
+  /** 创建或更新后的有效元数据。 */
   next?: ResourceMetadata
-  /** 更新或删除前的资源元数据。 */
+  /** 更新或删除前的有效元数据。 */
   previous?: ResourceMetadata
-  /** 变化类型；重命名被拆为删除和创建，不作为独立操作。 */
-  type: 'create' | 'delete' | 'update'
+  /** 删除 override 后重新露出 seed 时使用 reveal。 */
+  type: 'create' | 'delete' | 'update' | 'reveal'
 }
 
 /** 一批资源变化的实时通知。 */
 export interface ResourceEvent {
   /** 本次提交影响的资源变化列表。 */
   changes: readonly ResourceChange[]
-  /**
-   * 产生事件的 Store 层；直接层订阅时表示物理层，Composite 订阅时固定为 `composite`。
-   * 它描述存储语义，不等同于资源地址 host。
-   */
-  layer: string
 }
 
 /** Resource Store 变化订阅者。 */
 export type ResourceListener = (event: ResourceEvent) => void
 
-/** 将引用解析到地址后返回其存在性和实际命中层。 */
-export interface ResourceResolution {
-  /** 解析后的规范化资源地址。 */
-  address: ResourceAddress
-  /** 基础 Store 中是否存在该资源。 */
-  exists: boolean
-  /** 命中的层；不存在时为 null。 */
-  layer: string | null
+/** 某个资源身份下的 seed、user 和 ephemeral 来源记录。 */
+export interface ResourceSource {
+  record: ResourceRecord
+  effective: boolean
 }
 
-/** Resource Store 的查询、写入和订阅契约。 */
+/** 一次事务执行的返回值和 effective view 变化。 */
+export interface TransactionResult<T> {
+  value: T
+  changes: readonly ResourceChange[]
+}
+
+/** Resource Store 的查询、写入、事务和订阅契约。 */
 export interface ResourceStore {
-  /** 删除资源；只读资源或不允许写入的地址会抛出错误。 */
-  delete(address: string | ResourceAddress): ResourceChange[]
-  /** 列出满足查询条件的资源元数据。 */
+  /** 删除 user/document 或 ephemeral 记录；seed 记录不能被普通删除。 */
+  delete(id: ResourceId): ResourceChange[]
+  /** 列出满足查询条件的 effective 资源元数据。 */
   list(query?: ResourceQuery): ResourceMetadata[]
-  /** 读取资源内容；资源不存在时返回 null。 */
-  read(address: string | ResourceAddress): ResourceContent | null
-  /** 解析绝对或相对资源引用。 */
-  resolve(reference: string): ResourceResolution | null
-  /** 获取单个资源的元数据；资源不存在时返回 null。 */
-  stat(address: string | ResourceAddress): ResourceMetadata | null
-  /** 写入资源；返回本次操作产生的变化。 */
-  write(
-    address: string | ResourceAddress,
-    content: ResourceContent,
-    metadata?: ResourceRecordMetadata,
-  ): ResourceChange[]
+  /** 读取 effective 资源记录；资源不存在时返回 null。 */
+  read(id: ResourceId): ResourceRecord | null
+  /** 获取 effective 资源的元数据；资源不存在时返回 null。 */
+  stat(id: ResourceId): ResourceMetadata | null
+  /** 写入 user/document 或 ephemeral 记录。 */
+  write(id: ResourceId, write: ResourceWrite): ResourceChange[]
   /** 订阅当前 Store 语义下匹配查询的变化，signal 终止时自动解除订阅。 */
   subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void
+  /** 查看某个身份下的所有来源记录；普通领域逻辑通常不需要调用。 */
+  readSources(id: ResourceId): ResourceSource[]
+  /** 判断当前有效记录是否来自 user/document override。 */
+  hasOverride(id: ResourceId): boolean
+  /** 导出 seed 和 document 记录；ephemeral 记录不会进入持久化快照。 */
+  exportRecords(): ResourceRecord[]
+  /** 将多次写入合并为一次 effective change 事件。 */
+  transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T>
 }

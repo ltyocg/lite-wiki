@@ -1,164 +1,142 @@
 import type { ResourceEvent, ResourceStore } from '@lite-wiki/core'
-import { createHostedResourceUri, parseResourceUri as parseKernelResourceUri } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 import {
-  CompositeResourceStore,
   createTextResourceRecord,
   MemoryResourceStore,
 } from '../packages/core/src/platform/resources/resource-store.ts'
 
-const layers = {
-  persistent: new MemoryResourceStore('persistent', [
-    createTextResourceRecord('lw://home/Panel.tsx', 'export default function Panel() { return null }', 'text/tsx'),
-  ]),
-  temp: new MemoryResourceStore('temp'),
-  readonly: new MemoryResourceStore('readonly', [], true),
-}
-const implementation = new CompositeResourceStore(layers)
-const contract = acceptResourceStore(implementation)
-
-const canonicalUri = createHostedResourceUri('home', 'Panel.tsx')
-assert.equal(canonicalUri, 'lw://home/Panel.tsx')
-assert.deepEqual(parseKernelResourceUri(canonicalUri), {
-  canonicalUri,
-  host: 'home',
-  path: 'Panel.tsx',
-})
-assert.equal(contract.resolve(canonicalUri)?.layer, 'persistent')
-assert.equal(contract.read(canonicalUri)?.kind, 'text')
-
-const visiblePersistent = new MemoryResourceStore('persistent', [
-  createTextResourceRecord('lw://home/overlay.txt', 'persistent', 'text/plain', {
-    attributes: { source: 'persistent' },
+const store = new MemoryResourceStore([
+  createTextResourceRecord('react', 'dependency', 'application/javascript', {
+    fields: { resourceType: 'module', moduleAlias: 'react' },
+    origin: { kind: 'dependency', specifier: 'react', version: '19.3.0' },
+    persistence: 'seed',
+  }),
+  createTextResourceRecord('react', 'user override', 'text/tsx', {
+    fields: { resourceType: 'component' },
+    origin: { kind: 'user' },
+    persistence: 'document',
+  }),
+  createTextResourceRecord('$:/core/main.js', 'boot entry', 'application/javascript', {
+    origin: { kind: 'core', id: '@lite-wiki/core' },
+    persistence: 'seed',
   }),
 ])
-const visibleTemp = new MemoryResourceStore('temp', [
-  createTextResourceRecord('lw://home/overlay.txt', 'temp', 'text/plain', {
-    attributes: { source: 'temp' },
-  }),
-])
-const visibleComposite = new CompositeResourceStore({
-  persistent: visiblePersistent,
-  temp: visibleTemp,
-  readonly: new MemoryResourceStore('readonly', [], true),
-})
-const compositeEvents: ResourceEvent[] = []
-visibleComposite.subscribe({ prefix: 'lw://home/' }, (event) => compositeEvents.push(event))
+const contract = acceptResourceStore(store)
 
-visiblePersistent.write(
-  'lw://home/overlay.txt',
-  { kind: 'text', mimeType: 'text/plain', text: 'hidden update' },
-  {
-    attributes: { source: 'persistent-updated' },
-  },
-)
-assert.equal(compositeEvents.length, 0)
-
-visibleTemp.delete('lw://home/overlay.txt')
-assert.equal(compositeEvents.length, 1)
-assert.equal(compositeEvents[0].layer, 'composite')
-assert.equal(compositeEvents[0].changes[0]?.type, 'update')
-assert.equal(compositeEvents[0].changes[0]?.previous?.attributes.source, 'temp')
-assert.equal(compositeEvents[0].changes[0]?.next?.attributes.source, 'persistent-updated')
-
-visiblePersistent.delete('lw://home/overlay.txt')
-assert.equal(compositeEvents.length, 2)
-assert.equal(compositeEvents[1].changes[0]?.type, 'delete')
-
-visibleTemp.write('lw://home/overlay.txt', { kind: 'text', mimeType: 'text/plain', text: 'created' })
-assert.equal(compositeEvents.length, 3)
-assert.equal(compositeEvents[2].changes[0]?.type, 'create')
-
-visibleComposite.write('lw://state/query-filtered.json', {
-  kind: 'text',
-  mimeType: 'application/json',
-  text: '{}',
-})
-assert.equal(compositeEvents.length, 3)
-
-const directUri = createHostedResourceUri('home', 'direct-write.txt')
-contract.write(directUri, { kind: 'text', mimeType: 'text/plain', text: 'written by store' })
-assert.equal(contract.read(directUri)?.kind, 'text')
+assert.equal(contract.read('react')?.content.kind, 'text')
+assert.equal(readText(contract, 'react'), 'user override')
+assert.equal(contract.stat('react')?.overridden, true)
 assert.deepEqual(
-  contract.delete(directUri).map((change) => change.type),
-  ['delete'],
+  contract.readSources('react').map(({ record, effective }) => ({ effective, persistence: record.persistence })),
+  [
+    { effective: true, persistence: 'document' },
+    { effective: false, persistence: 'seed' },
+  ],
 )
-assert.equal(contract.read(directUri), null)
+
 assert.throws(
-  () => contract.write('lw://system/readonly.js', { kind: 'text', mimeType: 'text/plain', text: 'nope' }),
-  /只读资源不可写入/,
+  () => contract.write('$:/missing.js', { content: { kind: 'text', mimeType: 'text/plain', text: 'nope' } }),
+  /框架保留资源/,
+)
+contract.write('$:/core/main.js', {
+  content: { kind: 'text', mimeType: 'application/javascript', text: 'overridden entry' },
+})
+assert.equal(contract.read('$:/core/main.js')?.content.kind, 'text')
+assert.equal(contract.stat('$:/core/main.js')?.overridden, true)
+assert.equal(readText(contract, '$:/core/main.js'), 'overridden entry')
+
+const overrideDeletion = contract.delete('$:/core/main.js')
+assert.equal(overrideDeletion[0]?.type, 'reveal')
+assert.equal(readText(contract, '$:/core/main.js'), 'boot entry')
+assert.throws(() => contract.delete('$:/core/main.js'), /基线资源不可直接删除/)
+
+const reorderedFrameworkRecords = new MemoryResourceStore([
+  createTextResourceRecord('$:/core/reordered.js', 'override', 'application/javascript', {
+    origin: { kind: 'user' },
+    persistence: 'document',
+  }),
+  createTextResourceRecord('$:/core/reordered.js', 'seed', 'application/javascript', {
+    origin: { kind: 'core', id: '@lite-wiki/core' },
+    persistence: 'seed',
+  }),
+])
+assert.equal(readText(reorderedFrameworkRecords, '$:/core/reordered.js'), 'override')
+
+contract.write('@/react', {
+  content: { kind: 'text', mimeType: 'text/tsx', text: 'export default 1' },
+  fields: { resourceType: 'component' },
+})
+contract.write('生存/死亡是个问题', {
+  content: { kind: 'text', mimeType: 'text/markdown', text: '# 内容' },
+  fields: { resourceType: 'document' },
+})
+assert.deepEqual(
+  contract.list({ prefix: '@/'}).map((metadata) => metadata.id),
+  ['@/react'],
+)
+assert.deepEqual(
+  contract.list({ resourceType: 'document' }).map((metadata) => metadata.id),
+  ['生存/死亡是个问题'],
 )
 
-contract.write('lw://home/theme.json', {
-  kind: 'text',
-  mimeType: 'application/json',
-  text: '{"mode":"dark"}',
+const transactionEvents: ResourceEvent[] = []
+const transactionController = new AbortController()
+contract.subscribe({}, (event) => transactionEvents.push(event), { signal: transactionController.signal })
+const transaction = contract.transaction((transactionStore) => {
+  transactionStore.write('transaction/a', {
+    content: { kind: 'text', mimeType: 'text/plain', text: 'a' },
+  })
+  transactionStore.write('transaction/b', {
+    content: { kind: 'text', mimeType: 'text/plain', text: 'b' },
+  })
+  return 'committed'
 })
-assert.equal(contract.read('lw://home/theme.json')?.kind, 'text')
+assert.equal(transaction.value, 'committed')
+assert.deepEqual(transaction.changes.map((change) => change.id), ['transaction/a', 'transaction/b'])
+assert.equal(transactionEvents.length, 1)
+assert.equal(transactionEvents[0]?.changes.length, 2)
 
-contract.write('lw://temp/binary.bin', {
-  kind: 'binary',
-  mimeType: 'application/octet-stream',
-  bytes: new Uint8Array([1, 2, 3]),
+const failedTransaction = () =>
+  contract.transaction(() => {
+    contract.write('transaction/rollback', {
+      content: { kind: 'text', mimeType: 'text/plain', text: 'temporary' },
+    })
+    throw new Error('abort')
+  })
+assert.throws(failedTransaction, /abort/)
+assert.equal(contract.read('transaction/rollback'), null)
+
+contract.write('binary', {
+  content: { kind: 'binary', mimeType: 'application/octet-stream', bytes: new Uint8Array([1, 2, 3]) },
+  persistence: 'ephemeral',
 })
-const binaryContent = contract.read('lw://temp/binary.bin')
-if (!binaryContent || binaryContent.kind !== 'binary') throw new Error('未读取到二进制资源。')
-binaryContent.bytes[0] = 9
-const storedBinaryContent = contract.read('lw://temp/binary.bin')
-if (!storedBinaryContent || storedBinaryContent.kind !== 'binary') throw new Error('未读取到存储的二进制资源。')
-assert.deepEqual([...storedBinaryContent.bytes], [1, 2, 3])
+const binaryRecord = contract.read('binary')
+if (!binaryRecord || binaryRecord.content.kind !== 'binary') throw new Error('未读取到二进制资源。')
+binaryRecord.content.bytes[0] = 9
+const isolatedBinary = contract.read('binary')
+if (!isolatedBinary || isolatedBinary.content.kind !== 'binary') throw new Error('未读取到二进制资源。')
+assert.deepEqual([...isolatedBinary.content.bytes], [1, 2, 3])
 
-const stateUri = createHostedResourceUri('state', 'config/preferences.json')
-assert.equal(stateUri, 'lw://state/config/preferences.json')
-assert.deepEqual(parseKernelResourceUri(stateUri), {
-  canonicalUri: stateUri,
-  host: 'state',
-  path: 'config/preferences.json',
+const metadata = contract.stat('@/react')
+if (!metadata) throw new Error('未读取到元数据。')
+;(metadata.fields as { nested?: { value: number } }).nested = { value: 2 }
+const isolatedMetadata = contract.stat('@/react')
+assert.equal(isolatedMetadata?.fields.nested, undefined)
+
+const transactionEventsBeforeAbort = transactionEvents.length
+transactionController.abort()
+contract.write('subscription/after-abort', {
+  content: { kind: 'text', mimeType: 'text/plain', text: 'after' },
 })
-contract.write(stateUri, { kind: 'text', mimeType: 'application/json', text: '{}' })
-assert.equal(contract.resolve(stateUri)?.layer, 'persistent')
+assert.equal(transactionEvents.length, transactionEventsBeforeAbort)
 
-const metadataUri = parseKernelResourceUri('lw://home/metadata.json')
-if (!metadataUri) throw new Error('未解析到元数据测试资源地址。')
-const inputAttributes = { nested: { value: 1 } }
-contract.write(metadataUri, { kind: 'text', mimeType: 'application/json', text: '{}' }, { attributes: inputAttributes })
-Object.assign(metadataUri, { path: 'mutated-by-caller' })
-inputAttributes.nested.value = 2
+console.log('Resource Store 新契约、seed/user override、事务和资源身份测试通过。')
 
-const metadata = contract.stat('lw://home/metadata.json')
-if (!metadata) throw new Error('未读取到元数据测试资源。')
-Object.assign(metadata.address, { path: 'mutated-by-reader' })
-;(metadata.attributes.nested as { value: number }).value = 3
+function acceptResourceStore(resourceStore: ResourceStore): ResourceStore {
+  return resourceStore
+}
 
-const isolatedMetadata = contract.stat('lw://home/metadata.json')
-if (!isolatedMetadata) throw new Error('元数据测试资源被外部引用污染。')
-assert.equal(isolatedMetadata.address.path, 'metadata.json')
-assert.equal((isolatedMetadata.attributes.nested as { value: number }).value, 1)
-
-const tempUri = createHostedResourceUri('temp', 'preview/cache.bin')
-assert.equal(tempUri, 'lw://temp/preview/cache.bin')
-contract.write(tempUri, { kind: 'text', mimeType: 'text/plain', text: 'temporary' })
-assert.equal(contract.resolve(tempUri)?.layer, 'temp')
-
-const controller = new AbortController()
-let subscriptionEvents = 0
-contract.subscribe({}, () => subscriptionEvents++, { signal: controller.signal })
-contract.write('lw://home/subscription-before-abort.txt', {
-  kind: 'text',
-  mimeType: 'text/plain',
-  text: 'before',
-})
-assert.equal(subscriptionEvents, 1)
-controller.abort()
-contract.write('lw://home/subscription-after-abort.txt', {
-  kind: 'text',
-  mimeType: 'text/plain',
-  text: 'after',
-})
-assert.equal(subscriptionEvents, 1)
-
-console.log('Resource Store 内核契约、地址实现和现有存储实现兼容性测试通过。')
-
-function acceptResourceStore(store: ResourceStore): ResourceStore {
-  return store
+function readText(resourceStore: ResourceStore, id: string): string | null {
+  const record = resourceStore.read(id)
+  return record?.content.kind === 'text' ? record.content.text : null
 }

@@ -6,6 +6,8 @@ const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const testScripts = [
   'test-document-model.ts',
   'test-preview-engine.ts',
+  'test-css-modules-plugin.ts',
+  'test-shared-objects.ts',
   'test-plugin-system.ts',
   'test-plugin-addresses.ts',
   'test-plugin-cli.ts',

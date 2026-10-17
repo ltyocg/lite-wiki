@@ -110,10 +110,10 @@ export type EventSubscription = Pick<EventTarget, 'addEventListener' | 'removeEv
 
 /** 贡献的只读查询接口。 */
 export interface ContributionAccess {
-  /** 按类型和 ID 获取一个贡献。 */
-  get<T>(type: string, id: string): T | undefined
-  /** 获取某个贡献类型下的全部贡献快照。 */
-  list<T>(type: string): readonly { id: string; value: T }[]
+  /** 按全局 key 获取一个贡献。 */
+  get<T>(key: string): T | undefined
+  /** 获取全部贡献快照。 */
+  list(): readonly { key: string; value: unknown }[]
 }
 
 /** Shell 可使用的只读宿主视图；不暴露插件注册和宿主生命周期控制。 */
@@ -131,7 +131,7 @@ export interface PluginHostAccess {
 /** 在查询接口上增加注册能力的宿主内部接口。 */
 export interface ContributionRegistry extends ContributionAccess {
   /** 注册贡献；关联 signal 终止后会自动移除该贡献。 */
-  register<T>(type: string, id: string, value: T, options?: { signal?: AbortSignal }): void
+  register<T>(key: string, value: T, options?: { signal?: AbortSignal }): void
 }
 
 /** 插件生命周期内可使用的宿主上下文。 */
@@ -147,7 +147,7 @@ export interface PluginContext {
   /** 插件生命周期信号；插件停止时会被宿主终止。 */
   signal: AbortSignal
   /** 注册一个由当前插件生命周期托管的贡献。 */
-  registerContribution<T>(type: string, id: string, value: T): void
+  registerContribution<T>(key: string, value: T): void
   /** 注册一个由当前插件生命周期托管的自定义事件监听器。 */
   registerEvent<Payload>(type: string, listener: (payload: Payload) => void): void
   /** 上报一条默认归属于当前插件的诊断。 */

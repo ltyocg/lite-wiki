@@ -70,8 +70,8 @@ export class PluginHost {
     this.events = new EventTarget()
     this.contributions = new DefaultContributionRegistry()
     this.#contributionAccess = {
-      get: <T>(type: string, id: string) => this.contributions.get<T>(type, id),
-      list: <T>(type: string) => this.contributions.list<T>(type),
+      get: <T>(key: string) => this.contributions.get<T>(key),
+      list: () => this.contributions.list(),
     }
     this.#eventSubscription = this.#createEventSubscription(this.events)
   }
@@ -235,8 +235,8 @@ export class PluginHost {
       events: this.#eventSubscription,
       pluginId: plugin.id,
       signal: registration.controller.signal,
-      registerContribution: (type, id, value) =>
-        this.contributions.register(type, id, value, { signal: registration.controller.signal }),
+      registerContribution: (key, value) =>
+        this.contributions.register(key, value, { signal: registration.controller.signal }),
       registerEvent: <Payload>(type: string, listener: (payload: Payload) => void) => {
         const handleEvent = (event: Event) => listener((event as CustomEvent<Payload>).detail)
         this.events.addEventListener(type, handleEvent, { signal: registration.controller.signal })
@@ -399,40 +399,34 @@ class DefaultDiagnosticSink implements DiagnosticSink {
   }
 }
 
-/** 按贡献类型和 ID 管理插件扩展，并绑定插件 signal 自动移除。 */
+/** 按全局 key 管理插件扩展，并绑定插件 signal 自动移除。 */
 class DefaultContributionRegistry implements ContributionRegistry {
-  /** 每种贡献类型独立维护 ID 到值的映射。 */
-  #contributions = new Map<string, Map<string, unknown>>()
+  /** 全局贡献 key 到值的映射。 */
+  #contributions = new Map<string, unknown>()
 
   /** 获取指定贡献。 */
-  get<T>(type: string, id: string): T | undefined {
-    return this.#contributions.get(type)?.get(id) as T | undefined
+  get<T>(key: string): T | undefined {
+    return this.#contributions.get(key) as T | undefined
   }
 
-  /** 返回指定类型的贡献快照。 */
-  list<T>(type: string): readonly { id: string; value: T }[] {
-    return [...(this.#contributions.get(type)?.entries() ?? [])].map(([id, value]) => ({
-      id,
-      value: value as T,
+  /** 返回全部贡献快照。 */
+  list(): readonly { key: string; value: unknown }[] {
+    return [...this.#contributions.entries()].map(([key, value]) => ({
+      key,
+      value,
     }))
   }
 
   /** 注册贡献并在关联 signal 终止时移除它。 */
-  register<T>(type: string, id: string, value: T, options?: { signal?: AbortSignal }): void {
+  register<T>(key: string, value: T, options?: { signal?: AbortSignal }): void {
     options?.signal?.throwIfAborted()
-    let contributions = this.#contributions.get(type)
-    if (!contributions) {
-      contributions = new Map()
-      this.#contributions.set(type, contributions)
-    }
-    if (contributions.has(id)) throw new Error(`贡献已注册：${type}/${id}`)
-    contributions.set(id, value)
+    if (this.#contributions.has(key)) throw new Error(`贡献已注册：${key}`)
+    this.#contributions.set(key, value)
     options?.signal?.addEventListener(
       'abort',
       () => {
-        if (contributions?.get(id) !== value) return
-        contributions.delete(id)
-        if (contributions.size === 0) this.#contributions.delete(type)
+        if (this.#contributions.get(key) !== value) return
+        this.#contributions.delete(key)
       },
       { once: true },
     )

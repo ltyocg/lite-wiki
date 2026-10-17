@@ -8,7 +8,7 @@ import { parseVirtualDependencyId, virtualDependencyPrefix } from './dependencie
 import { normalizePath, toSourcePath } from './paths.ts'
 
 const require = createRequire(import.meta.url)
-const systemResourcePrefix = 'lw://system/'
+const systemResourcePrefix = '$:/'
 const directReexportCache = new Map<string, Map<string, { importedName: string; resolvedPath: string }>>()
 
 export function createLiteWikiBuildPlugin(
@@ -106,10 +106,7 @@ function resolveOutputSpecifier(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string,
 ): string {
-  if (specifier.startsWith(systemResourcePrefix)) {
-    if (isReservedRuntimePath(specifier)) return specifier
-    return toSourcePath(specifier.slice(systemResourcePrefix.length))
-  }
+  if (specifier.startsWith(systemResourcePrefix)) return specifier
   if (specifier.startsWith('./') || specifier.startsWith('../'))
     return outputPathMapper(
       path.posix.normalize(path.posix.join(path.posix.dirname(normalizePath(importerFileName)), specifier)),
@@ -119,10 +116,6 @@ function resolveOutputSpecifier(
     if (!relativePath.startsWith('../') && relativePath !== '..') return outputPathMapper(relativePath)
   }
   return specifier
-}
-
-function isReservedRuntimePath(specifier: string): boolean {
-  return specifier.startsWith('lw://system/boot/') || specifier.startsWith('lw://home/')
 }
 
 function isAbsoluteModulePath(specifier: string): boolean {

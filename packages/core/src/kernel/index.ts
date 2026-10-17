@@ -24,3 +24,16 @@ export type {
 
 // 插件运行时使用的类型化 capability token。
 export { localizationCapability, resourceStoreCapability } from './application.ts'
+
+// 跨动态模块和插件共享对象的类型化 registry；动态 wrapper 只依赖其稳定桥接协议。
+export {
+  createSharedObjectRegistry,
+  defineSharedObjectKey,
+  getGlobalSharedObjectRegistry,
+  getOrCreateGlobalSharedObjectRegistry,
+  installGlobalSharedObjectRegistry,
+  sharedObjectRegistryCapability,
+  sharedObjectRegistryGlobalSymbolDescription,
+  type SharedObjectKey,
+  type SharedObjectRegistry,
+} from './shared-objects.ts'

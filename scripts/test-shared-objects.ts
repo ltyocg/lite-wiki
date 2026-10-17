@@ -1,0 +1,27 @@
+import {
+  createSharedObjectRegistry,
+  defineSharedObjectKey,
+  getGlobalSharedObjectRegistry,
+  installGlobalSharedObjectRegistry,
+} from '@lite-wiki/core'
+import assert from 'node:assert/strict'
+
+const registry = createSharedObjectRegistry()
+const valueKey = defineSharedObjectKey<{ value: number }>('test.shared-object')
+const value = { value: 42 }
+
+assert.equal(registry.has(valueKey), false)
+assert.equal(registry.get(valueKey), undefined)
+assert.throws(() => registry.require(valueKey), /未找到共享对象/)
+registry.set(valueKey, value)
+assert.equal(registry.has(valueKey), true)
+assert.equal(registry.get(valueKey), value)
+assert.equal(registry.require(valueKey), value)
+assert.equal(registry.delete(valueKey, { value: 42 }), false)
+assert.equal(registry.delete(valueKey, value), true)
+assert.equal(registry.has(valueKey), false)
+
+installGlobalSharedObjectRegistry(registry)
+assert.equal(getGlobalSharedObjectRegistry(), registry)
+
+console.log('Kernel Shared Object Registry 的类型化 key、全局桥接和所有权删除测试通过。')

@@ -47,7 +47,7 @@ try {
     entry: string
     files: readonly { path: string }[]
   }
-  assert.equal(manifest.entry, 'lw://system/plugins/@acme/plugin-cli-fixture/index.js')
+  assert.equal(manifest.entry, '$:/plugins/@acme/plugin-cli-fixture/index.js')
   assert.ok(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js')))
   await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
 

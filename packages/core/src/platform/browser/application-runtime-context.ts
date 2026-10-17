@@ -1,19 +1,26 @@
 import type { ApplicationManifest } from '../../kernel/application-types.ts'
-import type { CompositeResourceStore } from '../resources/resource-store.ts'
+import type { ResourceStore } from '../../kernel/resources/index.ts'
+import {
+  defineSharedObjectKey,
+  getGlobalSharedObjectRegistry,
+  getOrCreateGlobalSharedObjectRegistry,
+  type SharedObjectRegistry,
+} from '../../kernel/shared-objects.ts'
 
 export type ApplicationRuntimeContext = {
   manifest: ApplicationManifest
-  resourceStore: CompositeResourceStore
+  resourceStore: ResourceStore
+  sharedObjects: SharedObjectRegistry
 }
 
-const applicationRuntimeContextKey = Symbol.for('lite-wiki.application-runtime-context')
+const applicationRuntimeContextSharedObjectKey = defineSharedObjectKey<ApplicationRuntimeContext>(
+  'lite-wiki.application-runtime-context',
+)
 
 export function setApplicationRuntimeContext(context: ApplicationRuntimeContext): void {
-  ;(globalThis as Record<PropertyKey, unknown>)[applicationRuntimeContextKey] = context
+  getOrCreateGlobalSharedObjectRegistry().set(applicationRuntimeContextSharedObjectKey, context)
 }
 
 export function getApplicationRuntimeContext(): ApplicationRuntimeContext {
-  const context = (globalThis as Record<PropertyKey, unknown>)[applicationRuntimeContextKey]
-  if (!context) throw new Error('应用 Runtime Context 尚未初始化。')
-  return context as ApplicationRuntimeContext
+  return getGlobalSharedObjectRegistry().require(applicationRuntimeContextSharedObjectKey)
 }

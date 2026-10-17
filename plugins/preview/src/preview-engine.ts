@@ -1,4 +1,5 @@
 import { createPluginResourcePath, type ResourceStore } from '@lite-wiki/core'
+import type { CssModuleServices } from '@lite-wiki/css-modules'
 import previewPlugin from './index.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
 import type {
@@ -30,7 +31,10 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine {
+export function createPreviewEngine(
+  resourceStore: ResourceStore,
+  cssModuleServices?: CssModuleServices,
+): PreviewEngine {
   const fallbackCache = createPreviewCompilerCache()
   const workerState = createPreviewWorkerState(resourceStore)
   const pendingRequests = new Map<number, PendingRequest>()
@@ -113,6 +117,7 @@ export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine
   function compileOnMainThread(request: PreviewCompileRequest, signal?: AbortSignal) {
     return compilePreviewRequest(request, {
       cache: fallbackCache,
+      cssModuleServices,
       isCancelled: () => signal?.aborted === true,
     }).then((result) => {
       if (signal?.aborted) throw new PreviewCompileCancelledError()
@@ -127,14 +132,20 @@ function createPreviewWorkerState(
   if (typeof Worker === 'undefined') return null
   const workerContent = resourceStore.read(previewWorkerPath)
   const vendorContent = resourceStore.read(previewCompilerVendorPath)
-  if (!workerContent || workerContent.kind !== 'text' || !vendorContent || vendorContent.kind !== 'text') return null
+  if (
+    !workerContent ||
+    workerContent.content.kind !== 'text' ||
+    !vendorContent ||
+    vendorContent.content.kind !== 'text'
+  )
+    return null
 
   try {
     const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:'
-    const vendorUrl = URL.createObjectURL(new Blob([vendorContent.text], { type: 'application/javascript' }))
+    const vendorUrl = URL.createObjectURL(new Blob([vendorContent.content.text], { type: 'application/javascript' }))
     const workerSource = isFileProtocol
-      ? `${vendorContent.text}\n${workerContent.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', '')}`
-      : workerContent.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
+      ? `${vendorContent.content.text}\n${workerContent.content.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', '')}`
+      : workerContent.content.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
     const url = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
     return {
       url,

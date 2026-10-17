@@ -1,23 +1,19 @@
-export type { ResourceAddress, ResourceHost } from './resource-address.ts'
-export {
-  createHostedResourceUri,
-  createPluginResourcePath,
-  getResourcePath,
-  parseResourceUri,
-} from './resource-address.ts'
-
-export type { ResolvedResource } from './resource-resolver.ts'
-export { resolveResourceReference } from './resource-resolver.ts'
+export { createPluginResourcePath } from './plugin-resource-path.ts'
 
 export type {
-  ResourceAttributes,
+  ResourceId,
+  ResourceFields,
+  ResourceOrigin,
+  ResourcePersistence,
+  ResourceRecord,
+  ResourceSource,
+  ResourceWrite,
+  TransactionResult,
   ResourceChange,
   ResourceContent,
   ResourceEvent,
   ResourceListener,
   ResourceMetadata,
   ResourceQuery,
-  ResourceRecordMetadata,
-  ResourceResolution,
   ResourceStore,
 } from './resource-types.ts'

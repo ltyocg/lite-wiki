@@ -1,5 +1,3 @@
-import { createHostedResourceUri, parseResourceUri } from '@lite-wiki/core'
-
 const invalidDocumentPrefixPattern = /^[$@]/
 const invalidDocumentCharacterPattern = /[#?\\\r\n]/
 
@@ -35,13 +33,11 @@ export function parseDocumentReference(value: string): {
   path: string
 } | null {
   const [pathValue, fragment] = value.split('#', 2)
-  if (!pathValue || (pathValue.startsWith('lw://') && parseResourceUri(pathValue)?.host !== 'home')) return null
-
-  const resourcePath = parseResourceUri(pathValue)
+  if (!pathValue || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(pathValue)) return null
   try {
     return {
       fragment: fragment ? decodeFragment(fragment) : null,
-      path: createDocumentPath(resourcePath?.path ?? pathValue),
+      path: createDocumentPath(pathValue),
     }
   } catch {
     return null
@@ -83,5 +79,5 @@ function decodeFragment(fragment: string): string {
 }
 
 export function createDocumentReferenceUri(path: string): string {
-  return createHostedResourceUri('home', path)
+  return createDocumentPath(path)
 }

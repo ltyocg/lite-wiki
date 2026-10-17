@@ -1,40 +1,16 @@
-import type { ApplicationResourceEntry } from '../../kernel/application-types.ts'
-import {
-  applicationResourcesSchemaVersion,
-  applicationResourcesStoreName,
-  applicationStateSchemaVersion,
-  applicationStateStoreName,
-} from '../../kernel/application.ts'
+import type { ResourceSeedPackage } from '../../kernel/application-types.ts'
+import { resourceSeedSchemaVersion, resourceSeedStoreName } from '../../kernel/application.ts'
+import type { ResourceRecord } from '../../kernel/resources/index.ts'
 import { readHtmlJsonStore } from '../html.ts'
 
-export function readApplicationResourceEntries(): ApplicationResourceEntry[] {
-  return readApplicationStoreEntries(
-    applicationResourcesStoreName,
-    applicationResourcesSchemaVersion,
-    'LiteWiki 应用资源包',
-  )
-}
-
-export function readApplicationStateEntries(): ApplicationResourceEntry[] {
-  return readApplicationStoreEntries(applicationStateStoreName, applicationStateSchemaVersion, 'LiteWiki 应用状态')
-}
-
-export function serializeApplicationState(entries: readonly ApplicationResourceEntry[]): string {
-  return serializeApplicationStore(entries, applicationStateSchemaVersion)
-}
-
-function readApplicationStoreEntries(
-  storeName: string,
-  schemaVersion: number,
-  label: string,
-): ApplicationResourceEntry[] {
-  const candidate = readHtmlJsonStore<{ entries?: unknown; schemaVersion?: unknown }>(storeName, label)
-  if (candidate.schemaVersion !== schemaVersion || !Array.isArray(candidate.entries)) {
-    throw new Error(`${label}内容无效。`)
+export function readResourceSeedRecords(): ResourceRecord[] {
+  const candidate = readHtmlJsonStore<ResourceSeedPackage>(resourceSeedStoreName, 'LiteWiki Resource Seed')
+  if (candidate.schemaVersion !== resourceSeedSchemaVersion || !Array.isArray(candidate.records)) {
+    throw new Error('LiteWiki Resource Seed 内容无效。')
   }
-  return candidate.entries as ApplicationResourceEntry[]
+  return candidate.records as ResourceRecord[]
 }
 
-function serializeApplicationStore(entries: readonly ApplicationResourceEntry[], schemaVersion: number): string {
-  return JSON.stringify({ entries, schemaVersion }).replace(/</g, '\\u003C')
+export function serializeResourceSeed(records: readonly ResourceRecord[]): string {
+  return JSON.stringify({ records, schemaVersion: resourceSeedSchemaVersion }).replace(/</g, '\\u003C')
 }

@@ -1,12 +1,10 @@
 import {
   type ApplicationShellContext,
-  createHostedResourceUri,
   localizationCapability,
-  parseResourceUri,
   type ResourceStore,
   resourceStoreCapability,
 } from '@lite-wiki/core'
-import { readWorkspaceSeeds } from '@lite-wiki/document-organization/local-store.ts'
+import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
 import type { i18n as I18nInstance } from 'i18next'
 
@@ -70,7 +68,7 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   }
 
   const resourceStore = host.get(resourceStoreCapability)
-  const seeds = readWorkspaceSeeds(resourceStore)
+  const seeds = readWorkspaceResources(resourceStore)
   const localization = host.get(localizationCapability)
   const state: ShellState = {
     filter: '',
@@ -492,15 +490,14 @@ function appendInlineMarkdown(
 }
 
 function readTiddlers(resourceStore: ResourceStore, seeds: WorkspaceSeeds): Tiddler[] {
-  const source = resourceStore.read('lw://state/workspace/documents.json')
-  const records = source?.kind === 'text' ? parseDocumentRecords(source.text) : [...(seeds.documents ?? [])]
+  const records = [...(seeds.documents ?? [])]
   const paths = buildCanonicalPaths(records)
   return records
     .map((record) => {
       const path = paths.get(record.id ?? '')
       if (!path) return null
-      const resource = resourceStore.read(createHostedResourceUri('home', path))
-      const text = typeof record.source === 'string' ? record.source : resource?.kind === 'text' ? resource.text : ''
+      const resource = resourceStore.read(record.id ?? '')
+      const text = resource?.content.kind === 'text' ? resource.content.text : (record.source ?? '')
       return {
         contentType: record.contentType === 'text/markdown' ? 'text/markdown' : 'text/mdx',
         path,
@@ -513,20 +510,6 @@ function readTiddlers(resourceStore: ResourceStore, seeds: WorkspaceSeeds): Tidd
     })
     .filter((tiddler): tiddler is Tiddler => Boolean(tiddler))
     .sort(compareTiddlers)
-}
-
-function parseDocumentRecords(text: string): WorkspaceDocumentSeed[] {
-  try {
-    const value = JSON.parse(text) as { documents?: unknown }
-    if (!Array.isArray(value.documents)) return []
-    return value.documents.filter(isDocumentRecord)
-  } catch {
-    return []
-  }
-}
-
-function isDocumentRecord(value: unknown): value is WorkspaceDocumentSeed {
-  return Boolean(value && typeof value === 'object' && typeof (value as WorkspaceDocumentSeed).id === 'string')
 }
 
 function buildCanonicalPaths(records: readonly WorkspaceDocumentSeed[]): Map<string, string> {
@@ -560,9 +543,8 @@ function resolveDocumentPath(
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
 ): string | null {
   if (reference.startsWith('#')) return tiddlersByPath.has(currentPath) ? currentPath : null
-  const parsed = parseResourceUri(reference)
-  if (parsed?.host === 'home') return tiddlersByPath.has(parsed.path) ? parsed.path : null
-  if (reference.startsWith('lw://')) return null
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(reference)) return null
+  if (tiddlersByPath.has(reference)) return reference
   if (/^(?:[a-z]+:|\/)/i.test(reference)) return null
   const directPath = reference.split('#', 1)[0].trim()
   if (tiddlersByPath.has(directPath)) return directPath
@@ -646,10 +628,9 @@ function appendText(container: HTMLElement, text: string): void {
 }
 
 function dispatchOpenDocument(host: ApplicationShellContext['host'], path: string): void {
-  const resourcePath = createHostedResourceUri('home', path)
   host.events.dispatchEvent(
     new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
-      detail: { path: resourcePath },
+      detail: { path },
     }),
   )
 }

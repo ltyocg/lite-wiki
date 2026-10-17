@@ -66,6 +66,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:packages/core
+      '@lite-wiki/css-modules':
+        specifier: workspace:*
+        version: link:plugins/css-modules
       '@lite-wiki/document-organization':
         specifier: workspace:*
         version: link:plugins/document-organization
@@ -148,6 +151,16 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  plugins/css-modules:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../packages/plugin-cli
+
   plugins/document-organization:
     dependencies:
       '@lite-wiki/core':
@@ -179,6 +192,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lite-wiki/css-modules':
+        specifier: workspace:*
+        version: link:../css-modules
       '@lite-wiki/document-organization':
         specifier: workspace:*
         version: link:../document-organization

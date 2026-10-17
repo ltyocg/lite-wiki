@@ -186,8 +186,8 @@ function resolveSourceTarget(fromPath: string, specifier: string, sourceFileSet:
   let candidate: string
   if (specifier.startsWith('.')) {
     candidate = path.resolve(path.dirname(fromPath), specifier)
-  } else if (specifier.startsWith('lw://system/')) {
-    candidate = path.join(repositoryRoot, specifier.slice('lw://system/'.length))
+  } else if (specifier.startsWith('$:/core/')) {
+    candidate = path.join(repositoryRoot, specifier.slice('$:/core/'.length))
   } else {
     return null
   }
