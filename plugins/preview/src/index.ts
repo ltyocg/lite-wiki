@@ -1,15 +1,9 @@
-import { type ApplicationPluginModule, createPluginResourcePath, resourceStoreCapability } from '@lite-wiki/core'
+import { type ApplicationPluginModule, resourceStoreCapability } from '@lite-wiki/core'
 import { type CssModuleServices, cssModuleServicesContributionKey } from '@lite-wiki/css-modules'
 
 const previewPluginId = '@lite-wiki/preview'
 
 const previewPlugin = {
-  assets: [
-    {
-      kind: 'classic-script',
-      path: createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js'),
-    },
-  ],
   id: previewPluginId,
   requires: ['@lite-wiki/css-modules', '@lite-wiki/document-organization'],
   shell: false,

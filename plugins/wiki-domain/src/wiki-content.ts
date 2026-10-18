@@ -1,8 +1,6 @@
 import type { TFunction } from 'i18next'
 import type {
-  LiteWikiDocument,
   LiteWikiDocumentContentType,
-  LiteWikiEntity,
   LiteWikiEntityContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserStyleContentType,
@@ -50,12 +48,6 @@ export function normalizeStyleContentType(value: unknown): LiteWikiUserStyleCont
     : DEFAULT_STYLE_CONTENT_TYPE
 }
 
-export function getContentTypeOptions(editorState: Pick<LiteWikiEntity, 'kind'>) {
-  if (editorState.kind === 'component') return COMPONENT_CONTENT_TYPE_OPTIONS
-  if (editorState.kind === 'style') return STYLE_CONTENT_TYPE_OPTIONS
-  return DOCUMENT_CONTENT_TYPE_OPTIONS
-}
-
 export function getContentTypeLabel(t: TFunction, contentType: LiteWikiEntityContentType): string {
   if (contentType === 'text/markdown') return t('@lite-wiki/wiki-domain:contentTypeMarkdown')
   if (contentType === 'text/css') return t('@lite-wiki/wiki-domain:contentTypeCss')
@@ -86,24 +78,6 @@ export function normalizeTitle(title: string): string {
 
 export function countCharacters(text: string): number {
   return [...text].length
-}
-
-export function getMonogram(title: string): string {
-  const trimmedTitle = title.trim()
-  if (trimmedTitle === '') return 'TW'
-  return [...trimmedTitle].slice(0, 2).join('').toUpperCase()
-}
-
-export function getEntityIcon(entity: Pick<LiteWikiEntity, 'kind' | 'system' | 'title'>): string {
-  if (entity.system) return 'S'
-  if (entity.kind === 'style') return 'C'
-  if (entity.kind === 'component') return 'C'
-  return getMonogram(entity.title).slice(0, 1)
-}
-
-export function getDocumentIcon(document: Pick<LiteWikiDocument, 'system' | 'title'>): string {
-  if (document.system) return 'S'
-  return getMonogram(document.title).slice(0, 1)
 }
 
 export function createInitialDraftBody(title: string, t: TFunction): string {

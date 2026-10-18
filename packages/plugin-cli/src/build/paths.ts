@@ -7,7 +7,6 @@ type BuildPluginDefinition = {
 }
 
 const dependencyPrefix = '$:/dependencies/'
-const runtimePrefix = '$:/runtime/'
 const sourcePrefix = '$:/core/'
 const bootPrefix = '$:/boot/'
 
@@ -87,10 +86,6 @@ export function toBootPath(relativePath: string): string {
 
 export function toDependencyPath(relativePath: string): string {
   return `${dependencyPrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
-}
-
-export function toRuntimePath(relativePath: string): string {
-  return `${runtimePrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
 }
 
 export function toCssModuleRuntimePath(resourcePath: string): string {

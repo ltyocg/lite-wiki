@@ -77,19 +77,15 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/'],
   },
   {
-    name: 'Preview 核心不得依赖页面 UI、持久化或宿主启动代码',
+    name: 'Preview 核心不得依赖页面 UI 或构建脚本',
     sourcePrefixes: ['plugins/preview/src/'],
-    forbiddenTargets: ['packages/core/src/platform/persistence/', 'plugins/workspace-ui/src/', 'scripts/'],
+    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/'],
   },
 ]
-
-// 当前插件与平台之间不再保留过渡依赖；能力通过 Kernel/Application Host 注入。
-const transitionalEdges = new Set<string>()
 
 const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot)))).flat()
 const sourceFileSet = new Set(sourceFiles)
 const violations: BoundaryViolation[] = []
-const activeTransitionalEdges = new Set<string>()
 
 for (const filePath of sourceFiles) {
   const relativeFrom = toRepositoryPath(filePath)
@@ -116,12 +112,6 @@ for (const filePath of sourceFiles) {
 
         if (!forbidden && !kernelImportViolation) continue
 
-        const edge = edgeKey(relativeFrom, relativeTo)
-        if (transitionalEdges.has(edge)) {
-          activeTransitionalEdges.add(edge)
-          continue
-        }
-
         violations.push({
           from: relativeFrom,
           message: kernelImportViolation
@@ -146,16 +136,7 @@ for (const filePath of sourceFiles) {
 
 assert.deepEqual(violations, [], formatViolations(violations))
 
-const staleTransitionalEdges = [...transitionalEdges].filter((edge) => !activeTransitionalEdges.has(edge))
-assert.deepEqual(
-  staleTransitionalEdges,
-  [],
-  `已登记的过渡依赖已消失，请删除白名单：\n${staleTransitionalEdges.join('\n')}`,
-)
-
-console.log(
-  `架构依赖边界测试通过：扫描 ${sourceFiles.length} 个源文件，登记中的过渡依赖 ${activeTransitionalEdges.size} 条。`,
-)
+console.log(`架构依赖边界测试通过：扫描 ${sourceFiles.length} 个源文件。`)
 
 async function listSourceFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true })
@@ -224,10 +205,6 @@ function toRepositoryPath(filePath: string): string {
 
 function matchesPathPrefix(filePath: string, prefix: string): boolean {
   return filePath === prefix || filePath.startsWith(prefix)
-}
-
-function edgeKey(from: string, to: string): string {
-  return `${from} -> ${to}`
 }
 
 function formatViolations(items: readonly BoundaryViolation[]): string {

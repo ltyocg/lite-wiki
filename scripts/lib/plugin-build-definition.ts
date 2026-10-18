@@ -1,15 +1,10 @@
-import type { ApplicationPluginDefinition } from '@lite-wiki/core/build'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getThirdPartyDependencies } from './dependencies.ts'
+import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
+import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
+import type { BuildPluginDefinition } from '../../packages/plugin-cli/src/build/types.ts'
 import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
-import { normalizePath } from './paths.ts'
-
-export type BuildPluginDefinition = ApplicationPluginDefinition & {
-  dependencies: Readonly<Record<string, string>>
-  sourceDirectory: string
-}
 
 export function resolveBuildPluginDefinitions(
   pluginReferences: readonly ApplicationPluginReference[],

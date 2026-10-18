@@ -1,14 +1,14 @@
 import { createPluginResourcePath } from '@lite-wiki/core'
 import { isPluginId, systemMainPath } from '@lite-wiki/core/build'
 import assert from 'node:assert/strict'
+import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
+import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
 import { createApplicationManifest } from './lib/application-manifest.ts'
-import { classifyPackage } from './lib/dependencies.ts'
 import {
   availableFirstPartyPluginReferences,
   firstPartyPluginDefinitions,
   firstPartyPluginReferences,
 } from './lib/first-party-plugin-catalog.ts'
-import { createPluginSourcePathMapper, toBootPath } from './lib/paths.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 

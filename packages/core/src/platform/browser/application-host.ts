@@ -8,6 +8,7 @@ import { sharedObjectRegistryCapability } from '../../kernel/shared-objects.ts'
 import i18n from '../localization/i18n.ts'
 import { HtmlResourceStorePersistence } from '../persistence/resource-adapters.ts'
 import { saveApplicationHtml } from '../persistence/save-html.ts'
+import type { RuntimeModuleLoader } from '../runtime-loader.ts'
 import { getApplicationRuntimeContext } from './application-runtime-context.ts'
 
 export type ApplicationRuntime = {
@@ -24,10 +25,10 @@ type ShellModule = {
 }
 
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
-  const { manifest, moduleUrls, resourceStore, sharedObjects } = getApplicationRuntimeContext()
+  const { manifest, resourceStore, runtimeModuleLoader, sharedObjects } = getApplicationRuntimeContext()
   const htmlPersistence = new HtmlResourceStorePersistence(resourceStore)
   htmlPersistence.start()
-  await loadApplicationAssets(manifest, resourceStore, moduleUrls)
+  await loadApplicationAssets(manifest, resourceStore, runtimeModuleLoader)
 
   const host = new PluginHost({
     capabilities: [
@@ -39,14 +40,14 @@ export async function startApplication(container: unknown = document.body): Prom
   })
 
   for (const pluginManifest of manifest.plugins) {
-    const pluginModule = (await import(pluginManifest.entry)) as PluginModule
+    const pluginModule = (await runtimeModuleLoader.import(pluginManifest.entry)) as PluginModule
     const plugin = pluginModule.default
     if (!plugin) throw new Error(`插件入口没有导出默认插件：${pluginManifest.entry}`)
     host.register(plugin, pluginManifest)
   }
   await host.start()
 
-  const shellModule = (await import(manifest.shell.entry)) as ShellModule
+  const shellModule = (await runtimeModuleLoader.import(manifest.shell.entry)) as ShellModule
   if (typeof shellModule.default !== 'function') {
     throw new Error(`应用 Shell 必须提供默认导出：${manifest.shell.entry}`)
   }
@@ -58,12 +59,12 @@ export async function startApplication(container: unknown = document.body): Prom
 async function loadApplicationAssets(
   manifest: ApplicationManifest,
   resourceStore: import('../../kernel/resources/index.ts').ResourceStore,
-  moduleUrls: Readonly<Record<string, string>>,
+  runtimeModuleLoader: RuntimeModuleLoader,
 ): Promise<void> {
   for (const asset of manifest.assets) {
     const record = resourceStore.read(asset.path)
-    const url = moduleUrls[asset.path]
-    if (!record || record.content.kind !== 'text' || !url) throw new Error(`未找到应用资源：${asset.path}`)
+    if (!record || record.content.kind !== 'text') throw new Error(`未找到应用资源：${asset.path}`)
+    const url = runtimeModuleLoader.createResourceUrl(asset.path)
 
     if (asset.kind === 'stylesheet') {
       const link = document.createElement('link')

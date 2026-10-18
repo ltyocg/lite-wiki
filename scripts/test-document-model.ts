@@ -79,7 +79,6 @@ const startedWorkspace = workspaceReducer(reducerInitialState, {
 })
 assert.deepEqual(startedWorkspace.session.openTabs, ['新建文档'])
 assert.equal(startedWorkspace.session.navigatorState.isEditing, true)
-assert.equal(startedWorkspace.persistence.saveStatus, 'dirty')
 const editedWorkspace = workspaceReducer(startedWorkspace, {
   patch: { source: '# 已修改' },
   type: 'editor/update',
@@ -101,7 +100,6 @@ const savedWorkspace = workspaceReducer(committedWorkspace, {
   type: 'persistence/saved',
 })
 assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
-assert.equal(savedWorkspace.persistence.saveStatus, 'clean')
 
 const resourceEvents: string[] = []
 const resourceStore = new MemoryResourceStore([

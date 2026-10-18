@@ -37,7 +37,6 @@ import LayoutWorkspace from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
 import { type WorkspaceUiActions, workspaceUiActionsContributionKey } from './index.ts'
 import {
-  buildEditorPreviewEntity,
   buildEditorState,
   buildPreviewWorkspace,
   canLeaveCurrentEditor,
@@ -47,7 +46,6 @@ import {
   getDraftComponentPath,
   getEditorDisplayTitle,
   isEditorDirty,
-  upsertEntity,
 } from './layout-helpers.ts'
 import {
   buildComponentTreeData,
@@ -198,7 +196,11 @@ function RootLayout({
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
-  const varFiles = listTextResources(resourceStore, { resourceType: 'variable' })
+  const { varFilesVersion } = workspace.persistence
+  const varFiles = useMemo(
+    () => listTextResources(resourceStore, { resourceType: 'variable' }, varFilesVersion),
+    [resourceStore, varFilesVersion],
+  )
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
   }, [workspace])
@@ -231,28 +233,13 @@ function RootLayout({
     () => buildPreviewWorkspace(documents, userComponents, userStyles, editorState, t),
     [documents, editorState, t, userComponents, userStyles],
   )
-  const sidebarDocuments = useMemo(() => {
-    if (editorState.kind !== 'document') return documents
-    const previewEntity = buildEditorPreviewEntity(editorState, t)
-    if (previewEntity.kind !== 'document') return documents
-    return upsertEntity(documents, previewEntity)
-  }, [documents, editorState, t])
+  const sidebarDocuments = previewWorkspace.documents
   const sidebarDocumentsByPath = useMemo(
     () => new Map(sidebarDocuments.map((document) => [document.canonicalPath, document] as const)),
     [sidebarDocuments],
   )
-  const sidebarUserComponents = useMemo(() => {
-    if (editorState.kind !== 'component') return userComponents
-    const previewEntity = buildEditorPreviewEntity(editorState, t)
-    if (previewEntity.kind !== 'component') return userComponents
-    return upsertEntity(userComponents, previewEntity)
-  }, [editorState, t, userComponents])
-  const sidebarUserStyles = useMemo(() => {
-    if (editorState.kind !== 'style') return userStyles
-    const previewEntity = buildEditorPreviewEntity(editorState, t)
-    if (previewEntity.kind !== 'style') return userStyles
-    return upsertEntity(userStyles, previewEntity)
-  }, [editorState, t, userStyles])
+  const sidebarUserComponents = previewWorkspace.userComponents
+  const sidebarUserStyles = previewWorkspace.userStyles
   const documentParentOptions = useMemo<DocumentParentOption[]>(() => {
     if (editorState.kind !== 'document') return []
 
@@ -401,7 +388,7 @@ function RootLayout({
   useEffect(() => {
     const controller = new AbortController()
     resourceStore.subscribe(
-      { originKind: 'user' },
+      { originKind: 'user', resourceType: 'variable' },
       () => {
         dispatch({ type: 'runtime/variables-changed' })
       },
@@ -864,12 +851,9 @@ function RootLayout({
   )
 }
 
-function listTextResources(resourceStore: ResourceStore, query: ResourceQuery = {}) {
-  return resourceStore.list(query).flatMap((metadata) => {
-    const record = resourceStore.read(metadata.id)
-    if (!record || record.content.kind !== 'text') return []
-    return [record]
-  })
+function listTextResources(resourceStore: ResourceStore, query: ResourceQuery = {}, cacheVersion?: number) {
+  void cacheVersion
+  return resourceStore.readRecords(query).filter((record) => record.content.kind === 'text')
 }
 
 function getComponentCreateDirectory(node: SidebarTreeNode): string {

@@ -28,14 +28,10 @@ export type WorkspaceSessionState = {
 
 export type WorkspacePreviewState = {
   componentPreviewRequirement: boolean | null
-  errorBoundaryState: null
-  renderedRevision: number
 }
 
 export type WorkspacePersistenceState = {
   lastSavedRevision: number
-  localDraftRevision: number | null
-  saveStatus: 'clean' | 'dirty'
   savedPageSignature: string
   varFilesVersion: number
 }
@@ -67,15 +63,11 @@ export function createWorkspaceState(options: {
     },
     persistence: {
       lastSavedRevision: 0,
-      localDraftRevision: null,
-      saveStatus: 'clean',
       savedPageSignature: options.savedPageSignature,
       varFilesVersion: 0,
     },
     preview: {
       componentPreviewRequirement: null,
-      errorBoundaryState: null,
-      renderedRevision: 0,
     },
     session: {
       activeEntityPath: options.activeEntityPath,

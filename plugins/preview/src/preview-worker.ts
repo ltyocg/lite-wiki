@@ -1,6 +1,6 @@
-import './preview-worker-dom-shim.ts'
-import { compilePreviewRequest, createPreviewCompilerCache, serializePreviewDiagnostic } from './preview-compiler.ts'
-import type { PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
+import type { RuntimeResourceRecord } from '@lite-wiki/core/runtime'
+import { createRecordCatalog, createRuntimeModuleLoader } from '@lite-wiki/core/runtime'
+import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
 
 const workerScope = globalThis as unknown as {
   [key: string]: unknown
@@ -8,28 +8,81 @@ const workerScope = globalThis as unknown as {
   onmessage: ((event: MessageEvent<PreviewWorkerRequest>) => void) | null
   postMessage(message: PreviewWorkerResponse): void
 }
+const previewCompilerPath = '$:/plugins/@lite-wiki/preview/preview-compiler.js'
+const previewWorkerShimUrlKey = ['__LITE_WIKI_PREVIEW_', 'WORKER_SHIM_URL__'].join('')
+const runtimeCompilerUrlKey = ['__LITE_WIKI_', 'RUNTIME_COMPILER_URL__'].join('')
 const previewCompilerVendorKey = ['__LITE_WIKI_PREVIEW_', 'COMPILER_VENDOR_URL__'].join('')
+const previewWorkerShimUrlValue = workerScope[previewWorkerShimUrlKey]
+const runtimeCompilerUrlValue = workerScope[runtimeCompilerUrlKey]
 const previewCompilerVendorValue = workerScope[previewCompilerVendorKey]
+const previewWorkerShimUrl =
+  typeof previewWorkerShimUrlValue === 'string' ? previewWorkerShimUrlValue : '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__'
+const runtimeCompilerUrl =
+  typeof runtimeCompilerUrlValue === 'string' ? runtimeCompilerUrlValue : '__LITE_WIKI_RUNTIME_COMPILER_URL__'
 const previewCompilerVendorUrl =
   typeof previewCompilerVendorValue === 'string'
     ? previewCompilerVendorValue
     : '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__'
 
-if (previewCompilerVendorUrl && previewCompilerVendorUrl !== '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__') {
+if (previewWorkerShimUrl && previewWorkerShimUrl !== '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__')
+  workerScope.importScripts?.(previewWorkerShimUrl)
+if (runtimeCompilerUrl && runtimeCompilerUrl !== '__LITE_WIKI_RUNTIME_COMPILER_URL__')
+  workerScope.importScripts?.(runtimeCompilerUrl)
+if (previewCompilerVendorUrl && previewCompilerVendorUrl !== '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__')
   workerScope.importScripts?.(previewCompilerVendorUrl)
+
+const cancelledRequests = new Set<number>()
+type PreviewCompilerModule = typeof import('./preview-compiler.ts')
+let compilerModule: Pick<
+  PreviewCompilerModule,
+  'compilePreviewRequest' | 'createPreviewCompilerCache' | 'serializePreviewDiagnostic'
+> | null = null
+let cache: ReturnType<PreviewCompilerModule['createPreviewCompilerCache']> | null = null
+let initialization: Promise<void> | null = null
+
+function initialize(records: readonly RuntimeResourceRecord[]): Promise<void> {
+  if (initialization) return initialization
+  initialization = (async () => {
+    const loader = createRuntimeModuleLoader(createRecordCatalog(records))
+    const module = (await loader.import(previewCompilerPath)) as unknown as PreviewCompilerModule
+    if (
+      !module ||
+      typeof module.compilePreviewRequest !== 'function' ||
+      typeof module.createPreviewCompilerCache !== 'function' ||
+      typeof module.serializePreviewDiagnostic !== 'function'
+    ) {
+      throw new Error(`Preview 编译器没有提供有效的运行时模块：${previewCompilerPath}`)
+    }
+    compilerModule = module
+    cache = module.createPreviewCompilerCache()
+  })()
+  return initialization
 }
 
-const cache = createPreviewCompilerCache()
-const cancelledRequests = new Set<number>()
+function requireInitialized(): Promise<void> {
+  if (!initialization) return Promise.reject(new Error('Preview Worker 尚未初始化。'))
+  return initialization
+}
 
 workerScope.onmessage = (event) => {
   const message = event.data
 
+  if (message.type === 'initialize') {
+    void initialize(message.records).catch(() => {})
+    return
+  }
+
   if (message.type === 'invalidate') {
-    for (const path of message.paths) {
-      for (const [key, entry] of cache.modules) if (entry.path === path) cache.modules.delete(key)
-      for (const [key, entry] of cache.resources) if (entry.path === path) cache.resources.delete(key)
-    }
+    void requireInitialized().then(() => {
+      if (!cache) return
+      const invalidatedPaths = new Set(message.paths)
+      for (const [key, entry] of cache.modules) {
+        if (invalidatedPaths.has(entry.path)) cache.modules.delete(key)
+      }
+      for (const [key, entry] of cache.resources) {
+        if (invalidatedPaths.has(entry.path)) cache.resources.delete(key)
+      }
+    })
     return
   }
 
@@ -39,30 +92,37 @@ workerScope.onmessage = (event) => {
   }
 
   cancelledRequests.delete(message.requestId)
-  void compilePreviewRequest(message.request, {
-    cache,
-    isCancelled: () => cancelledRequests.has(message.requestId),
-  })
-    .then((result) => {
-      if (cancelledRequests.has(message.requestId)) {
-        cancelledRequests.delete(message.requestId)
-        return
-      }
-      workerScope.postMessage({
-        requestId: message.requestId,
-        result,
-        type: 'compiled',
-      })
+  void compileRequest(message)
+}
+
+async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'compile' }>): Promise<void> {
+  try {
+    await requireInitialized()
+    if (!compilerModule || !cache) throw new Error('Preview 编译器尚未加载。')
+    const result = await compilerModule.compilePreviewRequest(message.request, {
+      cache,
+      isCancelled: () => cancelledRequests.has(message.requestId),
     })
-    .catch((error: unknown) => {
-      if (cancelledRequests.has(message.requestId)) {
-        cancelledRequests.delete(message.requestId)
-        return
-      }
-      workerScope.postMessage({
-        diagnostic: serializePreviewDiagnostic(error),
-        requestId: message.requestId,
-        type: 'failed',
-      })
+    if (cancelledRequests.has(message.requestId)) {
+      cancelledRequests.delete(message.requestId)
+      return
+    }
+    workerScope.postMessage({ requestId: message.requestId, result, type: 'compiled' })
+  } catch (error: unknown) {
+    if (cancelledRequests.has(message.requestId)) {
+      cancelledRequests.delete(message.requestId)
+      return
+    }
+    workerScope.postMessage({
+      diagnostic: compilerModule?.serializePreviewDiagnostic(error) ?? createWorkerDiagnostic(error),
+      requestId: message.requestId,
+      type: 'failed',
     })
+  }
+}
+
+function createWorkerDiagnostic(error: unknown): PreviewDiagnostic {
+  return {
+    message: error instanceof Error ? error.message : String(error),
+  }
 }

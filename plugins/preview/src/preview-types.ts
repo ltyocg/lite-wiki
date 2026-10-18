@@ -1,16 +1,8 @@
-import type {
-  LiteWikiDocumentContentType,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserStyleContentType,
-} from '@lite-wiki/wiki-domain/types.ts'
-
-export type PreviewCompileContentType =
-  | LiteWikiDocumentContentType
-  | LiteWikiUserComponentContentType
-  | LiteWikiUserStyleContentType
+import type { RuntimeResourceRecord } from '@lite-wiki/core/runtime'
+import type { LiteWikiEntityContentType } from '@lite-wiki/wiki-domain/types.ts'
 
 export type PreviewCompileEntity = {
-  contentType: PreviewCompileContentType
+  contentType: LiteWikiEntityContentType
   id?: string
   kind: 'component' | 'document'
   path: string
@@ -72,6 +64,10 @@ export type PreviewCompileRequest = {
 }
 
 export type PreviewWorkerRequest =
+  | {
+      records: readonly RuntimeResourceRecord[]
+      type: 'initialize'
+    }
   | {
       request: PreviewCompileRequest
       requestId: number

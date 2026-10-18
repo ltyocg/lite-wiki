@@ -66,8 +66,6 @@ export type WorkspaceAppProps = {
   resources: readonly ResourceRecord[]
 }
 
-export type StoredVariableResource = ResourceRecord
-
 export type DocumentOrganizationServices = {
   buildDocumentCanonicalPathMap: typeof import('./document-model.ts').buildDocumentCanonicalPathMap
   commitDocumentWorkspaceMutation: typeof import('./document-workspace.ts').commitDocumentWorkspaceMutation

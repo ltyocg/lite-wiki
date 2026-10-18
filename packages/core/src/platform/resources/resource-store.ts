@@ -45,6 +45,7 @@ type PendingChange = {
 
 export class MemoryResourceStore implements ResourceStore {
   #records = new Map<ResourceId, StoredRecordMap>()
+  #metadata = new Map<ResourceId, ResourceMetadata>()
   #events = new EventTarget()
   #transactionDepth = 0
   #transactionChanges = new Map<ResourceId, PendingChange>()
@@ -72,17 +73,27 @@ export class MemoryResourceStore implements ResourceStore {
     const previous = this.#readMetadata(id)
     variants.delete(persistence)
     if (variants.size === 0) this.#records.delete(id)
+    this.#refreshMetadata(id)
     const next = this.#readMetadata(id)
     const change = this.#commitEffectiveChange(id, previous, next)
     return change ? [change] : []
   }
 
   list(query?: ResourceQuery): ResourceMetadata[] {
-    return [...this.#records.keys()]
-      .map((id) => this.#readMetadata(id))
-      .filter((metadata): metadata is ResourceMetadata => metadata !== null)
+    return [...this.#metadata.values()]
       .filter((metadata) => matchesResourceQuery(metadata, query))
       .sort((left, right) => left.id.localeCompare(right.id))
+      .map(cloneResourceMetadata)
+  }
+
+  readRecords(query?: ResourceQuery): ResourceRecord[] {
+    return [...this.#metadata.values()]
+      .filter((metadata) => matchesResourceQuery(metadata, query))
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .flatMap((metadata) => {
+        const record = this.#readEffectiveRecord(metadata.id)
+        return record ? [cloneResourceRecord(record)] : []
+      })
   }
 
   read(id: ResourceId): ResourceRecord | null {
@@ -179,6 +190,7 @@ export class MemoryResourceStore implements ResourceStore {
       this.#transactionDepth -= 1
       if (isRootTransaction && snapshot) {
         this.#records = snapshot
+        this.#rebuildMetadata()
         this.#transactionChanges.clear()
       }
       throw error
@@ -193,12 +205,14 @@ export class MemoryResourceStore implements ResourceStore {
     }
     variants.set(record.persistence, cloneResourceRecord(record))
     this.#records.set(record.id, variants)
+    this.#refreshMetadata(record.id)
   }
 
   #storeRecord(record: ResourceRecord): void {
     const variants = this.#records.get(record.id) ?? new Map<ResourcePersistence, ResourceRecord>()
     variants.set(record.persistence, cloneResourceRecord(record))
     this.#records.set(record.id, variants)
+    this.#refreshMetadata(record.id)
   }
 
   #readEffectiveRecord(id: ResourceId): ResourceRecord | null {
@@ -212,9 +226,22 @@ export class MemoryResourceStore implements ResourceStore {
   }
 
   #readMetadata(id: ResourceId): ResourceMetadata | null {
+    const metadata = this.#metadata.get(id)
+    return metadata ? cloneResourceMetadata(metadata) : null
+  }
+
+  #refreshMetadata(id: ResourceId): void {
     const record = this.#readEffectiveRecord(id)
-    if (!record) return null
-    return createMetadata(record, this.hasOverride(id))
+    if (!record) {
+      this.#metadata.delete(id)
+      return
+    }
+    this.#metadata.set(id, createMetadata(record, this.hasOverride(id)))
+  }
+
+  #rebuildMetadata(): void {
+    this.#metadata.clear()
+    for (const id of this.#records.keys()) this.#refreshMetadata(id)
   }
 
   #commitEffectiveChange(id: ResourceId, previous?: ResourceMetadata | null, next?: ResourceMetadata | null) {
@@ -308,6 +335,10 @@ function createEffectiveChange(
 
 function cloneResourceRecord(record: ResourceRecord): ResourceRecord {
   return structuredClone(record)
+}
+
+function cloneResourceMetadata(metadata: ResourceMetadata): ResourceMetadata {
+  return structuredClone(metadata)
 }
 
 function cloneRecordMap(source: Map<ResourceId, StoredRecordMap>): Map<ResourceId, StoredRecordMap> {

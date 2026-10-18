@@ -6,17 +6,6 @@ export function findHtmlStoreScript(root: ParentNode, storeName: string): HTMLSc
   )
 }
 
-export function readHtmlJsonStore<T>(storeName: string, label: string): T {
-  const element = findHtmlStoreScript(document, storeName)
-  if (!element) throw new Error(`未找到 LiteWiki ${storeName} 数据包。`)
-
-  try {
-    return JSON.parse(element.textContent ?? '{}') as T
-  } catch (error) {
-    throw new Error(`${label}解析失败。`, { cause: error })
-  }
-}
-
 export function pruneHtmlRuntimeNodes(root: ParentNode): void {
   const titleElement = root.querySelector('head > title')
   if (titleElement) removeFollowingSiblings(titleElement)

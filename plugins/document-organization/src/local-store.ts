@@ -3,21 +3,21 @@ import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import type { OrganizedDocument, StoredVariableResource } from './types.ts'
+import type { OrganizedDocument } from './types.ts'
 
 const managedResourceTypes = new Set(['document', 'component', 'style', 'variable'])
 
 export function readWorkspaceResources(resourceStore: ResourceStore): ResourceRecord[] {
   return resourceStore
-    .list()
+    .readRecords()
     .filter(
-      (metadata) =>
-        typeof metadata.fields.resourceType === 'string' && managedResourceTypes.has(metadata.fields.resourceType),
+      (record) =>
+        typeof record.fields.resourceType === 'string' && managedResourceTypes.has(record.fields.resourceType),
     )
-    .flatMap((metadata) => {
-      const record = resourceStore.read(metadata.id)
-      return record?.content.kind === 'text' ? [record] : []
-    })
+    .filter(
+      (record): record is ResourceRecord & { content: Extract<ResourceRecord['content'], { kind: 'text' }> } =>
+        record.content.kind === 'text',
+    )
     .sort((left, right) => left.id.localeCompare(right.id))
 }
 
@@ -27,7 +27,7 @@ export function syncWorkspaceResources(
     documents: readonly OrganizedDocument[]
     userComponents: readonly LiteWikiUserComponentEntity[]
     userStyles: readonly LiteWikiUserStyleEntity[]
-    varFiles: readonly StoredVariableResource[]
+    varFiles: readonly ResourceRecord[]
   },
 ): void {
   const nextRecords = [
@@ -110,7 +110,7 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceReco
   }
 }
 
-function createVariableResourceRecord(record: StoredVariableResource): ResourceRecord {
+function createVariableResourceRecord(record: ResourceRecord): ResourceRecord {
   if (record.content.kind !== 'text') throw new Error(`变量资源必须是文本：${record.id}`)
   return {
     ...structuredClone(record),

@@ -10,11 +10,12 @@ export async function collectModuleEntries(
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>
   },
+  rootDirectory = srcDir,
 ): Promise<ModuleEntry[]> {
-  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']), options)
+  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']), options, rootDirectory)
   return absolutePaths.map((absolutePath) => ({
     absolutePath,
-    name: normalizePath(path.relative(srcDir, absolutePath)).replace(/\.tsx?$/, ''),
+    name: normalizePath(path.relative(rootDirectory, absolutePath)).replace(/\.tsx?$/, ''),
   }))
 }
 

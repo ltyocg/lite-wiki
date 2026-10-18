@@ -6,8 +6,8 @@ import {
   type ApplicationPluginDefinition,
   assertPluginId,
 } from '@lite-wiki/core/build'
+import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/types.ts'
 import { firstPartyPluginDefinitions } from './first-party-plugin-catalog.ts'
-import type { BuildResourceEntry } from './types.ts'
 
 export function createApplicationManifest(
   components: readonly BuildResourceEntry[],

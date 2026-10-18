@@ -6,6 +6,7 @@ import {
   sharedObjectRegistryGlobalSymbolDescription,
 } from '@lite-wiki/core'
 import type { CssModuleServices } from '@lite-wiki/css-modules'
+import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/local-store.ts'
 import {
   collectModuleRequests,
   isRelativeImportSpecifier,
@@ -109,13 +110,15 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssMod
     options: CompileEntityForPreviewOptions,
   ): Promise<CompiledEntityPreviewModule> {
     const { currentEntity, userComponents, userStyles } = options
+    const availableComponents = mergePreviewComponents(resourceStore, userComponents)
+    const availableStyles = mergePreviewStyles(resourceStore, userStyles)
     const currentComponentPath = currentEntity.kind === 'component' ? currentEntity.path : undefined
     const compileResult = await previewEngine.compile(
       {
-        components: userComponents.map(toPreviewCompileEntity),
+        components: availableComponents.map(toPreviewCompileEntity),
         currentEntity: toPreviewCompileEntity(currentEntity),
         modules: listRuntimeModuleResources(resourceStore),
-        styles: userStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType })),
+        styles: availableStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType })),
         variables: listVariableResources(resourceStore),
       },
       { signal: options.signal },
@@ -335,14 +338,45 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssMod
   }
 }
 
+function mergePreviewComponents(
+  resourceStore: ResourceStore,
+  currentComponents: readonly PreviewComponent[],
+): PreviewComponent[] {
+  const components = new Map<string, PreviewComponent>()
+  for (const record of resourceStore.readRecords({ resourceType: 'component' })) {
+    const component = readComponentResourceRecord(record)
+    if (!component) continue
+    components.set(component.path, {
+      ...component,
+      contentType: component.contentType as PreviewComponent['contentType'],
+      id: component.path,
+      kind: 'component',
+    })
+  }
+  for (const component of currentComponents) components.set(component.path, component)
+  return [...components.values()]
+}
+
+function mergePreviewStyles(resourceStore: ResourceStore, currentStyles: readonly PreviewStyle[]): PreviewStyle[] {
+  const styles = new Map<string, PreviewStyle>()
+  for (const record of resourceStore.readRecords({ resourceType: 'style' })) {
+    const style = readStyleResourceRecord(record)
+    if (!style) continue
+    styles.set(style.path, {
+      ...style,
+      contentType: style.contentType as PreviewStyle['contentType'],
+    })
+  }
+  for (const style of currentStyles) styles.set(style.path, style)
+  return [...styles.values()]
+}
+
 function listVariableResources(resourceStore: ResourceStore) {
-  return resourceStore.list({ resourceType: 'variable' }).flatMap((metadata) => {
-    if (metadata.fields.resourceType !== 'variable') return []
-    const record = resourceStore.read(metadata.id)
-    if (!record || record.content.kind !== 'text') return []
+  return resourceStore.readRecords({ resourceType: 'variable' }).flatMap((record) => {
+    if (record.content.kind !== 'text') return []
     return [
       {
-        path: metadata.id,
+        path: record.id,
         text: record.content.text,
         type: record.content.mimeType,
       },
@@ -351,11 +385,9 @@ function listVariableResources(resourceStore: ResourceStore) {
 }
 
 function listRuntimeModuleResources(resourceStore: ResourceStore) {
-  return resourceStore.list().flatMap((metadata) => {
-    if ((metadata.origin.kind === 'user' && !metadata.id.startsWith('$:/')) || metadata.contentKind !== 'text')
-      return []
-    const record = resourceStore.read(metadata.id)
-    if (!record || record.content.kind !== 'text' || record.content.mimeType !== 'application/javascript') return []
+  return resourceStore.readRecords().flatMap((record) => {
+    if ((record.origin.kind === 'user' && !record.id.startsWith('$:/')) || record.content.kind !== 'text') return []
+    if (record.content.mimeType !== 'application/javascript') return []
     if (!record.id.startsWith('$:/') && typeof record.fields.moduleAlias !== 'string') return []
     return [
       {
@@ -372,14 +404,14 @@ function findRuntimeModuleRecord(resourceStore: ResourceStore, specifier: string
   if (specifier.startsWith('$:/')) {
     return resourceStore.read(specifier)
   }
-  const metadata = resourceStore
-    .list()
+  const record = resourceStore
+    .readRecords()
     .find(
       (candidate) =>
         candidate.fields.moduleAlias === specifier &&
         (candidate.origin.kind === 'dependency' || candidate.id.startsWith('$:/')),
     )
-  return metadata ? resourceStore.read(metadata.id) : null
+  return record ?? null
 }
 
 function collectRuntimeDependencies(
@@ -422,7 +454,7 @@ function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: Resourc
     return resourceStore.stat(request.specifier)?.mimeType === 'application/javascript'
   }
   return resourceStore
-    .list()
+    .readRecords()
     .some(
       (metadata) =>
         metadata.fields.moduleAlias === request.specifier &&

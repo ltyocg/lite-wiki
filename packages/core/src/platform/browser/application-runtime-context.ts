@@ -4,11 +4,17 @@ import { applicationManifestPath, resourceSeedSchemaVersion } from '../../kernel
 import type { ResourceStore } from '../../kernel/resources/index.ts'
 import { getOrCreateGlobalSharedObjectRegistry, type SharedObjectRegistry } from '../../kernel/shared-objects.ts'
 import { MemoryResourceStore } from '../resources/resource-store.ts'
+import {
+  createRuntimeModuleLoader,
+  type RuntimeModuleLoader,
+  type RuntimeResourceCatalog,
+  type RuntimeResourceRecord,
+} from '../runtime-loader.ts'
 
 export type ApplicationRuntimeContext = {
   manifest: ApplicationManifest
-  moduleUrls: Readonly<Record<string, string>>
   resourceStore: ResourceStore
+  runtimeModuleLoader: RuntimeModuleLoader
   sharedObjects: SharedObjectRegistry
 }
 
@@ -26,13 +32,32 @@ function createApplicationRuntimeContext(): ApplicationRuntimeContext {
   }
 
   const resourceStore = new MemoryResourceStore(readResourceRecords(bridge.records))
-  const effectiveRecords = resourceStore.list().flatMap((metadata) => {
-    const record = resourceStore.read(metadata.id)
-    return record ? [record] : []
-  })
+  const effectiveRecords = resourceStore.readRecords()
   const manifest = readApplicationManifest(effectiveRecords)
+  const runtimeModuleLoader = createRuntimeModuleLoader(createResourceCatalog(resourceStore))
   const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
-  return { manifest, moduleUrls: bridge.moduleUrls, resourceStore, sharedObjects }
+  return { manifest, resourceStore, runtimeModuleLoader, sharedObjects }
+}
+
+function createResourceCatalog(resourceStore: ResourceStore): RuntimeResourceCatalog {
+  return {
+    list() {
+      return resourceStore.readRecords().flatMap((record) => {
+        const runtimeRecord = toRuntimeResourceRecord(record)
+        return runtimeRecord ? [runtimeRecord] : []
+      })
+    },
+    read(id) {
+      return toRuntimeResourceRecord(resourceStore.read(id))
+    },
+  }
+}
+
+function toRuntimeResourceRecord(
+  record: import('../../kernel/resources/index.ts').ResourceRecord | null,
+): RuntimeResourceRecord | null {
+  if (!record || record.content.kind !== 'text') return null
+  return { ...record, content: record.content }
 }
 
 function readResourceRecords(records: readonly unknown[]) {

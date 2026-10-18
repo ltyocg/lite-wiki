@@ -12,6 +12,7 @@ const testScripts = [
   'test-plugin-addresses.ts',
   'test-plugin-cli.ts',
   'test-resource-store-contract.ts',
+  'test-runtime-loader.ts',
   'test-wiki-domain-plugin.ts',
   'test-workspace-ui-plugin.ts',
   'test-locale-registry.ts',

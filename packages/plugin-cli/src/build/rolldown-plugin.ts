@@ -18,10 +18,12 @@ export function createLiteWikiBuildPlugin(
   options?: {
     dependencyResourceIds?: Readonly<Record<string, string>>
     externalizeInternalModules?: boolean
+    externalSpecifiers?: ReadonlySet<string>
   },
 ): Plugin {
   const externalizeInternalModules = options?.externalizeInternalModules ?? true
   const dependencyResourceIds = options?.dependencyResourceIds ?? {}
+  const externalSpecifiers = options?.externalSpecifiers ?? new Set<string>()
 
   return {
     name: 'lite-wiki-build',
@@ -29,6 +31,7 @@ export function createLiteWikiBuildPlugin(
       if (source.startsWith(virtualDependencyPrefix)) return source
       const dependencyResourceId = dependencyResourceIds[source]
       if (dependencyResourceId) return `${dependencyAliasPrefix}${encodeURIComponent(source)}`
+      if (externalSpecifiers.has(source)) return null
       const internalResourceId =
         externalizeInternalModules && importer
           ? resolveInternalResourceId(source, importer, srcDir, outputPathMapper)

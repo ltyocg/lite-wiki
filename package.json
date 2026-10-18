@@ -26,8 +26,7 @@
     "react-dom": "^19.3.0",
     "react-error-boundary": "^6.1.6",
     "react-i18next": "^17.0.16",
-    "remark-gfm": "^4.0.1",
-    "sucrase": "^3.35.1"
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@babel/core": "^8.0.7",
@@ -51,6 +50,7 @@
     "lightningcss": "^1.33.0",
     "oxfmt": "^0.72.0",
     "rolldown": "^1.2.13",
+    "sucrase": "^3.35.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.1"
   }

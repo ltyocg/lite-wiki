@@ -90,6 +90,14 @@ assert.deepEqual(
   contract.list({ resourceType: 'document' }).map((metadata) => metadata.id),
   ['生存/死亡是个问题'],
 )
+assert.deepEqual(
+  contract.readRecords({ resourceType: 'component' }).map((record) => record.id),
+  ['@/react'],
+)
+const batchRecord = contract.readRecords({ ids: ['@/react'] })[0]
+if (!batchRecord) throw new Error('未读取到批量资源记录。')
+;(batchRecord.fields as { batchMutation?: boolean }).batchMutation = true
+assert.equal(contract.readRecords({ ids: ['@/react'] })[0]?.fields.batchMutation, undefined)
 
 const transactionEvents: ResourceEvent[] = []
 const transactionController = new AbortController()

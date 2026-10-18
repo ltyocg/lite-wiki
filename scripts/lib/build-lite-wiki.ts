@@ -3,26 +3,35 @@ import type { ResourceSeedPackage } from '@lite-wiki/core/build'
 import { type ApplicationPluginDefinition, resourceSeedSchemaVersion, systemMainPath } from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { loadApplicationContent } from './application-content.ts'
-import { applicationManifestPath, createApplicationManifest } from './application-manifest.ts'
-import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
-import { assertNoDuplicateVirtualPaths } from './checks.ts'
-import { buildCodeArtifacts, type BuiltCodeArtifact } from './code-artifacts.ts'
-import { collectModuleEntries, collectSourceFiles } from './collect.ts'
+import {
+  buildCodeArtifacts,
+  type BuiltCodeArtifact,
+  hasRuntimeCode,
+} from '../../packages/plugin-cli/src/build/code-artifacts.ts'
+import { collectModuleEntries, collectSourceFiles } from '../../packages/plugin-cli/src/build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
   createDependencyDeclarations,
-} from './dependencies.ts'
+} from '../../packages/plugin-cli/src/build/dependencies.ts'
+import {
+  createPluginSourcePathMapper,
+  normalizePath,
+  toBootPath,
+  toDependencyPath,
+} from '../../packages/plugin-cli/src/build/paths.ts'
+import { createReactCompilerPlugin } from '../../packages/plugin-cli/src/build/react-compiler-plugin.ts'
+import { buildResourceComponents } from '../../packages/plugin-cli/src/build/resources.ts'
+import { createLiteWikiBuildPlugin } from '../../packages/plugin-cli/src/build/rolldown-plugin.ts'
+import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/types.ts'
+import { loadApplicationContent } from './application-content.ts'
+import { applicationManifestPath, createApplicationManifest } from './application-manifest.ts'
+import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
+import { assertNoDuplicateVirtualPaths } from './checks.ts'
 import { type ApplicationPluginReference, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
 import { buildHtml } from './html.ts'
-import { createPluginSourcePathMapper, normalizePath, toBootPath, toDependencyPath } from './paths.ts'
 import { assertPerformanceBudget, checkPerformanceBudget, defaultPerformanceBudget } from './performance-budget.ts'
 import { resolveBuildPluginDefinitions } from './plugin-build-definition.ts'
-import { createReactCompilerPlugin } from './react-compiler-plugin.ts'
-import { buildResourceComponents } from './resources.ts'
-import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
-import type { BuildResourceEntry } from './types.ts'
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
@@ -83,17 +92,23 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
   })
   const runBuild = async (): Promise<LiteWikiBuildResult> => {
     const startedAt = performance.now()
-    const siteConfigFile = path.join(coreSourceDir, 'config', 'site.json')
     const bootFile = path.join(rootDir, 'packages', 'boot', 'src', 'index.ts')
+    const runtimeCompilerFile = path.join(coreSourceDir, 'platform', 'runtime-compiler.ts')
     const previewDefinition = buildPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/preview')
     const previewWorkerFile = previewDefinition
       ? path.join(sourceRootDir, previewDefinition.sourceDirectory, 'preview-worker.ts')
+      : ''
+    const previewWorkerShimFile = previewDefinition
+      ? path.join(sourceRootDir, previewDefinition.sourceDirectory, 'preview-worker-dom-shim.ts')
       : ''
     const previewCompilerVendorFile = previewDefinition
       ? path.join(sourceRootDir, previewDefinition.sourceDirectory, 'preview-compiler-vendor.ts')
       : ''
     const previewWorkerName = previewWorkerFile
       ? normalizePath(path.relative(sourceRootDir, previewWorkerFile)).replace(/\.tsx?$/, '')
+      : ''
+    const previewWorkerShimName = previewWorkerShimFile
+      ? normalizePath(path.relative(sourceRootDir, previewWorkerShimFile)).replace(/\.tsx?$/, '')
       : ''
     const previewCompilerVendorName = previewCompilerVendorFile
       ? normalizePath(path.relative(sourceRootDir, previewCompilerVendorFile)).replace(/\.tsx?$/, '')
@@ -114,17 +129,21 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     ).filter(
       (entry) =>
         entry.absolutePath !== bootFile &&
+        entry.absolutePath !== runtimeCompilerFile &&
         entry.absolutePath !== previewWorkerFile &&
+        entry.absolutePath !== previewWorkerShimFile &&
         entry.absolutePath !== previewCompilerVendorFile &&
         isSelectedModuleEntry(entry.name, selectedPluginSourceDirectories, coreSourceDirectory),
     )
     const dependencyDeclarations = createDependencyDeclarations(buildPluginDefinitions, {
       '@lite-wiki/runtime-bridge': '0.1.0',
       i18next: '^26.4.3',
+      sucrase: '^3.35.1',
     })
     await assertDependencyDeclarations(
       [
         ...moduleEntries,
+        { absolutePath: runtimeCompilerFile, name: 'runtime-compiler' },
         ...(includesPreview
           ? [
               { absolutePath: previewWorkerFile, name: previewWorkerName },
@@ -163,14 +182,44 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ],
       rootDir,
     })
+    const runtimeCompilerArtifacts = await buildCodeArtifacts({
+      distDir,
+      entries: [{ absolutePath: runtimeCompilerFile, name: 'runtime-compiler' }],
+      external: [],
+      format: 'iife',
+      pathMapper: sourcePathMapper,
+      plugins: [
+        createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
+          externalizeInternalModules: false,
+        }),
+      ],
+      rootDir,
+    })
     const moduleArtifacts = await buildCodeArtifacts({
       distDir,
-      entries: moduleEntries,
+      entries: moduleEntries.filter((entry) => entry.absolutePath !== path.join(coreSourceDir, 'main.ts')),
       external: dependencyBuildPlan.specifiers,
       pathMapper: sourcePathMapper,
       plugins: [
         createReactCompilerPlugin(sourceRootDir, reactPluginDirectories),
-        createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper),
+        createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
+          externalSpecifiers: new Set(dependencyBuildPlan.specifiers),
+        }),
+      ],
+      rootDir,
+    })
+    const coreMainArtifacts = await buildCodeArtifacts({
+      distDir,
+      entries: moduleEntries.filter((entry) => entry.absolutePath === path.join(coreSourceDir, 'main.ts')),
+      external: dependencyBuildPlan.specifiers,
+      format: 'es',
+      pathMapper: sourcePathMapper,
+      plugins: [
+        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories),
+        createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
+          externalizeInternalModules: false,
+          externalSpecifiers: new Set(dependencyBuildPlan.specifiers),
+        }),
       ],
       rootDir,
     })
@@ -178,6 +227,21 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ? await buildCodeArtifacts({
           distDir,
           entries: [{ absolutePath: previewWorkerFile, name: previewWorkerName }],
+          external: [],
+          format: 'iife',
+          pathMapper: sourcePathMapper,
+          plugins: [
+            createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
+              externalizeInternalModules: false,
+            }),
+          ],
+          rootDir,
+        })
+      : []
+    const previewWorkerShimArtifacts = includesPreview
+      ? await buildCodeArtifacts({
+          distDir,
+          entries: [{ absolutePath: previewWorkerShimFile, name: previewWorkerShimName }],
           external: [],
           format: 'iife',
           pathMapper: sourcePathMapper,
@@ -237,8 +301,11 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       includesWikiDomain ? loadApplicationContent(rootDir) : Promise.resolve([]),
     ])
     const allApplicationResourceEntries = mergeResourcesByPath([
-      ...toResourceEntries(moduleArtifacts),
+      ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
+      ...toResourceEntries(coreMainArtifacts),
+      ...toResourceEntries(runtimeCompilerArtifacts),
       ...toResourceEntries(previewWorkerArtifacts),
+      ...toResourceEntries(previewWorkerShimArtifacts),
       ...toResourceEntries(previewCompilerVendorArtifacts),
       ...resourceComponents,
       ...localComponents,
@@ -276,7 +343,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     ])
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(resourceSeed, bootScript, await readHtmlTitle(siteConfigFile))
+    const html = buildHtml(resourceSeed, bootScript)
     const report = createLiteWikiBuildReport({
       bootScript,
       resourceSeed,
@@ -344,18 +411,6 @@ function isSelectedModuleEntry(
 
 function isUnderSourceDirectory(filePath: string, sourceDirectory: string): boolean {
   return filePath === sourceDirectory || filePath.startsWith(`${sourceDirectory}/`)
-}
-
-async function readHtmlTitle(siteConfigFile: string): Promise<string> {
-  try {
-    const siteConfig = JSON.parse(await fs.readFile(siteConfigFile, 'utf8')) as {
-      title?: unknown
-    }
-    if (typeof siteConfig.title === 'string' && siteConfig.title.trim() !== '') return siteConfig.title
-  } catch {
-    // Fall back to the default title when site config is absent or invalid.
-  }
-  return 'LiteWiki MVP'
 }
 
 function toResourceEntries(artifacts: BuiltCodeArtifact[]): BuildResourceEntry[] {

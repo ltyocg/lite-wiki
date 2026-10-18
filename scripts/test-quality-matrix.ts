@@ -1,24 +1,28 @@
 import type { ResourceSeedPackage } from '@lite-wiki/core/build'
-import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
-import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
+  rewriteDynamicImportExpressions,
+  rewriteModuleRequests,
+} from '@lite-wiki/core/module-requests'
+import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
+import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
+import {
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
-  rewriteModuleRequests,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
 import assert from 'node:assert/strict'
+import '../packages/core/src/platform/runtime-compiler.ts'
 import '@lite-wiki/preview/preview-compiler-vendor.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createRuntimeImportMap } from '../packages/boot/src/runtime.ts'
+import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
-import { buildResourceComponents } from './lib/resources.ts'
 
 testImportMatrix()
 testResourceIdMatrix()
@@ -73,6 +77,20 @@ function testImportMatrix() {
       `const load = () => import('blob:lazy')`,
   )
   assert.deepEqual(collectDynamicImportDiagnostics('const load = () => import(resourceName)'), [19])
+  const methodSource = 'const loader = { async import(id) { return id } }'
+  assert.equal(
+    rewriteDynamicImportExpressions(methodSource, () => '__liteWikiImport()'),
+    methodSource,
+  )
+  const typedMethodSource = 'const loader = { import(id): Promise<unknown> { return Promise.resolve(id) } }'
+  assert.equal(
+    rewriteDynamicImportExpressions(typedMethodSource, () => '__liteWikiImport()'),
+    typedMethodSource,
+  )
+  assert.equal(
+    rewriteDynamicImportExpressions("const load = () => import('lazy')", () => '__liteWikiImport()'),
+    'const load = () => __liteWikiImport()',
+  )
   assert.equal(
     rewriteModuleRequests(`import value from 'data' with { liteWiki: 'other' }`, () => 'blob:data', {
       removeAttribute: 'liteWiki',
@@ -111,8 +129,9 @@ function testImportMapMatrix() {
       persistence: 'seed' as const,
     },
   ]
+  const dependencyRecords = records.filter((record) => record.origin.kind === 'dependency')
   assert.deepEqual(
-    createRuntimeImportMap(records, {
+    createRuntimeImportMap(dependencyRecords, {
       react: 'blob:user',
       '$:/dependencies/react.js': 'blob:dependency',
       '$:/core/data/example.txt': 'blob:text',
@@ -120,14 +139,13 @@ function testImportMapMatrix() {
     {
       '$:/dependencies/react.js': 'blob:dependency',
       react: 'blob:dependency',
-      '$:/core/data/example.txt': 'blob:text',
     },
   )
   assert.throws(
     () =>
       createRuntimeImportMap(
         [
-          ...records,
+          ...dependencyRecords,
           {
             id: '$:/dependencies/other.js',
             content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 3' },

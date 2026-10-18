@@ -1,5 +1,5 @@
 // 插件 CLI 与应用构建共用的代码产物构建器。
-import { build, type Plugin, type RolldownLog } from 'rolldown'
+import { build, type MinifyOptions, type Plugin, type RolldownLog } from 'rolldown'
 import { toSourcePath } from './paths.ts'
 import type { BuildResourceEntry, ModuleEntry } from './types.ts'
 
@@ -7,12 +7,21 @@ export type BuiltCodeArtifact = BuildResourceEntry & {
   fileName: string
 }
 
+const esmMinifyOptions: MinifyOptions = {
+  compress: true,
+  mangle: { reserved: [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$_'] },
+}
+
+export function hasRuntimeCode(artifact: BuiltCodeArtifact): boolean {
+  return artifact.text.replace(/\n?\/\/# sourceURL=.*\n?$/, '').trim() !== ''
+}
+
 export async function buildCodeArtifacts(options: {
   distDir: string
   entries: ModuleEntry[]
   external: string[]
   format?: 'es' | 'iife'
-  minify?: boolean
+  minify?: boolean | 'dce-only' | MinifyOptions
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
   rootDir: string
@@ -27,6 +36,7 @@ export async function buildCodeArtifacts(options: {
     plugins,
     rootDir,
   } = options
+  const outputMinify = format === 'es' && minify === true ? esmMinifyOptions : minify
   const artifacts: BuiltCodeArtifact[] = []
   for (const entry of entries) {
     const result = await build({
@@ -47,9 +57,10 @@ export async function buildCodeArtifacts(options: {
       },
       output: {
         format,
+        ...(format === 'es' ? { minifyInternalExports: false } : {}),
         dir: distDir,
         entryFileNames: '[name].js',
-        minify,
+        minify: outputMinify,
         sourcemap: false,
         codeSplitting: false,
         postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`,

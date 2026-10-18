@@ -2,30 +2,25 @@ import { createPluginResourcePath } from '@lite-wiki/core'
 import { type ApplicationAssetManifest, type ApplicationPluginDefinition } from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { buildCodeArtifacts, type BuiltCodeArtifact } from './build/code-artifacts.ts'
-import { collectSourceFiles } from './build/collect.ts'
+import { buildCodeArtifacts, type BuiltCodeArtifact, hasRuntimeCode } from './build/code-artifacts.ts'
+import { collectModuleEntries, collectSourceFiles } from './build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
   createDependencyDeclarations,
   getThirdPartyDependencies,
 } from './build/dependencies.ts'
-import { createPluginSourcePathMapper, normalizePath, toDependencyPath } from './build/paths.ts'
+import { createPluginSourcePathMapper, toDependencyPath } from './build/paths.ts'
 import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
 import { buildResourceComponents } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
-import type { BuildResourceEntry, ModuleEntry } from './build/types.ts'
+import type { BuildPluginDefinition, BuildResourceEntry } from './build/types.ts'
 import {
   inspectPluginPackage,
   type LoadedPluginPackage,
   resolvePluginDirectory,
   resolvePluginProjectRoot,
 } from './plugin-package.ts'
-
-type BuildPluginDefinition = ApplicationPluginDefinition & {
-  dependencies: Readonly<Record<string, string>>
-  sourceDirectory: string
-}
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
@@ -34,6 +29,7 @@ const resourceTypes = new Map<string, string>([
 ])
 
 export type LiteWikiPluginBuildFile = {
+  fields?: Readonly<Record<string, unknown>>
   path: string
   type: string
 }
@@ -76,7 +72,7 @@ export async function buildPluginPackage(options: {
   )
   const buildDefinition = createBuildDefinition(pluginPackage, projectRoot)
   const sourceRootDirectory = projectRoot
-  const moduleEntries = await collectPluginModuleEntries(pluginPackage, sourceRootDirectory)
+  const moduleEntries = await collectModuleEntries(pluginPackage.sourceRoot, undefined, sourceRootDirectory)
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
   const hasReact = Boolean(buildDefinition.dependencies?.react)
   await assertDependencyDeclarations(moduleEntries, projectRoot, dependencyDeclarations)
@@ -118,7 +114,7 @@ export async function buildPluginPackage(options: {
     minify: true,
     pathMapper: sourcePathMapper,
   })
-  const artifacts = [...moduleArtifacts, ...dependencyArtifacts, ...resourceEntries]
+  const artifacts = [...moduleArtifacts.filter(hasRuntimeCode), ...dependencyArtifacts, ...resourceEntries]
   const manifest = createPluginBuildManifest(pluginPackage.plugin, buildDefinition.dependencies, artifacts)
   await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
 
@@ -139,17 +135,6 @@ function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: 
   }
 }
 
-async function collectPluginModuleEntries(
-  pluginPackage: LoadedPluginPackage,
-  packagesDirectory: string,
-): Promise<ModuleEntry[]> {
-  const sourceFiles = await collectSourceFiles(pluginPackage.sourceRoot, new Set(['.ts', '.tsx']))
-  return sourceFiles.map((absolutePath) => ({
-    absolutePath,
-    name: normalizePath(path.relative(packagesDirectory, absolutePath)).replace(/\.tsx?$/, ''),
-  }))
-}
-
 function createPluginBuildManifest(
   plugin: ApplicationPluginDefinition,
   dependencies: Readonly<Record<string, string>>,
@@ -159,7 +144,11 @@ function createPluginBuildManifest(
     assets: (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
     ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
     entry: createPluginResourcePath(plugin.id, 'index.js'),
-    files: artifacts.map(({ path: artifactPath, type }) => ({ path: artifactPath, type })),
+    files: artifacts.map(({ fields, path: artifactPath, type }) => ({
+      ...(fields ? { fields } : {}),
+      path: artifactPath,
+      type,
+    })),
     id: plugin.id,
     ...(plugin.requires ? { requires: plugin.requires } : {}),
     schemaVersion: 1,

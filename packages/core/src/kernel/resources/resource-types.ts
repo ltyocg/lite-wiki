@@ -139,6 +139,8 @@ export interface ResourceStore {
   delete(id: ResourceId): ResourceChange[]
   /** 列出满足查询条件的 effective 资源元数据。 */
   list(query?: ResourceQuery): ResourceMetadata[]
+  /** 批量读取满足查询条件的 effective 资源记录；调用方获得的是隔离副本。 */
+  readRecords(query?: ResourceQuery): ResourceRecord[]
   /** 读取 effective 资源记录；资源不存在时返回 null。 */
   read(id: ResourceId): ResourceRecord | null
   /** 获取 effective 资源的元数据；资源不存在时返回 null。 */

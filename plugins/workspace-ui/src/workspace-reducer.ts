@@ -78,11 +78,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case 'editor/update':
       return {
         ...state,
-        persistence: {
-          ...state.persistence,
-          saveStatus: 'dirty',
-          localDraftRevision: state.domain.revision,
-        },
         session: {
           ...state.session,
           drafts: {
@@ -104,15 +99,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           userComponents: action.userComponents,
           userStyles: action.userStyles,
         },
-        persistence: {
-          ...state.persistence,
-          saveStatus: 'dirty',
-          localDraftRevision: revision,
-        },
         preview: {
           ...state.preview,
           componentPreviewRequirement: null,
-          renderedRevision: revision,
         },
         session: {
           ...state.session,
@@ -139,15 +128,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           userComponents: action.userComponents,
           userStyles: action.userStyles,
         },
-        persistence: {
-          ...state.persistence,
-          saveStatus: 'dirty',
-          localDraftRevision: revision,
-        },
         preview: {
           ...state.preview,
           componentPreviewRequirement: null,
-          renderedRevision: revision,
         },
         session: {
           ...state.session,
@@ -170,8 +153,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         persistence: {
           ...state.persistence,
           lastSavedRevision: state.domain.revision,
-          localDraftRevision: null,
-          saveStatus: 'clean',
           savedPageSignature: action.signature,
         },
       }
@@ -190,7 +171,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          saveStatus: 'dirty',
           varFilesVersion: state.persistence.varFilesVersion + 1,
         },
       }
@@ -259,11 +239,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     case 'session/start-new':
       return {
         ...state,
-        persistence: {
-          ...state.persistence,
-          saveStatus: 'dirty',
-          localDraftRevision: state.domain.revision,
-        },
         session: {
           ...state.session,
           activeEntityPath: action.activeEntityPath,
@@ -298,10 +273,5 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
 }
 
 function getPersistenceAfterDiscard(state: WorkspaceState): WorkspaceState['persistence'] {
-  const hasUnsavedDomainRevision = state.domain.revision !== state.persistence.lastSavedRevision
-  return {
-    ...state.persistence,
-    localDraftRevision: hasUnsavedDomainRevision ? state.domain.revision : null,
-    saveStatus: hasUnsavedDomainRevision ? 'dirty' : 'clean',
-  }
+  return state.persistence
 }

@@ -1,6 +1,8 @@
 import { createPluginResourcePath, type ResourceStore } from '@lite-wiki/core'
+import type { RuntimeResourceRecord } from '@lite-wiki/core/runtime'
 import type { CssModuleServices } from '@lite-wiki/css-modules'
-import previewPlugin from './index.ts'
+import { readRuntimeCompiler } from '@lite-wiki/runtime-bridge'
+import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
 import type {
   PreviewCompileRequest,
@@ -10,8 +12,11 @@ import type {
   PreviewWorkerResponse,
 } from './preview-types.ts'
 
-const previewWorkerPath = createPluginResourcePath(previewPlugin.id, 'preview-worker.js')
-const previewCompilerVendorPath = createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js')
+const previewPluginId = '@lite-wiki/preview'
+const previewWorkerPath = createPluginResourcePath(previewPluginId, 'preview-worker.js')
+const previewWorkerShimPath = createPluginResourcePath(previewPluginId, 'preview-worker-dom-shim.js')
+const previewCompilerVendorPath = createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js')
+const runtimeCompilerPath = '$:/core/runtime-compiler.js'
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -38,6 +43,7 @@ export function createPreviewEngine(
   const fallbackCache = createPreviewCompilerCache()
   const workerState = createPreviewWorkerState(resourceStore)
   const pendingRequests = new Map<number, PendingRequest>()
+  let mainThreadCompilerPromise: Promise<void> | undefined
   let nextRequestId = 1
 
   if (workerState) {
@@ -101,59 +107,182 @@ export function createPreviewEngine(
       pendingRequests.clear()
       if (workerState) {
         URL.revokeObjectURL(workerState.url)
-        URL.revokeObjectURL(workerState.vendorUrl)
+        if (workerState.shimUrl) URL.revokeObjectURL(workerState.shimUrl)
+        if (workerState.runtimeCompilerUrl) URL.revokeObjectURL(workerState.runtimeCompilerUrl)
+        if (workerState.vendorUrl) URL.revokeObjectURL(workerState.vendorUrl)
         workerState.worker.terminate()
       }
     },
     invalidate(paths) {
-      for (const [key, entry] of fallbackCache.modules)
-        if (paths.includes(entry.path)) fallbackCache.modules.delete(key)
-      for (const [key, entry] of fallbackCache.resources)
-        if (paths.includes(entry.path)) fallbackCache.resources.delete(key)
+      const invalidatedPaths = new Set(paths)
+      for (const [key, entry] of fallbackCache.modules) {
+        if (invalidatedPaths.has(entry.path)) fallbackCache.modules.delete(key)
+      }
+      for (const [key, entry] of fallbackCache.resources) {
+        if (invalidatedPaths.has(entry.path)) fallbackCache.resources.delete(key)
+      }
       workerState?.worker.postMessage({ paths: [...paths], type: 'invalidate' })
     },
   }
 
-  function compileOnMainThread(request: PreviewCompileRequest, signal?: AbortSignal) {
-    return compilePreviewRequest(request, {
+  async function compileOnMainThread(request: PreviewCompileRequest, signal?: AbortSignal) {
+    await ensureMainThreadCompiler()
+    const result = await compilePreviewRequest(request, {
       cache: fallbackCache,
       cssModuleServices,
       isCancelled: () => signal?.aborted === true,
-    }).then((result) => {
-      if (signal?.aborted) throw new PreviewCompileCancelledError()
-      return result
     })
+    if (signal?.aborted) throw new PreviewCompileCancelledError()
+    return result
+  }
+
+  async function ensureMainThreadCompiler(): Promise<void> {
+    try {
+      getPreviewCompilerDependencies()
+      return
+    } catch {
+      // 主线程 fallback 只在真正需要编译时加载 vendor。
+    }
+
+    if (!mainThreadCompilerPromise) {
+      mainThreadCompilerPromise = (async () => {
+        try {
+          readRuntimeCompiler()
+        } catch {
+          const runtimeCompiler = resourceStore.read(runtimeCompilerPath)
+          if (!runtimeCompiler || runtimeCompiler.content.kind !== 'text') {
+            throw new Error(`未找到 LiteWiki Runtime Compiler：${runtimeCompilerPath}`)
+          }
+          executeClassicSource(runtimeCompiler.content.text, runtimeCompilerPath)
+        }
+
+        const vendor = resourceStore.read(previewCompilerVendorPath)
+        if (!vendor || vendor.content.kind !== 'text') {
+          throw new Error(`未找到 Preview Compiler Vendor：${previewCompilerVendorPath}`)
+        }
+        executeClassicSource(vendor.content.text, previewCompilerVendorPath)
+        getPreviewCompilerDependencies()
+      })().catch((error) => {
+        mainThreadCompilerPromise = undefined
+        throw error
+      })
+    }
+
+    await mainThreadCompilerPromise
   }
 }
 
 function createPreviewWorkerState(
   resourceStore: ResourceStore,
-): { url: string; vendorUrl: string; worker: Worker } | null {
+): { runtimeCompilerUrl: string; shimUrl: string; url: string; vendorUrl: string; worker: Worker } | null {
   if (typeof Worker === 'undefined') return null
   const workerContent = resourceStore.read(previewWorkerPath)
+  const shimContent = resourceStore.read(previewWorkerShimPath)
+  const runtimeCompilerContent = resourceStore.read(runtimeCompilerPath)
   const vendorContent = resourceStore.read(previewCompilerVendorPath)
   if (
     !workerContent ||
     workerContent.content.kind !== 'text' ||
+    !shimContent ||
+    shimContent.content.kind !== 'text' ||
+    !runtimeCompilerContent ||
+    runtimeCompilerContent.content.kind !== 'text' ||
     !vendorContent ||
     vendorContent.content.kind !== 'text'
   )
     return null
 
+  let url = ''
+  let shimUrl = ''
+  let runtimeCompilerUrl = ''
+  let vendorUrl = ''
+  let worker: Worker | undefined
   try {
     const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:'
-    const vendorUrl = URL.createObjectURL(new Blob([vendorContent.content.text], { type: 'application/javascript' }))
+    if (!isFileProtocol) {
+      shimUrl = URL.createObjectURL(new Blob([shimContent.content.text], { type: 'application/javascript' }))
+      runtimeCompilerUrl = URL.createObjectURL(
+        new Blob([runtimeCompilerContent.content.text], { type: 'application/javascript' }),
+      )
+      vendorUrl = URL.createObjectURL(new Blob([vendorContent.content.text], { type: 'application/javascript' }))
+    }
+    const workerSourceTemplate = workerContent.content.text
     const workerSource = isFileProtocol
-      ? `${vendorContent.content.text}\n${workerContent.content.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', '')}`
-      : workerContent.content.text.replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
-    const url = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
+      ? `${shimContent.content.text}\n${runtimeCompilerContent.content.text}\n${vendorContent.content.text}\n${replaceWorkerScriptUrls(workerSourceTemplate, '', '', '')}`
+      : replaceWorkerScriptUrls(workerSourceTemplate, shimUrl, runtimeCompilerUrl, vendorUrl)
+    url = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
+    worker = new Worker(url, { name: 'lite-wiki-preview', type: 'classic' })
+    worker.postMessage({
+      records: collectPreviewWorkerRecords(resourceStore),
+      type: 'initialize',
+    } satisfies PreviewWorkerRequest)
     return {
       url,
+      runtimeCompilerUrl,
+      shimUrl,
       vendorUrl,
-      worker: new Worker(url, { name: 'lite-wiki-preview', type: 'classic' }),
+      worker,
     }
   } catch {
+    worker?.terminate()
+    for (const resourceUrl of [url, shimUrl, runtimeCompilerUrl, vendorUrl]) {
+      if (resourceUrl) URL.revokeObjectURL(resourceUrl)
+    }
     return null
+  }
+}
+
+function replaceWorkerScriptUrls(
+  source: string,
+  shimUrl: string,
+  runtimeCompilerUrl: string,
+  vendorUrl: string,
+): string {
+  return source
+    .replace('__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__', shimUrl)
+    .replace('__LITE_WIKI_RUNTIME_COMPILER_URL__', runtimeCompilerUrl)
+    .replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
+}
+
+function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResourceRecord[] {
+  const prefixes = [
+    '$:/core/',
+    '$:/plugins/@lite-wiki/css-modules/',
+    '$:/plugins/@lite-wiki/preview/',
+    '$:/plugins/@lite-wiki/wiki-domain/',
+  ]
+  const bootstrapPaths = new Set([
+    previewWorkerPath,
+    previewWorkerShimPath,
+    previewCompilerVendorPath,
+    runtimeCompilerPath,
+  ])
+  return resourceStore.readRecords().flatMap((record) => {
+    if (
+      bootstrapPaths.has(record.id) ||
+      record.content.kind !== 'text' ||
+      !prefixes.some((prefix) => record.id.startsWith(prefix))
+    ) {
+      return []
+    }
+    if (record.content.mimeType !== 'application/javascript' && record.content.mimeType !== 'text/javascript') return []
+    return [
+      {
+        id: record.id,
+        content: record.content,
+        fields: record.fields,
+        origin: record.origin,
+        persistence: record.persistence,
+      },
+    ]
+  })
+}
+
+function executeClassicSource(source: string, id: string): void {
+  try {
+    new Function(source)()
+  } catch (error) {
+    throw new Error(`Classic Script 执行失败：${id}`, { cause: error })
   }
 }
 

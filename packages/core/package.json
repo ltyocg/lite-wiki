@@ -5,10 +5,13 @@
   "exports": {
     ".": "./src/kernel/index.ts",
     "./application": "./src/application/index.ts",
-    "./build": "./src/build/index.ts"
+    "./build": "./src/build/index.ts",
+    "./module-requests": "./src/kernel/module-requests.ts",
+    "./runtime": "./src/platform/runtime-loader.ts"
   },
   "dependencies": {
     "@lite-wiki/runtime-bridge": "workspace:*",
-    "i18next": "^26.4.3"
+    "i18next": "^26.4.3",
+    "sucrase": "^3.35.1"
   }
 }

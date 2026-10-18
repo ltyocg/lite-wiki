@@ -30,7 +30,7 @@ export type DependencyPluginDefinition = {
   sourceDirectory: string
 }
 
-export type LiteWikiPackageKind = 'core' | 'external' | 'plugin'
+export type LiteWikiPackageKind = 'core' | 'external' | 'plugin' | 'runtime'
 
 export function getThirdPartyDependencies(
   dependencies: Readonly<Record<string, string>> | undefined,
@@ -45,6 +45,7 @@ const packageKindCache = new Map<string, LiteWikiPackageKind>()
 
 export function classifyPackage(packageName: string, rootDir: string): LiteWikiPackageKind {
   if (packageName === '@lite-wiki/core') return 'core'
+  if (packageName === '@lite-wiki/runtime-bridge') return 'runtime'
 
   const cacheKey = `${rootDir}\0${packageName}`
   const cachedKind = packageKindCache.get(cacheKey)
@@ -117,10 +118,14 @@ export async function collectDependencyBuildPlan(
     }
   }
 
+  for (const specifier of usagesBySpecifier.keys()) {
+    if (isRuntimePackageSpecifier(specifier, rootDir)) markDependencyNeedsAllExports(usagesBySpecifier, specifier)
+  }
+
   const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
   const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
   const resolvedSpecifierSet = new Set(
-    [...usagesBySpecifier.keys()].filter((specifier) => !isLiteWikiPackageSpecifier(specifier, rootDir)),
+    [...usagesBySpecifier.keys()].filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir)),
   )
   if ([...resolvedSpecifierSet].some((specifier) => specifier === 'react-dom' || specifier === 'react-dom/client')) {
     try {
@@ -383,7 +388,20 @@ function isLiteWikiPackageSpecifier(specifier: string, rootDir: string): boolean
   const packageName = getBarePackageName(specifier)
   if (!packageName) return false
   const kind = classifyPackage(packageName, rootDir)
+  return kind === 'core' || kind === 'plugin' || kind === 'runtime'
+}
+
+function isApplicationPackageSpecifier(specifier: string, rootDir: string): boolean {
+  const packageName = getBarePackageName(specifier)
+  if (!packageName) return false
+  const kind = classifyPackage(packageName, rootDir)
   return kind === 'core' || kind === 'plugin'
+}
+
+function isRuntimePackageSpecifier(specifier: string, rootDir: string): boolean {
+  const packageName = getBarePackageName(specifier)
+  if (!packageName) return false
+  return classifyPackage(packageName, rootDir) === 'runtime'
 }
 
 function readPackageKind(packageJsonPath: string): LiteWikiPackageKind {
