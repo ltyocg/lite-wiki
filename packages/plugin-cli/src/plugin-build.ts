@@ -41,7 +41,6 @@ export type LiteWikiPluginBuildManifest = {
   files: readonly LiteWikiPluginBuildFile[]
   id: string
   requires?: readonly string[]
-  schemaVersion: 1
   version: string
 }
 
@@ -151,7 +150,6 @@ function createPluginBuildManifest(
     })),
     id: plugin.id,
     ...(plugin.requires ? { requires: plugin.requires } : {}),
-    schemaVersion: 1,
     version: plugin.version,
   }
 }

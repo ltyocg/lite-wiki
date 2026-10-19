@@ -1,16 +1,11 @@
-import {
-  defineSharedObjectKey,
-  getOrCreateGlobalSharedObjectRegistry,
-  sharedObjectRegistryCapability,
-} from '@lite-wiki/core'
 import cssModulesPlugin, { cssModuleRuntimeServiceKeyDescription } from '@lite-wiki/css-modules'
 import { cssModuleServices } from '@lite-wiki/css-modules/api'
+import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
-import { bindCapability } from '../packages/core/src/kernel/plugin-types.ts'
 
 const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
-const host = new PluginHost({ capabilities: [bindCapability(sharedObjectRegistryCapability, sharedObjects)] })
+const host = new PluginHost({ capabilities: [] })
 host.register(cssModulesPlugin)
 await host.start()
 
@@ -19,7 +14,8 @@ assert.equal(sharedObjects.has(runtimeKey), true)
 
 const runtimeSource = cssModuleServices.createRuntimeModuleSource('.root { color: red; }', 'Button.module.css')
 assert.match(runtimeSource, /lite-wiki\.css-modules\.runtime/)
-assert.match(runtimeSource, /runtime\.createModule/)
+assert.match(runtimeSource, /cssModuleRuntime\.createModule/)
+assert.match(runtimeSource, /Symbol\.for\("lite-wiki\.runtime"\)/)
 assert.match(runtimeSource, /\.root \{ color: red; \}/)
 
 await host.stop()

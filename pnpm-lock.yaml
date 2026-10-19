@@ -92,6 +92,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../core
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       babel-plugin-react-compiler:
         specifier: ^1.0.0
         version: 1.0.0
@@ -112,6 +115,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
     devDependencies:
       '@lite-wiki/plugin-cli':
         specifier: workspace:*
@@ -226,6 +232,9 @@ importers:
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:../preview
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@lite-wiki/wiki-domain':
         specifier: workspace:*
         version: link:../wiki-domain

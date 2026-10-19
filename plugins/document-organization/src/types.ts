@@ -5,6 +5,19 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
 } from '@lite-wiki/wiki-domain/types.ts'
+import type { renameComponentReferencesInWorkspace } from './component-rename.ts'
+import type { resolveDocumentReferencePath } from './document-links.ts'
+import type { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
+import type {
+  createDocumentPath,
+  createDocumentSlug,
+  createUniqueDocumentPath,
+  getDocumentSlug,
+  parseDocumentReference,
+} from './document-paths.ts'
+import type { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from './document-workspace.ts'
+import type { readWorkspaceResources, syncWorkspaceResources } from './local-store.ts'
+import type { createInitialWorkspace } from './wiki-storage.ts'
 
 export type {
   LiteWikiDocumentContentType,
@@ -67,18 +80,18 @@ export type WorkspaceAppProps = {
 }
 
 export type DocumentOrganizationServices = {
-  buildDocumentCanonicalPathMap: typeof import('./document-model.ts').buildDocumentCanonicalPathMap
-  commitDocumentWorkspaceMutation: typeof import('./document-workspace.ts').commitDocumentWorkspaceMutation
-  createDocumentPath: typeof import('./document-paths.ts').createDocumentPath
-  createDocumentSlug: typeof import('./document-paths.ts').createDocumentSlug
-  createInitialWorkspace: typeof import('./wiki-storage.ts').createInitialWorkspace
-  createUniqueDocumentPath: typeof import('./document-paths.ts').createUniqueDocumentPath
-  deleteDocumentFromWorkspace: typeof import('./document-workspace.ts').deleteDocumentFromWorkspace
-  getDocumentDescendantIds: typeof import('./document-model.ts').getDocumentDescendantIds
-  getDocumentSlug: typeof import('./document-paths.ts').getDocumentSlug
-  parseDocumentReference: typeof import('./document-paths.ts').parseDocumentReference
-  readWorkspaceResources: typeof import('./local-store.ts').readWorkspaceResources
-  syncWorkspaceResources: typeof import('./local-store.ts').syncWorkspaceResources
-  renameComponentReferencesInWorkspace: typeof import('./component-rename.ts').renameComponentReferencesInWorkspace
-  resolveDocumentReferencePath: typeof import('./document-links.ts').resolveDocumentReferencePath
+  buildDocumentCanonicalPathMap: typeof buildDocumentCanonicalPathMap
+  commitDocumentWorkspaceMutation: typeof commitDocumentWorkspaceMutation
+  createDocumentPath: typeof createDocumentPath
+  createDocumentSlug: typeof createDocumentSlug
+  createInitialWorkspace: typeof createInitialWorkspace
+  createUniqueDocumentPath: typeof createUniqueDocumentPath
+  deleteDocumentFromWorkspace: typeof deleteDocumentFromWorkspace
+  getDocumentDescendantIds: typeof getDocumentDescendantIds
+  getDocumentSlug: typeof getDocumentSlug
+  parseDocumentReference: typeof parseDocumentReference
+  readWorkspaceResources: typeof readWorkspaceResources
+  syncWorkspaceResources: typeof syncWorkspaceResources
+  renameComponentReferencesInWorkspace: typeof renameComponentReferencesInWorkspace
+  resolveDocumentReferencePath: typeof resolveDocumentReferencePath
 }

@@ -1,12 +1,10 @@
+import type { ResourceId, ResourceStore } from '@lite-wiki/core'
+import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/local-store.ts'
 import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
-  type ResourceId,
-  type ResourceStore,
-  sharedObjectRegistryGlobalSymbolDescription,
-} from '@lite-wiki/core'
-import type { CssModuleServices } from '@lite-wiki/css-modules'
-import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/local-store.ts'
+  runtimeGlobalSymbolDescription,
+} from '@lite-wiki/runtime'
 import {
   isRelativeImportSpecifier,
   type ModuleRequest,
@@ -108,8 +106,8 @@ export type CompileEntityForPreviewOptions = {
   userStyles: PreviewStyle[]
 }
 
-export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssModules: CssModuleServices) {
-  const previewEngine = createPreviewEngine(resourceStore, cssModules)
+export function createEntityPreviewCompiler(resourceStore: ResourceStore) {
+  const previewEngine = createPreviewEngine(resourceStore)
 
   return async function compileEntityForPreview(
     options: CompileEntityForPreviewOptions,
@@ -452,8 +450,9 @@ function createRegistryBackedModuleSource(
 ): string {
   const exportNames = Object.keys(exportsObject).filter(isSafeExportName)
   const serializedScopeId = JSON.stringify(scopeId)
-  return `const sharedObjects = globalThis[Symbol.for(${JSON.stringify(sharedObjectRegistryGlobalSymbolDescription)})]
-if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
+  return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
+if (!runtime) throw new Error('未找到 LiteWiki Runtime API。')
+const sharedObjects = runtime.getGlobalSharedObjectRegistry()
 const registry = sharedObjects.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
 const scope = registry[${serializedScopeId}]
 if (!scope) throw new Error('未找到 LiteWiki 预览模块作用域。')

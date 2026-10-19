@@ -12,7 +12,6 @@ export type {
 
 export {
   applicationManifestPath,
-  resourceBundleSchemaVersion,
   resourceBundleStoreName,
   systemMainPath,
 } from '../kernel/application.ts'

@@ -1,12 +1,11 @@
 /**
  * Boot、Core 和共享 Runtime 之间的浏览器启动协议。
  *
- * Boot 和 Core 会被编译成彼此独立的资源，因此这里不能依赖任何一个
- * 应用包。数据通过 globalThis 上的 Symbol.for 传递，两个包各自编译
- * 后仍然能访问同一个 realm 级对象。
+ * 全局状态由 Runtime 统一管理；Boot、Core 通过 Runtime 导出的 API 访问，
+ * 动态生成模块通过 Runtime 约定的 Symbol.for 入口访问同一个 API。
  */
-export const runtimeBridgeGlobalSymbolDescription = 'lite-wiki.runtime-bridge'
-export const runtimeCompilerGlobalSymbolDescription = 'lite-wiki.runtime-compiler'
+import { getRuntimeGlobalApi } from './global.ts'
+
 export const runtimeCompilerResourceId = '$:/core/runtime-compiler.js'
 
 export type RuntimeResourceLayer = 'bundled' | 'document' | 'ephemeral'
@@ -62,49 +61,20 @@ export type RuntimeCompiler = {
 
 export interface RuntimeBridgeSnapshot {
   readonly records: readonly unknown[]
-  readonly schemaVersion: number
 }
 
 export function publishRuntimeBridge(snapshot: RuntimeBridgeSnapshot): void {
-  const globalRecord = globalThis as Record<PropertyKey, unknown>
-  const symbol = Symbol.for(runtimeBridgeGlobalSymbolDescription)
-  if (globalRecord[symbol] !== undefined) {
-    throw new Error('LiteWiki Runtime Bridge 已经初始化。')
-  }
-  globalRecord[symbol] = snapshot
+  getRuntimeGlobalApi().publishRuntimeBridge(snapshot)
 }
 
 export function readRuntimeBridge(): RuntimeBridgeSnapshot {
-  const snapshot = (globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeBridgeGlobalSymbolDescription)]
-  if (!isRuntimeBridgeSnapshot(snapshot)) {
-    throw new Error('LiteWiki Runtime Bridge 尚未初始化。')
-  }
-  return snapshot
+  return getRuntimeGlobalApi().readRuntimeBridge()
 }
 
 export function publishRuntimeCompiler(compiler: RuntimeCompiler): void {
-  const globalRecord = globalThis as Record<PropertyKey, unknown>
-  const symbol = Symbol.for(runtimeCompilerGlobalSymbolDescription)
-  if (globalRecord[symbol] !== undefined) {
-    throw new Error('LiteWiki Runtime Compiler 已经初始化。')
-  }
-  globalRecord[symbol] = compiler
+  getRuntimeGlobalApi().publishRuntimeCompiler(compiler)
 }
 
 export function readRuntimeCompiler(): RuntimeCompiler {
-  const compiler = (globalThis as Record<PropertyKey, unknown>)[Symbol.for(runtimeCompilerGlobalSymbolDescription)]
-  if (!isRuntimeCompiler(compiler)) {
-    throw new Error('LiteWiki Runtime Compiler 尚未初始化。')
-  }
-  return compiler
-}
-
-function isRuntimeBridgeSnapshot(value: unknown): value is RuntimeBridgeSnapshot {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as Partial<RuntimeBridgeSnapshot>
-  return typeof candidate.schemaVersion === 'number' && Array.isArray(candidate.records)
-}
-
-function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
-  return Boolean(value) && typeof value === 'object' && typeof (value as RuntimeCompiler).transform === 'function'
+  return getRuntimeGlobalApi().readRuntimeCompiler()
 }

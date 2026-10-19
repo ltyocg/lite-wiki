@@ -7,9 +7,11 @@ import {
   type RuntimeResourceRecord,
   selectEffectiveRecords,
 } from './bridge.ts'
+import { getRuntimeGlobalApi } from './global.ts'
 import { type ModuleRequest, rewriteDynamicImportExpressions, rewriteModuleRequests } from './module-requests.ts'
 
 export * from './bridge.ts'
+export * from './global.ts'
 export * from './module-requests.ts'
 export * from './worker.ts'
 
@@ -41,29 +43,17 @@ type DecodedModuleRequest = {
 }
 
 const encodedRequestPrefix = 'litewiki-request:'
-const runtimeEnvironmentGlobalSymbolDescription = 'lite-wiki.runtime'
 
 export type RuntimeEnvironment = {
   readonly loader: RuntimeModuleLoader
 }
 
 export function publishRuntimeEnvironment(environment: RuntimeEnvironment): void {
-  const globalRecord = globalThis as Record<PropertyKey, unknown>
-  const symbol = Symbol.for(runtimeEnvironmentGlobalSymbolDescription)
-  if (globalRecord[symbol] !== undefined) {
-    throw new Error('LiteWiki Runtime Environment 已经初始化。')
-  }
-  globalRecord[symbol] = environment
+  getRuntimeGlobalApi().publishRuntimeEnvironment(environment)
 }
 
 export function readRuntimeEnvironment(): RuntimeEnvironment {
-  const environment = (globalThis as Record<PropertyKey, unknown>)[
-    Symbol.for(runtimeEnvironmentGlobalSymbolDescription)
-  ]
-  if (!isRuntimeEnvironment(environment)) {
-    throw new Error('LiteWiki Runtime Environment 尚未初始化。')
-  }
-  return environment
+  return getRuntimeGlobalApi().readRuntimeEnvironment()
 }
 
 export function createRuntimeModuleLoader(
@@ -318,12 +308,6 @@ function encodeModuleRequest(request: ModuleRequest): string {
 function readImportAttributes(options: unknown): Readonly<Record<string, unknown>> {
   if (!isRecord(options) || !isRecord(options.with)) return {}
   return options.with
-}
-
-function isRuntimeEnvironment(value: unknown): value is RuntimeEnvironment {
-  if (!value || typeof value !== 'object') return false
-  const loader = (value as Partial<RuntimeEnvironment>).loader
-  return Boolean(loader) && typeof loader?.import === 'function'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

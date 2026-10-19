@@ -127,18 +127,16 @@ function testRuntimeResolutionMatrix() {
   assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.text, 'export default 2')
   assert.throws(
     () =>
-      createRecordCatalog(
-        [
-          ...records,
-          {
-            id: '$:/dependencies/other.js',
-            content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 3' },
-            fields: { moduleAlias: 'react' },
-            origin: { kind: 'dependency', specifier: 'other' },
-            layer: 'bundled',
-          },
-        ],
-      ),
+      createRecordCatalog([
+        ...records,
+        {
+          id: '$:/dependencies/other.js',
+          content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 3' },
+          fields: { moduleAlias: 'react' },
+          origin: { kind: 'dependency', specifier: 'other' },
+          layer: 'bundled',
+        },
+      ]),
     /运行时模块标识冲突/,
   )
 }
@@ -167,7 +165,6 @@ function testHtmlExportMatrix() {
         layer: 'bundled',
       },
     ],
-    schemaVersion: 2,
   }
   const html = buildHtml(resourceBundle, 'console.log("boot")', '标题 <测试> & "引号"')
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
@@ -218,7 +215,7 @@ async function testCssModuleMatrix() {
       cssModuleSource: 'Panel.module.css',
       resourceType: 'module',
     })
-    assert.match(builtRuntimeModule.text, /lite-wiki\.runtime-bridge/)
+    assert.match(builtRuntimeModule.text, /Symbol\.for\("lite-wiki\.runtime"\)/)
   } finally {
     await fs.rm(temporaryRoot, { recursive: true, force: true })
   }
@@ -379,7 +376,6 @@ function testPerformanceBudgetMatrix() {
         layer: 'bundled',
       },
     ],
-    schemaVersion: 2,
   }
   const report = createLiteWikiBuildReport({ bootScript: 'x'.repeat(10), resourceBundle, html: '<!doctype html>' })
   assert.equal(report.totalResourceCount, 4)

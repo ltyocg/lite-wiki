@@ -93,10 +93,9 @@ function loadDocumentEntries(
   const value = JSON.parse(documentsText) as {
     documents?: unknown
     format?: unknown
-    schemaVersion?: unknown
   }
-  if (value.format !== 'lite-wiki' || value.schemaVersion !== 2 || !Array.isArray(value.documents)) {
-    throw new Error('content/documents.json 必须使用 lite-wiki schema v2。')
+  if (value.format !== 'lite-wiki' || !Array.isArray(value.documents)) {
+    throw new Error('content/documents.json 必须使用 lite-wiki 内容格式。')
   }
 
   return value.documents.map((rawRecord, index) => {

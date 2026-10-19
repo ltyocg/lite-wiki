@@ -5,7 +5,7 @@ import { localizationCapability, resourceStoreCapability } from '../../kernel/ap
 import { PluginHost } from '../../kernel/plugin-host.ts'
 import type { LiteWikiPlugin } from '../../kernel/plugin-types.ts'
 import { bindCapability } from '../../kernel/plugin-types.ts'
-import { sharedObjectRegistryCapability } from '../../kernel/shared-objects.ts'
+import type { ResourceStore } from '../../kernel/resources/index.ts'
 import i18n from '../localization/i18n.ts'
 import { HtmlResourceStorePersistence } from '../persistence/resource-adapters.ts'
 import { saveApplicationHtml } from '../persistence/save-html.ts'
@@ -25,7 +25,7 @@ type ShellModule = {
 }
 
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
-  const { manifest, resourceStore, runtimeModuleLoader, sharedObjects } = getApplicationRuntimeContext()
+  const { manifest, resourceStore, runtimeModuleLoader } = getApplicationRuntimeContext()
   const htmlPersistence = new HtmlResourceStorePersistence(resourceStore)
   htmlPersistence.start()
   await loadApplicationAssets(manifest, resourceStore, runtimeModuleLoader)
@@ -34,7 +34,6 @@ export async function startApplication(container: unknown = document.body): Prom
     capabilities: [
       bindCapability(localizationCapability, i18n),
       bindCapability(resourceStoreCapability, resourceStore),
-      bindCapability(sharedObjectRegistryCapability, sharedObjects),
       bindCapability(applicationResourceExporterCapability, createApplicationResourceExporter(htmlPersistence)),
     ],
   })
@@ -58,7 +57,7 @@ export async function startApplication(container: unknown = document.body): Prom
 
 async function loadApplicationAssets(
   manifest: ApplicationManifest,
-  resourceStore: import('../../kernel/resources/index.ts').ResourceStore,
+  resourceStore: ResourceStore,
   runtimeModuleLoader: RuntimeModuleLoader,
 ): Promise<void> {
   for (const asset of manifest.assets) {

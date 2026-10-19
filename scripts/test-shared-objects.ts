@@ -1,12 +1,7 @@
-import {
-  createSharedObjectRegistry,
-  defineSharedObjectKey,
-  getGlobalSharedObjectRegistry,
-  installGlobalSharedObjectRegistry,
-} from '@lite-wiki/core'
+import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 
-const registry = createSharedObjectRegistry()
+const registry = getOrCreateGlobalSharedObjectRegistry()
 const valueKey = defineSharedObjectKey<{ value: number }>('test.shared-object')
 const value = { value: 42 }
 
@@ -21,7 +16,6 @@ assert.equal(registry.delete(valueKey, { value: 42 }), false)
 assert.equal(registry.delete(valueKey, value), true)
 assert.equal(registry.has(valueKey), false)
 
-installGlobalSharedObjectRegistry(registry)
-assert.equal(getGlobalSharedObjectRegistry(), registry)
+assert.equal(getOrCreateGlobalSharedObjectRegistry(), registry)
 
-console.log('Kernel Shared Object Registry 的类型化 key、全局桥接和所有权删除测试通过。')
+console.log('Runtime Shared Object Registry 的类型化 key、全局状态和所有权删除测试通过。')

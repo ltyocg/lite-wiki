@@ -16,6 +16,3 @@ export const localizationCapability = defineCapability<I18nInstance>('lite-wiki.
 
 /** 单一 HTML Resource Bundle 数据包的固定名称。 */
 export const resourceBundleStoreName = 'resource-bundle'
-
-/** 单一 HTML Resource Bundle 数据包格式版本。 */
-export const resourceBundleSchemaVersion = 2

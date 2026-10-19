@@ -38,7 +38,6 @@ export function createApplicationManifest(
     ),
     locales,
     plugins: pluginDefinitions.map(createPluginManifest),
-    schemaVersion: 1,
     shell: {
       entry: createPluginResourcePath(shellPlugin.id, 'layout.js'),
       pluginId: shellPlugin.id,

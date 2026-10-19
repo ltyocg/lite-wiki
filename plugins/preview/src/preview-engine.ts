@@ -1,13 +1,5 @@
 import { createPluginResourcePath, type ResourceStore } from '@lite-wiki/core'
-import type { CssModuleServices } from '@lite-wiki/css-modules/api'
-import {
-  createRuntimeWorker,
-  readRuntimeCompiler,
-  type RuntimeResourceRecord,
-  type RuntimeWorker,
-} from '@lite-wiki/runtime'
-import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
-import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
+import { createRuntimeWorker, type RuntimeResourceRecord, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
@@ -40,39 +32,30 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(
-  resourceStore: ResourceStore,
-  cssModuleServices?: CssModuleServices,
-): PreviewEngine {
-  const fallbackCache = createPreviewCompilerCache()
+export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine {
   const workerState = createPreviewWorkerState(resourceStore)
   const pendingRequests = new Map<number, PendingRequest>()
-  let mainThreadCompilerPromise: Promise<void> | undefined
   let nextRequestId = 1
 
-  if (workerState) {
-    workerState.worker.onmessage = (event: MessageEvent<PreviewWorkerResponse>) => {
-      const message = event.data
-      if (message.type === 'compiled') {
-        pendingRequests.get(message.requestId)?.resolve(message.result)
-      } else {
-        pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
-      }
-      pendingRequests.delete(message.requestId)
+  workerState.worker.onmessage = (event: MessageEvent<PreviewWorkerResponse>) => {
+    const message = event.data
+    if (message.type === 'compiled') {
+      pendingRequests.get(message.requestId)?.resolve(message.result)
+    } else {
+      pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
     }
-    workerState.worker.onerror = (event) => {
-      const error = event.error ?? new Error(event.message || '预览 Worker 发生未知错误。')
-      for (const pending of pendingRequests.values()) pending.reject(error)
-      pendingRequests.clear()
-    }
+    pendingRequests.delete(message.requestId)
+  }
+  workerState.worker.onerror = (event) => {
+    const error = event.error ?? new Error(event.message || '预览 Worker 发生未知错误。')
+    for (const pending of pendingRequests.values()) pending.reject(error)
+    pendingRequests.clear()
   }
 
   return {
     compile(request, options) {
       const signal = options?.signal
       if (signal?.aborted) return Promise.reject(new PreviewCompileCancelledError())
-
-      if (!workerState) return compileOnMainThread(request, signal)
 
       const requestId = nextRequestId
       nextRequestId += 1
@@ -109,115 +92,47 @@ export function createPreviewEngine(
     dispose() {
       for (const pending of pendingRequests.values()) pending.reject(new PreviewCompileCancelledError())
       pendingRequests.clear()
-      if (workerState) {
-        workerState.dispose()
-      }
+      workerState.dispose()
     },
     invalidate(paths) {
-      const invalidatedPaths = new Set(paths)
-      for (const [key, entry] of fallbackCache.modules) {
-        if (invalidatedPaths.has(entry.path)) fallbackCache.modules.delete(key)
-      }
-      for (const [key, entry] of fallbackCache.resources) {
-        if (invalidatedPaths.has(entry.path)) fallbackCache.resources.delete(key)
-      }
-      workerState?.worker.postMessage({ paths: [...paths], type: 'invalidate' })
+      workerState.worker.postMessage({ paths: [...paths], type: 'invalidate' })
     },
-  }
-
-  async function compileOnMainThread(request: PreviewCompileRequest, signal?: AbortSignal) {
-    await ensureMainThreadCompiler()
-    const result = await compilePreviewRequest(request, {
-      cache: fallbackCache,
-      cssModuleServices,
-      isCancelled: () => signal?.aborted === true,
-    })
-    if (signal?.aborted) throw new PreviewCompileCancelledError()
-    return result
-  }
-
-  async function ensureMainThreadCompiler(): Promise<void> {
-    try {
-      getPreviewCompilerDependencies()
-      return
-    } catch {
-      // 主线程 fallback 只在真正需要编译时加载 vendor。
-    }
-
-    if (!mainThreadCompilerPromise) {
-      mainThreadCompilerPromise = (async () => {
-        try {
-          readRuntimeCompiler()
-        } catch {
-          const runtimeCompiler = resourceStore.read(runtimeCompilerPath)
-          if (!runtimeCompiler || runtimeCompiler.content.kind !== 'text') {
-            throw new Error(`未找到 LiteWiki Runtime Compiler：${runtimeCompilerPath}`)
-          }
-          executeClassicSource(runtimeCompiler.content.text, runtimeCompilerPath)
-        }
-
-        const vendor = resourceStore.read(previewCompilerVendorPath)
-        if (!vendor || vendor.content.kind !== 'text') {
-          throw new Error(`未找到 Preview Compiler Vendor：${previewCompilerVendorPath}`)
-        }
-        executeClassicSource(vendor.content.text, previewCompilerVendorPath)
-        getPreviewCompilerDependencies()
-      })().catch((error) => {
-        mainThreadCompilerPromise = undefined
-        throw error
-      })
-    }
-
-    await mainThreadCompilerPromise
   }
 }
 
-function createPreviewWorkerState(resourceStore: ResourceStore): RuntimeWorker | null {
-  const workerContent = resourceStore.read(previewWorkerPath)
-  const shimContent = resourceStore.read(previewWorkerShimPath)
-  const runtimeCompilerContent = resourceStore.read(runtimeCompilerPath)
-  const vendorContent = resourceStore.read(previewCompilerVendorPath)
-  if (
-    !workerContent ||
-    workerContent.content.kind !== 'text' ||
-    !shimContent ||
-    shimContent.content.kind !== 'text' ||
-    !runtimeCompilerContent ||
-    runtimeCompilerContent.content.kind !== 'text' ||
-    !vendorContent ||
-    vendorContent.content.kind !== 'text'
-  )
-    return null
-
-  let runtimeWorker: RuntimeWorker | null = null
+function createPreviewWorkerState(resourceStore: ResourceStore): RuntimeWorker {
+  const workerContent = requireTextResource(resourceStore, previewWorkerPath)
+  const shimContent = requireTextResource(resourceStore, previewWorkerShimPath)
+  const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerPath)
+  const vendorContent = requireTextResource(resourceStore, previewCompilerVendorPath)
+  let runtimeWorker: RuntimeWorker | undefined
   try {
     runtimeWorker = createRuntimeWorker({
       bootstrapScripts: [
         {
           placeholder: '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__',
-          source: shimContent.content.text,
+          source: shimContent,
         },
         {
           placeholder: '__LITE_WIKI_RUNTIME_COMPILER_URL__',
-          source: runtimeCompilerContent.content.text,
+          source: runtimeCompilerContent,
         },
         {
           placeholder: '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__',
-          source: vendorContent.content.text,
+          source: vendorContent,
         },
       ],
       name: 'lite-wiki-preview',
-      workerSource: workerContent.content.text,
+      workerSource: workerContent,
     })
-    if (!runtimeWorker) return null
     runtimeWorker.worker.postMessage({
       records: collectPreviewWorkerRecords(resourceStore),
       type: 'initialize',
     } satisfies PreviewWorkerRequest)
     return runtimeWorker
-  } catch {
+  } catch (error) {
     runtimeWorker?.dispose()
-    return null
+    throw error
   }
 }
 
@@ -255,12 +170,10 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
   })
 }
 
-function executeClassicSource(source: string, id: string): void {
-  try {
-    new Function(source)()
-  } catch (error) {
-    throw new Error(`Classic Script 执行失败：${id}`, { cause: error })
-  }
+function requireTextResource(resourceStore: ResourceStore, id: string): string {
+  const resource = resourceStore.read(id)
+  if (!resource || resource.content.kind !== 'text') throw new Error(`未找到 Preview Worker 资源：${id}`)
+  return resource.content.text
 }
 
 function createPreviewDiagnosticError(diagnostic: PreviewDiagnostic): Error & PreviewDiagnostic {

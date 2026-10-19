@@ -1,10 +1,9 @@
 import type { LiteWikiPlugin, PluginDependencyList, PluginHostAccess } from './plugin-types.ts'
 import type { ResourceRecord } from './resources/index.ts'
 
-/** 单一 HTML Resource Bundle 数据包。records 可以包含同一 id 的 bundled 和 document 记录。 */
+/** 单一 HTML Resource Bundle 数据包；records 可以包含同一 id 的 bundled 和 document 记录。 */
 export interface ResourceBundle {
   records: readonly ResourceRecord[]
-  schemaVersion: 2
 }
 
 /** 构建产物中的插件元数据；用于校验运行时插件身份。 */
@@ -88,8 +87,6 @@ export interface ApplicationManifest {
   locales: readonly ApplicationLocaleManifest[]
   /** 应用包含的插件清单。 */
   plugins: readonly ApplicationPluginManifest[]
-  /** 当前 Manifest 格式版本。 */
-  schemaVersion: 1
   /** 应用选择的 Shell。 */
   shell: ApplicationShellManifest
 }

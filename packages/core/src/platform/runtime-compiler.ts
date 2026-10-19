@@ -3,19 +3,12 @@ import { transform } from 'sucrase'
 
 publishRuntimeCompiler({
   transform(source: string, options: RuntimeCompilerTransformOptions): string {
-    const transformed = transform(source, {
+    return transform(source, {
+      disableESTransforms: true,
       filePath: options.filePath,
       jsxRuntime: options.jsxRuntime,
       production: options.production,
       transforms: [...options.transforms],
     }).code
-    return repairGeneratedHelperBoundaries(transformed)
   },
 })
-
-function repairGeneratedHelperBoundaries(source: string): string {
-  return source.replace(
-    /\b(return|throw|yield|await)(?=_(?:nullishCoalesce|optionalChain|optionalCall|interopRequireDefault|interopRequireWildcard|jsx|jsxs|createElement|extends|objectWithoutProperties|objectSpread)\b)/g,
-    '$1 ',
-  )
-}

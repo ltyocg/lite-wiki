@@ -2,7 +2,7 @@ import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
   getOrCreateGlobalSharedObjectRegistry,
-} from '@lite-wiki/core'
+} from '@lite-wiki/runtime'
 
 export type PreviewCompilerDependencies = {
   compileMdx(source: string, format: 'md' | 'mdx'): Promise<string>

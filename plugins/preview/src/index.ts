@@ -1,5 +1,4 @@
 import { type ApplicationPluginModule, resourceStoreCapability } from '@lite-wiki/core'
-import { cssModuleServices } from '@lite-wiki/css-modules/api'
 
 const previewPluginId = '@lite-wiki/preview'
 
@@ -21,10 +20,7 @@ const previewPlugin = {
     context.registerContribution('preview.runtime', {
       compilerVersion: 'preview-compiler-v1',
     })
-    context.registerContribution(
-      previewProviderContributionKey,
-      createPreviewProvider(resourceStore, cssModuleServices),
-    )
+    context.registerContribution(previewProviderContributionKey, createPreviewProvider(resourceStore))
   },
 } satisfies ApplicationPluginModule
 

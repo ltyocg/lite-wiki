@@ -3,7 +3,6 @@ import type { ResourceBundle } from '@lite-wiki/core/build'
 import {
   type ApplicationPluginDefinition,
   type ApplicationWorkerDefinition,
-  resourceBundleSchemaVersion,
   systemMainPath,
 } from '@lite-wiki/core/build'
 import fs from 'node:fs/promises'
@@ -284,7 +283,6 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
           )
         }),
       ],
-      schemaVersion: resourceBundleSchemaVersion,
     }
     assertNoDuplicateVirtualPaths([
       ...allApplicationResourceEntries.map((entry) => entry.path),

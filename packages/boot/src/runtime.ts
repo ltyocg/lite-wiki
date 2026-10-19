@@ -7,7 +7,6 @@ import {
 } from '@lite-wiki/runtime'
 
 const resourceBundleStoreName = 'resource-bundle'
-const resourceBundleSchemaVersion = 2
 const systemMainPath = '$:/core/main.js'
 
 export async function startHtmlRuntime(): Promise<void> {
@@ -17,7 +16,6 @@ export async function startHtmlRuntime(): Promise<void> {
 
   publishRuntimeBridge({
     records: resourceRecords,
-    schemaVersion: resourceBundleSchemaVersion,
   })
 
   const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
@@ -27,11 +25,8 @@ export async function startHtmlRuntime(): Promise<void> {
 }
 
 function readResourceBundleRecords(): RuntimeResourceRecord[] {
-  const candidate = readHtmlJsonStore<{ records?: unknown; schemaVersion?: unknown }>(
-    resourceBundleStoreName,
-    'LiteWiki Resource Bundle',
-  )
-  if (candidate.schemaVersion !== resourceBundleSchemaVersion || !Array.isArray(candidate.records)) {
+  const candidate = readHtmlJsonStore<{ records?: unknown }>(resourceBundleStoreName, 'LiteWiki Resource Bundle')
+  if (!Array.isArray(candidate.records)) {
     throw new Error('LiteWiki Resource Bundle 内容无效。')
   }
   return candidate.records.map((record, index) => assertRuntimeResourceRecord(record, index))

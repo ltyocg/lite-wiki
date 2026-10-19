@@ -1,4 +1,5 @@
 // 插件 CLI 与应用构建共用的资源构建器。
+import { runtimeGlobalSymbolDescription } from '@lite-wiki/runtime'
 import { bundleAsync } from 'lightningcss'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -89,18 +90,18 @@ async function buildCssModuleResources(
 }
 
 function createCssModuleRuntimeModuleSource(sourcePath: string): string {
-  return `const bridge = globalThis[Symbol.for('lite-wiki.runtime-bridge')]
-if (!bridge) throw new Error('未找到 LiteWiki Runtime Bridge。')
+  return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
+if (!runtime) throw new Error('未找到 LiteWiki Runtime API。')
+const bridge = runtime.readRuntimeBridge()
 const candidates = bridge.records.filter((record) => record?.id === ${JSON.stringify(sourcePath)})
 const record = candidates.find((candidate) => candidate.layer === 'ephemeral') ??
   candidates.find((candidate) => candidate.layer === 'document') ??
   candidates.find((candidate) => candidate.layer === 'bundled')
 if (!record || record.content?.kind !== 'text') throw new Error('未找到 CSS Module 资源：${sourcePath}')
-const sharedObjects = globalThis[Symbol.for('lite-wiki.shared-object-registry')]
-if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
-const runtime = sharedObjects.get('lite-wiki.css-modules.runtime')
-if (!runtime) throw new Error('未找到 LiteWiki CSS Module 运行时。')
-export default runtime.createModule(record.content.text, ${JSON.stringify(sourcePath)})`
+const sharedObjects = runtime.getGlobalSharedObjectRegistry()
+const cssRuntime = sharedObjects.get('lite-wiki.css-modules.runtime')
+if (!cssRuntime) throw new Error('未找到 LiteWiki CSS Module 运行时。')
+export default cssRuntime.createModule(record.content.text, ${JSON.stringify(sourcePath)})`
 }
 
 function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {

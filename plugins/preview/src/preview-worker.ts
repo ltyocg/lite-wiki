@@ -39,6 +39,7 @@ let compilerModule: Pick<
 > | null = null
 let cache: ReturnType<PreviewCompilerModule['createPreviewCompilerCache']> | null = null
 let initialization: Promise<void> | null = null
+let initializationError: unknown = null
 
 function initialize(records: readonly RuntimeResourceRecord[]): Promise<void> {
   if (initialization) return initialization
@@ -55,34 +56,41 @@ function initialize(records: readonly RuntimeResourceRecord[]): Promise<void> {
     }
     compilerModule = module
     cache = module.createPreviewCompilerCache()
-  })()
+  })().catch((error) => {
+    initializationError = error
+  })
   return initialization
 }
 
 function requireInitialized(): Promise<void> {
   if (!initialization) return Promise.reject(new Error('Preview Worker 尚未初始化。'))
-  return initialization
+  return initialization.then(() => {
+    if (initializationError) throw initializationError
+  })
 }
 
 workerScope.onmessage = (event) => {
   const message = event.data
 
   if (message.type === 'initialize') {
-    void initialize(message.records).catch(() => {})
+    void initialize(message.records)
     return
   }
 
   if (message.type === 'invalidate') {
-    void requireInitialized().then(() => {
-      if (!cache) return
-      const invalidatedPaths = new Set(message.paths)
-      for (const [key, entry] of cache.modules) {
-        if (invalidatedPaths.has(entry.path)) cache.modules.delete(key)
-      }
-      for (const [key, entry] of cache.resources) {
-        if (invalidatedPaths.has(entry.path)) cache.resources.delete(key)
-      }
-    })
+    void requireInitialized().then(
+      () => {
+        const previewCache = cache!
+        const invalidatedPaths = new Set(message.paths)
+        for (const [key, entry] of previewCache.modules) {
+          if (invalidatedPaths.has(entry.path)) previewCache.modules.delete(key)
+        }
+        for (const [key, entry] of previewCache.resources) {
+          if (invalidatedPaths.has(entry.path)) previewCache.resources.delete(key)
+        }
+      },
+      () => {},
+    )
     return
   }
 
@@ -98,9 +106,10 @@ workerScope.onmessage = (event) => {
 async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'compile' }>): Promise<void> {
   try {
     await requireInitialized()
-    if (!compilerModule || !cache) throw new Error('Preview 编译器尚未加载。')
-    const result = await compilerModule.compilePreviewRequest(message.request, {
-      cache,
+    const compiler = compilerModule!
+    const previewCache = cache!
+    const result = await compiler.compilePreviewRequest(message.request, {
+      cache: previewCache,
       isCancelled: () => cancelledRequests.has(message.requestId),
     })
     if (cancelledRequests.has(message.requestId)) {

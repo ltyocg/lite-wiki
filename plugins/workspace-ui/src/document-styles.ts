@@ -1,4 +1,4 @@
-import { defineSharedObjectKey, getGlobalSharedObjectRegistry } from '@lite-wiki/core'
+import { defineSharedObjectKey, getGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
 
 const styleMarkerAttribute = 'data-lite-wiki-style'
 const globalStyleRefreshKey = defineSharedObjectKey<(stylesheet: CSSStyleSheet) => void>(

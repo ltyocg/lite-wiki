@@ -15,11 +15,10 @@ export type RuntimeWorker = {
   worker: Worker
 }
 
-export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorker | null {
-  if (typeof Worker === 'undefined') return null
+export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorker {
+  if (typeof Worker === 'undefined') throw new Error('当前环境不支持 Web Worker。')
 
   const resourceUrls: string[] = []
-  let worker: Worker | undefined
   let disposed = false
 
   try {
@@ -41,19 +40,18 @@ export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorke
 
     const workerUrl = createBlobUrl(workerSource, 'application/javascript')
     resourceUrls.push(workerUrl)
-    worker = new Worker(workerUrl, { name: options.name, type: 'classic' })
+    const worker = new Worker(workerUrl, { name: options.name, type: 'classic' })
 
     return {
       worker,
       dispose() {
         if (disposed) return
         disposed = true
-        worker?.terminate()
+        worker.terminate()
         for (const resourceUrl of resourceUrls) URL.revokeObjectURL(resourceUrl)
       },
     }
   } catch (error) {
-    worker?.terminate()
     for (const resourceUrl of resourceUrls) URL.revokeObjectURL(resourceUrl)
     throw error
   }
