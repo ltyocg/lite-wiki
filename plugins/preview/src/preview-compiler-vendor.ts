@@ -1,4 +1,4 @@
-import { readRuntimeCompiler } from '@lite-wiki/runtime-bridge'
+import { readRuntimeCompiler } from '@lite-wiki/runtime'
 import { compile } from '@mdx-js/mdx'
 import remarkGfm from 'remark-gfm'
 import { installPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'

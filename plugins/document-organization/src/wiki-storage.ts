@@ -1,9 +1,9 @@
 import type { ResourceRecord } from '@lite-wiki/core'
 import type {
   LiteWikiUserComponentEntity,
-  LiteWikiUserComponentSeed,
+  LiteWikiUserComponentResourceData,
   LiteWikiUserStyleEntity,
-  LiteWikiUserStyleSeed,
+  LiteWikiUserStyleResourceData,
 } from '@lite-wiki/wiki-domain/types.ts'
 import {
   normalizeComponentContentType,
@@ -19,7 +19,7 @@ import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 import { readComponentResourceRecord, readDocumentResourceRecord, readStyleResourceRecord } from './local-store.ts'
-import type { OrganizationWorkspaceState, OrganizedDocument, OrganizedDocumentSeed } from './types.ts'
+import type { OrganizationWorkspaceState, OrganizedDocument, OrganizedDocumentResourceData } from './types.ts'
 
 export function createInitialWorkspace(resources: readonly ResourceRecord[]): OrganizationWorkspaceState {
   const workspace = buildResourceWorkspace(resources)
@@ -53,26 +53,26 @@ function buildResourceWorkspace(resources: readonly ResourceRecord[]): {
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 } {
-  const documentSeeds = resources
+  const documentResources = resources
     .map((record, index) => readDocumentResourceRecord(record, index))
-    .filter((seed): seed is NonNullable<ReturnType<typeof readDocumentResourceRecord>> => seed !== null)
-    .map((seed) => normalizeSeedDocument(seed))
-  const canonicalPathById = buildDocumentCanonicalPathMap(documentSeeds)
+    .filter((resource): resource is NonNullable<ReturnType<typeof readDocumentResourceRecord>> => resource !== null)
+    .map((resource) => normalizeDocumentResource(resource))
+  const canonicalPathById = buildDocumentCanonicalPathMap(documentResources)
 
   return {
-    documents: documentSeeds.map((seed) => ({
-      ...seed,
-      canonicalPath: canonicalPathById.get(seed.id) as string,
+    documents: documentResources.map((resource) => ({
+      ...resource,
+      canonicalPath: canonicalPathById.get(resource.id) as string,
       kind: 'document' as const,
     })),
     userComponents: resources
       .map(readComponentResourceRecord)
-      .filter((seed): seed is NonNullable<ReturnType<typeof readComponentResourceRecord>> => seed !== null)
-      .map((seed) => normalizeSeedUserComponent(seed)),
+      .filter((resource): resource is NonNullable<ReturnType<typeof readComponentResourceRecord>> => resource !== null)
+      .map((resource) => normalizeComponentResource(resource)),
     userStyles: resources
       .map(readStyleResourceRecord)
-      .filter((seed): seed is NonNullable<ReturnType<typeof readStyleResourceRecord>> => seed !== null)
-      .map((seed) => normalizeSeedUserStyle(seed)),
+      .filter((resource): resource is NonNullable<ReturnType<typeof readStyleResourceRecord>> => resource !== null)
+      .map((resource) => normalizeStyleResource(resource)),
   }
 }
 
@@ -94,30 +94,30 @@ function getInitialOpenEntityPaths(
   return [initialActiveEntityPath, ...recentEntityPaths.filter((path) => path !== initialActiveEntityPath)].slice(0, 2)
 }
 
-function normalizeSeedDocument(seed: OrganizedDocumentSeed) {
+function normalizeDocumentResource(resource: OrganizedDocumentResourceData) {
   return {
-    ...seed,
-    contentType: normalizeDocumentContentType(seed.contentType),
-    slug: createDocumentSlug(seed.slug),
-    title: normalizeDocumentTitle(seed.title),
+    ...resource,
+    contentType: normalizeDocumentContentType(resource.contentType),
+    slug: createDocumentSlug(resource.slug),
+    title: normalizeDocumentTitle(resource.title),
   }
 }
 
-function normalizeSeedUserComponent(seed: LiteWikiUserComponentSeed): LiteWikiUserComponentEntity {
+function normalizeComponentResource(resource: LiteWikiUserComponentResourceData): LiteWikiUserComponentEntity {
   return {
-    ...seed,
-    contentType: normalizeComponentContentType(seed.contentType),
-    id: parseComponentReference(seed.path)?.relativePath ?? getComponentRelativePath(seed.path),
+    ...resource,
+    contentType: normalizeComponentContentType(resource.contentType),
+    id: parseComponentReference(resource.path)?.relativePath ?? getComponentRelativePath(resource.path),
     kind: 'component',
-    previewSource: typeof seed.previewSource === 'string' ? seed.previewSource : '',
+    previewSource: typeof resource.previewSource === 'string' ? resource.previewSource : '',
   }
 }
 
-function normalizeSeedUserStyle(seed: LiteWikiUserStyleSeed): LiteWikiUserStyleEntity {
+function normalizeStyleResource(resource: LiteWikiUserStyleResourceData): LiteWikiUserStyleEntity {
   return {
-    ...seed,
-    contentType: normalizeStyleContentType(seed.contentType),
-    id: parseLocalStyleFilePath(seed.path)?.relativePath ?? seed.path,
+    ...resource,
+    contentType: normalizeStyleContentType(resource.contentType),
+    id: parseLocalStyleFilePath(resource.path)?.relativePath ?? resource.path,
     kind: 'style',
   }
 }

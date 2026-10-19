@@ -1,7 +1,7 @@
-import { resourceSeedStoreName } from '../../kernel/application.ts'
+import { resourceBundleStoreName } from '../../kernel/application.ts'
 import type { ResourceStore } from '../../kernel/index.ts'
 import { findHtmlStoreScript, pruneHtmlRuntimeNodes } from '../html.ts'
-import { serializeResourceSeed } from './local-store.ts'
+import { serializeResourceBundle } from './local-store.ts'
 
 export class HtmlResourceStorePersistence {
   #scheduled = false
@@ -18,7 +18,7 @@ export class HtmlResourceStorePersistence {
     if (this.#controller.signal.aborted) this.#controller = new AbortController()
     this.#started = true
     const schedule = () => this.#schedule()
-    this.#resourceStore.subscribe({ persistence: 'document' }, schedule, { signal: this.#controller.signal })
+    this.#resourceStore.subscribe({ layer: 'document' }, schedule, { signal: this.#controller.signal })
     this.#sync()
 
     window.addEventListener('pagehide', () => this.flush(), { signal: this.#controller.signal })
@@ -49,9 +49,9 @@ export class HtmlResourceStorePersistence {
     const titleElement = nextDocumentElement.querySelector('head > title')
     if (titleElement) titleElement.textContent = title
 
-    const resourceSeedScript = findHtmlStoreScript(nextDocumentElement, resourceSeedStoreName)
-    if (!resourceSeedScript) {
-      throw new Error('未找到 LiteWiki Resource Seed 脚本，无法导出当前页面。')
+    const resourceBundleScript = findHtmlStoreScript(nextDocumentElement, resourceBundleStoreName)
+    if (!resourceBundleScript) {
+      throw new Error('未找到 LiteWiki Resource Bundle 脚本，无法导出当前页面。')
     }
     return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
   }
@@ -66,10 +66,10 @@ export class HtmlResourceStorePersistence {
   }
 
   #sync(): void {
-    const resourceSeedScript = findHtmlStoreScript(document, resourceSeedStoreName)
-    if (!resourceSeedScript) {
-      throw new Error('未找到 LiteWiki Resource Seed 脚本，无法同步当前页面。')
+    const resourceBundleScript = findHtmlStoreScript(document, resourceBundleStoreName)
+    if (!resourceBundleScript) {
+      throw new Error('未找到 LiteWiki Resource Bundle 脚本，无法同步当前页面。')
     }
-    resourceSeedScript.textContent = serializeResourceSeed(this.#resourceStore.exportRecords())
+    resourceBundleScript.textContent = serializeResourceBundle(this.#resourceStore.exportRecords())
   }
 }

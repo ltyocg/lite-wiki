@@ -7,15 +7,12 @@ import {
   resourceStoreCapability,
 } from '@lite-wiki/core'
 import { type ApplicationResourceExporter, applicationResourceExporterCapability } from '@lite-wiki/core/application'
-import { documentOrganizationServicesContributionKey } from '@lite-wiki/document-organization'
+import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
-import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
 import type { LiteWikiUserComponentContentType, WorkspaceAppProps } from '@lite-wiki/document-organization/types.ts'
-import { previewProviderContributionKey } from '@lite-wiki/preview'
+import { type PreviewProvider, previewProviderContributionKey } from '@lite-wiki/preview/api'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
-import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
-import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
+import { type OpenDocumentEvent, openDocumentEventName, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import {
   countCharacters,
   getComponentContentTypeExtension,
@@ -79,13 +76,7 @@ type RootLayoutProps = WorkspaceAppProps & {
 }
 
 export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
-  const wikiDomain = context.host.contributions.get<WikiDomainServices>('wiki-domain.services')
-  if (!wikiDomain) throw new Error('未找到 Wiki Domain 插件服务。')
-  const documentOrganization = context.host.contributions.get<DocumentOrganizationServices>(
-    documentOrganizationServicesContributionKey,
-  )
-  if (!documentOrganization) throw new Error('未找到 Document Organization 插件服务。')
-  const domain: WorkspaceDomainServices = { ...wikiDomain, ...documentOrganization }
+  const domain: WorkspaceDomainServices = { ...wikiDomainServices, ...documentOrganizationServices }
   const workspaceUi = context.host.contributions.get<WorkspaceUiActions>(workspaceUiActionsContributionKey)
   if (!workspaceUi) throw new Error('未找到 Workspace UI 插件服务。')
   const previewProvider = context.host.contributions.get<PreviewProvider>(previewProviderContributionKey)
@@ -93,7 +84,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   const applicationResourceExporter = context.host.get(applicationResourceExporterCapability)
   const resourceStore = context.host.get(resourceStoreCapability)
 
-  const resources = documentOrganization.readWorkspaceResources(resourceStore)
+  const resources = documentOrganizationServices.readWorkspaceResources(resourceStore)
   const i18n = context.host.get(localizationCapability)
   initReactI18next.init(i18n)
   const components = listTextResources(resourceStore, { prefix: '$:/plugins/' })
@@ -264,7 +255,7 @@ function RootLayout({
       : editorState.kind === 'style'
         ? t('entityKindStyle')
         : t('entityKindDocument')
-  const currentEntitySourceLabel = activeEntity?.system ? t('seedEntity') : t('localEntity')
+  const currentEntitySourceLabel = activeEntity?.system ? t('systemEntity') : t('localEntity')
   const titleEditableId = useId()
   const documentTreeId = useId()
   const componentTreeId = useId()

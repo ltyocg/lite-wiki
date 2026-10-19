@@ -92,9 +92,9 @@ function createCssModuleRuntimeModuleSource(sourcePath: string): string {
   return `const bridge = globalThis[Symbol.for('lite-wiki.runtime-bridge')]
 if (!bridge) throw new Error('未找到 LiteWiki Runtime Bridge。')
 const candidates = bridge.records.filter((record) => record?.id === ${JSON.stringify(sourcePath)})
-const record = candidates.find((candidate) => candidate.persistence === 'ephemeral') ??
-  candidates.find((candidate) => candidate.persistence === 'document') ??
-  candidates.find((candidate) => candidate.persistence === 'seed')
+const record = candidates.find((candidate) => candidate.layer === 'ephemeral') ??
+  candidates.find((candidate) => candidate.layer === 'document') ??
+  candidates.find((candidate) => candidate.layer === 'bundled')
 if (!record || record.content?.kind !== 'text') throw new Error('未找到 CSS Module 资源：${sourcePath}')
 const sharedObjects = globalThis[Symbol.for('lite-wiki.shared-object-registry')]
 if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')

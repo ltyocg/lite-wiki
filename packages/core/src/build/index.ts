@@ -6,13 +6,14 @@ export type {
   ApplicationPluginDefinition,
   ApplicationPluginManifest,
   ApplicationShellManifest,
-  ResourceSeedPackage,
+  ApplicationWorkerDefinition,
+  ResourceBundle,
 } from '../kernel/application-types.ts'
 
 export {
   applicationManifestPath,
-  resourceSeedSchemaVersion,
-  resourceSeedStoreName,
+  resourceBundleSchemaVersion,
+  resourceBundleStoreName,
   systemMainPath,
 } from '../kernel/application.ts'
 

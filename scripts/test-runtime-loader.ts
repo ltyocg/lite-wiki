@@ -1,6 +1,10 @@
-import { collectModuleRequests } from '@lite-wiki/core/module-requests'
-import { createRecordCatalog, createRuntimeModuleLoader, type RuntimeResourceRecord } from '@lite-wiki/core/runtime'
-import { readRuntimeCompiler, selectEffectiveRecords } from '@lite-wiki/runtime-bridge'
+import {
+  createRecordCatalog,
+  createRuntimeModuleLoader,
+  readRuntimeCompiler,
+  type RuntimeResourceRecord,
+  selectEffectiveRecords,
+} from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 import '../packages/core/src/platform/runtime-compiler.ts'
 
@@ -54,17 +58,19 @@ try {
       id: '$:/data.json',
       content: { kind: 'text', mimeType: 'application/json', text: '{"value": 1}' },
       fields: {},
-      origin: { kind: 'seed', id: 'test' },
-      persistence: 'seed',
+      origin: { kind: 'bundled', id: 'test' },
+      layer: 'bundled',
     },
     createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`, {
       kind: 'core',
       id: '@lite-wiki/core',
     }),
     createModuleRecord(
-      '$:/core/runtime-loader-consumer.js',
-      `import { collectModuleRequests } from '@lite-wiki/core/module-requests'\nexport default collectModuleRequests("import value from 'value'").length`,
-      { kind: 'core', id: '@lite-wiki/core' },
+      '$:/dependencies/dep.js',
+      'export default 4',
+      { kind: 'dependency', specifier: 'dep' },
+      'bundled',
+      { moduleAlias: 'dep' },
     ),
     createModuleRecord(
       '$:/core/cycle-a.js',
@@ -101,16 +107,10 @@ try {
       id: '@lite-wiki/core',
     }),
   ]
-  const loader = createRuntimeModuleLoader(createRecordCatalog(records), {
-    externalModules: {
-      '@lite-wiki/core/module-requests': { collectModuleRequests },
-      dep: { default: 4 },
-    },
-    runtimeCompiler: readRuntimeCompiler(),
-  })
+  const loader = createRuntimeModuleLoader(createRecordCatalog(records), { runtimeCompiler: readRuntimeCompiler() })
 
   const effectiveRecords = selectEffectiveRecords([
-    createModuleRecord('$:/core/effective.js', 'seed', { kind: 'core', id: '@lite-wiki/core' }),
+    createModuleRecord('$:/core/effective.js', 'bundled', { kind: 'core', id: '@lite-wiki/core' }),
     createModuleRecord('$:/core/effective.js', 'document', { kind: 'user' }, 'document'),
   ])
   assert.equal(effectiveRecords[0]?.content.text, 'document')
@@ -123,9 +123,6 @@ try {
 
   const dependency = await loader.import('$:/core/dependency-consumer.js')
   assert.equal(dependency.default, 4)
-
-  const runtimeLoaderConsumer = await loader.import('$:/core/runtime-loader-consumer.js')
-  assert.equal(runtimeLoaderConsumer.default, 1)
 
   const cycleA = await loader.import('$:/core/cycle-a.js')
   const cycleB = await loader.import('$:/core/cycle-b.js')
@@ -172,7 +169,7 @@ function createModuleRecord(
   id: string,
   text: string,
   origin: RuntimeResourceRecord['origin'],
-  persistence: RuntimeResourceRecord['persistence'] = 'seed',
+  layer: RuntimeResourceRecord['layer'] = 'bundled',
   fields: RuntimeResourceRecord['fields'] = {},
 ): RuntimeResourceRecord {
   return {
@@ -180,7 +177,7 @@ function createModuleRecord(
     content: { kind: 'text', mimeType: 'application/javascript', text },
     fields,
     origin,
-    persistence,
+    layer,
   }
 }
 

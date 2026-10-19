@@ -15,7 +15,7 @@ export type {
   LiteWikiUserStyleEntity,
 } from '@lite-wiki/wiki-domain/types.ts'
 
-type LiteWikiBaseSeed = {
+type LiteWikiBaseResourceData = {
   createdAt: string
   source: string
   system?: boolean
@@ -23,7 +23,7 @@ type LiteWikiBaseSeed = {
   updatedAt: string
 }
 
-export type OrganizedDocumentSeed = LiteWikiBaseSeed & {
+export type OrganizedDocumentResourceData = LiteWikiBaseResourceData & {
   contentType?: string
   id: string
   parentId: string | null

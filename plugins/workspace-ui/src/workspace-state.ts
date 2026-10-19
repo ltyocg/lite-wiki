@@ -8,8 +8,8 @@ import type {
 export type WorkspaceSidebarMode = 'documents' | 'components'
 
 export type WorkspaceDomainState = {
+  /** 当前持久化实体集合；实体自身的 updatedAt 表示最后一次实体变更。 */
   documents: LiteWikiDocument[]
-  revision: number
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
 }
@@ -31,7 +31,6 @@ export type WorkspacePreviewState = {
 }
 
 export type WorkspacePersistenceState = {
-  lastSavedRevision: number
   savedPageSignature: string
   varFilesVersion: number
 }
@@ -57,12 +56,10 @@ export function createWorkspaceState(options: {
   return {
     domain: {
       documents: options.documents,
-      revision: 0,
       userComponents: options.userComponents,
       userStyles: options.userStyles,
     },
     persistence: {
-      lastSavedRevision: 0,
       savedPageSignature: options.savedPageSignature,
       varFilesVersion: 0,
     },

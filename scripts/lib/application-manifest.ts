@@ -74,6 +74,7 @@ function createPluginManifest(plugin: ApplicationPluginDefinition) {
     deactivate: _deactivate,
     register: _register,
     shell: _shell,
+    workers: _workers,
     ...manifest
   } = plugin as ApplicationPluginDefinition & Pick<Partial<LiteWikiPlugin>, 'activate' | 'deactivate' | 'register'>
   return {

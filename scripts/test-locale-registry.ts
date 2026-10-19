@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { LocaleRegistry, normalizeLocale } from '../packages/core/src/platform/localization/locale-registry.ts'
+import { LocaleRegistry } from '../packages/core/src/platform/localization/locale-registry.ts'
 import {
   detectInitialLanguage,
   resolveSupportedLanguage,
@@ -11,16 +11,9 @@ registry.register({
   messages: { hello: '你好' },
   namespace: 'test',
 })
-registry.register({
-  locale: 'en-us',
-  messages: { hello: 'Hello' },
-  namespace: 'test',
-})
 assert.equal(registry.getBundle('zh-CN', 'test')?.messages.hello, '你好')
-assert.equal(registry.getBundle('en-us', 'test')?.messages.hello, 'Hello')
 assert.throws(() => registry.getBundle('zh_CN', 'test'), RangeError)
-assert.deepEqual(registry.listLocales(), ['en-US', 'zh-CN'])
-assert.equal(normalizeLocale('en-us'), 'en-US')
+assert.deepEqual(registry.listLocales(), ['zh-CN'])
 assert.equal(resolveSupportedLanguage('fr-FR', ['en-US', 'zh-CN']), null)
 assert.equal(detectInitialLanguage(['fr-FR', 'en-US'], ['en-US', 'zh-CN'], 'zh-CN'), 'en-US')
 assert.equal(detectInitialLanguage(['fr-FR'], ['en-US', 'zh-CN'], 'zh-CN'), 'zh-CN')
@@ -28,7 +21,7 @@ assert.equal(detectInitialLanguage(['fr-FR'], ['en-US', 'zh-CN'], 'zh-CN'), 'zh-
 assert.throws(
   () =>
     registry.register({
-      locale: 'en-US',
+      locale: 'zh-CN',
       messages: {},
       namespace: 'test',
     }),

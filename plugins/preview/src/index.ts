@@ -1,5 +1,5 @@
 import { type ApplicationPluginModule, resourceStoreCapability } from '@lite-wiki/core'
-import { type CssModuleServices, cssModuleServicesContributionKey } from '@lite-wiki/css-modules'
+import { cssModuleServices } from '@lite-wiki/css-modules/api'
 
 const previewPluginId = '@lite-wiki/preview'
 
@@ -8,15 +8,23 @@ const previewPlugin = {
   requires: ['@lite-wiki/css-modules', '@lite-wiki/document-organization'],
   shell: false,
   version: '1.0.0',
+  workers: [
+    {
+      bootstrap: ['preview-worker-dom-shim.ts', 'preview-compiler-vendor.ts'],
+      entry: 'preview-worker.ts',
+      name: 'lite-wiki-preview',
+    },
+  ],
   async register(context) {
     const resourceStore = context.capabilities.get(resourceStoreCapability)
-    const cssModules = context.contributions.get<CssModuleServices>(cssModuleServicesContributionKey)
-    if (!cssModules) throw new Error('未找到 CSS Module 插件服务。')
     const { createPreviewProvider } = await import('./preview-provider.ts')
     context.registerContribution('preview.runtime', {
       compilerVersion: 'preview-compiler-v1',
     })
-    context.registerContribution(previewProviderContributionKey, createPreviewProvider(resourceStore, cssModules))
+    context.registerContribution(
+      previewProviderContributionKey,
+      createPreviewProvider(resourceStore, cssModuleServices),
+    )
   },
 } satisfies ApplicationPluginModule
 

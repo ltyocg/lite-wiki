@@ -6,6 +6,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lite-wiki/runtime-bridge": "workspace:*"
+    "@lite-wiki/runtime": "workspace:*"
   }
 }

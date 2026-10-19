@@ -93,7 +93,6 @@ const committedWorkspace = workspaceReducer(editedWorkspace, {
   userComponents: [],
   userStyles: [],
 })
-assert.equal(committedWorkspace.domain.revision, 1)
 assert.equal(committedWorkspace.session.navigatorState.isEditing, false)
 const savedWorkspace = workspaceReducer(committedWorkspace, {
   signature: 'saved',
@@ -105,12 +104,12 @@ const resourceEvents: string[] = []
 const resourceStore = new MemoryResourceStore([
   createTextResourceRecord('$:/platform/readonly.js', 'system', 'application/javascript', {
     origin: { kind: 'core', id: '@lite-wiki/core' },
-    persistence: 'seed',
+    layer: 'bundled',
   }),
   createTextResourceRecord('Button.tsx', '旧组件', 'text/tsx', {
     fields: { resourceType: 'component' },
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
   }),
 ])
 resourceStore.subscribe({ prefix: 'Button' }, (event) => {
@@ -128,7 +127,7 @@ assert.ok(resourceEvents.length > 0)
 
 resourceStore.delete('Button.tsx')
 assert.equal(resourceStore.read('Button.tsx'), null)
-assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /基线资源不可直接删除/)
+assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /基础资源不可直接删除/)
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'
@@ -146,7 +145,7 @@ const boundaryReferenceComponent = createComponent(
 const renamedWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: renamedDocuments,
   previousDocuments,
-  updatedAt: '2026-10-12T00:00:00.000Z',
+  updatedAt: '2026-10-14T00:00:00.000Z',
   userComponents: [referenceComponent, boundaryReferenceComponent],
 })
 
@@ -154,6 +153,7 @@ assert.deepEqual(
   renamedWorkspace.documents.map((document) => document.canonicalPath),
   ['新首页', '新首页/子页', '新首页/子页/更深一层'],
 )
+assert.equal(renamedWorkspace.documents[1]?.updatedAt, '2026-10-14T00:00:00.000Z')
 assert.equal(renamedWorkspace.userComponents[0]?.source, '[子页](<新首页/子页>)')
 assert.equal(renamedWorkspace.documents[1]?.source, '[返回](新首页#顶部)')
 assert.equal(

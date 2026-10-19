@@ -9,16 +9,16 @@ const store = new MemoryResourceStore([
   createTextResourceRecord('react', 'dependency', 'application/javascript', {
     fields: { resourceType: 'module', moduleAlias: 'react' },
     origin: { kind: 'dependency', specifier: 'react', version: '19.3.0' },
-    persistence: 'seed',
+    layer: 'bundled',
   }),
   createTextResourceRecord('react', 'user override', 'text/tsx', {
     fields: { resourceType: 'component' },
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
   }),
   createTextResourceRecord('$:/core/main.js', 'boot entry', 'application/javascript', {
     origin: { kind: 'core', id: '@lite-wiki/core' },
-    persistence: 'seed',
+    layer: 'bundled',
   }),
 ])
 const contract = acceptResourceStore(store)
@@ -27,10 +27,10 @@ assert.equal(contract.read('react')?.content.kind, 'text')
 assert.equal(readText(contract, 'react'), 'user override')
 assert.equal(contract.stat('react')?.overridden, true)
 assert.deepEqual(
-  contract.readSources('react').map(({ record, effective }) => ({ effective, persistence: record.persistence })),
+  contract.readSources('react').map(({ record, effective }) => ({ effective, layer: record.layer })),
   [
-    { effective: true, persistence: 'document' },
-    { effective: false, persistence: 'seed' },
+    { effective: true, layer: 'document' },
+    { effective: false, layer: 'bundled' },
   ],
 )
 
@@ -48,16 +48,16 @@ assert.equal(readText(contract, '$:/core/main.js'), 'overridden entry')
 const overrideDeletion = contract.delete('$:/core/main.js')
 assert.equal(overrideDeletion[0]?.type, 'reveal')
 assert.equal(readText(contract, '$:/core/main.js'), 'boot entry')
-assert.throws(() => contract.delete('$:/core/main.js'), /基线资源不可直接删除/)
+assert.throws(() => contract.delete('$:/core/main.js'), /基础资源不可直接删除/)
 
 const documentSubscriptionEvents: ResourceEvent[] = []
 const documentSubscriptionController = new AbortController()
-contract.subscribe({ persistence: 'document' }, (event) => documentSubscriptionEvents.push(event), {
+contract.subscribe({ layer: 'document' }, (event) => documentSubscriptionEvents.push(event), {
   signal: documentSubscriptionController.signal,
 })
 const dependencyOverrideDeletion = contract.delete('react')
 assert.equal(dependencyOverrideDeletion[0]?.type, 'reveal')
-assert.equal(dependencyOverrideDeletion[0]?.next?.persistence, 'seed')
+assert.equal(dependencyOverrideDeletion[0]?.next?.layer, 'bundled')
 assert.equal(documentSubscriptionEvents.length, 1)
 assert.equal(documentSubscriptionEvents[0]?.changes[0]?.type, 'reveal')
 documentSubscriptionController.abort()
@@ -65,11 +65,11 @@ documentSubscriptionController.abort()
 const reorderedFrameworkRecords = new MemoryResourceStore([
   createTextResourceRecord('$:/core/reordered.js', 'override', 'application/javascript', {
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
   }),
-  createTextResourceRecord('$:/core/reordered.js', 'seed', 'application/javascript', {
+  createTextResourceRecord('$:/core/reordered.js', 'bundled', 'application/javascript', {
     origin: { kind: 'core', id: '@lite-wiki/core' },
-    persistence: 'seed',
+    layer: 'bundled',
   }),
 ])
 assert.equal(readText(reorderedFrameworkRecords, '$:/core/reordered.js'), 'override')
@@ -131,7 +131,7 @@ assert.equal(contract.read('transaction/rollback'), null)
 
 contract.write('binary', {
   content: { kind: 'binary', mimeType: 'application/octet-stream', bytes: new Uint8Array([1, 2, 3]) },
-  persistence: 'ephemeral',
+  layer: 'ephemeral',
 })
 const binaryRecord = contract.read('binary')
 if (!binaryRecord || binaryRecord.content.kind !== 'binary') throw new Error('未读取到二进制资源。')
@@ -153,7 +153,7 @@ contract.write('subscription/after-abort', {
 })
 assert.equal(transactionEvents.length, transactionEventsBeforeAbort)
 
-console.log('Resource Store 新契约、seed/user override、事务和资源身份测试通过。')
+console.log('Resource Store 新契约、bundled/document override、事务和资源身份测试通过。')
 
 function acceptResourceStore(resourceStore: ResourceStore): ResourceStore {
   return resourceStore

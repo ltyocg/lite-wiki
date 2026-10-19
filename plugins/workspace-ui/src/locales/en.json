@@ -40,7 +40,7 @@
     "entityKindDocument": "Document",
     "entityKindComponent": "Component",
     "entityKindStyle": "Style",
-    "seedEntity": "Seed Entity",
+    "systemEntity": "System Entity",
     "localEntity": "Memory Draft",
     "newComponent": "New Component",
     "documentCount_one": "{{count}} document",

@@ -26,12 +26,12 @@ export type ResourceOrigin =
   | { kind: 'core'; id: string }
   | { kind: 'plugin'; id: string; version: string }
   | { kind: 'dependency'; specifier: string; version?: string }
-  | { kind: 'seed'; id: string }
+  | { kind: 'bundled'; id: string }
   | { kind: 'user' }
   | { kind: 'runtime'; id: string }
 
-/** 资源的持久化策略，同时用于 seed/user effective view 的优先级。 */
-export type ResourcePersistence = 'seed' | 'document' | 'ephemeral'
+/** 资源所在的覆盖层，同时决定 bundled/document/ephemeral effective view 的优先级。 */
+export type ResourceLayer = 'bundled' | 'document' | 'ephemeral'
 
 /** Resource Store 中保存的完整资源记录。 */
 export interface ResourceRecord {
@@ -43,8 +43,8 @@ export interface ResourceRecord {
   fields: ResourceFields
   /** 资源的来源。 */
   origin: ResourceOrigin
-  /** 资源的保存策略。 */
-  persistence: ResourcePersistence
+  /** 资源所在的覆盖层。 */
+  layer: ResourceLayer
   /** 资源首次创建时间。 */
   createdAt?: string
   /** 资源最近一次更新的时间。 */
@@ -55,7 +55,7 @@ export interface ResourceRecord {
 export interface ResourceWrite {
   content: ResourceContent
   fields?: ResourceFields
-  persistence?: Exclude<ResourcePersistence, 'seed'>
+  layer?: Exclude<ResourceLayer, 'bundled'>
   createdAt?: string
   updatedAt?: string
 }
@@ -74,12 +74,12 @@ export interface ResourceMetadata {
   contentKind: ResourceContent['kind']
   /** 内容的 MIME 类型。 */
   mimeType: string
-  /** 当前有效记录是否覆盖了 seed 记录。 */
+  /** 当前有效记录是否覆盖了 bundled 记录。 */
   overridden: boolean
   /** 当前有效记录的来源。 */
   origin: ResourceOrigin
-  /** 当前有效记录的持久化策略。 */
-  persistence: ResourcePersistence
+  /** 当前有效记录所在的覆盖层。 */
+  layer: ResourceLayer
   /** 资源更新时间。 */
   updatedAt?: string
 }
@@ -96,8 +96,8 @@ export interface ResourceQuery {
   resourceType?: string
   /** 按来源类型过滤。 */
   originKind?: ResourceOrigin['kind']
-  /** 按持久化策略过滤。 */
-  persistence?: ResourcePersistence
+  /** 按资源覆盖层过滤。 */
+  layer?: ResourceLayer
 }
 
 /** 一项资源变化；变化只描述 effective view。 */
@@ -108,7 +108,7 @@ export interface ResourceChange {
   next?: ResourceMetadata
   /** 更新或删除前的有效元数据。 */
   previous?: ResourceMetadata
-  /** 删除 override 后重新露出 seed 时使用 reveal。 */
+  /** 删除 override 后重新露出 bundled 记录时使用 reveal。 */
   type: 'create' | 'delete' | 'update' | 'reveal'
 }
 
@@ -121,7 +121,7 @@ export interface ResourceEvent {
 /** Resource Store 变化订阅者。 */
 export type ResourceListener = (event: ResourceEvent) => void
 
-/** 某个资源身份下的 seed、user 和 ephemeral 来源记录。 */
+/** 某个资源身份下的 bundled、document 和 ephemeral 来源记录。 */
 export interface ResourceSource {
   record: ResourceRecord
   effective: boolean
@@ -135,7 +135,7 @@ export interface TransactionResult<T> {
 
 /** Resource Store 的查询、写入、事务和订阅契约。 */
 export interface ResourceStore {
-  /** 删除 user/document 或 ephemeral 记录；seed 记录不能被普通删除。 */
+  /** 删除 document 或 ephemeral 记录；bundled 记录不能被普通删除。 */
   delete(id: ResourceId): ResourceChange[]
   /** 列出满足查询条件的 effective 资源元数据。 */
   list(query?: ResourceQuery): ResourceMetadata[]
@@ -153,7 +153,7 @@ export interface ResourceStore {
   readSources(id: ResourceId): ResourceSource[]
   /** 判断当前有效记录是否来自 user/document override。 */
   hasOverride(id: ResourceId): boolean
-  /** 导出 seed 和 document 记录；ephemeral 记录不会进入持久化快照。 */
+  /** 导出 bundled 和 document 记录；ephemeral 记录不会进入持久化快照。 */
   exportRecords(): ResourceRecord[]
   /** 将多次写入合并为一次 effective change 事件。 */
   transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T>

@@ -10,7 +10,6 @@ export type {
   PluginDependencyList,
   PluginHostAccess,
 } from './plugin-types.ts'
-export { defineCapability } from './plugin-types.ts'
 
 // ResourceId、Resource Store 和资源引用解析契约。
 export * from './resources/index.ts'
@@ -22,7 +21,7 @@ export type {
   ApplicationShellContribution,
 } from './application-types.ts'
 
-// 插件运行时使用的类型化 capability token。
+// 宿主注入到插件运行时服务的类型化 capability token；插件之间的稳定 API 使用直接 import。
 export { localizationCapability, resourceStoreCapability, systemMainPath } from './application.ts'
 
 // 跨动态模块和插件共享对象的类型化 registry；动态 wrapper 只依赖其稳定桥接协议。

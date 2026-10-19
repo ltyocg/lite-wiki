@@ -1,8 +1,6 @@
 import { type ApplicationPluginModule, createPluginResourcePath } from '@lite-wiki/core'
-import { documentOrganizationServicesContributionKey } from '@lite-wiki/document-organization'
-import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
-import { wikiDomainServicesContributionKey } from '@lite-wiki/wiki-domain'
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
+import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
+import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import { createWorkspaceUiActions } from './workspace-commands.ts'
 
 const workspaceUiPlugin = {
@@ -17,16 +15,9 @@ const workspaceUiPlugin = {
   shell: true,
   version: '1.0.0',
   register(context) {
-    const wikiDomain = context.contributions.get<WikiDomainServices>(wikiDomainServicesContributionKey)
-    if (!wikiDomain) throw new Error('未找到 Wiki Domain 插件服务。')
-    const documentOrganization = context.contributions.get<DocumentOrganizationServices>(
-      documentOrganizationServicesContributionKey,
-    )
-    if (!documentOrganization) throw new Error('未找到 Document Organization 插件服务。')
-
     context.registerContribution(
       workspaceUiActionsContributionKey,
-      createWorkspaceUiActions({ documentOrganization, wikiDomain }),
+      createWorkspaceUiActions({ documentOrganization: documentOrganizationServices, wikiDomain: wikiDomainServices }),
     )
   },
 } satisfies ApplicationPluginModule

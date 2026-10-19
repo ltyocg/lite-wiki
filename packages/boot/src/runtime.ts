@@ -1,85 +1,40 @@
-import { publishRuntimeBridge, type RuntimeResourceRecord, selectEffectiveRecords } from '@lite-wiki/runtime-bridge'
+import {
+  createRecordCatalog,
+  createRuntimeModuleLoader,
+  publishRuntimeBridge,
+  publishRuntimeEnvironment,
+  type RuntimeResourceRecord,
+} from '@lite-wiki/runtime'
 
-const resourceSeedStoreName = 'resource-seed'
-const resourceSeedSchemaVersion = 1
+const resourceBundleStoreName = 'resource-bundle'
+const resourceBundleSchemaVersion = 2
 const systemMainPath = '$:/core/main.js'
 
-export function startHtmlRuntime(): string {
-  const resourceRecords = readResourceSeedRecords()
-  const effectiveRecords = selectEffectiveRecords(resourceRecords)
-  const entryRecord = effectiveRecords.find((record) => record.id === systemMainPath)
-  if (!entryRecord) throw new Error(`未找到入口模块 ${systemMainPath}`)
-
-  const dependencyRecords = effectiveRecords.filter((record) => record.origin.kind === 'dependency')
-  const moduleUrls = createModuleUrls(dependencyRecords)
+export async function startHtmlRuntime(): Promise<void> {
+  const resourceRecords = readResourceBundleRecords()
+  const catalog = createRecordCatalog(resourceRecords)
+  if (!catalog.read(systemMainPath)) throw new Error(`未找到入口模块 ${systemMainPath}`)
 
   publishRuntimeBridge({
     records: resourceRecords,
-    schemaVersion: resourceSeedSchemaVersion,
+    schemaVersion: resourceBundleSchemaVersion,
   })
 
-  installImportMap(createRuntimeImportMap(dependencyRecords, moduleUrls))
-
-  return createModuleUrl(entryRecord)
+  const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
+  publishRuntimeEnvironment({ loader: runtimeModuleLoader })
+  const entryModule = await runtimeModuleLoader.import(systemMainPath)
+  if (isPromiseLike(entryModule.default)) await entryModule.default
 }
 
-export function createRuntimeImportMap(
-  dependencyRecords: readonly RuntimeResourceRecord[],
-  moduleUrls: Readonly<Record<string, string>>,
-): Record<string, string> {
-  const imports = new Map<string, { id: string; url: string }>()
-  for (const record of dependencyRecords) {
-    const url = moduleUrls[record.id]
-    if (!url) continue
-    setImport(imports, record.id, url, record.id)
-    const moduleAlias = typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : null
-    if (moduleAlias) setImport(imports, moduleAlias, url, record.id)
-  }
-  return Object.fromEntries([...imports].map(([specifier, entry]) => [specifier, entry.url]))
-}
-
-function readResourceSeedRecords(): RuntimeResourceRecord[] {
+function readResourceBundleRecords(): RuntimeResourceRecord[] {
   const candidate = readHtmlJsonStore<{ records?: unknown; schemaVersion?: unknown }>(
-    resourceSeedStoreName,
-    'LiteWiki Resource Seed',
+    resourceBundleStoreName,
+    'LiteWiki Resource Bundle',
   )
-  if (candidate.schemaVersion !== resourceSeedSchemaVersion || !Array.isArray(candidate.records)) {
-    throw new Error('LiteWiki Resource Seed 内容无效。')
+  if (candidate.schemaVersion !== resourceBundleSchemaVersion || !Array.isArray(candidate.records)) {
+    throw new Error('LiteWiki Resource Bundle 内容无效。')
   }
   return candidate.records.map((record, index) => assertRuntimeResourceRecord(record, index))
-}
-
-function installImportMap(imports: Readonly<Record<string, string>>): void {
-  const importMapElement = document.createElement('script')
-  importMapElement.type = 'importmap'
-  importMapElement.textContent = JSON.stringify({ imports })
-  document.head.appendChild(importMapElement)
-  document.head.removeChild(importMapElement)
-}
-
-function createModuleUrl(record: RuntimeResourceRecord): string {
-  return URL.createObjectURL(new Blob([record.content.text], { type: record.content.mimeType }))
-}
-
-function createModuleUrls(records: readonly RuntimeResourceRecord[]): Record<string, string> {
-  const moduleUrls: Record<string, string> = {}
-  for (const record of records) {
-    moduleUrls[record.id] = createModuleUrl(record)
-  }
-  return moduleUrls
-}
-
-function setImport(
-  imports: Map<string, { id: string; url: string }>,
-  specifier: string,
-  url: string,
-  id: string,
-): void {
-  const existing = imports.get(specifier)
-  if (existing && existing.url !== url) {
-    throw new Error(`模块导入别名冲突：${specifier} 同时指向 ${existing.id} 和 ${id}`)
-  }
-  imports.set(specifier, { id, url })
 }
 
 function readHtmlJsonStore<T>(storeName: string, label: string): T {
@@ -96,7 +51,7 @@ function readHtmlJsonStore<T>(storeName: string, label: string): T {
 }
 
 function assertRuntimeResourceRecord(value: unknown, index: number): RuntimeResourceRecord {
-  if (!value || typeof value !== 'object') throw new Error(`Resource Seed 第 ${index + 1} 条记录无效。`)
+  if (!value || typeof value !== 'object') throw new Error(`Resource Bundle 第 ${index + 1} 条记录无效。`)
   const record = value as Partial<RuntimeResourceRecord>
   if (
     typeof record.id !== 'string' ||
@@ -111,9 +66,18 @@ function assertRuntimeResourceRecord(value: unknown, index: number): RuntimeReso
     !record.origin ||
     typeof record.origin !== 'object' ||
     typeof (record.origin as { kind?: unknown }).kind !== 'string' ||
-    !['seed', 'document', 'ephemeral'].includes(record.persistence ?? '')
+    !['bundled', 'document', 'ephemeral'].includes(record.layer ?? '')
   ) {
-    throw new Error(`Resource Seed 第 ${index + 1} 条记录无效：${String(record.id ?? '')}`)
+    throw new Error(`Resource Bundle 第 ${index + 1} 条记录无效：${String(record.id ?? '')}`)
   }
   return record as RuntimeResourceRecord
+}
+
+function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    value !== undefined &&
+    (typeof value === 'object' || typeof value === 'function') &&
+    typeof (value as { then?: unknown }).then === 'function'
+  )
 }

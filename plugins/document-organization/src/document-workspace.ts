@@ -16,10 +16,25 @@ export function commitDocumentWorkspaceMutation(options: {
   userComponents: LiteWikiUserComponentEntity[]
 }): DocumentWorkspaceMutationResult {
   const canonicalPathById = buildDocumentCanonicalPathMap(options.nextDocuments)
-  const documents = options.nextDocuments.map((document) => ({
-    ...document,
-    canonicalPath: canonicalPathById.get(document.id) as string,
-  }))
+  const documents = options.nextDocuments.map((document) => {
+    const canonicalPath = canonicalPathById.get(document.id) as string
+    const previousDocument = options.previousDocuments.find((candidate) => candidate.id === document.id)
+    const entityChanged =
+      !previousDocument ||
+      previousDocument.canonicalPath !== canonicalPath ||
+      previousDocument.contentType !== document.contentType ||
+      previousDocument.parentId !== document.parentId ||
+      previousDocument.slug !== document.slug ||
+      previousDocument.source !== document.source ||
+      previousDocument.system !== document.system ||
+      previousDocument.title !== document.title
+
+    return {
+      ...document,
+      canonicalPath,
+      ...(entityChanged ? { updatedAt: options.updatedAt } : {}),
+    }
+  })
   const pathChanges = new Map<string, string>()
 
   for (const previousDocument of options.previousDocuments) {

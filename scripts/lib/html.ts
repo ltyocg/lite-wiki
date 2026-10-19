@@ -1,8 +1,8 @@
-import type { ResourceSeedPackage } from '@lite-wiki/core/build'
-import { resourceSeedStoreName } from '@lite-wiki/core/build'
+import type { ResourceBundle } from '@lite-wiki/core/build'
+import { resourceBundleStoreName } from '@lite-wiki/core/build'
 
-export function buildHtml(resourceSeed: ResourceSeedPackage, bootScript: string, title = 'LiteWiki MVP'): string {
-  const serializedResourceSeed = JSON.stringify(resourceSeed).replace(/</g, '\\u003C')
+export function buildHtml(resourceBundle: ResourceBundle, bootScript: string, title = 'LiteWiki MVP'): string {
+  const serializedResourceBundle = JSON.stringify(resourceBundle).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
@@ -13,7 +13,7 @@ export function buildHtml(resourceSeed: ResourceSeedPackage, bootScript: string,
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <script data-lite-wiki-store="${resourceSeedStoreName}" type="application/json">${serializedResourceSeed}</script>
+  <script data-lite-wiki-store="${resourceBundleStoreName}" type="application/json">${serializedResourceBundle}</script>
   <script data-lite-wiki-bootstrap type="module">${inlinedBootScript}</script>
 </body>
 </html>

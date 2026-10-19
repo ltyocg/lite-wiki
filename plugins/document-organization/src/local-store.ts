@@ -49,7 +49,7 @@ export function syncWorkspaceResources(
       store.write(record.id, {
         content: record.content,
         fields: record.fields,
-        persistence: 'document',
+        layer: 'document',
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
       })
@@ -71,7 +71,7 @@ function createDocumentResourceRecord(document: OrganizedDocument): ResourceReco
       title: document.title,
     },
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   }
@@ -88,7 +88,7 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
       title: component.title,
     },
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
     createdAt: component.createdAt,
     updatedAt: component.updatedAt,
   }
@@ -104,7 +104,7 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceReco
       title: style.title,
     },
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
     createdAt: style.createdAt,
     updatedAt: style.updatedAt,
   }
@@ -116,7 +116,7 @@ function createVariableResourceRecord(record: ResourceRecord): ResourceRecord {
     ...structuredClone(record),
     fields: { ...record.fields, resourceType: 'variable' },
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
   }
 }
 

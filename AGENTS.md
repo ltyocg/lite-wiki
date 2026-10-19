@@ -12,8 +12,8 @@
 ## 目录职责
 
 - `packages/core/`：Kernel 契约、Platform 实现和应用入口。`src/kernel/` 不得依赖 Platform、React 或 Node；`src/platform/` 放浏览器启动、Runtime、Persistence、Resource Store 和 i18n。
-- `packages/boot/`：Core 加载前执行的 HTML 启动入口，只通过 `@lite-wiki/runtime-bridge` 与 Core 通信。
-- `packages/runtime-bridge/`：Boot、Core 和运行时之间的最小共享协议。
+- `packages/boot/`：Core 加载前执行的 HTML 启动入口，读取 Resource Bundle 并启动共享 Runtime。
+- `packages/runtime/`：Boot、Core 和 Preview 共用的模块运行时、Resource Layer 解析和启动桥接协议。
 - `packages/plugin-cli/`：插件检查、脚手架和独立构建工具，只运行在 Build Host，不进入浏览器运行时。
 - `scripts/`：应用构建、Manifest、内容收集和测试脚本。
 - `plugins/wiki-domain/`：文档、组件、样式等内容领域模型和工具。
@@ -22,7 +22,7 @@
 - `plugins/workspace-ui/`：React Shell、Workspace 状态和编辑交互，通过 capability 使用宿主服务。
 - `plugins/css-modules/`：CSS Module 服务。
 - `plugins/minimal-shell/`、`plugins/tiddlywiki-shell/`：独立 Application Shell 插件。
-- `content/`：随应用发布的内容种子，由构建脚本转换为 Resource Seed；不是运行时权威数据。
+- `content/`：随应用发布的内容，由构建脚本转换为 Resource Bundle；不是运行时权威数据。
 
 ## 依赖边界
 
@@ -41,7 +41,7 @@
 - 插件 ID 使用 npm 包名格式：`name` 或 `@scope/name`，只能包含小写 ASCII 字母、数字、点号、下划线和连字符，最长 214 个字符；构建期和运行时都必须拒绝非法或重复 ID。
 - `@lite-wiki/core` 是唯一 Core 包，不能根据 npm scope 判断插件身份。
 - `$:/` 是 Core、插件和运行时资源的保留 ResourceId 前缀。ResourceId 是不透明字符串，`/` 不表示目录，也不会自动创建父资源。
-- 资源覆盖优先级为 `ephemeral > document > seed`；来源、覆盖关系和持久化策略由 `ResourceRecord` 字段表达。
+- 资源覆盖优先级为 `ephemeral > document > bundled`；来源、覆盖关系和资源层级由 `ResourceRecord` 字段表达。
 
 ## 开发与验证
 

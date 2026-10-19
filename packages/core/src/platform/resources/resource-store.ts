@@ -3,9 +3,9 @@ import type {
   ResourceContent,
   ResourceEvent,
   ResourceId,
+  ResourceLayer,
   ResourceListener,
   ResourceMetadata,
-  ResourcePersistence,
   ResourceQuery,
   ResourceRecord,
   ResourceSource,
@@ -23,7 +23,7 @@ export type {
   ResourceListener,
   ResourceMetadata,
   ResourceOrigin,
-  ResourcePersistence,
+  ResourceLayer,
   ResourceQuery,
   ResourceRecord,
   ResourceSource,
@@ -33,9 +33,9 @@ export type {
 } from '../../kernel/resources/index.ts'
 
 const resourceChangeEventType = 'resource-change'
-const persistencePriority: ResourcePersistence[] = ['ephemeral', 'document', 'seed']
+const layerPriority: ResourceLayer[] = ['ephemeral', 'document', 'bundled']
 
-type StoredRecordMap = Map<ResourcePersistence, ResourceRecord>
+type StoredRecordMap = Map<ResourceLayer, ResourceRecord>
 
 type PendingChange = {
   id: ResourceId
@@ -53,8 +53,8 @@ export class MemoryResourceStore implements ResourceStore {
   constructor(records: readonly ResourceRecord[] = []) {
     for (const record of records) this.#storeInitialRecord(record)
     for (const [id, variants] of this.#records) {
-      if (id.startsWith('$:/') && variants.has('document') && !variants.has('seed')) {
-        throw new Error(`框架保留资源的用户记录缺少可覆盖的 seed：${id}`)
+      if (id.startsWith('$:/') && variants.has('document') && !variants.has('bundled')) {
+        throw new Error(`框架保留资源的用户记录缺少可覆盖的 bundled 记录：${id}`)
       }
     }
   }
@@ -64,14 +64,14 @@ export class MemoryResourceStore implements ResourceStore {
     const variants = this.#records.get(id)
     if (!variants) return []
 
-    const persistence = variants.has('ephemeral') ? 'ephemeral' : 'document'
-    if (!variants.has(persistence)) {
-      if (variants.has('seed')) throw new Error(`基线资源不可直接删除：${id}`)
+    const layer = variants.has('ephemeral') ? 'ephemeral' : 'document'
+    if (!variants.has(layer)) {
+      if (variants.has('bundled')) throw new Error(`基础资源不可直接删除：${id}`)
       return []
     }
 
     const previous = this.#readMetadata(id)
-    variants.delete(persistence)
+    variants.delete(layer)
     if (variants.size === 0) this.#records.delete(id)
     this.#refreshMetadata(id)
     const next = this.#readMetadata(id)
@@ -109,9 +109,9 @@ export class MemoryResourceStore implements ResourceStore {
 
   write(id: ResourceId, write: ResourceWrite): ResourceChange[] {
     assertResourceId(id)
-    const persistence = write.persistence ?? 'document'
+    const layer = write.layer ?? 'document'
     const variants = this.#records.get(id)
-    if (id.startsWith('$:/') && persistence === 'document' && !variants?.has('seed')) {
+    if (id.startsWith('$:/') && layer === 'document' && !variants?.has('bundled')) {
       throw new Error(`普通用户不能新建框架保留资源：${id}`)
     }
 
@@ -120,8 +120,8 @@ export class MemoryResourceStore implements ResourceStore {
       id,
       content: structuredClone(write.content),
       fields: structuredClone(write.fields ?? {}),
-      origin: persistence === 'ephemeral' ? { kind: 'runtime', id: 'resource-store' } : { kind: 'user' },
-      persistence,
+      origin: layer === 'ephemeral' ? { kind: 'runtime', id: 'resource-store' } : { kind: 'user' },
+      layer,
       createdAt: write.createdAt ?? this.#readEffectiveRecord(id)?.createdAt,
       updatedAt: write.updatedAt,
     }
@@ -152,11 +152,11 @@ export class MemoryResourceStore implements ResourceStore {
     assertResourceId(id)
     const variants = this.#records.get(id)
     if (!variants) return []
-    const effectivePersistence = this.#readEffectiveRecord(id)?.persistence
+    const effectiveLayer = this.#readEffectiveRecord(id)?.layer
     return [...variants.entries()]
-      .sort(([left], [right]) => persistencePriority.indexOf(left) - persistencePriority.indexOf(right))
-      .map(([persistence, record]) => ({
-        effective: persistence === effectivePersistence,
+      .sort(([left], [right]) => layerPriority.indexOf(left) - layerPriority.indexOf(right))
+      .map(([layer, record]) => ({
+        effective: layer === effectiveLayer,
         record: cloneResourceRecord(record),
       }))
   }
@@ -164,14 +164,14 @@ export class MemoryResourceStore implements ResourceStore {
   hasOverride(id: ResourceId): boolean {
     assertResourceId(id)
     const variants = this.#records.get(id)
-    return Boolean(variants?.has('document') && variants.has('seed'))
+    return Boolean(variants?.has('document') && variants.has('bundled'))
   }
 
   exportRecords(): ResourceRecord[] {
     return [...this.#records.values()]
       .flatMap((variants) => [...variants.values()])
-      .filter((record) => record.persistence !== 'ephemeral')
-      .sort((left, right) => left.id.localeCompare(right.id) || left.persistence.localeCompare(right.persistence))
+      .filter((record) => record.layer !== 'ephemeral')
+      .sort((left, right) => left.id.localeCompare(right.id) || left.layer.localeCompare(right.layer))
       .map(cloneResourceRecord)
   }
 
@@ -199,18 +199,18 @@ export class MemoryResourceStore implements ResourceStore {
 
   #storeInitialRecord(record: ResourceRecord): void {
     assertResourceId(record.id)
-    const variants = this.#records.get(record.id) ?? new Map<ResourcePersistence, ResourceRecord>()
-    if (variants.has(record.persistence)) {
-      throw new Error(`资源记录重复：${record.id} (${record.persistence})`)
+    const variants = this.#records.get(record.id) ?? new Map<ResourceLayer, ResourceRecord>()
+    if (variants.has(record.layer)) {
+      throw new Error(`资源记录重复：${record.id} (${record.layer})`)
     }
-    variants.set(record.persistence, cloneResourceRecord(record))
+    variants.set(record.layer, cloneResourceRecord(record))
     this.#records.set(record.id, variants)
     this.#refreshMetadata(record.id)
   }
 
   #storeRecord(record: ResourceRecord): void {
-    const variants = this.#records.get(record.id) ?? new Map<ResourcePersistence, ResourceRecord>()
-    variants.set(record.persistence, cloneResourceRecord(record))
+    const variants = this.#records.get(record.id) ?? new Map<ResourceLayer, ResourceRecord>()
+    variants.set(record.layer, cloneResourceRecord(record))
     this.#records.set(record.id, variants)
     this.#refreshMetadata(record.id)
   }
@@ -218,8 +218,8 @@ export class MemoryResourceStore implements ResourceStore {
   #readEffectiveRecord(id: ResourceId): ResourceRecord | null {
     const variants = this.#records.get(id)
     if (!variants) return null
-    for (const persistence of persistencePriority) {
-      const record = variants.get(persistence)
+    for (const layer of layerPriority) {
+      const record = variants.get(layer)
       if (record) return record
     }
     return null
@@ -288,7 +288,7 @@ export function createTextResourceRecord(
     content: { kind: 'text', mimeType, text },
     fields: {},
     origin: { kind: 'user' },
-    persistence: 'document',
+    layer: 'document',
     ...options,
   }
 }
@@ -309,7 +309,7 @@ function createMetadata(record: ResourceRecord, overridden: boolean): ResourceMe
     mimeType: record.content.mimeType,
     overridden,
     origin: structuredClone(record.origin),
-    persistence: record.persistence,
+    layer: record.layer,
     updatedAt: record.updatedAt,
   }
 }
@@ -327,7 +327,7 @@ function createEffectiveChange(
       id,
       next,
       previous,
-      type: previous.persistence === 'document' && next.persistence === 'seed' ? 'reveal' : 'update',
+      type: previous.layer === 'document' && next.layer === 'bundled' ? 'reveal' : 'update',
     }
   }
   return null
@@ -344,10 +344,7 @@ function cloneResourceMetadata(metadata: ResourceMetadata): ResourceMetadata {
 function cloneRecordMap(source: Map<ResourceId, StoredRecordMap>): Map<ResourceId, StoredRecordMap> {
   const cloned = new Map<ResourceId, StoredRecordMap>()
   for (const [id, variants] of source) {
-    cloned.set(
-      id,
-      new Map([...variants.entries()].map(([persistence, record]) => [persistence, cloneResourceRecord(record)])),
-    )
+    cloned.set(id, new Map([...variants.entries()].map(([layer, record]) => [layer, cloneResourceRecord(record)])))
   }
   return cloned
 }
@@ -363,6 +360,6 @@ function matchesResourceQuery(metadata: ResourceMetadata, query?: ResourceQuery)
   if (query.prefix && !metadata.id.startsWith(query.prefix)) return false
   if (query.resourceType && metadata.fields.resourceType !== query.resourceType) return false
   if (query.originKind && metadata.origin.kind !== query.originKind) return false
-  if (query.persistence && metadata.persistence !== query.persistence) return false
+  if (query.layer && metadata.layer !== query.layer) return false
   return true
 }

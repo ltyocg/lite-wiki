@@ -13,7 +13,7 @@
     "@lite-wiki/core": "workspace:*",
     "babel-plugin-react-compiler": "^1.0.0",
     "lightningcss": "^1.33.0",
-    "rolldown": "^1.2.13",
+    "rolldown": "^1.2.14",
     "typescript": "^6.0.3"
   }
 }

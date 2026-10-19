@@ -7,7 +7,7 @@ export type LiteWikiEntityContentType =
   | LiteWikiDocumentContentType
   | LiteWikiUserComponentContentType
   | LiteWikiUserStyleContentType
-type LiteWikiBaseSeed = {
+type LiteWikiBaseResourceData = {
   createdAt: string
   source: string
   system?: boolean
@@ -15,14 +15,14 @@ type LiteWikiBaseSeed = {
   updatedAt: string
 }
 
-export type LiteWikiUserComponentSeed = LiteWikiBaseSeed & {
+export type LiteWikiUserComponentResourceData = LiteWikiBaseResourceData & {
   contentType?: string
   parent: ResourceId | null
   path: ResourceId
   previewSource?: string
 }
 
-export type LiteWikiUserStyleSeed = LiteWikiBaseSeed & {
+export type LiteWikiUserStyleResourceData = LiteWikiBaseResourceData & {
   contentType?: string
   parent: null
   path: ResourceId

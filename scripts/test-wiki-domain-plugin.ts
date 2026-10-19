@@ -1,8 +1,7 @@
-import documentOrganizationPlugin, {
-  type DocumentOrganizationServices,
-  documentOrganizationServicesContributionKey,
-} from '@lite-wiki/document-organization'
-import wikiDomainPlugin, { type WikiDomainServices, wikiDomainServicesContributionKey } from '@lite-wiki/wiki-domain'
+import documentOrganizationPlugin from '@lite-wiki/document-organization'
+import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
+import wikiDomainPlugin from '@lite-wiki/wiki-domain'
+import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import assert from 'node:assert/strict'
 import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
 
@@ -11,10 +10,8 @@ host.register(wikiDomainPlugin)
 host.register(documentOrganizationPlugin)
 await host.start()
 
-const services = host.contributions.get<WikiDomainServices>(wikiDomainServicesContributionKey)
-assert.ok(services)
-const organization = host.contributions.get<DocumentOrganizationServices>(documentOrganizationServicesContributionKey)
-assert.ok(organization)
+const services = wikiDomainServices
+const organization = documentOrganizationServices
 
 const documentId = services.createDocumentId()
 assert.match(documentId, /^doc_[A-Za-z0-9-]+$/)
@@ -65,7 +62,5 @@ const remainingDocuments = organization.deleteDocumentFromWorkspace(documents, '
 assert.equal(remainingDocuments.length, 1)
 
 await host.stop()
-assert.equal(host.contributions.get(wikiDomainServicesContributionKey), undefined)
-assert.equal(host.contributions.get(documentOrganizationServicesContributionKey), undefined)
 
-console.log('Wiki Domain 第一方插件和类型化服务贡献测试通过。')
+console.log('Wiki Domain 第一方插件、直接 API 和文档组织服务测试通过。')

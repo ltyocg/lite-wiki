@@ -3,7 +3,7 @@ import type { LiteWikiBuildReport } from './build-report.ts'
 export type LiteWikiPerformanceBudget = {
   applicationBytes: number
   builtInResourceBytes: number
-  contentSeedBytes: number
+  contentBundleBytes: number
   duplicateResourceCount: number
   htmlBytes: number
   largestModuleBytes: number
@@ -22,7 +22,7 @@ export type PerformanceBudgetViolation = {
 export const defaultPerformanceBudget: LiteWikiPerformanceBudget = {
   applicationBytes: 1_000_000,
   builtInResourceBytes: 128_000,
-  contentSeedBytes: 256_000,
+  contentBundleBytes: 256_000,
   duplicateResourceCount: 0,
   htmlBytes: 2_400_000,
   largestModuleBytes: 900_000,
@@ -38,7 +38,7 @@ export function checkPerformanceBudget(
   const metrics: Record<keyof LiteWikiPerformanceBudget, number> = {
     applicationBytes: report.applicationBytes,
     builtInResourceBytes: report.builtInResourceBytes,
-    contentSeedBytes: report.contentSeedBytes,
+    contentBundleBytes: report.contentBundleBytes,
     duplicateResourceCount: report.duplicateResourceCount,
     htmlBytes: report.htmlBytes,
     largestModuleBytes: report.largestModule.bytes,

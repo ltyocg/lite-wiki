@@ -1,5 +1,5 @@
 import type { ResourceId } from '@lite-wiki/core'
-import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules'
+import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/api'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
@@ -13,6 +13,12 @@ import {
   restoreModuleAttributesAfterCompiler,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
 import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
+import {
+  collectPreviewRuntimeDependencies,
+  createPreviewModuleRequestKey,
+  isPreviewRuntimeModuleSpecifier,
+  isPreviewVariableFileSpecifier,
+} from './preview-module-resolution.ts'
 import type {
   CompiledPreviewModule,
   CompiledPreviewResource,
@@ -22,6 +28,7 @@ import type {
   PreviewCompileResult,
   PreviewDiagnostic,
 } from './preview-types.ts'
+import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 import { transpileJsxModule } from './runtime-jsx.ts'
 
 export const previewCompilerVersion = 'preview-compiler-v1'
@@ -105,19 +112,10 @@ export async function compilePreviewRequest(
   ]
   const runtimeDependencies = new Map<string, { originPath: ResourceId | undefined; request: ModuleRequest }>()
   for (const { originPath, source } of runtimeSources) {
-    for (const request of collectModuleRequests(source)) {
-      const specifier = request.specifier
-      const userResourceId = parseLiteWikiUserResourceSpecifier(specifier)
-      if (
-        request.attributes.liteWiki === 'user-resource' ||
-        userResourceId !== null ||
-        (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath)) ||
-        (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath)) ||
-        isVarFileSpecifier(request) ||
-        isRuntimeModuleSpecifier(request, moduleIds, moduleAliases)
-      ) {
-        runtimeDependencies.set(createModuleRequestKey(request), { originPath, request })
-      }
+    for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
+      isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases),
+    )) {
+      runtimeDependencies.set(createPreviewModuleRequestKey(request), { originPath, request })
     }
   }
 
@@ -198,7 +196,7 @@ export async function compilePreviewRequest(
       continue
     }
 
-    if (isVarFileSpecifier(request)) {
+    if (isPreviewVariableFileSpecifier(request)) {
       const variablePath = canonicalVariablePath(specifier)
       const variable = variableMap.get(variablePath)
       if (!variable) {
@@ -470,23 +468,11 @@ function isSupportedSpecifier(
     specifier === 'react/jsx-runtime' ||
     (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
     (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
-    isVarFileSpecifier(request) ||
-    isRuntimeModuleSpecifier(request, moduleIds, moduleAliases) ||
+    isPreviewVariableFileSpecifier(request) ||
+    isPreviewRuntimeModuleSpecifier(request, (runtimeRequest) =>
+      isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases),
+    ) ||
     request.attributes.type !== undefined
-  )
-}
-
-function createModuleRequestKey(request: ModuleRequest): string {
-  return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).sort())}`
-}
-
-function isVarFileSpecifier(request: ModuleRequest): boolean {
-  const specifier = request.specifier
-  return (
-    request.attributes.liteWiki === 'user-resource' &&
-    !specifier.startsWith('$:/') &&
-    !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specifier) &&
-    specifier.endsWith('.json')
   )
 }
 
@@ -495,8 +481,9 @@ function isRuntimeModuleSpecifier(
   moduleIds: ReadonlySet<string>,
   moduleAliases: ReadonlySet<string>,
 ): boolean {
-  if (request.attributes.type !== undefined) return false
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return true
+  const publicRuntimeModuleId = resolvePublicRuntimeModuleId(request.specifier)
+  if (publicRuntimeModuleId) return moduleIds.has(publicRuntimeModuleId)
   if (request.specifier.startsWith('$:/')) return moduleIds.has(request.specifier)
   return moduleAliases.has(request.specifier)
 }

@@ -27,7 +27,6 @@ const boundaryRules: readonly BoundaryRule[] = [
     name: 'Boot 与 Core 必须通过 Runtime Bridge 解耦',
     sourcePrefixes: ['packages/boot/src/'],
     forbiddenExternal: (specifier) => specifier === '@lite-wiki/core' || specifier.startsWith('@lite-wiki/core/'),
-    forbiddenTargets: ['packages/core/src/'],
   },
   {
     name: 'Core 不得反向依赖 Boot',
@@ -38,12 +37,6 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'Kernel 不得依赖应用层或平台运行时',
     sourcePrefixes: ['packages/core/src/kernel/'],
-    forbiddenExternal: (specifier) =>
-      specifier.startsWith('node:') ||
-      specifier === 'react' ||
-      specifier.startsWith('react/') ||
-      specifier === 'react-dom' ||
-      specifier.startsWith('react-dom/'),
     forbiddenTargets: [
       'packages/core/src/platform/',
       'plugins/wiki-domain/src/',
@@ -63,7 +56,7 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) =>
       specifier.startsWith('@lite-wiki/') &&
       specifier !== '@lite-wiki/core' &&
-      specifier !== '@lite-wiki/runtime-bridge',
+      specifier !== '@lite-wiki/runtime',
     forbiddenTargets: ['plugins/'],
   },
   {

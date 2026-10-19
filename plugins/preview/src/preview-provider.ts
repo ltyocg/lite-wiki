@@ -1,5 +1,5 @@
 import type { ResourceStore } from '@lite-wiki/core'
-import type { CssModuleServices } from '@lite-wiki/css-modules'
+import type { CssModuleServices } from '@lite-wiki/css-modules/api'
 import { createEntityPreviewCompiler } from './document-module-runtime.tsx'
 
 export type PreviewProvider = {

@@ -7,7 +7,7 @@ import {
 import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
 import type { OrganizedDocument } from '@lite-wiki/document-organization/types.ts'
 import { createInitialWorkspace } from '@lite-wiki/document-organization/wiki-storage.ts'
-import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain'
+import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain/api'
 import type { i18n as I18nInstance } from 'i18next'
 
 type Localization = Pick<I18nInstance, 'on' | 't'>

@@ -4,13 +4,8 @@ import assert from 'node:assert/strict'
 import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
 import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
 import { createApplicationManifest } from './lib/application-manifest.ts'
-import {
-  availableFirstPartyPluginReferences,
-  firstPartyPluginDefinitions,
-  firstPartyPluginReferences,
-} from './lib/first-party-plugin-catalog.ts'
+import { firstPartyPluginDefinitions, firstPartyPluginReferences } from './lib/first-party-plugin-catalog.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
-import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
 assert.equal(systemMainPath, '$:/core/main.js')
 assert.equal(toBootPath('index.js'), '$:/boot/index.js')
@@ -47,34 +42,6 @@ assert.equal(classifyPackage('@lite-wiki/core', process.cwd()), 'core')
 assert.equal(classifyPackage('@lite-wiki/css-modules', process.cwd()), 'plugin')
 assert.equal(classifyPackage('@lite-wiki/preview', process.cwd()), 'plugin')
 assert.equal(classifyPackage('react', process.cwd()), 'external')
-
-const availableBuildPluginDefinitions = resolveBuildPluginDefinitions(
-  availableFirstPartyPluginReferences,
-  process.cwd(),
-)
-for (const plugin of availableBuildPluginDefinitions) {
-  assert.equal(isPluginId(plugin.id), true)
-  const normalizedSourceDirectory = plugin.sourceDirectory.replace(/\\/g, '/')
-  assert.notEqual(normalizedSourceDirectory, '')
-  assert.equal(normalizedSourceDirectory === '..' || normalizedSourceDirectory.startsWith('../'), false)
-  assert.equal(normalizedSourceDirectory.includes('/../'), false)
-}
-const previewBuildDefinition = availableBuildPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/preview')
-assert.ok(previewBuildDefinition)
-assert.equal(previewBuildDefinition.dependencies.react, '^19.3.0')
-assert.equal('@lite-wiki/core' in previewBuildDefinition.dependencies, false)
-
-const selectedWorkspacePlugins = resolveFirstPartyPluginDefinitions(['workspace-ui'])
-assert.deepEqual(
-  selectedWorkspacePlugins.map((plugin) => plugin.id),
-  [
-    '@lite-wiki/css-modules',
-    '@lite-wiki/wiki-domain',
-    '@lite-wiki/document-organization',
-    '@lite-wiki/preview',
-    '@lite-wiki/workspace-ui',
-  ],
-)
 
 const applicationManifest = createApplicationManifest([], firstPartyPluginDefinitions)
 assert.equal(applicationManifest.plugins.length, firstPartyPluginDefinitions.length)

@@ -1,10 +1,10 @@
 import type { LiteWikiPlugin, PluginDependencyList, PluginHostAccess } from './plugin-types.ts'
 import type { ResourceRecord } from './resources/index.ts'
 
-/** 单一 HTML Resource Seed 数据包。records 可以包含同一 id 的 seed 和 document 记录。 */
-export interface ResourceSeedPackage {
+/** 单一 HTML Resource Bundle 数据包。records 可以包含同一 id 的 bundled 和 document 记录。 */
+export interface ResourceBundle {
   records: readonly ResourceRecord[]
-  schemaVersion: 1
+  schemaVersion: 2
 }
 
 /** 构建产物中的插件元数据；用于校验运行时插件身份。 */
@@ -31,8 +31,20 @@ export interface ApplicationPluginDefinition {
   requires?: PluginDependencyList
   /** 是否作为应用 Shell 提供挂载入口。 */
   shell?: boolean
+  /** 插件需要构建为独立 Classic Worker 产物的源码入口和 Bootstrap 源文件。路径相对于插件 src 目录。 */
+  workers?: readonly ApplicationWorkerDefinition[]
   /** 插件版本。 */
   version: string
+}
+
+/** 插件声明的一项通用 Resource Worker 构建入口。 */
+export interface ApplicationWorkerDefinition {
+  /** Worker 启动前需要注入的插件源码文件路径。 */
+  bootstrap?: readonly string[]
+  /** Worker 源码入口文件路径。 */
+  entry: string
+  /** Worker 的浏览器实例名称。 */
+  name: string
 }
 
 /** 同时满足构建期定义和运行时插件契约的插件模块。 */

@@ -1,7 +1,11 @@
 import { createPluginResourcePath, type ResourceStore } from '@lite-wiki/core'
-import type { RuntimeResourceRecord } from '@lite-wiki/core/runtime'
-import type { CssModuleServices } from '@lite-wiki/css-modules'
-import { readRuntimeCompiler } from '@lite-wiki/runtime-bridge'
+import type { CssModuleServices } from '@lite-wiki/css-modules/api'
+import {
+  createRuntimeWorker,
+  readRuntimeCompiler,
+  type RuntimeResourceRecord,
+  type RuntimeWorker,
+} from '@lite-wiki/runtime'
 import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
 import type {
@@ -106,11 +110,7 @@ export function createPreviewEngine(
       for (const pending of pendingRequests.values()) pending.reject(new PreviewCompileCancelledError())
       pendingRequests.clear()
       if (workerState) {
-        URL.revokeObjectURL(workerState.url)
-        if (workerState.shimUrl) URL.revokeObjectURL(workerState.shimUrl)
-        if (workerState.runtimeCompilerUrl) URL.revokeObjectURL(workerState.runtimeCompilerUrl)
-        if (workerState.vendorUrl) URL.revokeObjectURL(workerState.vendorUrl)
-        workerState.worker.terminate()
+        workerState.dispose()
       }
     },
     invalidate(paths) {
@@ -172,10 +172,7 @@ export function createPreviewEngine(
   }
 }
 
-function createPreviewWorkerState(
-  resourceStore: ResourceStore,
-): { runtimeCompilerUrl: string; shimUrl: string; url: string; vendorUrl: string; worker: Worker } | null {
-  if (typeof Worker === 'undefined') return null
+function createPreviewWorkerState(resourceStore: ResourceStore): RuntimeWorker | null {
   const workerContent = resourceStore.read(previewWorkerPath)
   const shimContent = resourceStore.read(previewWorkerShimPath)
   const runtimeCompilerContent = resourceStore.read(runtimeCompilerPath)
@@ -192,56 +189,36 @@ function createPreviewWorkerState(
   )
     return null
 
-  let url = ''
-  let shimUrl = ''
-  let runtimeCompilerUrl = ''
-  let vendorUrl = ''
-  let worker: Worker | undefined
+  let runtimeWorker: RuntimeWorker | null = null
   try {
-    const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:'
-    if (!isFileProtocol) {
-      shimUrl = URL.createObjectURL(new Blob([shimContent.content.text], { type: 'application/javascript' }))
-      runtimeCompilerUrl = URL.createObjectURL(
-        new Blob([runtimeCompilerContent.content.text], { type: 'application/javascript' }),
-      )
-      vendorUrl = URL.createObjectURL(new Blob([vendorContent.content.text], { type: 'application/javascript' }))
-    }
-    const workerSourceTemplate = workerContent.content.text
-    const workerSource = isFileProtocol
-      ? `${shimContent.content.text}\n${runtimeCompilerContent.content.text}\n${vendorContent.content.text}\n${replaceWorkerScriptUrls(workerSourceTemplate, '', '', '')}`
-      : replaceWorkerScriptUrls(workerSourceTemplate, shimUrl, runtimeCompilerUrl, vendorUrl)
-    url = URL.createObjectURL(new Blob([workerSource], { type: 'application/javascript' }))
-    worker = new Worker(url, { name: 'lite-wiki-preview', type: 'classic' })
-    worker.postMessage({
+    runtimeWorker = createRuntimeWorker({
+      bootstrapScripts: [
+        {
+          placeholder: '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__',
+          source: shimContent.content.text,
+        },
+        {
+          placeholder: '__LITE_WIKI_RUNTIME_COMPILER_URL__',
+          source: runtimeCompilerContent.content.text,
+        },
+        {
+          placeholder: '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__',
+          source: vendorContent.content.text,
+        },
+      ],
+      name: 'lite-wiki-preview',
+      workerSource: workerContent.content.text,
+    })
+    if (!runtimeWorker) return null
+    runtimeWorker.worker.postMessage({
       records: collectPreviewWorkerRecords(resourceStore),
       type: 'initialize',
     } satisfies PreviewWorkerRequest)
-    return {
-      url,
-      runtimeCompilerUrl,
-      shimUrl,
-      vendorUrl,
-      worker,
-    }
+    return runtimeWorker
   } catch {
-    worker?.terminate()
-    for (const resourceUrl of [url, shimUrl, runtimeCompilerUrl, vendorUrl]) {
-      if (resourceUrl) URL.revokeObjectURL(resourceUrl)
-    }
+    runtimeWorker?.dispose()
     return null
   }
-}
-
-function replaceWorkerScriptUrls(
-  source: string,
-  shimUrl: string,
-  runtimeCompilerUrl: string,
-  vendorUrl: string,
-): string {
-  return source
-    .replace('__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__', shimUrl)
-    .replace('__LITE_WIKI_RUNTIME_COMPILER_URL__', runtimeCompilerUrl)
-    .replace('__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__', vendorUrl)
 }
 
 function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResourceRecord[] {
@@ -261,7 +238,7 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
     if (
       bootstrapPaths.has(record.id) ||
       record.content.kind !== 'text' ||
-      !prefixes.some((prefix) => record.id.startsWith(prefix))
+      (record.origin.kind !== 'dependency' && !prefixes.some((prefix) => record.id.startsWith(prefix)))
     ) {
       return []
     }
@@ -272,7 +249,7 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
         content: record.content,
         fields: record.fields,
         origin: record.origin,
-        persistence: record.persistence,
+        layer: record.layer,
       },
     ]
   })

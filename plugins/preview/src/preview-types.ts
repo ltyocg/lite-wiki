@@ -1,4 +1,4 @@
-import type { RuntimeResourceRecord } from '@lite-wiki/core/runtime'
+import type { RuntimeResourceRecord } from '@lite-wiki/runtime'
 import type { LiteWikiEntityContentType } from '@lite-wiki/wiki-domain/types.ts'
 
 export type PreviewCompileEntity = {

@@ -1,15 +1,9 @@
-import { readRuntimeBridge } from '@lite-wiki/runtime-bridge'
+import { readRuntimeBridge, readRuntimeEnvironment, type RuntimeModuleLoader } from '@lite-wiki/runtime'
 import type { ApplicationManifest } from '../../kernel/application-types.ts'
-import { applicationManifestPath, resourceSeedSchemaVersion } from '../../kernel/application.ts'
+import { applicationManifestPath, resourceBundleSchemaVersion } from '../../kernel/application.ts'
 import type { ResourceStore } from '../../kernel/resources/index.ts'
 import { getOrCreateGlobalSharedObjectRegistry, type SharedObjectRegistry } from '../../kernel/shared-objects.ts'
 import { MemoryResourceStore } from '../resources/resource-store.ts'
-import {
-  createRuntimeModuleLoader,
-  type RuntimeModuleLoader,
-  type RuntimeResourceCatalog,
-  type RuntimeResourceRecord,
-} from '../runtime-loader.ts'
 
 export type ApplicationRuntimeContext = {
   manifest: ApplicationManifest
@@ -27,37 +21,16 @@ export function getApplicationRuntimeContext(): ApplicationRuntimeContext {
 
 function createApplicationRuntimeContext(): ApplicationRuntimeContext {
   const bridge = readRuntimeBridge()
-  if (bridge.schemaVersion !== resourceSeedSchemaVersion) {
+  if (bridge.schemaVersion !== resourceBundleSchemaVersion) {
     throw new Error(`不支持的 Runtime Bridge 版本：${bridge.schemaVersion}`)
   }
 
   const resourceStore = new MemoryResourceStore(readResourceRecords(bridge.records))
   const effectiveRecords = resourceStore.readRecords()
   const manifest = readApplicationManifest(effectiveRecords)
-  const runtimeModuleLoader = createRuntimeModuleLoader(createResourceCatalog(resourceStore))
+  const runtimeModuleLoader = readRuntimeEnvironment().loader
   const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
   return { manifest, resourceStore, runtimeModuleLoader, sharedObjects }
-}
-
-function createResourceCatalog(resourceStore: ResourceStore): RuntimeResourceCatalog {
-  return {
-    list() {
-      return resourceStore.readRecords().flatMap((record) => {
-        const runtimeRecord = toRuntimeResourceRecord(record)
-        return runtimeRecord ? [runtimeRecord] : []
-      })
-    },
-    read(id) {
-      return toRuntimeResourceRecord(resourceStore.read(id))
-    },
-  }
-}
-
-function toRuntimeResourceRecord(
-  record: import('../../kernel/resources/index.ts').ResourceRecord | null,
-): RuntimeResourceRecord | null {
-  if (!record || record.content.kind !== 'text') return null
-  return { ...record, content: record.content }
 }
 
 function readResourceRecords(records: readonly unknown[]) {

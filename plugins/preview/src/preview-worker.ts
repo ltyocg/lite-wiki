@@ -1,5 +1,5 @@
-import type { RuntimeResourceRecord } from '@lite-wiki/core/runtime'
-import { createRecordCatalog, createRuntimeModuleLoader } from '@lite-wiki/core/runtime'
+import type { RuntimeResourceRecord } from '@lite-wiki/runtime'
+import { createRecordCatalog, createRuntimeModuleLoader } from '@lite-wiki/runtime'
 import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
 
 const workerScope = globalThis as unknown as {

@@ -8,7 +8,6 @@ import {
 import type { CssModuleServices } from '@lite-wiki/css-modules'
 import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/local-store.ts'
 import {
-  collectModuleRequests,
   isRelativeImportSpecifier,
   type ModuleRequest,
   parseLiteWikiUserResourceSpecifier,
@@ -25,7 +24,13 @@ import type { ReactNode } from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 import { createPreviewEngine } from './preview-engine.ts'
+import {
+  collectPreviewRuntimeDependencies,
+  createPreviewModuleRequestKey,
+  isPreviewVariableFileSpecifier,
+} from './preview-module-resolution.ts'
 import type { PreviewCompileEntity } from './preview-types.ts'
+import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
 const previewModuleRegistryKey = defineSharedObjectKey<PreviewModuleRegistry>(previewModuleRegistryKeyDescription)
@@ -242,8 +247,13 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssMod
 
     async function createRuntimeModuleUrl(source: string, originPath?: ResourceId): Promise<string> {
       const dependencyUrls = new Map<string, string>()
-      for (const request of collectRuntimeDependencies(source, originPath, resourceStore)) {
-        dependencyUrls.set(createModuleRequestKey(request), await resolveDependencyModuleUrl(request, originPath))
+      for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
+        isRuntimeModuleSpecifier(runtimeRequest, resourceStore),
+      )) {
+        dependencyUrls.set(
+          createPreviewModuleRequestKey(request),
+          await resolveDependencyModuleUrl(request, originPath),
+        )
       }
 
       return createImportableModuleUrl(
@@ -254,11 +264,11 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssMod
               request.attributes.liteWiki === 'user-resource' ||
               parseLiteWikiUserResourceSpecifier(request.specifier) !== null
             ) {
-              return dependencyUrls.get(createModuleRequestKey(request)) ?? null
+              return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
             }
             if (request.specifier === 'react') return reactModuleUrl
             if (request.specifier === 'react/jsx-runtime') return jsxRuntimeModuleUrl
-            return dependencyUrls.get(createModuleRequestKey(request)) ?? null
+            return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
           },
           { removeAttribute: 'liteWiki' },
         ),
@@ -297,7 +307,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore, cssMod
         }
         return createAuxiliaryModuleUrl(localCssModuleFilePath, compiledStyle.source)
       }
-      if (isVarFileSpecifier(request)) {
+      if (isPreviewVariableFileSpecifier(request)) {
         const compiledVariable = compileResult.variables[specifier]
         if (!compiledVariable) {
           throw createDocumentModuleError(`未找到可导入的变量文件“${specifier}”。`, 'lite-wiki:var-import')
@@ -401,6 +411,8 @@ function listRuntimeModuleResources(resourceStore: ResourceStore) {
 }
 
 function findRuntimeModuleRecord(resourceStore: ResourceStore, specifier: string) {
+  const publicRuntimeModuleId = resolvePublicRuntimeModuleId(specifier)
+  if (publicRuntimeModuleId) return resourceStore.read(publicRuntimeModuleId)
   if (specifier.startsWith('$:/')) {
     return resourceStore.read(specifier)
   }
@@ -414,40 +426,7 @@ function findRuntimeModuleRecord(resourceStore: ResourceStore, specifier: string
   return record ?? null
 }
 
-function collectRuntimeDependencies(
-  source: string,
-  originPath: ResourceId | undefined,
-  resourceStore: ResourceStore,
-): ModuleRequest[] {
-  return collectModuleRequests(source).filter((request) => {
-    const specifier = request.specifier
-    return (
-      parseLiteWikiUserResourceSpecifier(request.specifier) !== null ||
-      request.attributes.liteWiki === 'user-resource' ||
-      (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
-      (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
-      isVarFileSpecifier(request) ||
-      isRuntimeModuleSpecifier(request, resourceStore)
-    )
-  })
-}
-
-function createModuleRequestKey(request: ModuleRequest): string {
-  return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).sort())}`
-}
-
-function isVarFileSpecifier(request: ModuleRequest): boolean {
-  const specifier = request.specifier
-  return (
-    request.attributes.liteWiki === 'user-resource' &&
-    !specifier.startsWith('$:/') &&
-    !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specifier) &&
-    specifier.endsWith('.json')
-  )
-}
-
 function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: ResourceStore): boolean {
-  if (request.attributes.type !== undefined) return false
   if (request.attributes.liteWiki === 'user-resource') return false
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return false
   if (request.specifier.startsWith('$:/')) {

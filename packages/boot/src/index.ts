@@ -1,18 +1,9 @@
 import { startHtmlRuntime } from './runtime.ts'
 
-try {
-  startLiteWiki()
-} catch (error) {
-  renderBootstrapError(error)
-}
+void startLiteWiki().catch(renderBootstrapError)
 
-function startLiteWiki(): void {
-  const entryUrl = startHtmlRuntime()
-
-  const entryScript = document.createElement('script')
-  entryScript.type = 'module'
-  entryScript.src = entryUrl
-  document.body.appendChild(entryScript)
+async function startLiteWiki(): Promise<void> {
+  await startHtmlRuntime()
 }
 
 function renderBootstrapError(error: unknown): void {

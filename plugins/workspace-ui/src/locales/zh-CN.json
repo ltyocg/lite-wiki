@@ -40,7 +40,7 @@
     "entityKindDocument": "文档",
     "entityKindComponent": "组件",
     "entityKindStyle": "样式",
-    "seedEntity": "系统种子",
+    "systemEntity": "系统实体",
     "localEntity": "内存草稿",
     "newComponent": "新建组件",
     "documentCount_one": "{{count}} 篇文档",

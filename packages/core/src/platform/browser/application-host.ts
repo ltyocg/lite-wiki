@@ -1,3 +1,4 @@
+import type { RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { type ApplicationResourceExporter, applicationResourceExporterCapability } from '../../application/index.ts'
 import type { ApplicationManifest, ApplicationShellContribution } from '../../kernel/application-types.ts'
 import { localizationCapability, resourceStoreCapability } from '../../kernel/application.ts'
@@ -8,7 +9,6 @@ import { sharedObjectRegistryCapability } from '../../kernel/shared-objects.ts'
 import i18n from '../localization/i18n.ts'
 import { HtmlResourceStorePersistence } from '../persistence/resource-adapters.ts'
 import { saveApplicationHtml } from '../persistence/save-html.ts'
-import type { RuntimeModuleLoader } from '../runtime-loader.ts'
 import { getApplicationRuntimeContext } from './application-runtime-context.ts'
 
 export type ApplicationRuntime = {

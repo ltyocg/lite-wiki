@@ -4,7 +4,7 @@ export type {
   ResourceId,
   ResourceFields,
   ResourceOrigin,
-  ResourcePersistence,
+  ResourceLayer,
   ResourceRecord,
   ResourceSource,
   ResourceWrite,

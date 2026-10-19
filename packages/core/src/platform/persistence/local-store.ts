@@ -1,11 +1,11 @@
-import type { ResourceSeedPackage } from '../../kernel/application-types.ts'
-import { resourceSeedSchemaVersion } from '../../kernel/application.ts'
+import type { ResourceBundle } from '../../kernel/application-types.ts'
+import { resourceBundleSchemaVersion } from '../../kernel/application.ts'
 import type { ResourceRecord } from '../../kernel/resources/index.ts'
 
-export function serializeResourceSeed(records: readonly ResourceRecord[]): string {
-  const resourceSeed: ResourceSeedPackage = {
+export function serializeResourceBundle(records: readonly ResourceRecord[]): string {
+  const resourceBundle: ResourceBundle = {
     records,
-    schemaVersion: resourceSeedSchemaVersion,
+    schemaVersion: resourceBundleSchemaVersion,
   }
-  return JSON.stringify(resourceSeed).replace(/</g, '\\u003C')
+  return JSON.stringify(resourceBundle).replace(/</g, '\\u003C')
 }

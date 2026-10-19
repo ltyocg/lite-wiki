@@ -90,12 +90,10 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
       }
 
     case 'entity/commit': {
-      const revision = state.domain.revision + 1
       return {
         ...state,
         domain: {
           documents: action.documents,
-          revision,
           userComponents: action.userComponents,
           userStyles: action.userStyles,
         },
@@ -119,12 +117,10 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
     }
 
     case 'entity/delete': {
-      const revision = state.domain.revision + 1
       return {
         ...state,
         domain: {
           documents: action.documents,
-          revision,
           userComponents: action.userComponents,
           userStyles: action.userStyles,
         },
@@ -152,7 +148,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          lastSavedRevision: state.domain.revision,
           savedPageSignature: action.signature,
         },
       }

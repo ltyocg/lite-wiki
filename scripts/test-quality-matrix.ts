@@ -1,13 +1,14 @@
-import type { ResourceSeedPackage } from '@lite-wiki/core/build'
+import type { ResourceBundle } from '@lite-wiki/core/build'
+import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
+import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
+  createRecordCatalog,
   rewriteDynamicImportExpressions,
   rewriteModuleRequests,
-} from '@lite-wiki/core/module-requests'
-import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
-import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
+} from '@lite-wiki/runtime'
 import {
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
@@ -18,7 +19,6 @@ import '@lite-wiki/preview/preview-compiler-vendor.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createRuntimeImportMap } from '../packages/boot/src/runtime.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { buildHtml } from './lib/html.ts'
@@ -26,7 +26,7 @@ import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performa
 
 testImportMatrix()
 testResourceIdMatrix()
-testImportMapMatrix()
+testRuntimeResolutionMatrix()
 testHtmlExportMatrix()
 await testCssModuleMatrix()
 await testPreviewMatrix()
@@ -105,93 +105,75 @@ function testImportMatrix() {
   )
 }
 
-function testImportMapMatrix() {
+function testRuntimeResolutionMatrix() {
   const records = [
-    {
-      id: 'react',
-      content: { kind: 'text' as const, mimeType: 'application/javascript', text: 'export default 1' },
-      fields: {},
-      origin: { kind: 'user' as const },
-      persistence: 'document' as const,
-    },
     {
       id: '$:/dependencies/react.js',
       content: { kind: 'text' as const, mimeType: 'application/javascript', text: 'export default 2' },
       fields: { moduleAlias: 'react' },
       origin: { kind: 'dependency' as const, specifier: 'react' },
-      persistence: 'seed' as const,
+      layer: 'bundled' as const,
     },
     {
       id: '$:/core/data/example.txt',
       content: { kind: 'text' as const, mimeType: 'text/plain', text: 'plain text' },
       fields: {},
       origin: { kind: 'core' as const, id: '@lite-wiki/core' },
-      persistence: 'seed' as const,
+      layer: 'bundled' as const,
     },
   ]
-  const dependencyRecords = records.filter((record) => record.origin.kind === 'dependency')
-  assert.deepEqual(
-    createRuntimeImportMap(dependencyRecords, {
-      react: 'blob:user',
-      '$:/dependencies/react.js': 'blob:dependency',
-      '$:/core/data/example.txt': 'blob:text',
-    }),
-    {
-      '$:/dependencies/react.js': 'blob:dependency',
-      react: 'blob:dependency',
-    },
-  )
+  const catalog = createRecordCatalog(records)
+  assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
+  assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.text, 'export default 2')
   assert.throws(
     () =>
-      createRuntimeImportMap(
+      createRecordCatalog(
         [
-          ...dependencyRecords,
+          ...records,
           {
             id: '$:/dependencies/other.js',
             content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 3' },
             fields: { moduleAlias: 'react' },
             origin: { kind: 'dependency', specifier: 'other' },
-            persistence: 'seed',
+            layer: 'bundled',
           },
         ],
-        { react: 'blob:user', '$:/dependencies/react.js': 'blob:dependency', '$:/dependencies/other.js': 'blob:other' },
       ),
-    /模块导入别名冲突/,
+    /运行时模块标识冲突/,
   )
 }
 
 function testResourceIdMatrix() {
   assert.equal('中文 页面/第一章'.includes('/'), true)
-  assert.equal('@/react', '@/react')
   assert.equal('生存/死亡是个问题', '生存/死亡是个问题')
   assert.equal('$:/plugins/example/index.js'.startsWith('$:/'), true)
 }
 
 function testHtmlExportMatrix() {
-  const resourceSeed: ResourceSeedPackage = {
+  const resourceBundle: ResourceBundle = {
     records: [
       {
         id: '特殊内容',
         content: { kind: 'text', mimeType: 'text/markdown', text: '<script>const value = "<script>"</script> & 内容' },
         fields: {},
-        origin: { kind: 'seed', id: 'quality-matrix' },
-        persistence: 'seed',
+        origin: { kind: 'bundled', id: 'quality-matrix' },
+        layer: 'bundled',
       },
       {
         id: '$:/core/runtime/test.js',
         content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 1' },
         fields: { resourceType: 'module' },
-        origin: { kind: 'seed', id: 'quality-matrix' },
-        persistence: 'seed',
+        origin: { kind: 'bundled', id: 'quality-matrix' },
+        layer: 'bundled',
       },
     ],
-    schemaVersion: 1,
+    schemaVersion: 2,
   }
-  const html = buildHtml(resourceSeed, 'console.log("boot")', '标题 <测试> & "引号"')
+  const html = buildHtml(resourceBundle, 'console.log("boot")', '标题 <测试> & "引号"')
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
   assert.match(html, /\\u003Cscript>const value/)
-  const store = html.match(/data-lite-wiki-store="resource-seed"[^>]*>([\s\S]*?)<\/script>/)?.[1]
-  assert.deepEqual(JSON.parse(store ?? ''), resourceSeed)
+  const store = html.match(/data-lite-wiki-store="resource-bundle"[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  assert.deepEqual(JSON.parse(store ?? ''), resourceBundle)
   assert.doesNotMatch(html, /application-resources|application-state|module-pack/)
 }
 
@@ -266,6 +248,16 @@ async function testPreviewMatrix() {
         text: 'export default 2',
         type: 'application/javascript',
       },
+      {
+        path: '$:/core/kernel/user.js',
+        text: 'export const createPluginResourcePath = () => ""',
+        type: 'application/javascript',
+      },
+      {
+        path: '$:/plugins/@lite-wiki/preview/user.js',
+        text: 'export const previewCompilerVersion = "preview-compiler-v1"',
+        type: 'application/javascript',
+      },
     ],
     styles: [],
     variables: [],
@@ -322,6 +314,20 @@ async function testPreviewMatrix() {
     { type: 'json' },
   )
 
+  const publicApis = await compilePreviewRequest({
+    ...baseRequest,
+    currentEntity: {
+      contentType: 'text/mdx',
+      kind: 'document',
+      path: 'PublicApis',
+      source:
+        "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { previewCompilerVersion } from '@lite-wiki/preview'\n\n# Public APIs",
+      title: 'Public APIs',
+    },
+  })
+  assert.match(publicApis.current.source, /@lite-wiki\/core/)
+  assert.match(publicApis.current.source, /@lite-wiki\/preview/)
+
   const cache = createPreviewCompilerCache()
   const first = await compilePreviewRequest(
     {
@@ -342,40 +348,40 @@ async function testPreviewMatrix() {
 }
 
 function testPerformanceBudgetMatrix() {
-  const resourceSeed: ResourceSeedPackage = {
+  const resourceBundle: ResourceBundle = {
     records: [
       {
         id: '$:/core/main.js',
         content: { kind: 'text', mimeType: 'application/javascript', text: 'x'.repeat(100) },
         fields: {},
         origin: { kind: 'core', id: '@lite-wiki/core' },
-        persistence: 'seed',
+        layer: 'bundled',
       },
       {
         id: 'doc_test',
         content: { kind: 'text', mimeType: 'text/markdown', text: 'x'.repeat(50) },
         fields: { resourceType: 'document' },
-        origin: { kind: 'seed', id: 'quality-matrix' },
-        persistence: 'seed',
+        origin: { kind: 'bundled', id: 'quality-matrix' },
+        layer: 'bundled',
       },
       {
         id: 'Button.tsx',
         content: { kind: 'text', mimeType: 'text/tsx', text: 'x'.repeat(20) },
         fields: { resourceType: 'component' },
-        origin: { kind: 'seed', id: 'quality-matrix' },
-        persistence: 'seed',
+        origin: { kind: 'bundled', id: 'quality-matrix' },
+        layer: 'bundled',
       },
       {
         id: '$:/dependencies/react.js',
         content: { kind: 'text', mimeType: 'application/javascript', text: 'x'.repeat(80) },
         fields: { resourceType: 'module', moduleAlias: 'react' },
         origin: { kind: 'dependency', specifier: 'react' },
-        persistence: 'seed',
+        layer: 'bundled',
       },
     ],
-    schemaVersion: 1,
+    schemaVersion: 2,
   }
-  const report = createLiteWikiBuildReport({ bootScript: 'x'.repeat(10), resourceSeed, html: '<!doctype html>' })
+  const report = createLiteWikiBuildReport({ bootScript: 'x'.repeat(10), resourceBundle, html: '<!doctype html>' })
   assert.equal(report.totalResourceCount, 4)
   assert.equal(report.userComponentCount, 1)
   assert.equal(report.userDocumentCount, 1)

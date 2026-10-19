@@ -9,7 +9,7 @@ import {
   rewriteModuleRequests,
   rewriteModuleSpecifiers,
   type StaticImportStatement,
-} from '@lite-wiki/core/module-requests'
+} from '@lite-wiki/runtime'
 import {
   createComponentPath,
   createLocalStylePath,

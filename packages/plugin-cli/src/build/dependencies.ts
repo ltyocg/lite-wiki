@@ -45,7 +45,7 @@ const packageKindCache = new Map<string, LiteWikiPackageKind>()
 
 export function classifyPackage(packageName: string, rootDir: string): LiteWikiPackageKind {
   if (packageName === '@lite-wiki/core') return 'core'
-  if (packageName === '@lite-wiki/runtime-bridge') return 'runtime'
+  if (packageName === '@lite-wiki/runtime') return 'runtime'
 
   const cacheKey = `${rootDir}\0${packageName}`
   const cachedKind = packageKindCache.get(cacheKey)
@@ -100,21 +100,26 @@ export async function collectDependencyBuildPlan(
   options?: DependencyBuildOptions,
 ): Promise<DependencyBuildPlan> {
   const usagesBySpecifier = new Map<string, DependencyUsage>()
+  const importerBySpecifier = new Map<string, string>()
 
   for (const entry of moduleEntries) {
     const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
-    mergeDependencyUsages(usagesBySpecifier, collectBareModuleUsages(sourceText, entry.absolutePath))
+    const usages = collectBareModuleUsages(sourceText, entry.absolutePath)
+    mergeDependencyUsages(usagesBySpecifier, usages)
+    for (const specifier of usages.keys()) importerBySpecifier.set(specifier, entry.absolutePath)
 
     const ownerId = resolveDependencyOwner(entry, options?.dependencyDeclarations)
     const jsxImportSource = ownerId ? options?.jsxImportSourceByPlugin?.[ownerId] : undefined
     if (path.extname(entry.absolutePath) === '.tsx' && jsxImportSource) {
       const jsxRuntimeSpecifier = `${jsxImportSource}/jsx-runtime`
       markDependencyNeedsAllExports(usagesBySpecifier, jsxRuntimeSpecifier)
+      importerBySpecifier.set(jsxRuntimeSpecifier, entry.absolutePath)
     }
 
     const compilerRuntimeSpecifier = ownerId ? options?.compilerRuntimeByPlugin?.[ownerId] : undefined
     if (path.extname(entry.absolutePath) === '.tsx' && compilerRuntimeSpecifier) {
       markDependencyNeedsAllExports(usagesBySpecifier, compilerRuntimeSpecifier)
+      importerBySpecifier.set(compilerRuntimeSpecifier, entry.absolutePath)
     }
   }
 
@@ -129,8 +134,12 @@ export async function collectDependencyBuildPlan(
   )
   if ([...resolvedSpecifierSet].some((specifier) => specifier === 'react-dom' || specifier === 'react-dom/client')) {
     try {
-      await resolveDependency(resolveFromRoot, 'scheduler', importResolveParent)
+      const importer = importerBySpecifier.get('react-dom') ?? importerBySpecifier.get('react-dom/client')
+      const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
+      const resolveParent = importer ? pathToFileURL(importer).href : importResolveParent
+      await resolveDependency(resolveFromImporter, 'scheduler', resolveParent)
       resolvedSpecifierSet.add('scheduler')
+      if (importer) importerBySpecifier.set('scheduler', importer)
     } catch {
       // React DOM 依赖的 scheduler 无法解析时，保留原始依赖错误路径。
     }
@@ -150,7 +159,10 @@ export async function collectDependencyBuildPlan(
 
   for (const specifier of resolvedSpecifiers) {
     const usage = usagesBySpecifier.get(specifier) ?? createDependencyUsage()
-    const resolvedPath = normalizePath(await resolveDependency(resolveFromRoot, specifier, importResolveParent))
+    const importer = importerBySpecifier.get(specifier)
+    const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
+    const resolveParent = importer ? pathToFileURL(importer).href : importResolveParent
+    const resolvedPath = normalizePath(await resolveDependency(resolveFromImporter, specifier, resolveParent))
     const bundleKey = `${specifier}\0${resolvedPath}`
     let modulePath = bundlesByKey.get(bundleKey)
 
@@ -196,6 +208,7 @@ export async function assertDependencyDeclarations(
     const ownerId = resolveDependencyOwner(entry, declarations)
     const ownerDependencies = getOwnerDependencies(ownerId, declarations)
     const usages = collectBareModuleUsages(sourceText, entry.absolutePath)
+    const resolveFromEntry = createRequire(path.join(path.dirname(entry.absolutePath), 'package.json'))
 
     if (path.extname(entry.absolutePath) === '.tsx' && ownerId && ownerId !== 'system') {
       const jsxPackage = 'react'
@@ -214,7 +227,8 @@ export async function assertDependencyDeclarations(
       }
 
       if (checkedPackages.has(`${packageName}\0${declaredVersion}`)) continue
-      const packageJsonPath = tryResolvePackageJson(resolveFromRoot, packageName)
+      const packageJsonPath =
+        tryResolvePackageJson(resolveFromEntry, packageName) ?? tryResolvePackageJson(resolveFromRoot, packageName)
       if (!packageJsonPath) throw new Error(`第三方依赖 ${packageName} 无法从项目根目录解析。`)
       const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as { version?: unknown }
       if (typeof packageJson.version !== 'string' || !satisfiesVersion(packageJson.version, declaredVersion)) {

@@ -14,8 +14,8 @@ export const resourceStoreCapability = defineCapability<ResourceStore>('lite-wik
 /** Localization capability；具体实现由 Platform 提供，Kernel 只依赖 i18next 的公开类型。 */
 export const localizationCapability = defineCapability<I18nInstance>('lite-wiki.localization')
 
-/** 单一 HTML Resource Seed 数据包的固定名称。 */
-export const resourceSeedStoreName = 'resource-seed'
+/** 单一 HTML Resource Bundle 数据包的固定名称。 */
+export const resourceBundleStoreName = 'resource-bundle'
 
-/** 单一 HTML Resource Seed 数据包格式版本。 */
-export const resourceSeedSchemaVersion = 1
+/** 单一 HTML Resource Bundle 数据包格式版本。 */
+export const resourceBundleSchemaVersion = 2

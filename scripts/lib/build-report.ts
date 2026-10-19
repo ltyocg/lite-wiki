@@ -1,13 +1,13 @@
 import type { ResourceRecord } from '@lite-wiki/core'
 import { createPluginResourcePath } from '@lite-wiki/core'
-import type { ResourceSeedPackage } from '@lite-wiki/core/build'
+import type { ResourceBundle } from '@lite-wiki/core/build'
 import previewPlugin from '@lite-wiki/preview'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
   bootstrapBytes: number
   builtInResourceBytes: number
-  contentSeedBytes: number
+  contentBundleBytes: number
   duplicateResourceCount: number
   htmlBytes: number
   largestModule: {
@@ -17,7 +17,7 @@ export type LiteWikiBuildReport = {
   previewCompilerVendorBytes: number
   previewRuntimeBytes: number
   previewWorkerBytes: number
-  resourceSeedBytes: number
+  resourceBundleBytes: number
   totalResourceCount: number
   userComponentCount: number
   userDocumentCount: number
@@ -28,11 +28,11 @@ export type LiteWikiBuildReport = {
 
 export function createLiteWikiBuildReport(options: {
   bootScript: string
-  resourceSeed: ResourceSeedPackage
+  resourceBundle: ResourceBundle
   html: string
 }): LiteWikiBuildReport {
-  const records = [...options.resourceSeed.records]
-  const contentSeedRecords = records.filter(isContentSeed)
+  const records = [...options.resourceBundle.records]
+  const contentBundleRecords = records.filter(isContentBundle)
   const largestModule = records.reduce(
     (largest, record) => {
       const bytes = getRecordBytes(record)
@@ -53,17 +53,17 @@ export function createLiteWikiBuildReport(options: {
     applicationBytes: sumBytes(records.filter(isApplicationModule)),
     bootstrapBytes: byteLength(options.bootScript),
     builtInResourceBytes: sumBytes(records.filter(isBuiltInResource)),
-    contentSeedBytes: sumBytes(contentSeedRecords),
+    contentBundleBytes: sumBytes(contentBundleRecords),
     duplicateResourceCount: records.length - new Set(records.map((record) => record.id)).size,
     htmlBytes: byteLength(options.html),
     largestModule,
     previewCompilerVendorBytes,
     previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
     previewWorkerBytes,
-    resourceSeedBytes: byteLength(serializeJson(options.resourceSeed)),
+    resourceBundleBytes: byteLength(serializeJson(options.resourceBundle)),
     totalResourceCount: records.length,
     userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
-    userDocumentCount: countDocumentSeeds(records),
+    userDocumentCount: countDocumentBundles(records),
     userStyleCount: records.filter((record) => record.fields.resourceType === 'style').length,
     variableCount: records.filter((record) => record.fields.resourceType === 'variable').length,
     vendorBytes: sumBytes(records.filter((record) => record.id.startsWith('$:/dependencies/'))),
@@ -91,11 +91,11 @@ function isBuiltInResource(record: ResourceRecord): boolean {
   return (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) && !isApplicationModule(record)
 }
 
-function isContentSeed(record: ResourceRecord): boolean {
+function isContentBundle(record: ResourceRecord): boolean {
   return ['component', 'document', 'style', 'variable'].includes(String(record.fields.resourceType ?? ''))
 }
 
-function countDocumentSeeds(records: readonly ResourceRecord[]): number {
+function countDocumentBundles(records: readonly ResourceRecord[]): number {
   return records.filter((record) => record.fields.resourceType === 'document').length
 }
 

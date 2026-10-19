@@ -1,4 +1,4 @@
-import { publishRuntimeCompiler, type RuntimeCompilerTransformOptions } from '@lite-wiki/runtime-bridge'
+import { publishRuntimeCompiler, type RuntimeCompilerTransformOptions } from '@lite-wiki/runtime'
 import { transform } from 'sucrase'
 
 publishRuntimeCompiler({

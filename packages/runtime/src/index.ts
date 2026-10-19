@@ -1,4 +1,4 @@
-// Core Platform 的通用 Runtime Module Loader；应用启动和 Preview Worker 共用。
+// LiteWiki 共享 Runtime Module Loader；Boot、Core Platform 和 Preview Worker 共用。
 import {
   readRuntimeCompiler,
   type RuntimeCompiler,
@@ -6,18 +6,17 @@ import {
   type RuntimeCompilerTransformOptions,
   type RuntimeResourceRecord,
   selectEffectiveRecords,
-} from '@lite-wiki/runtime-bridge'
-import {
-  type ModuleRequest,
-  rewriteDynamicImportExpressions,
-  rewriteModuleRequests,
-} from '../kernel/module-requests.ts'
+} from './bridge.ts'
+import { type ModuleRequest, rewriteDynamicImportExpressions, rewriteModuleRequests } from './module-requests.ts'
 
-export type { RuntimeResourceRecord } from '@lite-wiki/runtime-bridge'
+export * from './bridge.ts'
+export * from './module-requests.ts'
+export * from './worker.ts'
 
 export type RuntimeResourceCatalog = {
   list(): readonly RuntimeResourceRecord[]
   read(id: string): RuntimeResourceRecord | null
+  resolve(specifier: string): RuntimeResourceRecord | null
 }
 
 export type RuntimeModuleLoader = {
@@ -27,7 +26,6 @@ export type RuntimeModuleLoader = {
 }
 
 export type RuntimeModuleLoaderOptions = {
-  externalModules?: Readonly<Record<string, Record<string, unknown>>>
   runtimeCompiler?: RuntimeCompiler
 }
 
@@ -43,6 +41,30 @@ type DecodedModuleRequest = {
 }
 
 const encodedRequestPrefix = 'litewiki-request:'
+const runtimeEnvironmentGlobalSymbolDescription = 'lite-wiki.runtime'
+
+export type RuntimeEnvironment = {
+  readonly loader: RuntimeModuleLoader
+}
+
+export function publishRuntimeEnvironment(environment: RuntimeEnvironment): void {
+  const globalRecord = globalThis as Record<PropertyKey, unknown>
+  const symbol = Symbol.for(runtimeEnvironmentGlobalSymbolDescription)
+  if (globalRecord[symbol] !== undefined) {
+    throw new Error('LiteWiki Runtime Environment 已经初始化。')
+  }
+  globalRecord[symbol] = environment
+}
+
+export function readRuntimeEnvironment(): RuntimeEnvironment {
+  const environment = (globalThis as Record<PropertyKey, unknown>)[
+    Symbol.for(runtimeEnvironmentGlobalSymbolDescription)
+  ]
+  if (!isRuntimeEnvironment(environment)) {
+    throw new Error('LiteWiki Runtime Environment 尚未初始化。')
+  }
+  return environment
+}
 
 export function createRuntimeModuleLoader(
   catalog: RuntimeResourceCatalog,
@@ -50,13 +72,6 @@ export function createRuntimeModuleLoader(
 ): RuntimeModuleLoader {
   const moduleInstances = new Map<string, RuntimeModuleInstance>()
   const resourceUrls = new Map<string, string>()
-  const externalModules = new Map(
-    Object.entries(options.externalModules ?? {}).map(([specifier, namespace]) => [
-      specifier,
-      normalizeExternalNamespace(namespace),
-    ]),
-  )
-  let externalModulesPromise: Promise<void> | undefined
   let runtimeCompiler = options.runtimeCompiler
   let runtimeCompilerPromise: Promise<void> | undefined
 
@@ -66,12 +81,9 @@ export function createRuntimeModuleLoader(
       for (const url of resourceUrls.values()) URL.revokeObjectURL(url)
       resourceUrls.clear()
       moduleInstances.clear()
-      externalModules.clear()
-      externalModulesPromise = undefined
     },
     async import(id) {
       await ensureRuntimeCompiler()
-      await ensureExternalModules()
       return executeModule(id)
     },
   }
@@ -82,7 +94,7 @@ export function createRuntimeModuleLoader(
       runtimeCompiler = readRuntimeCompiler()
       return
     } catch {
-      // Runtime Compiler 由同一个 Resource Seed 中的 Core 资源按需加载。
+      // Runtime Compiler 由同一个 Resource Bundle 中的 Core 资源按需加载。
     }
 
     if (runtimeCompilerPromise) return runtimeCompilerPromise
@@ -108,24 +120,6 @@ export function createRuntimeModuleLoader(
       }
     })()
     return runtimeCompilerPromise
-  }
-
-  async function ensureExternalModules(): Promise<void> {
-    if (externalModulesPromise) return externalModulesPromise
-    externalModulesPromise = (async () => {
-      const dependencyRecords = catalog.list().filter((record) => record.origin.kind === 'dependency')
-      await Promise.all(
-        dependencyRecords.map(async (record) => {
-          const aliases = new Set<string>([record.id])
-          if (typeof record.fields.moduleAlias === 'string') aliases.add(record.fields.moduleAlias)
-          const specifier = typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : record.id
-          if ([...aliases].some((alias) => externalModules.has(alias))) return
-          const namespace = normalizeExternalNamespace((await import(specifier)) as Record<string, unknown>)
-          for (const alias of aliases) externalModules.set(alias, namespace)
-        }),
-      )
-    })()
-    return externalModulesPromise
   }
 
   function executeModule(id: string, attributes: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
@@ -178,13 +172,9 @@ export function createRuntimeModuleLoader(
 
   function requireModule(specifierValue: unknown, optionsValue: unknown, originId: string): Record<string, unknown> {
     const request = decodeModuleRequest(specifierValue, optionsValue)
-    const externalModule = externalModules.get(request.specifier)
-    if (externalModule && request.userResourceId === null) return externalModule
-
     const targetId = resolveResourceRequest(request, originId)
     if (targetId) return executeModule(targetId, request.attributes)
 
-    if (externalModule) return externalModule
     throw new Error(`无法解析运行时模块“${request.specifier}”（来自“${originId}”）。`)
   }
 
@@ -217,8 +207,8 @@ export function createRuntimeModuleLoader(
       return resourceId
     }
 
-    if (catalog.read(request.specifier)) return request.specifier
-    return null
+    const record = catalog.resolve(request.specifier)
+    return record?.id ?? null
   }
 
   function createResourceUrl(id: string): string {
@@ -234,6 +224,13 @@ export function createRuntimeModuleLoader(
 export function createRecordCatalog(records: readonly RuntimeResourceRecord[]): RuntimeResourceCatalog {
   const effectiveRecords = selectEffectiveRecords(records)
   const recordsById = new Map(effectiveRecords.map((record) => [record.id, record]))
+  const recordsBySpecifier = new Map<string, RuntimeResourceRecord>()
+
+  for (const record of effectiveRecords) {
+    setRecordSpecifier(recordsBySpecifier, record.id, record)
+    const moduleAlias = typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : null
+    if (moduleAlias) setRecordSpecifier(recordsBySpecifier, moduleAlias, record)
+  }
 
   return {
     list() {
@@ -242,7 +239,22 @@ export function createRecordCatalog(records: readonly RuntimeResourceRecord[]): 
     read(id) {
       return recordsById.get(id) ?? null
     },
+    resolve(specifier) {
+      return recordsBySpecifier.get(specifier) ?? null
+    },
   }
+}
+
+function setRecordSpecifier(
+  recordsBySpecifier: Map<string, RuntimeResourceRecord>,
+  specifier: string,
+  record: RuntimeResourceRecord,
+): void {
+  const existing = recordsBySpecifier.get(specifier)
+  if (existing && existing.id !== record.id) {
+    throw new Error(`运行时模块标识冲突：${specifier} 同时指向 ${existing.id} 和 ${record.id}`)
+  }
+  recordsBySpecifier.set(specifier, record)
 }
 
 function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): DecodedModuleRequest {
@@ -308,14 +320,10 @@ function readImportAttributes(options: unknown): Readonly<Record<string, unknown
   return options.with
 }
 
-function normalizeExternalNamespace(namespace: Record<string, unknown>): Record<string, unknown> {
-  const defaultExport = namespace.default
-  const normalized: Record<string, unknown> =
-    (typeof defaultExport === 'object' && defaultExport !== null) || typeof defaultExport === 'function'
-      ? Object.create(defaultExport)
-      : {}
-  Object.assign(normalized, namespace, { __esModule: true })
-  return normalized
+function isRuntimeEnvironment(value: unknown): value is RuntimeEnvironment {
+  if (!value || typeof value !== 'object') return false
+  const loader = (value as Partial<RuntimeEnvironment>).loader
+  return Boolean(loader) && typeof loader?.import === 'function'
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

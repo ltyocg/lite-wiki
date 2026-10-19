@@ -14,7 +14,7 @@ export interface Capability<T> {
   readonly [capabilityValue]: T
 }
 
-/** 创建一个带类型的能力 token。 */
+/** 创建一个仅供宿主注入运行时服务的类型化 token。 */
 export function defineCapability<T>(id: string): Capability<T> {
   return { id } as Capability<T>
 }
@@ -97,7 +97,7 @@ export interface DiagnosticSink {
   subscribe(listener: (diagnostic: Diagnostic) => void, options?: { signal?: AbortSignal }): void
 }
 
-/** 只读的宿主能力查询接口。 */
+/** 只读的宿主运行时服务查询接口；插件之间的稳定 API 不通过这里传递。 */
 export interface CapabilityRegistry {
   /** 判断指定能力是否已提供。 */
   has<T>(capability: Capability<T>): boolean
@@ -136,7 +136,7 @@ export interface ContributionRegistry extends ContributionAccess {
 
 /** 插件生命周期内可使用的宿主上下文。 */
 export interface PluginContext {
-  /** 查询宿主提供的能力。 */
+  /** 查询宿主提供的内置运行时服务；插件 API 应通过公开模块直接 import。 */
   capabilities: CapabilityRegistry
   /** 查询已注册贡献，但不直接暴露注册权限。 */
   contributions: ContributionAccess
