@@ -1,8 +1,5 @@
-import type {
-  LiteWikiDocument,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'

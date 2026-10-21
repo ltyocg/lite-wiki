@@ -1,4 +1,4 @@
-import type { ResourceBundle } from '@lite-wiki/core/build'
+import type { ResourceBundle } from '@lite-wiki/core'
 import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
 import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import {
@@ -14,7 +14,7 @@ import {
   resolveLocalCssModuleFilePath,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
 import assert from 'node:assert/strict'
-import '../packages/core/src/platform/runtime-compiler.ts'
+import '../packages/core/src/runtime-compiler.ts'
 import '@lite-wiki/preview/preview-compiler-vendor.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -246,7 +246,7 @@ async function testPreviewMatrix() {
         type: 'application/javascript',
       },
       {
-        path: '$:/core/kernel/user.js',
+        path: '$:/core/index.js',
         text: 'export const createPluginResourcePath = () => ""',
         type: 'application/javascript',
       },

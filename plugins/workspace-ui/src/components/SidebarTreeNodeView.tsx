@@ -2,8 +2,8 @@ import * as tree from '@zag-js/tree-view'
 import clsx from 'clsx'
 import { ChevronRight, Component, FileCode2, FileText, Folder, FolderOpen, Plus } from 'lucide-react'
 import type { CSSProperties, MouseEvent } from 'react'
+import type { SidebarTreeNode } from '../layout-tree.ts'
 import classes from '../layout.module.css'
-import type { SidebarTreeNode } from '../layout.types.ts'
 
 export default function SidebarTreeNodeView({
   api,

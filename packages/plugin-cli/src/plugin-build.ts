@@ -1,5 +1,4 @@
-import { createPluginResourcePath } from '@lite-wiki/core'
-import { type ApplicationAssetManifest, type ApplicationPluginDefinition } from '@lite-wiki/core/build'
+import { createPluginResourcePath, type LiteWikiPlugin, type PluginAsset } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { buildCodeArtifacts, type BuiltCodeArtifact, hasRuntimeCode } from './build/code-artifacts.ts'
@@ -10,11 +9,10 @@ import {
   createDependencyDeclarations,
   getThirdPartyDependencies,
 } from './build/dependencies.ts'
-import { createPluginSourcePathMapper, toDependencyPath } from './build/paths.ts'
+import { type BuildPluginDefinition, createPluginSourcePathMapper, toDependencyPath } from './build/paths.ts'
 import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
-import { buildResourceComponents } from './build/resources.ts'
+import { buildResourceComponents, type BuildResourceEntry } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
-import type { BuildPluginDefinition, BuildResourceEntry } from './build/types.ts'
 import {
   inspectPluginPackage,
   type LoadedPluginPackage,
@@ -35,7 +33,7 @@ export type LiteWikiPluginBuildFile = {
 }
 
 export type LiteWikiPluginBuildManifest = {
-  assets: readonly ApplicationAssetManifest[]
+  assets: readonly (PluginAsset & { pluginId: string })[]
   dependencies?: Readonly<Record<string, string>>
   entry: string
   files: readonly LiteWikiPluginBuildFile[]
@@ -126,7 +124,7 @@ export async function buildPluginPackage(options: {
 }
 
 function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: string): BuildPluginDefinition {
-  const plugin = pluginPackage.plugin as ApplicationPluginDefinition
+  const plugin = pluginPackage.plugin as LiteWikiPlugin
   return {
     ...plugin,
     dependencies: getThirdPartyDependencies(pluginPackage.packageJson.dependencies, projectRoot),
@@ -135,7 +133,7 @@ function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: 
 }
 
 function createPluginBuildManifest(
-  plugin: ApplicationPluginDefinition,
+  plugin: LiteWikiPlugin,
   dependencies: Readonly<Record<string, string>>,
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
 ): LiteWikiPluginBuildManifest {

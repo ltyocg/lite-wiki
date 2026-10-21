@@ -4,8 +4,6 @@
  * 全局状态由 Runtime 统一管理；Boot、Core 通过 Runtime 导出的 API 访问，
  * 动态生成模块通过 Runtime 约定的 Symbol.for 入口访问同一个 API。
  */
-import { getRuntimeGlobalApi } from './global.ts'
-
 export const runtimeCompilerResourceId = '$:/core/runtime-compiler.js'
 
 export type RuntimeResourceLayer = 'bundled' | 'document' | 'ephemeral'
@@ -61,20 +59,4 @@ export type RuntimeCompiler = {
 
 export interface RuntimeBridgeSnapshot {
   readonly records: readonly unknown[]
-}
-
-export function publishRuntimeBridge(snapshot: RuntimeBridgeSnapshot): void {
-  getRuntimeGlobalApi().publishRuntimeBridge(snapshot)
-}
-
-export function readRuntimeBridge(): RuntimeBridgeSnapshot {
-  return getRuntimeGlobalApi().readRuntimeBridge()
-}
-
-export function publishRuntimeCompiler(compiler: RuntimeCompiler): void {
-  getRuntimeGlobalApi().publishRuntimeCompiler(compiler)
-}
-
-export function readRuntimeCompiler(): RuntimeCompiler {
-  return getRuntimeGlobalApi().readRuntimeCompiler()
 }

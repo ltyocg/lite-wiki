@@ -40,8 +40,10 @@ type RuntimeGlobalState = {
   sharedObjectRegistry?: SharedObjectRegistry
 }
 
-/** 获取 Runtime 暴露给动态模块的统一 API。 */
-export function getRuntimeGlobalApi(): RuntimeGlobalApi {
+/** Runtime 暴露给动态模块的统一 API。 */
+export const runtimeGlobalApi: RuntimeGlobalApi = initializeRuntimeGlobalApi()
+
+function initializeRuntimeGlobalApi(): RuntimeGlobalApi {
   const globalRecord = getGlobalRecord()
   const symbol = Symbol.for(runtimeGlobalSymbolDescription)
   const existing = globalRecord[symbol]
@@ -130,15 +132,15 @@ function createRuntimeGlobalApi(state: RuntimeGlobalState): RuntimeGlobalApi {
 }
 
 export function defineSharedObjectKey<T>(id: string): SharedObjectKey<T> {
-  return getRuntimeGlobalApi().defineSharedObjectKey(id)
+  return runtimeGlobalApi.defineSharedObjectKey(id)
 }
 
 export function getGlobalSharedObjectRegistry(): SharedObjectRegistry {
-  return getRuntimeGlobalApi().getGlobalSharedObjectRegistry()
+  return runtimeGlobalApi.getGlobalSharedObjectRegistry()
 }
 
 export function getOrCreateGlobalSharedObjectRegistry(): SharedObjectRegistry {
-  return getRuntimeGlobalApi().getOrCreateGlobalSharedObjectRegistry()
+  return runtimeGlobalApi.getOrCreateGlobalSharedObjectRegistry()
 }
 
 function isRuntimeGlobalApi(value: unknown): value is RuntimeGlobalApi {

@@ -1,18 +1,20 @@
 import {
+  type ApplicationResourceExporter,
+  applicationResourceExporterCapability,
   type ApplicationShellContext,
-  localizationCapability,
+  localization,
   type ResourceId,
   type ResourceQuery,
+  type ResourceRecord,
   type ResourceStore,
   resourceStoreCapability,
 } from '@lite-wiki/core'
-import { type ApplicationResourceExporter, applicationResourceExporterCapability } from '@lite-wiki/core/application'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
-import type { LiteWikiUserComponentContentType, WorkspaceAppProps } from '@lite-wiki/document-organization/types.ts'
 import { type PreviewProvider, previewProviderContributionKey } from '@lite-wiki/preview/api'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
 import { type OpenDocumentEvent, openDocumentEventName, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
+import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/types.ts'
 import {
   countCharacters,
   getComponentContentTypeExtension,
@@ -29,7 +31,9 @@ import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useR
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next, useTranslation } from 'react-i18next'
+import type { SidebarTreeModeOption } from './components/LayoutSidebar.tsx'
 import LayoutSidebar from './components/LayoutSidebar.tsx'
+import type { ComponentFileTypeOption, DocumentParentOption, WorkspaceTab } from './components/LayoutWorkspace.tsx'
 import LayoutWorkspace from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
 import { type WorkspaceUiActions, workspaceUiActionsContributionKey } from './index.ts'
@@ -49,28 +53,22 @@ import {
   buildDocumentTreeCollection,
   collectDocumentAncestorPaths,
   collectTreeAncestorValues,
+  type SidebarTreeNode,
 } from './layout-tree.ts'
 import classes from './layout.module.css'
-import type {
-  ComponentFileTypeOption,
-  DocumentParentOption,
-  SidebarTreeMode,
-  SidebarTreeModeOption,
-  SidebarTreeNode,
-  WorkspaceTab,
-} from './layout.types.ts'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
 import { type WorkspaceAction, workspaceReducer } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
-import { createWorkspaceState } from './workspace-state.ts'
+import { createWorkspaceState, type WorkspaceSidebarMode } from './workspace-state.ts'
 
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
-type RootLayoutProps = WorkspaceAppProps & {
+type RootLayoutProps = {
   host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
   applicationResourceExporter: ApplicationResourceExporter
   resourceStore: ResourceStore
+  resources: readonly ResourceRecord[]
   domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
 }
@@ -85,17 +83,16 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   const resourceStore = context.host.get(resourceStoreCapability)
 
   const resources = documentOrganizationServices.readWorkspaceResources(resourceStore)
-  const i18n = context.host.get(localizationCapability)
-  initReactI18next.init(i18n)
+  initReactI18next.init(localization)
   const components = listTextResources(resourceStore, { prefix: '$:/plugins/' })
   const container = context.container as HTMLElement
 
   const updateDocumentTitle = () => {
-    document.title = i18n.t('appTitle', { ns: '@lite-wiki/workspace-ui' })
+    document.title = localization.t('appTitle', { ns: '@lite-wiki/workspace-ui' })
   }
 
   updateDocumentTitle()
-  i18n.on('languageChanged', updateDocumentTitle)
+  localization.on('languageChanged', updateDocumentTitle)
   ensureDocumentStyles()
 
   createRoot(document.createElement('div'), {
@@ -121,7 +118,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   )
 
   console.info(
-    i18n.t('runtimeIndexSummary', {
+    localization.t('runtimeIndexSummary', {
       ns: '@lite-wiki/workspace-ui',
       count: components.length,
       defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
@@ -751,7 +748,7 @@ function RootLayout({
         sameWidth: true,
       },
       onValueChange: ({ value }) => {
-        const nextMode = value[0] as SidebarTreeMode | undefined
+        const nextMode = value[0] as WorkspaceSidebarMode | undefined
         if (nextMode) {
           dispatch({ type: 'session/set-sidebar-mode', value: nextMode })
         }

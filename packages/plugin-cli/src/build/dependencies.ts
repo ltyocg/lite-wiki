@@ -6,11 +6,13 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
+import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toDependencyPath } from './paths.ts'
-import type { LiteWikiImportAliases, ModuleEntry } from './types.ts'
 
 const dependencyPackageDirectory = 'packages'
 export const virtualDependencyPrefix = 'virtual:dependency:'
+
+type LiteWikiImportAliases = Record<string, string>
 
 export type DependencyBuildPlan = {
   entries: ModuleEntry[]

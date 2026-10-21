@@ -1,12 +1,12 @@
 import {
   createRecordCatalog,
   createRuntimeModuleLoader,
-  readRuntimeCompiler,
+  runtimeGlobalApi,
   type RuntimeResourceRecord,
   selectEffectiveRecords,
 } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
-import '../packages/core/src/platform/runtime-compiler.ts'
+import '../packages/core/src/runtime-compiler.ts'
 
 type TestBlob = {
   mimeType: string
@@ -107,7 +107,9 @@ try {
       id: '@lite-wiki/core',
     }),
   ]
-  const loader = createRuntimeModuleLoader(createRecordCatalog(records), { runtimeCompiler: readRuntimeCompiler() })
+  const loader = createRuntimeModuleLoader(createRecordCatalog(records), {
+    runtimeCompiler: runtimeGlobalApi.readRuntimeCompiler(),
+  })
 
   const effectiveRecords = selectEffectiveRecords([
     createModuleRecord('$:/core/effective.js', 'bundled', { kind: 'core', id: '@lite-wiki/core' }),

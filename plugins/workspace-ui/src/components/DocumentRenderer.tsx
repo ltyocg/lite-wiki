@@ -1,9 +1,4 @@
-import type {
-  LiteWikiDocument,
-  LiteWikiEntity,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
 import type { ComponentPreviewNotice } from '@lite-wiki/preview/document-module-runtime.tsx'
 import {
   formatMdxError,
@@ -12,6 +7,7 @@ import {
 } from '@lite-wiki/preview/mdx-controlled-imports.ts'
 import { MdxRenderer } from '@lite-wiki/preview/mdx-renderer.tsx'
 import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { getLoadingLabel } from '@lite-wiki/wiki-domain/wiki-content.ts'
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'

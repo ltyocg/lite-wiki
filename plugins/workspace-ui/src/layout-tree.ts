@@ -1,13 +1,16 @@
-import type {
-  LiteWikiDocument,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { normalizeTitle } from '@lite-wiki/wiki-domain/wiki-content.ts'
 import { getComponentRelativePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import * as tree from '@zag-js/tree-view'
 import type { TFunction } from 'i18next'
-import type { SidebarTreeNode } from './layout.types.ts'
+
+export type SidebarTreeNode = {
+  children?: SidebarTreeNode[]
+  icon: 'component' | 'document' | 'folder' | 'style'
+  label: string
+  value: string
+}
 
 export function buildDocumentTreeCollection(
   documents: LiteWikiDocument[],

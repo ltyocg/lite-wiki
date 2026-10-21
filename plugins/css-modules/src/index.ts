@@ -1,4 +1,4 @@
-import { type ApplicationPluginModule } from '@lite-wiki/core'
+import { type LiteWikiPlugin } from '@lite-wiki/core'
 import { installCssModuleRuntime, uninstallCssModuleRuntime } from './runtime-css-module.ts'
 
 const cssModulesPlugin = {
@@ -11,7 +11,7 @@ const cssModulesPlugin = {
   deactivate() {
     uninstallCssModuleRuntime()
   },
-} satisfies ApplicationPluginModule
+} satisfies LiteWikiPlugin
 
 export { cssModuleServices, type CssModuleServices } from './services.ts'
 export { createCssModuleClassName, createCssModuleScopeHash } from './css-module-naming.ts'

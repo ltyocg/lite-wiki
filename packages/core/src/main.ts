@@ -1,3 +1,3 @@
-import { startApplication } from './platform/browser/application-host.ts'
+import { startApplication } from './application-host.ts'
 
 export default startApplication(document.body)

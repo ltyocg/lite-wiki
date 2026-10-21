@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
-import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/types.ts'
+import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],

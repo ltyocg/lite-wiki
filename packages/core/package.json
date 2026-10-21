@@ -3,10 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/kernel/index.ts",
-    "./application": "./src/application/index.ts",
-    "./build": "./src/build/index.ts",
-    "./user": "./src/kernel/user.ts"
+    ".": "./src/index.ts"
   },
   "dependencies": {
     "@lite-wiki/runtime": "workspace:*",

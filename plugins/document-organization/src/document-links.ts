@@ -1,5 +1,5 @@
+import type { OrganizedDocument } from './document-model.ts'
 import { createDocumentPath } from './document-paths.ts'
-import type { OrganizedDocument } from './types.ts'
 
 type DocumentPathNode = Pick<OrganizedDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 

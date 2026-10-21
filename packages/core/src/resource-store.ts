@@ -1,36 +1,85 @@
 import type {
-  ResourceChange,
   ResourceContent,
-  ResourceEvent,
-  ResourceId,
-  ResourceLayer,
-  ResourceListener,
-  ResourceMetadata,
-  ResourceQuery,
-  ResourceRecord,
-  ResourceSource,
-  ResourceStore,
-  ResourceWrite,
-  TransactionResult,
-} from '../../kernel/resources/index.ts'
-
-export type {
-  ResourceChange,
-  ResourceContent,
-  ResourceEvent,
   ResourceFields,
   ResourceId,
-  ResourceListener,
-  ResourceMetadata,
-  ResourceOrigin,
   ResourceLayer,
-  ResourceQuery,
+  ResourceOrigin,
   ResourceRecord,
-  ResourceSource,
-  ResourceStore,
-  ResourceWrite,
-  TransactionResult,
-} from '../../kernel/resources/index.ts'
+} from './resources.ts'
+
+/** 写入资源时可提供的内容和元数据。 */
+export interface ResourceWrite {
+  content: ResourceContent
+  fields?: ResourceFields
+  layer?: Exclude<ResourceLayer, 'bundled'>
+  createdAt?: string
+  updatedAt?: string
+}
+/** Resource Store 对外暴露的有效资源索引信息。 */
+export interface ResourceMetadata {
+  id: ResourceId
+  fields: ResourceFields
+  byteLength: number
+  createdAt?: string
+  contentKind: ResourceContent['kind']
+  mimeType: string
+  overridden: boolean
+  origin: ResourceOrigin
+  layer: ResourceLayer
+  updatedAt?: string
+}
+
+/** 资源查询条件；未提供的字段不参与过滤。 */
+export interface ResourceQuery {
+  ids?: readonly ResourceId[]
+  mimeType?: string
+  prefix?: string
+  resourceType?: string
+  originKind?: ResourceOrigin['kind']
+  layer?: ResourceLayer
+}
+
+/** 一项资源变化；变化只描述 effective view。 */
+export interface ResourceChange {
+  id: ResourceId
+  next?: ResourceMetadata
+  previous?: ResourceMetadata
+  type: 'create' | 'delete' | 'update' | 'reveal'
+}
+
+/** 一批资源变化的实时通知。 */
+export interface ResourceEvent {
+  changes: readonly ResourceChange[]
+}
+
+export type ResourceListener = (event: ResourceEvent) => void
+
+/** 某个资源身份下的 bundled、document 和 ephemeral 来源记录。 */
+export interface ResourceSource {
+  record: ResourceRecord
+  effective: boolean
+}
+
+/** 一次事务执行的返回值和 effective view 变化。 */
+export interface TransactionResult<T> {
+  value: T
+  changes: readonly ResourceChange[]
+}
+
+/** Resource Store 的查询、写入、事务和订阅契约。 */
+export interface ResourceStore {
+  delete(id: ResourceId): ResourceChange[]
+  list(query?: ResourceQuery): ResourceMetadata[]
+  readRecords(query?: ResourceQuery): ResourceRecord[]
+  read(id: ResourceId): ResourceRecord | null
+  stat(id: ResourceId): ResourceMetadata | null
+  write(id: ResourceId, write: ResourceWrite): ResourceChange[]
+  subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void
+  readSources(id: ResourceId): ResourceSource[]
+  hasOverride(id: ResourceId): boolean
+  exportRecords(): ResourceRecord[]
+  transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T>
+}
 
 const resourceChangeEventType = 'resource-change'
 const layerPriority: ResourceLayer[] = ['ephemeral', 'document', 'bundled']

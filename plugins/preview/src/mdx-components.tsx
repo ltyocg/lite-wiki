@@ -1,6 +1,6 @@
 import { resolveDocumentReferencePath } from '@lite-wiki/document-organization/document-links.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/types.ts'
 import type { ComponentPropsWithoutRef } from 'react'
 
 export function createMdxComponents({

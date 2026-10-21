@@ -2,8 +2,8 @@ import type { ResourceRecord, ResourceStore } from '@lite-wiki/core'
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import type { OrganizedDocument } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import type { OrganizedDocument } from './types.ts'
 
 const managedResourceTypes = new Set(['document', 'component', 'style', 'variable'])
 

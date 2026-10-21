@@ -1,4 +1,4 @@
-import { type ApplicationPluginModule, resourceStoreCapability } from '@lite-wiki/core'
+import { type LiteWikiPlugin, resourceStoreCapability } from '@lite-wiki/core'
 
 const previewPluginId = '@lite-wiki/preview'
 
@@ -22,7 +22,7 @@ const previewPlugin = {
     })
     context.registerContribution(previewProviderContributionKey, createPreviewProvider(resourceStore))
   },
-} satisfies ApplicationPluginModule
+} satisfies LiteWikiPlugin
 
 export const previewProviderContributionKey = 'preview.provider'
 

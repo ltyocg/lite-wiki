@@ -29,45 +29,24 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) => specifier === '@lite-wiki/core' || specifier.startsWith('@lite-wiki/core/'),
   },
   {
-    name: 'Core 不得反向依赖 Boot',
+    name: 'Core 不得依赖 Boot、插件或构建脚本',
     sourcePrefixes: ['packages/core/src/'],
-    forbiddenExternal: (specifier) => specifier === '@lite-wiki/boot' || specifier.startsWith('@lite-wiki/boot/'),
-    forbiddenTargets: ['packages/boot/src/'],
-  },
-  {
-    name: 'Kernel 不得依赖应用层或平台运行时',
-    sourcePrefixes: ['packages/core/src/kernel/'],
-    forbiddenTargets: [
-      'packages/core/src/platform/',
-      'plugins/wiki-domain/src/',
-      'plugins/preview/src/',
-      'plugins/workspace-ui/src/',
-      'scripts/',
-    ],
+    forbiddenExternal: (specifier) =>
+      (specifier.startsWith('@lite-wiki/') && specifier !== '@lite-wiki/core' && specifier !== '@lite-wiki/runtime') ||
+      specifier === '@lite-wiki/boot' ||
+      specifier.startsWith('@lite-wiki/boot/'),
+    forbiddenTargets: ['packages/boot/src/', 'plugins/', 'scripts/'],
   },
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
-    forbiddenTargets: ['packages/core/src/platform/', 'plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/'],
+    forbiddenTargets: ['plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/'],
   },
   {
-    name: 'Core Platform 不得依赖任何插件',
-    sourcePrefixes: ['packages/core/src/platform/'],
-    forbiddenExternal: (specifier) =>
-      specifier.startsWith('@lite-wiki/') &&
-      specifier !== '@lite-wiki/core' &&
-      specifier !== '@lite-wiki/runtime',
-    forbiddenTargets: ['plugins/'],
-  },
-  {
-    name: 'Workspace UI 插件不得依赖未登记的平台实现',
-    sourcePrefixes: ['plugins/workspace-ui/src/'],
-    forbiddenTargets: ['packages/core/src/platform/', 'scripts/'],
-  },
-  {
-    name: 'Persistence 不得依赖页面 UI 或宿主启动代码',
-    sourcePrefixes: ['packages/core/src/platform/persistence/'],
-    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/'],
+    name: '插件只能通过 Core 统一入口访问 Core',
+    sourcePrefixes: ['plugins/'],
+    forbiddenExternal: (specifier) => specifier.startsWith('@lite-wiki/core/'),
+    forbiddenTargets: ['packages/core/src/'],
   },
   {
     name: 'Preview 核心不得依赖页面 UI 或构建脚本',
@@ -99,17 +78,11 @@ for (const filePath of sourceFiles) {
       if (targetPath) {
         const relativeTo = toRepositoryPath(targetPath)
         const forbidden = rule.forbiddenTargets?.some((prefix) => matchesPathPrefix(relativeTo, prefix)) ?? false
-        const kernelImportViolation =
-          rule.sourcePrefixes.includes('packages/core/src/kernel/') &&
-          !relativeTo.startsWith('packages/core/src/kernel/')
-
-        if (!forbidden && !kernelImportViolation) continue
+        if (!forbidden) continue
 
         violations.push({
           from: relativeFrom,
-          message: kernelImportViolation
-            ? `${rule.name}：内部模块只能依赖 packages/core/src/kernel/`
-            : `${rule.name}：命中了禁止依赖目录`,
+          message: `${rule.name}：命中了禁止依赖目录`,
           specifier,
           to: relativeTo,
         })

@@ -1,11 +1,20 @@
 // 插件 CLI 与应用构建共用的资源构建器。
+import type { ResourceFields } from '@lite-wiki/core'
 import { runtimeGlobalSymbolDescription } from '@lite-wiki/runtime'
 import { bundleAsync } from 'lightningcss'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { normalizePath, toSourcePath } from './paths.ts'
-import type { BuildResourceEntry } from './types.ts'
+
+export type BuildResourceEntry = {
+  fields?: ResourceFields
+  createdAt?: string
+  path: string
+  type: string
+  text: string
+  updatedAt?: string
+}
 
 export async function buildResourceComponents(
   absolutePaths: string[],

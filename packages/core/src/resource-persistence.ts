@@ -1,7 +1,7 @@
-import { resourceBundleStoreName } from '../../kernel/application.ts'
-import type { ResourceStore } from '../../kernel/index.ts'
-import { findHtmlStoreScript, pruneHtmlRuntimeNodes } from '../html.ts'
-import { serializeResourceBundle } from './local-store.ts'
+import type { ResourceBundle } from './application.ts'
+import { resourceBundleStoreName } from './application.ts'
+import type { ResourceStore } from './resource-store.ts'
+import type { ResourceRecord } from './resources.ts'
 
 export class HtmlResourceStorePersistence {
   #scheduled = false
@@ -72,4 +72,51 @@ export class HtmlResourceStorePersistence {
     }
     resourceBundleScript.textContent = serializeResourceBundle(this.#resourceStore.exportRecords())
   }
+}
+export function serializeResourceBundle(records: readonly ResourceRecord[]): string {
+  const resourceBundle: ResourceBundle = {
+    records,
+  }
+  return JSON.stringify(resourceBundle).replace(/</g, '\\u003C')
+}
+
+export function findHtmlStoreScript(root: ParentNode, storeName: string): HTMLScriptElement | null {
+  return (
+    [...root.querySelectorAll<HTMLScriptElement>('script')].find(
+      (candidate) => candidate.type === 'application/json' && candidate.dataset.liteWikiStore === storeName,
+    ) ?? null
+  )
+}
+
+export function pruneHtmlRuntimeNodes(root: ParentNode): void {
+  const titleElement = root.querySelector('head > title')
+  if (titleElement) removeFollowingSiblings(titleElement)
+
+  const bootstrapScriptElement = root.querySelector('script[data-lite-wiki-bootstrap][type="module"]')
+  if (bootstrapScriptElement instanceof HTMLScriptElement && bootstrapScriptElement.src === '') {
+    removeFollowingSiblings(bootstrapScriptElement)
+  }
+}
+
+function removeFollowingSiblings(node: Node): void {
+  while (node.nextSibling) node.nextSibling.remove()
+}
+
+export function saveApplicationHtml(options: { createDocument: (title: string) => string; title?: string }) {
+  const title = options.title?.trim() || document.title || 'lite-wiki'
+  const serializedHtml = options.createDocument(title)
+  const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))
+  const anchor = document.createElement('a')
+
+  anchor.href = downloadUrl
+  anchor.download = `${sanitizeDownloadName(title)}.html`
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(downloadUrl)
+}
+
+function sanitizeDownloadName(title: string): string {
+  const sanitizedTitle = title.replace(/[\\/:*?"<>|]+/g, '-').trim()
+  return sanitizedTitle === '' ? 'lite-wiki' : sanitizedTitle
 }

@@ -1,4 +1,4 @@
-import { type ApplicationPluginModule, createPluginResourcePath } from '@lite-wiki/core'
+import { createPluginResourcePath, type LiteWikiPlugin } from '@lite-wiki/core'
 
 const tiddlyWikiShellPlugin = {
   assets: [
@@ -12,6 +12,6 @@ const tiddlyWikiShellPlugin = {
   shell: true,
   version: '1.0.0',
   register() {},
-} satisfies ApplicationPluginModule
+} satisfies LiteWikiPlugin
 
 export default tiddlyWikiShellPlugin

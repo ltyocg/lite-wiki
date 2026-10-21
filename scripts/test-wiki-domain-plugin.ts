@@ -1,9 +1,9 @@
+import { PluginHost } from '@lite-wiki/core'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import wikiDomainPlugin from '@lite-wiki/wiki-domain'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import assert from 'node:assert/strict'
-import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
 
 const host = new PluginHost({})
 host.register(wikiDomainPlugin)

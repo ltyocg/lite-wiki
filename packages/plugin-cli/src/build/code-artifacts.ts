@@ -1,7 +1,8 @@
 // 插件 CLI 与应用构建共用的代码产物构建器。
 import { build, type MinifyOptions, type Plugin, type RolldownLog } from 'rolldown'
+import type { ModuleEntry } from './collect.ts'
 import { toSourcePath } from './paths.ts'
-import type { BuildResourceEntry, ModuleEntry } from './types.ts'
+import type { BuildResourceEntry } from './resources.ts'
 
 export type BuiltCodeArtifact = BuildResourceEntry & {
   fileName: string

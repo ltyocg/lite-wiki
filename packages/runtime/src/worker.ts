@@ -16,16 +16,12 @@ export type RuntimeWorker = {
 }
 
 export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorker {
-  if (typeof Worker === 'undefined') throw new Error('当前环境不支持 Web Worker。')
-
   const resourceUrls: string[] = []
   let disposed = false
 
   try {
-    const isFileProtocol = typeof location !== 'undefined' && location.protocol === 'file:'
     let workerSource = options.workerSource
-
-    if (isFileProtocol) {
+    if (location.protocol === 'file:') {
       for (const script of options.bootstrapScripts ?? []) {
         workerSource = workerSource.replaceAll(script.placeholder, '')
       }

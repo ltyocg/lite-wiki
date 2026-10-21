@@ -1,7 +1,8 @@
-import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
+import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry, runtimeGlobalApi } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 
 const registry = getOrCreateGlobalSharedObjectRegistry()
+assert.equal(runtimeGlobalApi.getOrCreateGlobalSharedObjectRegistry(), registry)
 const valueKey = defineSharedObjectKey<{ value: number }>('test.shared-object')
 const value = { value: 42 }
 

@@ -1,9 +1,7 @@
-import { createPluginResourcePath } from '@lite-wiki/core'
-import { isPluginId, systemMainPath } from '@lite-wiki/core/build'
+import { createPluginResourcePath, isPluginId, systemMainPath } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
 import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
-import { createApplicationManifest } from './lib/application-manifest.ts'
 import { firstPartyPluginDefinitions, firstPartyPluginReferences } from './lib/first-party-plugin-catalog.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 
@@ -43,47 +41,14 @@ assert.equal(classifyPackage('@lite-wiki/css-modules', process.cwd()), 'plugin')
 assert.equal(classifyPackage('@lite-wiki/preview', process.cwd()), 'plugin')
 assert.equal(classifyPackage('react', process.cwd()), 'external')
 
-const applicationManifest = createApplicationManifest([], firstPartyPluginDefinitions)
-assert.equal(applicationManifest.plugins.length, firstPartyPluginDefinitions.length)
-for (const plugin of applicationManifest.plugins) {
+assert.equal(firstPartyPluginDefinitions.length, firstPartyPluginReferences.length)
+for (const plugin of firstPartyPluginDefinitions) {
   assert.equal(isPluginId(plugin.id), true)
-  assert.equal(plugin.entry, createPluginResourcePath(plugin.id, 'index.js'))
-  assert.equal('register' in plugin, false)
-  assert.equal('sourceDirectory' in plugin, false)
+  for (const asset of plugin.assets ?? []) {
+    assert.equal(asset.path.startsWith(`$:/plugins/${plugin.id}/`), true)
+  }
 }
-assert.equal(applicationManifest.shell.entry, createPluginResourcePath('@lite-wiki/workspace-ui', 'layout.js'))
-
-const localeManifest = createApplicationManifest(
-  [{ path: '$:/plugins/@lite-wiki/preview/locales/zh-CN.json', text: '{}', type: 'application/json' }],
-  firstPartyPluginDefinitions,
-)
-assert.deepEqual(localeManifest.locales, [
-  {
-    locale: 'zh-CN',
-    namespace: '@lite-wiki/preview',
-    path: '$:/plugins/@lite-wiki/preview/locales/zh-CN.json',
-    pluginId: '@lite-wiki/preview',
-  },
-])
-
-const unscopedPlugin = {
-  ...firstPartyPluginDefinitions[0],
-  assets: [],
-  id: 'example-plugin',
-  shell: false,
-}
-const unscopedLocaleManifest = createApplicationManifest(
-  [{ path: '$:/plugins/example-plugin/locales/zh-CN.json', text: '{}', type: 'application/json' }],
-  [...firstPartyPluginDefinitions, unscopedPlugin],
-)
-assert.deepEqual(unscopedLocaleManifest.locales, [
-  {
-    locale: 'zh-CN',
-    namespace: 'example-plugin',
-    path: '$:/plugins/example-plugin/locales/zh-CN.json',
-    pluginId: 'example-plugin',
-  },
-])
+assert.equal(firstPartyPluginDefinitions.filter((plugin) => plugin.shell === true).length, 1)
 
 const sourcePathMapper = createPluginSourcePathMapper(
   resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
@@ -94,11 +59,6 @@ const sourcePathMapper = createPluginSourcePathMapper(
 )
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
-assert.equal(sourcePathMapper('packages/core/src/platform/browser/index.ts'), '$:/core/platform/browser/index.js')
+assert.equal(sourcePathMapper('packages/core/src/application-host.ts'), '$:/core/application-host.js')
 
-assert.throws(
-  () => createApplicationManifest([], [firstPartyPluginDefinitions[0], { ...firstPartyPluginDefinitions[0] }]),
-  /插件 ID 重复/,
-)
-
-console.log('插件市场 ID、资源入口地址和源码目录边界测试通过。')
+console.log('插件 ID、资源入口地址、运行时插件定义和源码目录边界测试通过。')

@@ -1,4 +1,4 @@
-import type { ApplicationPluginDefinition } from '@lite-wiki/core/build'
+import type { LiteWikiPlugin } from '@lite-wiki/core'
 import cssModulesPlugin from '@lite-wiki/css-modules'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
@@ -8,7 +8,7 @@ import wikiDomainPlugin from '@lite-wiki/wiki-domain'
 import workspaceUiPlugin from '@lite-wiki/workspace-ui'
 
 export type ApplicationPluginReference = {
-  definition: ApplicationPluginDefinition
+  definition: LiteWikiPlugin
   sourceUrl: string
 }
 
@@ -47,10 +47,10 @@ export const availableFirstPartyPluginReferences: readonly ApplicationPluginRefe
   },
 ]
 
-export const firstPartyPluginDefinitions: readonly ApplicationPluginDefinition[] = [
+export const firstPartyPluginDefinitions: readonly LiteWikiPlugin[] = [
   ...firstPartyPluginReferences.map(({ definition }) => definition),
 ]
 
-export const availableFirstPartyPluginDefinitions: readonly ApplicationPluginDefinition[] = [
+export const availableFirstPartyPluginDefinitions: readonly LiteWikiPlugin[] = [
   ...availableFirstPartyPluginReferences.map(({ definition }) => definition),
 ]

@@ -7,9 +7,7 @@ const globalStyleRefreshKey = defineSharedObjectKey<(stylesheet: CSSStyleSheet) 
 
 export function ensureDocumentStyles(targetDocument: Document = document) {
   const canAdoptStyleSheet =
-    typeof CSSStyleSheet !== 'undefined' &&
-    'replaceSync' in CSSStyleSheet.prototype &&
-    Array.isArray(targetDocument.adoptedStyleSheets)
+    'replaceSync' in CSSStyleSheet.prototype && Array.isArray(targetDocument.adoptedStyleSheets)
 
   if (canAdoptStyleSheet) {
     const sharedObjects = getGlobalSharedObjectRegistry()

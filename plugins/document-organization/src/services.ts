@@ -29,4 +29,4 @@ export const documentOrganizationServices = {
   resolveDocumentReferencePath,
 } as const
 
-export type { DocumentOrganizationServices } from './types.ts'
+export type DocumentOrganizationServices = typeof documentOrganizationServices

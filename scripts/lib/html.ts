@@ -1,12 +1,12 @@
-import type { ResourceBundle } from '@lite-wiki/core/build'
-import { resourceBundleStoreName } from '@lite-wiki/core/build'
+import type { ResourceBundle } from '@lite-wiki/core'
+import { resourceBundleStoreName } from '@lite-wiki/core'
 
 export function buildHtml(resourceBundle: ResourceBundle, bootScript: string, title = 'LiteWiki MVP'): string {
   const serializedResourceBundle = JSON.stringify(resourceBundle).replace(/</g, '\\u003C')
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
-<html lang="zh" data-theme="light dark">
+<html lang="zh-CN" data-theme="light dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">

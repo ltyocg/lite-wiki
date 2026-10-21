@@ -16,10 +16,18 @@ import {
   parseLocalStyleFilePath,
 } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import type { TFunction } from 'i18next'
+import type { OrganizedDocument } from './document-model.ts'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 import { readComponentResourceRecord, readDocumentResourceRecord, readStyleResourceRecord } from './local-store.ts'
-import type { OrganizationWorkspaceState, OrganizedDocument, OrganizedDocumentResourceData } from './types.ts'
+
+type OrganizationWorkspaceState = {
+  activeEntityPath: string | null
+  documents: OrganizedDocument[]
+  openEntityPaths: string[]
+  userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
+}
 
 export function createInitialWorkspace(resources: readonly ResourceRecord[]): OrganizationWorkspaceState {
   const workspace = buildResourceWorkspace(resources)
@@ -94,7 +102,7 @@ function getInitialOpenEntityPaths(
   return [initialActiveEntityPath, ...recentEntityPaths.filter((path) => path !== initialActiveEntityPath)].slice(0, 2)
 }
 
-function normalizeDocumentResource(resource: OrganizedDocumentResourceData) {
+function normalizeDocumentResource(resource: NonNullable<ReturnType<typeof readDocumentResourceRecord>>) {
   return {
     ...resource,
     contentType: normalizeDocumentContentType(resource.contentType),

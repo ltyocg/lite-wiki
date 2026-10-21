@@ -1,9 +1,6 @@
 import type { ResourceEvent, ResourceStore } from '@lite-wiki/core'
+import { createTextResourceRecord, MemoryResourceStore } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
-import {
-  createTextResourceRecord,
-  MemoryResourceStore,
-} from '../packages/core/src/platform/resources/resource-store.ts'
 
 const store = new MemoryResourceStore([
   createTextResourceRecord('react', 'dependency', 'application/javascript', {

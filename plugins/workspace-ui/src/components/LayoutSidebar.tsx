@@ -3,11 +3,17 @@ import * as tree from '@zag-js/tree-view'
 import clsx from 'clsx'
 import type { TFunction } from 'i18next'
 import { CheckCircle2, ChevronRight, Component, FilePlus2, FolderOpen } from 'lucide-react'
+import type { SidebarTreeNode } from '../layout-tree.ts'
 import classes from '../layout.module.css'
-import type { SidebarTreeMode, SidebarTreeModeOption, SidebarTreeNode } from '../layout.types.ts'
+import type { WorkspaceSidebarMode } from '../workspace-state.ts'
 import Button from './Button.tsx'
 import LiteWikiLogo from './LiteWikiLogo.tsx'
 import SidebarTreeNodeView from './SidebarTreeNodeView.tsx'
+
+export type SidebarTreeModeOption = {
+  label: string
+  value: WorkspaceSidebarMode
+}
 
 type LayoutSidebarProps = {
   currentSidebarTreeModeOption?: SidebarTreeModeOption
@@ -16,7 +22,7 @@ type LayoutSidebarProps = {
   onCreateDocument: () => void
   onCreateDocumentAtNode: (node: SidebarTreeNode) => void
   sidebarTreeApi: tree.Api
-  sidebarTreeMode: SidebarTreeMode
+  sidebarTreeMode: WorkspaceSidebarMode
   sidebarTreeModeOptions: SidebarTreeModeOption[]
   sidebarTreeNodes: SidebarTreeNode[]
   sidebarTreeSelectApi: ReturnType<typeof select.connect>

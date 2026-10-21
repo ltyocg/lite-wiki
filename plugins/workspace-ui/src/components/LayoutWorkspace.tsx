@@ -1,21 +1,43 @@
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
+import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
 import type {
-  EditorState,
-  LiteWikiDocument,
-  LiteWikiEntity,
+  LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
-import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
+} from '@lite-wiki/wiki-domain/types.ts'
 import * as editable from '@zag-js/editable'
 import * as select from '@zag-js/select'
 import clsx from 'clsx'
 import type { TFunction } from 'i18next'
+import type { LucideIcon } from 'lucide-react'
 import { CheckCircle2, ChevronRight, Download, FileCode2, Trash2, X } from 'lucide-react'
 import { CodeEditor } from '../code-editor.tsx'
 import classes from '../layout.module.css'
-import type { ComponentFileTypeOption, DocumentParentOption, PageMetaItem, WorkspaceTab } from '../layout.types.ts'
+import type { EditorState } from '../workspace-state.ts'
 import Button from './Button.tsx'
 import { DocumentRenderer } from './DocumentRenderer.tsx'
+
+export type ComponentFileTypeOption = {
+  label: string
+  value: LiteWikiUserComponentContentType
+}
+
+export type DocumentParentOption = {
+  id: string | null
+  label: string
+}
+
+export type PageMetaItem = {
+  icon: LucideIcon
+  key: string
+  label: string
+}
+
+export type WorkspaceTab = {
+  active: boolean
+  label: string
+  path: string
+}
 
 type LayoutWorkspaceProps = {
   componentExtension: string | null

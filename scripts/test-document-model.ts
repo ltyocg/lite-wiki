@@ -1,18 +1,16 @@
+import { createTextResourceRecord, MemoryResourceStore } from '@lite-wiki/core'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
 import {
   commitDocumentWorkspaceMutation,
   deleteDocumentFromWorkspace,
 } from '@lite-wiki/document-organization/document-workspace.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from '@lite-wiki/document-organization/types.ts'
 import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/component-template.ts'
+import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { createComponentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import { workspaceReducer } from '@lite-wiki/workspace-ui/workspace-reducer.ts'
 import { createWorkspaceState } from '@lite-wiki/workspace-ui/workspace-state.ts'
 import assert from 'node:assert/strict'
-import {
-  createTextResourceRecord,
-  MemoryResourceStore,
-} from '../packages/core/src/platform/resources/resource-store.ts'
 
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({

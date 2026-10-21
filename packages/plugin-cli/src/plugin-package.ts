@@ -1,5 +1,4 @@
-import { type ApplicationPluginModule, type PluginDependencyList } from '@lite-wiki/core'
-import { assertPluginId, isPluginId } from '@lite-wiki/core/build'
+import { assertPluginId, isPluginId, type LiteWikiPlugin, type PluginDependencyList } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,7 +20,7 @@ export type LoadedPluginPackage = {
   entryFile: string
   packageJson: LiteWikiPackageJson
   packageJsonPath: string
-  plugin: ApplicationPluginModule
+  plugin: LiteWikiPlugin
   sourceDirectory: string
   sourceRoot: string
 }
@@ -41,7 +40,7 @@ export async function loadPluginPackage(directory: string, projectRoot = process
 
   const packageJson = await readPackageJson(packageJsonPath)
   const module = await import(`${pathToFileURL(entryFile).href}?liteWikiPlugin=${Date.now()}`)
-  const plugin = module.default as ApplicationPluginModule
+  const plugin = module.default as LiteWikiPlugin
   assertPluginModule(plugin, entryFile)
 
   const relativeSourceDirectory = normalizePath(path.relative(resolvedProjectRoot, sourceRoot))
@@ -208,7 +207,7 @@ export function getPluginName(pluginId: string): string {
   return separatorIndex < 0 ? pluginId : pluginId.slice(separatorIndex + 1)
 }
 
-function assertPluginModule(plugin: unknown, entryFile: string): asserts plugin is ApplicationPluginModule {
+function assertPluginModule(plugin: unknown, entryFile: string): asserts plugin is LiteWikiPlugin {
   if (!plugin || typeof plugin !== 'object') {
     throw new Error(`插件入口必须默认导出对象：${entryFile}`)
   }
@@ -265,7 +264,7 @@ function validateDependencies(
   }
 }
 
-function validateAssets(pluginId: string, assets: ApplicationPluginModule['assets'], errors: string[]): void {
+function validateAssets(pluginId: string, assets: LiteWikiPlugin['assets'], errors: string[]): void {
   const prefix = `$:/plugins/${pluginId}/`
   for (const asset of assets ?? []) {
     if (!asset.path.startsWith(prefix)) {
@@ -275,7 +274,7 @@ function validateAssets(pluginId: string, assets: ApplicationPluginModule['asset
 }
 
 function createIndexSource(pluginId: string, shell: boolean): string {
-  return `import type { ApplicationPluginModule } from '@lite-wiki/core'\n\nconst plugin = {\n  id: ${JSON.stringify(pluginId)},\n  shell: ${shell},\n  version: '0.1.0',\n  register() {},\n} satisfies ApplicationPluginModule\n\nexport default plugin\n`
+  return `import type { LiteWikiPlugin } from '@lite-wiki/core'\n\nconst plugin = {\n  id: ${JSON.stringify(pluginId)},\n  shell: ${shell},\n  version: '0.1.0',\n  register() {},\n} satisfies LiteWikiPlugin\n\nexport default plugin\n`
 }
 
 function createLayoutSource(pluginId: string): string {

@@ -1,5 +1,21 @@
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
+import type {
+  LiteWikiDocument as WikiContentDocument,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity,
+} from '@lite-wiki/wiki-domain/types.ts'
 import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
+
+export type OrganizedDocument = WikiContentDocument & {
+  canonicalPath: string
+  parentId: string | null
+  slug: string
+}
+
+export type OrganizedEntity = OrganizedDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
+
+export type LiteWikiDocument = OrganizedDocument
+export type LiteWikiEntity = OrganizedEntity
 
 export type DocumentPathNode = {
   id: string

@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
+import type { BuildPluginDefinition } from '../../packages/plugin-cli/src/build/paths.ts'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
-import type { BuildPluginDefinition } from '../../packages/plugin-cli/src/build/types.ts'
 import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
 
 export function resolveBuildPluginDefinitions(

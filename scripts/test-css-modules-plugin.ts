@@ -1,8 +1,8 @@
+import { PluginHost } from '@lite-wiki/core'
 import cssModulesPlugin, { cssModuleRuntimeServiceKeyDescription } from '@lite-wiki/css-modules'
 import { cssModuleServices } from '@lite-wiki/css-modules/api'
 import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
-import { PluginHost } from '../packages/core/src/kernel/plugin-host.ts'
 
 const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
 const host = new PluginHost({ capabilities: [] })

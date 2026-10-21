@@ -2,7 +2,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { normalizePath } from './paths.ts'
-import type { ModuleEntry } from './types.ts'
+
+export type ModuleEntry = {
+  absolutePath: string
+  name: string
+}
 
 export async function collectModuleEntries(
   srcDir: string,

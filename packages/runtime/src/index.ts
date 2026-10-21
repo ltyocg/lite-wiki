@@ -1,13 +1,12 @@
 // LiteWiki 共享 Runtime Module Loader；Boot、Core Platform 和 Preview Worker 共用。
 import {
-  readRuntimeCompiler,
   type RuntimeCompiler,
   runtimeCompilerResourceId,
   type RuntimeCompilerTransformOptions,
   type RuntimeResourceRecord,
   selectEffectiveRecords,
 } from './bridge.ts'
-import { getRuntimeGlobalApi } from './global.ts'
+import { runtimeGlobalApi } from './global.ts'
 import { type ModuleRequest, rewriteDynamicImportExpressions, rewriteModuleRequests } from './module-requests.ts'
 
 export * from './bridge.ts'
@@ -49,11 +48,11 @@ export type RuntimeEnvironment = {
 }
 
 export function publishRuntimeEnvironment(environment: RuntimeEnvironment): void {
-  getRuntimeGlobalApi().publishRuntimeEnvironment(environment)
+  runtimeGlobalApi.publishRuntimeEnvironment(environment)
 }
 
 export function readRuntimeEnvironment(): RuntimeEnvironment {
-  return getRuntimeGlobalApi().readRuntimeEnvironment()
+  return runtimeGlobalApi.readRuntimeEnvironment()
 }
 
 export function createRuntimeModuleLoader(
@@ -81,7 +80,7 @@ export function createRuntimeModuleLoader(
   async function ensureRuntimeCompiler(): Promise<void> {
     if (runtimeCompiler) return
     try {
-      runtimeCompiler = readRuntimeCompiler()
+      runtimeCompiler = runtimeGlobalApi.readRuntimeCompiler()
       return
     } catch {
       // Runtime Compiler 由同一个 Resource Bundle 中的 Core 资源按需加载。
@@ -104,7 +103,7 @@ export function createRuntimeModuleLoader(
       }
 
       try {
-        runtimeCompiler = readRuntimeCompiler()
+        runtimeCompiler = runtimeGlobalApi.readRuntimeCompiler()
       } catch (error) {
         throw new Error(`LiteWiki Runtime Compiler 未注册：${runtimeCompilerResourceId}`, { cause: error })
       }

@@ -1,23 +1,22 @@
 import type { ResourceId, ResourceRecord } from '@lite-wiki/core'
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
 import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
 import {
   createDocumentSlug,
   createUniqueDocumentPath,
   getDocumentSlug,
 } from '@lite-wiki/document-organization/document-paths.ts'
+import { suggestUntitledTitle } from '@lite-wiki/document-organization/wiki-storage.ts'
 import type {
-  EditorState,
-  LiteWikiDocument,
   LiteWikiDocumentContentType,
-  LiteWikiEntity,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
-import { suggestUntitledTitle } from '@lite-wiki/document-organization/wiki-storage.ts'
+} from '@lite-wiki/wiki-domain/types.ts'
 import { getComponentContentTypeExtension, normalizeTitle } from '@lite-wiki/wiki-domain/wiki-content.ts'
 import type { TFunction } from 'i18next'
 import { createDraftComponentPath, normalizeComponentEditorTitle } from './workspace-helpers.ts'
+import type { EditorState } from './workspace-state.ts'
 
 export {
   buildEditorState,

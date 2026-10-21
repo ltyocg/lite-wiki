@@ -1,11 +1,25 @@
+import type { ResourceId } from '@lite-wiki/core'
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
 import type {
-  EditorState,
-  LiteWikiDocument,
+  LiteWikiEntityContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
+} from '@lite-wiki/wiki-domain/types.ts'
 
 export type WorkspaceSidebarMode = 'documents' | 'components'
+
+export type EditorState = {
+  contentType: LiteWikiEntityContentType
+  id: string
+  kind: LiteWikiEntity['kind']
+  mode: 'new' | 'edit'
+  originalPath: string | null
+  parent: ResourceId | null
+  path: string
+  previewSource: string
+  source: string
+  title: string
+}
 
 export type WorkspaceDomainState = {
   /** 当前持久化实体集合；实体自身的 updatedAt 表示最后一次实体变更。 */

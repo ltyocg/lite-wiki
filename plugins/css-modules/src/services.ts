@@ -1,11 +1,8 @@
 import { createLocalCssModule, createLocalCssModuleSource } from './runtime-css-module.ts'
 
-export type CssModuleServices = {
-  createModule(cssText: string, modulePath: string): Record<string, string>
-  createRuntimeModuleSource(cssText: string, modulePath: string): string
-}
-
-export const cssModuleServices: CssModuleServices = {
+export const cssModuleServices = {
   createModule: createLocalCssModule,
   createRuntimeModuleSource: createLocalCssModuleSource,
-}
+} as const
+
+export type CssModuleServices = typeof cssModuleServices

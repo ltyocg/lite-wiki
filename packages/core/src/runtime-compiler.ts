@@ -1,7 +1,7 @@
-import { publishRuntimeCompiler, type RuntimeCompilerTransformOptions } from '@lite-wiki/runtime'
+import { type RuntimeCompilerTransformOptions, runtimeGlobalApi } from '@lite-wiki/runtime'
 import { transform } from 'sucrase'
 
-publishRuntimeCompiler({
+runtimeGlobalApi.publishRuntimeCompiler({
   transform(source: string, options: RuntimeCompilerTransformOptions): string {
     return transform(source, {
       disableESTransforms: true,

@@ -1,11 +1,11 @@
 import {
   type ApplicationShellContext,
-  localizationCapability,
+  localization,
   type ResourceStore,
   resourceStoreCapability,
 } from '@lite-wiki/core'
+import type { OrganizedDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
-import type { OrganizedDocument } from '@lite-wiki/document-organization/types.ts'
 import { createInitialWorkspace } from '@lite-wiki/document-organization/wiki-storage.ts'
 import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain/api'
 import type { i18n as I18nInstance } from 'i18next'
@@ -56,7 +56,6 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   const resourceStore = host.get(resourceStoreCapability)
   const resources = readWorkspaceResources(resourceStore)
   const documents = createInitialWorkspace(resources).documents
-  const localization = host.get(localizationCapability)
   const state: ShellState = {
     filter: '',
     openPaths: [],

@@ -118,11 +118,7 @@ function getOrCreateLocalCssModuleSheetMap(sharedObjects: SharedObjectRegistry):
 }
 
 function supportsConstructableStylesheets(): boolean {
-  return (
-    typeof CSSStyleSheet !== 'undefined' &&
-    'replaceSync' in CSSStyleSheet.prototype &&
-    Array.isArray(document.adoptedStyleSheets)
-  )
+  return 'replaceSync' in CSSStyleSheet.prototype && Array.isArray(document.adoptedStyleSheets)
 }
 
 export function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {

@@ -1,14 +1,14 @@
 import type { ResourceId } from '@lite-wiki/core'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { getDocumentSlug } from '@lite-wiki/document-organization/document-paths.ts'
 import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
+import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
 import type {
-  LiteWikiDocument,
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/document-organization/types.ts'
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
+} from '@lite-wiki/wiki-domain/types.ts'
 import type { TFunction } from 'i18next'
 import {
   buildEditorState,
