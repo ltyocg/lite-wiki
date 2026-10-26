@@ -1,5 +1,4 @@
-import type { ResourceEvent, ResourceStore } from '@lite-wiki/core'
-import { createTextResourceRecord, MemoryResourceStore } from '@lite-wiki/core'
+import { createTextResourceRecord, MemoryResourceStore, type ResourceEvent, type ResourceStore } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 
 const store = new MemoryResourceStore([

@@ -1,6 +1,5 @@
 import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
-import type { OrganizedDocument } from './document-model.ts'
-import { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
+import { buildDocumentCanonicalPathMap, getDocumentDescendantIds, type OrganizedDocument } from './document-model.ts'
 import { renameDocumentReferencesInWorkspace } from './document-rename.ts'
 
 export type DocumentWorkspaceMutationResult = {

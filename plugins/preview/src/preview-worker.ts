@@ -1,11 +1,10 @@
-import type { RuntimeResourceRecord } from '@lite-wiki/runtime'
-import { createRecordCatalog, createRuntimeModuleLoader } from '@lite-wiki/runtime'
+import { createRecordCatalog, createRuntimeModuleLoader, type RuntimeResourceRecord } from '@lite-wiki/runtime'
 import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
 
 const workerScope = globalThis as unknown as {
   [key: string]: unknown
+  addEventListener(type: 'message', listener: (event: MessageEvent<PreviewWorkerRequest>) => void): void
   importScripts?: (url: string) => void
-  onmessage: ((event: MessageEvent<PreviewWorkerRequest>) => void) | null
   postMessage(message: PreviewWorkerResponse): void
 }
 const previewCompilerPath = '$:/plugins/@lite-wiki/preview/preview-compiler.js'
@@ -62,14 +61,13 @@ function initialize(records: readonly RuntimeResourceRecord[]): Promise<void> {
   return initialization
 }
 
-function requireInitialized(): Promise<void> {
-  if (!initialization) return Promise.reject(new Error('Preview Worker 尚未初始化。'))
-  return initialization.then(() => {
-    if (initializationError) throw initializationError
-  })
+async function requireInitialized(): Promise<void> {
+  if (!initialization) throw new Error('Preview Worker 尚未初始化。')
+  await initialization
+  if (initializationError) throw initializationError
 }
 
-workerScope.onmessage = (event) => {
+workerScope.addEventListener('message', (event) => {
   const message = event.data
 
   if (message.type === 'initialize') {
@@ -78,19 +76,7 @@ workerScope.onmessage = (event) => {
   }
 
   if (message.type === 'invalidate') {
-    void requireInitialized().then(
-      () => {
-        const previewCache = cache!
-        const invalidatedPaths = new Set(message.paths)
-        for (const [key, entry] of previewCache.modules) {
-          if (invalidatedPaths.has(entry.path)) previewCache.modules.delete(key)
-        }
-        for (const [key, entry] of previewCache.resources) {
-          if (invalidatedPaths.has(entry.path)) previewCache.resources.delete(key)
-        }
-      },
-      () => {},
-    )
+    void invalidatePreviewCache(message.paths)
     return
   }
 
@@ -101,6 +87,22 @@ workerScope.onmessage = (event) => {
 
   cancelledRequests.delete(message.requestId)
   void compileRequest(message)
+})
+
+async function invalidatePreviewCache(paths: readonly string[]): Promise<void> {
+  try {
+    await requireInitialized()
+    const previewCache = cache!
+    const invalidatedPaths = new Set(paths)
+    for (const [key, entry] of previewCache.modules) {
+      if (invalidatedPaths.has(entry.path)) previewCache.modules.delete(key)
+    }
+    for (const [key, entry] of previewCache.resources) {
+      if (invalidatedPaths.has(entry.path)) previewCache.resources.delete(key)
+    }
+  } catch {
+    // 初始化失败时，后续编译请求会返回同一个初始化错误。
+  }
 }
 
 async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'compile' }>): Promise<void> {

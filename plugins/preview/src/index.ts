@@ -1,4 +1,4 @@
-import { type LiteWikiPlugin, resourceStoreCapability } from '@lite-wiki/core'
+import { getApplicationRuntimeContext, type Plugin } from '@lite-wiki/core'
 
 const previewPluginId = '@lite-wiki/preview'
 
@@ -15,14 +15,14 @@ const previewPlugin = {
     },
   ],
   async register(context) {
-    const resourceStore = context.capabilities.get(resourceStoreCapability)
+    const { resourceStore } = getApplicationRuntimeContext()
     const { createPreviewProvider } = await import('./preview-provider.ts')
     context.registerContribution('preview.runtime', {
       compilerVersion: 'preview-compiler-v1',
     })
     context.registerContribution(previewProviderContributionKey, createPreviewProvider(resourceStore))
   },
-} satisfies LiteWikiPlugin
+} satisfies Plugin
 
 export const previewProviderContributionKey = 'preview.provider'
 

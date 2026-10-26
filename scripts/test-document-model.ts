@@ -1,6 +1,8 @@
 import { createTextResourceRecord, MemoryResourceStore } from '@lite-wiki/core'
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
-import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
+import {
+  buildDocumentCanonicalPathMap,
+  type LiteWikiDocument,
+} from '@lite-wiki/document-organization/document-model.ts'
 import {
   commitDocumentWorkspaceMutation,
   deleteDocumentFromWorkspace,

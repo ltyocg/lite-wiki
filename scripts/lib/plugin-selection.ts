@@ -1,9 +1,12 @@
-import { assertPluginId, type LiteWikiPlugin } from '@lite-wiki/core'
-import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
-import { availableFirstPartyPluginReferences, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
+import { assertPluginId, type Plugin } from '@lite-wiki/core'
+import {
+  type ApplicationPluginReference,
+  availableFirstPartyPluginReferences,
+  firstPartyPluginReferences,
+} from './first-party-plugin-catalog.ts'
 import { getPluginDirectoryName } from './plugin-build-definition.ts'
 
-export function resolveFirstPartyPluginDefinitions(requestedNames?: readonly string[]): readonly LiteWikiPlugin[] {
+export function resolveFirstPartyPluginDefinitions(requestedNames?: readonly string[]): readonly Plugin[] {
   return resolveFirstPartyPluginReferences(requestedNames).map(({ definition }) => definition)
 }
 

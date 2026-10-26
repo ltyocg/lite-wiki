@@ -1,13 +1,12 @@
 import {
-  type ApplicationResourceExporter,
-  applicationResourceExporterCapability,
   type ApplicationShellContext,
+  getApplicationRuntimeContext,
   localization,
   type ResourceId,
   type ResourceQuery,
   type ResourceRecord,
   type ResourceStore,
-  resourceStoreCapability,
+  saveApplicationHtml,
 } from '@lite-wiki/core'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
@@ -31,10 +30,12 @@ import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useR
 import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { initReactI18next, useTranslation } from 'react-i18next'
-import type { SidebarTreeModeOption } from './components/LayoutSidebar.tsx'
-import LayoutSidebar from './components/LayoutSidebar.tsx'
-import type { ComponentFileTypeOption, DocumentParentOption, WorkspaceTab } from './components/LayoutWorkspace.tsx'
-import LayoutWorkspace from './components/LayoutWorkspace.tsx'
+import LayoutSidebar, { type SidebarTreeModeOption } from './components/LayoutSidebar.tsx'
+import LayoutWorkspace, {
+  type ComponentFileTypeOption,
+  type DocumentParentOption,
+  type WorkspaceTab,
+} from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
 import { type WorkspaceUiActions, workspaceUiActionsContributionKey } from './index.ts'
 import {
@@ -66,7 +67,6 @@ const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 type RootLayoutProps = {
   host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
-  applicationResourceExporter: ApplicationResourceExporter
   resourceStore: ResourceStore
   resources: readonly ResourceRecord[]
   domain: WorkspaceDomainServices
@@ -79,8 +79,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   if (!workspaceUi) throw new Error('未找到 Workspace UI 插件服务。')
   const previewProvider = context.host.contributions.get<PreviewProvider>(previewProviderContributionKey)
   if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
-  const applicationResourceExporter = context.host.get(applicationResourceExporterCapability)
-  const resourceStore = context.host.get(resourceStoreCapability)
+  const { resourceStore } = getApplicationRuntimeContext()
 
   const resources = documentOrganizationServices.readWorkspaceResources(resourceStore)
   initReactI18next.init(localization)
@@ -106,7 +105,6 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
         <RootLayout
           host={context.host}
           previewProvider={previewProvider}
-          applicationResourceExporter={applicationResourceExporter}
           resourceStore={resourceStore}
           resources={resources}
           domain={domain}
@@ -126,15 +124,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   )
 }
 
-function RootLayout({
-  host,
-  applicationResourceExporter,
-  previewProvider,
-  resourceStore,
-  resources,
-  domain,
-  workspaceUi,
-}: RootLayoutProps) {
+function RootLayout({ host, previewProvider, resourceStore, resources, domain, workspaceUi }: RootLayoutProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
     const initialWorkspace = domain.createInitialWorkspace(resources)
@@ -581,7 +571,7 @@ function RootLayout({
       dispatch(result.action)
     }
 
-    applicationResourceExporter.saveHtml({ title: document.title })
+    saveApplicationHtml({ resourceStore, title: document.title })
     dispatch({
       signature,
       type: 'persistence/saved',

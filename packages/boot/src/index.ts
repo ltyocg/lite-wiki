@@ -1,22 +1,24 @@
 import {
   createRecordCatalog,
   createRuntimeModuleLoader,
-  publishRuntimeEnvironment,
-  runtimeGlobalApi,
   type RuntimeResourceRecord,
+  systemMainPath,
 } from '@lite-wiki/runtime'
+import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 
-const systemMainPath = '$:/core/main.js'
-
-void startLiteWiki().catch(renderBootstrapError)
+try {
+  await startLiteWiki()
+} catch (e) {
+  renderBootstrapError(e)
+}
 
 async function startLiteWiki(): Promise<void> {
   const resourceRecords = readResourceBundleRecords()
   const catalog = createRecordCatalog(resourceRecords)
   if (!catalog.read(systemMainPath)) throw new Error(`未找到入口模块 ${systemMainPath}`)
-  runtimeGlobalApi.publishRuntimeBridge({ records: resourceRecords })
+  runtimeInitializationApi.publishRuntimeBridge({ records: resourceRecords })
   const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
-  publishRuntimeEnvironment({ loader: runtimeModuleLoader })
+  runtimeInitializationApi.publishRuntimeEnvironment({ loader: runtimeModuleLoader })
   const entryModule = await runtimeModuleLoader.import(systemMainPath)
   if (isPromiseLike(entryModule.default)) await entryModule.default
 }
@@ -24,8 +26,8 @@ async function startLiteWiki(): Promise<void> {
 function renderBootstrapError(error: unknown): void {
   console.error(error)
   const pre = document.createElement('pre')
-  pre.style.whiteSpace = 'pre-wrap'
-  pre.style.fontFamily = 'ui-monospace, SFMono-Regular, Consolas, monospace'
+  pre.attributeStyleMap.set('white-space', 'pre-wrap')
+  pre.attributeStyleMap.set('font-family', 'ui-monospace, SFMono-Regular, Consolas, monospace')
   pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error)
   document.body.appendChild(pre)
 }

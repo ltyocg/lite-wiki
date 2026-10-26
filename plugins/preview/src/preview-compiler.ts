@@ -315,7 +315,7 @@ export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
   }
 }
 
-function getCachedModule(
+async function getCachedModule(
   cache: PreviewCompilerCache,
   cacheKey: string,
   path: string,
@@ -325,15 +325,14 @@ function getCachedModule(
   const cached = cache.modules.get(cacheKey)
   if (cached) {
     stats.hits += 1
-    return Promise.resolve(cached)
+    return cached
   }
 
   stats.misses += 1
-  return Promise.resolve(create()).then((compiled) => {
-    setBoundedCacheValue(cache.modules, cache.maxEntries, cacheKey, compiled)
-    for (const [key, entry] of cache.modules) if (entry.path === path && key !== cacheKey) cache.modules.delete(key)
-    return compiled
-  })
+  const compiled = await create()
+  setBoundedCacheValue(cache.modules, cache.maxEntries, cacheKey, compiled)
+  for (const [key, entry] of cache.modules) if (entry.path === path && key !== cacheKey) cache.modules.delete(key)
+  return compiled
 }
 
 function getCachedResource(

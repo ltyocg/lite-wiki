@@ -1,5 +1,3 @@
-declare const capabilityValue: unique symbol
-
 /** 插件声明的依赖插件 ID 列表，顺序同时决定相同依赖层级的稳定顺序。 */
 export type PluginDependencyList = readonly string[]
 
@@ -14,36 +12,6 @@ export interface PluginWorker {
   bootstrap?: readonly string[]
   entry: string
   name: string
-}
-
-/**
- * 将能力的运行时 ID 和 TypeScript 类型绑定在一起的能力 token。
- *
- * capabilityValue 只存在于类型层，不会出现在运行时对象中；调用方因此
- * 只需要传入 token，Registry 就能自动推导出能力值的类型。
- */
-export interface Capability<T> {
-  readonly id: string
-  readonly [capabilityValue]: T
-}
-/** 创建一个仅供宿主注入运行时服务的类型化 token。 */
-export function defineCapability<T>(id: string): Capability<T> {
-  return { id } as Capability<T>
-}
-/**
- * 将能力 token 和实现绑定，供 PluginHost 注入能力。
- *
- * 泛型关系在调用 bindCapability 时检查，宿主内部可以安全地擦除它，
- * 因为所有插件读取能力时都会再次通过同一个 token 恢复类型。
- */
-export interface CapabilityBinding {
-  readonly capability: Capability<unknown>
-  readonly value: unknown
-}
-
-/** 创建一项经过类型检查的能力绑定。 */
-export function bindCapability<T>(capability: Capability<T>, value: T): CapabilityBinding {
-  return { capability, value }
 }
 
 /** npm package name 允许的最大长度。 */
@@ -108,14 +76,6 @@ export interface DiagnosticSink {
   subscribe(listener: (diagnostic: Diagnostic) => void, options?: { signal?: AbortSignal }): void
 }
 
-/** 只读的宿主运行时服务查询接口；插件之间的稳定 API 不通过这里传递。 */
-export interface CapabilityRegistry {
-  /** 判断指定能力是否已提供。 */
-  has<T>(capability: Capability<T>): boolean
-  /** 获取能力；能力不存在时抛错，而不是返回不明确的 undefined。 */
-  get<T>(capability: Capability<T>): T
-}
-
 /** 暴露 EventTarget 订阅能力的最小接口，避免把 dispatch 权限交给插件。 */
 export type EventSubscription = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
 
@@ -129,10 +89,8 @@ export interface ContributionAccess {
 
 /** Shell 可使用的只读宿主视图；不暴露插件注册和宿主生命周期控制。 */
 export interface PluginHostAccess {
-  /** 查询宿主提供的能力。 */
-  get<T>(capability: Capability<T>): T
   /** 返回当前已注册插件的快照。 */
-  listPlugins(): readonly LiteWikiPlugin[]
+  listPlugins(): readonly Plugin[]
   /** 查询已注册贡献，但不直接暴露注册权限。 */
   readonly contributions: ContributionAccess
   /** Shell 需要的宿主事件目标。 */
@@ -147,8 +105,6 @@ export interface ContributionRegistry extends ContributionAccess {
 
 /** 插件生命周期内可使用的宿主上下文。 */
 export interface PluginContext {
-  /** 查询宿主提供的内置运行时服务；插件 API 应通过公开模块直接 import。 */
-  capabilities: CapabilityRegistry
   /** 查询已注册贡献，但不直接暴露注册权限。 */
   contributions: ContributionAccess
   /** 订阅宿主事件，但不直接暴露事件派发权限。 */
@@ -166,7 +122,7 @@ export interface PluginContext {
 }
 
 /** LiteWiki 插件的公开运行时契约。 */
-export interface LiteWikiPlugin {
+export interface Plugin {
   /** 应用启动前需要加载的静态资源。 */
   assets?: readonly PluginAsset[]
   /** 在 register 完成后按依赖顺序激活插件。 */
@@ -190,13 +146,8 @@ export interface LiteWikiPlugin {
 /** 插件宿主的生命周期状态。 */
 export type PluginHostState = 'created' | 'active' | 'failed' | 'stopped'
 
-/** 创建插件宿主时注入的只读能力集合。 */
-export interface PluginHostOptions {
-  /** 经过 token 类型检查的能力实现列表。 */
-  capabilities?: readonly CapabilityBinding[]
-}
 /** 宿主为每个插件保存的生命周期和自动清理状态。 */
-interface PluginRegistration {
+interface PluginHostRegistration {
   /** 插件 activate 是否已经成功完成。 */
   activated: boolean
   /** 该插件专属的终止控制器，用于回收监听器和贡献。 */
@@ -204,7 +155,7 @@ interface PluginRegistration {
   /** 注册阶段创建、激活阶段复用的插件上下文。 */
   context?: PluginContext
   /** 插件实现本身。 */
-  plugin: LiteWikiPlugin
+  plugin: Plugin
 }
 
 /** 诊断事件只在宿主内部使用的事件类型。 */
@@ -224,22 +175,19 @@ export class PluginHost {
   /** 宿主事件目标；插件只能通过 PluginContext 获得订阅能力。 */
   readonly events: EventTarget
 
-  /** 能力的只读实现，避免插件修改宿主能力映射。 */
-  #capabilityRegistry: ReadonlyCapabilityRegistry
   /** 仅提供查询的贡献视图，传给插件上下文。 */
   #contributionAccess: ContributionAccess
   /** 仅提供订阅方法的事件视图，传给插件上下文。 */
   #eventSubscription: EventSubscription
   /** 已注册插件及其生命周期状态。 */
-  #plugins = new Map<string, PluginRegistration>()
+  #plugins = new Map<string, PluginHostRegistration>()
   /** 成功完成注册的插件顺序，也是停机时的反向停用顺序来源。 */
-  #activationOrder: LiteWikiPlugin[] = []
+  #activationOrder: Plugin[] = []
   /** 当前宿主生命周期状态。 */
   #lifecycleState: PluginHostState = 'created'
 
   /** 创建处于 created 状态的插件宿主。 */
-  constructor(options: PluginHostOptions) {
-    this.#capabilityRegistry = new ReadonlyCapabilityRegistry(options.capabilities ?? [])
+  constructor() {
     this.diagnostics = new DefaultDiagnosticSink()
     this.events = new EventTarget()
     this.contributions = new DefaultContributionRegistry()
@@ -255,18 +203,13 @@ export class PluginHost {
     return this.#lifecycleState
   }
 
-  /** 获取指定 capability；不存在时抛出错误。 */
-  get<T>(capability: Capability<T>): T {
-    return this.#capabilityRegistry.get(capability)
-  }
-
   /** 按插件 ID 获取已注册插件；未注册时返回 undefined。 */
-  getPlugin(pluginId: string): LiteWikiPlugin | undefined {
+  getPlugin(pluginId: string): Plugin | undefined {
     return this.#plugins.get(pluginId)?.plugin
   }
 
   /** 返回当前已注册插件的快照。 */
-  listPlugins(): readonly LiteWikiPlugin[] {
+  listPlugins(): readonly Plugin[] {
     return [...this.#plugins.values()].map(({ plugin }) => plugin)
   }
 
@@ -277,8 +220,8 @@ export class PluginHost {
    * 则使用 registration.controller 管理，二者不能混用。
    */
   register(
-    plugin: LiteWikiPlugin,
-    expectedMetadata?: Pick<LiteWikiPlugin, 'id' | 'version' | 'requires'>,
+    plugin: Plugin,
+    expectedMetadata?: Pick<Plugin, 'id' | 'version' | 'requires'>,
     options?: { signal?: AbortSignal },
   ): void {
     if (this.#lifecycleState !== 'created') {
@@ -291,7 +234,7 @@ export class PluginHost {
       throw new Error(`插件 ID 已注册：${plugin.id}`)
     }
 
-    const registration: PluginRegistration = {
+    const registration: PluginHostRegistration = {
       activated: false,
       controller: new AbortController(),
       plugin,
@@ -321,8 +264,8 @@ export class PluginHost {
     }
 
     const order = this.#resolvePluginOrder([...this.#plugins.values()].map(({ plugin }) => plugin))
-    const registered: PluginRegistration[] = []
-    const activated: PluginRegistration[] = []
+    const registered: PluginHostRegistration[] = []
+    const activated: PluginHostRegistration[] = []
     try {
       for (const plugin of order) {
         const registration = this.#plugins.get(plugin.id)
@@ -387,7 +330,7 @@ export class PluginHost {
       .slice()
       .reverse()
       .map((plugin) => this.#plugins.get(plugin.id))
-      .filter((registration): registration is PluginRegistration => registration !== undefined)
+      .filter((registration): registration is PluginHostRegistration => registration !== undefined)
     let deactivationError: unknown
     try {
       await this.#deactivateRegistrations(registrations)
@@ -402,9 +345,8 @@ export class PluginHost {
   }
 
   /** 创建绑定到单个插件生命周期的上下文。 */
-  #createContext(plugin: LiteWikiPlugin, registration: PluginRegistration): PluginContext {
+  #createContext(plugin: Plugin, registration: PluginHostRegistration): PluginContext {
     return {
-      capabilities: this.#capabilityRegistry,
       contributions: this.#contributionAccess,
       events: this.#eventSubscription,
       pluginId: plugin.id,
@@ -424,7 +366,7 @@ export class PluginHost {
     }
   }
 
-  #abortRegistrations(registrations: readonly PluginRegistration[]): void {
+  #abortRegistrations(registrations: readonly PluginHostRegistration[]): void {
     for (const registration of registrations.slice().reverse()) {
       registration.controller.abort()
       registration.activated = false
@@ -439,7 +381,7 @@ export class PluginHost {
     }
   }
 
-  async #deactivateRegistrations(registrations: readonly PluginRegistration[]): Promise<void> {
+  async #deactivateRegistrations(registrations: readonly PluginHostRegistration[]): Promise<void> {
     let firstError: unknown
     for (const registration of registrations) {
       if (!registration.activated || !registration.plugin.deactivate) continue
@@ -455,13 +397,13 @@ export class PluginHost {
     if (firstError) throw firstError
   }
 
-  #resolvePluginOrder(plugins: readonly LiteWikiPlugin[]): LiteWikiPlugin[] {
+  #resolvePluginOrder(plugins: readonly Plugin[]): Plugin[] {
     const byId = new Map(plugins.map((plugin) => [plugin.id, plugin]))
     const visiting = new Set<string>()
     const visited = new Set<string>()
-    const order: LiteWikiPlugin[] = []
+    const order: Plugin[] = []
 
-    const visit = (plugin: LiteWikiPlugin, chain: readonly string[]) => {
+    const visit = (plugin: Plugin, chain: readonly string[]) => {
       if (visited.has(plugin.id)) return
       if (visiting.has(plugin.id)) {
         throw new Error(`插件依赖存在循环：${[...chain, plugin.id].join(' -> ')}`)
@@ -481,15 +423,15 @@ export class PluginHost {
     return order
   }
 
-  #validatePlugin(plugin: LiteWikiPlugin): void {
+  #validatePlugin(plugin: Plugin): void {
     assertPluginId(plugin.id)
     if (!plugin.version) throw new Error(`插件版本不能为空：${plugin.id}`)
     for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
   }
 
   #assertPluginMetadata(
-    plugin: LiteWikiPlugin,
-    expectedMetadata: Pick<LiteWikiPlugin, 'id' | 'version' | 'requires'>,
+    plugin: Plugin,
+    expectedMetadata: Pick<Plugin, 'id' | 'version' | 'requires'>,
   ): void {
     if (plugin.id !== expectedMetadata.id) {
       throw new Error(`插件 Manifest 与运行时插件 ID 不一致：Manifest 为 ${expectedMetadata.id}，运行时为 ${plugin.id}`)
@@ -504,7 +446,7 @@ export class PluginHost {
     }
   }
 
-  #sameDependencyList(left: LiteWikiPlugin['requires'], right: LiteWikiPlugin['requires']): boolean {
+  #sameDependencyList(left: Plugin['requires'], right: Plugin['requires']): boolean {
     const leftDependencies = left ?? []
     const rightDependencies = right ?? []
     return (
@@ -515,33 +457,6 @@ export class PluginHost {
 
   #formatUnknownError(error: unknown): string {
     return error instanceof Error ? error.message : String(error)
-  }
-}
-
-/** 只读能力注册表，避免插件通过对象引用修改 capability 集合。 */
-class ReadonlyCapabilityRegistry implements CapabilityRegistry {
-  /** capability ID 到实际能力实现的映射。 */
-  #values: ReadonlyMap<string, unknown>
-
-  /** 保存宿主注入的能力集合，并拒绝重复 ID。 */
-  constructor(bindings: readonly CapabilityBinding[]) {
-    const values = new Map<string, unknown>()
-    for (const { capability, value } of bindings) {
-      if (values.has(capability.id)) throw new Error(`能力已注册：${capability.id}`)
-      values.set(capability.id, value)
-    }
-    this.#values = values
-  }
-
-  /** 判断能力是否存在。 */
-  has<T>(capability: Capability<T>): boolean {
-    return this.#values.has(capability.id)
-  }
-
-  /** 获取能力并在不存在时给出明确错误。 */
-  get<T>(capability: Capability<T>): T {
-    if (!this.has(capability)) throw new Error(`未提供插件能力：${capability.id}`)
-    return this.#values.get(capability.id) as T
   }
 }
 

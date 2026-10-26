@@ -1,8 +1,7 @@
-import type { LiteWikiPlugin } from '@lite-wiki/core'
-import { createPluginResourcePath } from '@lite-wiki/core'
+import { createPluginResourcePath, type Plugin } from '@lite-wiki/core'
 import path from 'node:path'
 
-export type BuildPluginDefinition = LiteWikiPlugin & {
+export type BuildPluginDefinition = Plugin & {
   dependencies: Readonly<Record<string, string>>
   sourceDirectory: string
 }

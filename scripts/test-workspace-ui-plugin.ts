@@ -1,15 +1,14 @@
-import type { LiteWikiPlugin } from '@lite-wiki/core'
-import { PluginHost } from '@lite-wiki/core'
+import { type Plugin, PluginHost } from '@lite-wiki/core'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import wikiDomainPlugin from '@lite-wiki/wiki-domain'
 import workspaceUiPlugin, { type WorkspaceUiActions, workspaceUiActionsContributionKey } from '@lite-wiki/workspace-ui'
 import assert from 'node:assert/strict'
 
-const host = new PluginHost({})
+const host = new PluginHost()
 host.register(workspaceUiPlugin)
 host.register(wikiDomainPlugin)
 host.register(documentOrganizationPlugin)
-const previewPlugin: LiteWikiPlugin = {
+const previewPlugin: Plugin = {
   id: '@lite-wiki/preview',
   version: '1.0.0',
   register() {},

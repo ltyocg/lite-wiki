@@ -1,9 +1,9 @@
-import { runtimeGlobalApi } from '@lite-wiki/runtime'
+import { runtimeApi } from '@lite-wiki/runtime'
 import { compile } from '@mdx-js/mdx'
 import remarkGfm from 'remark-gfm'
 import { installPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
 
-const runtimeCompiler = runtimeGlobalApi.readRuntimeCompiler()
+const runtimeCompiler = runtimeApi.readRuntimeCompiler()
 
 installPreviewCompilerDependencies({
   async compileMdx(source, format) {

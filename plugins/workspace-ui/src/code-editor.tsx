@@ -46,9 +46,8 @@ export function CodeEditor({
   useLayoutEffect(() => {
     const textarea = textareaRef.current
     if (!textarea) return
-
-    textarea.style.height = '0px'
-    textarea.style.height = `${textarea.scrollHeight}px`
+    textarea.attributeStyleMap.set('height', CSS.px(0))
+    textarea.attributeStyleMap.set('height', CSS.px(textarea.scrollHeight))
   }, [value])
 
   return (

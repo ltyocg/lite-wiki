@@ -6,11 +6,20 @@ import {
   type RuntimeResourceRecord,
   selectEffectiveRecords,
 } from './bridge.ts'
-import { runtimeGlobalApi } from './global.ts'
+import { runtimeApi } from './global.ts'
 import { type ModuleRequest, rewriteDynamicImportExpressions, rewriteModuleRequests } from './module-requests.ts'
 
 export * from './bridge.ts'
-export * from './global.ts'
+export {
+  defineSharedObjectKey,
+  getGlobalSharedObjectRegistry,
+  getOrCreateGlobalSharedObjectRegistry,
+  runtimeApi,
+  runtimeGlobalSymbolDescription,
+  type RuntimeApi,
+  type SharedObjectKey,
+  type SharedObjectRegistry,
+} from './global.ts'
 export * from './module-requests.ts'
 export * from './worker.ts'
 
@@ -47,14 +56,6 @@ export type RuntimeEnvironment = {
   readonly loader: RuntimeModuleLoader
 }
 
-export function publishRuntimeEnvironment(environment: RuntimeEnvironment): void {
-  runtimeGlobalApi.publishRuntimeEnvironment(environment)
-}
-
-export function readRuntimeEnvironment(): RuntimeEnvironment {
-  return runtimeGlobalApi.readRuntimeEnvironment()
-}
-
 export function createRuntimeModuleLoader(
   catalog: RuntimeResourceCatalog,
   options: RuntimeModuleLoaderOptions = {},
@@ -80,7 +81,7 @@ export function createRuntimeModuleLoader(
   async function ensureRuntimeCompiler(): Promise<void> {
     if (runtimeCompiler) return
     try {
-      runtimeCompiler = runtimeGlobalApi.readRuntimeCompiler()
+      runtimeCompiler = runtimeApi.readRuntimeCompiler()
       return
     } catch {
       // Runtime Compiler 由同一个 Resource Bundle 中的 Core 资源按需加载。
@@ -103,7 +104,7 @@ export function createRuntimeModuleLoader(
       }
 
       try {
-        runtimeCompiler = runtimeGlobalApi.readRuntimeCompiler()
+        runtimeCompiler = runtimeApi.readRuntimeCompiler()
       } catch (error) {
         throw new Error(`LiteWiki Runtime Compiler 未注册：${runtimeCompilerResourceId}`, { cause: error })
       }

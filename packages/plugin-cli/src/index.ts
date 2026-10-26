@@ -1,7 +1,7 @@
 export {
   buildPluginPackage,
-  type LiteWikiPluginBuildFile,
-  type LiteWikiPluginBuildManifest,
+  type PluginBuildFile,
+  type PluginBuildManifest,
   type PluginBuildResult,
 } from './plugin-build.ts'
 export {

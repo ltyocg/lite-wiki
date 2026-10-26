@@ -1,5 +1,4 @@
-import type { ResourceBundle, ResourceRecord } from '@lite-wiki/core'
-import { createPluginResourcePath } from '@lite-wiki/core'
+import { createPluginResourcePath, type ResourceBundle, type ResourceRecord } from '@lite-wiki/core'
 import previewPlugin from '@lite-wiki/preview'
 
 export type LiteWikiBuildReport = {

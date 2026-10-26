@@ -5,7 +5,7 @@ import wikiDomainPlugin from '@lite-wiki/wiki-domain'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import assert from 'node:assert/strict'
 
-const host = new PluginHost({})
+const host = new PluginHost()
 host.register(wikiDomainPlugin)
 host.register(documentOrganizationPlugin)
 await host.start()

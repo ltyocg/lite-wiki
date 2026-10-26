@@ -1,4 +1,4 @@
-import { createPluginResourcePath, type LiteWikiPlugin, type PluginAsset } from '@lite-wiki/core'
+import { createPluginResourcePath, type Plugin, type PluginAsset } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { buildCodeArtifacts, type BuiltCodeArtifact, hasRuntimeCode } from './build/code-artifacts.ts'
@@ -26,17 +26,17 @@ const resourceTypes = new Map<string, string>([
   ['.txt', 'text/plain'],
 ])
 
-export type LiteWikiPluginBuildFile = {
+export type PluginBuildFile = {
   fields?: Readonly<Record<string, unknown>>
   path: string
   type: string
 }
 
-export type LiteWikiPluginBuildManifest = {
+export type PluginBuildManifest = {
   assets: readonly (PluginAsset & { pluginId: string })[]
   dependencies?: Readonly<Record<string, string>>
   entry: string
-  files: readonly LiteWikiPluginBuildFile[]
+  files: readonly PluginBuildFile[]
   id: string
   requires?: readonly string[]
   version: string
@@ -124,7 +124,7 @@ export async function buildPluginPackage(options: {
 }
 
 function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: string): BuildPluginDefinition {
-  const plugin = pluginPackage.plugin as LiteWikiPlugin
+  const plugin = pluginPackage.plugin as Plugin
   return {
     ...plugin,
     dependencies: getThirdPartyDependencies(pluginPackage.packageJson.dependencies, projectRoot),
@@ -133,10 +133,10 @@ function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: 
 }
 
 function createPluginBuildManifest(
-  plugin: LiteWikiPlugin,
+  plugin: Plugin,
   dependencies: Readonly<Record<string, string>>,
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
-): LiteWikiPluginBuildManifest {
+): PluginBuildManifest {
   return {
     assets: (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
     ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
@@ -155,7 +155,7 @@ function createPluginBuildManifest(
 async function writePluginArtifacts(
   outputDirectory: string,
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
-  manifest: LiteWikiPluginBuildManifest,
+  manifest: PluginBuildManifest,
   pluginId: string,
 ): Promise<void> {
   await fs.mkdir(outputDirectory, { recursive: true })

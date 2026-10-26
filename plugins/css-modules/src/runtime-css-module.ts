@@ -80,14 +80,14 @@ function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void 
   }
   let styleElement = null
   for (const candidate of document.querySelectorAll(`style[${localCssModuleStyleAttribute}]`)) {
-    if (candidate.getAttribute(localCssModuleStyleAttribute) === modulePath) {
+    if (candidate instanceof HTMLStyleElement && candidate.dataset.liteWikiLocalCssModule === modulePath) {
       styleElement = candidate
       break
     }
   }
   if (!(styleElement instanceof HTMLStyleElement)) {
     styleElement = document.createElement('style')
-    styleElement.setAttribute(localCssModuleStyleAttribute, modulePath)
+    styleElement.dataset.liteWikiLocalCssModule = modulePath
     document.head.append(styleElement)
   }
   if (styleElement.textContent !== cssText) {

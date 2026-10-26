@@ -69,19 +69,20 @@ export function MdxRenderer({
       }))
     })
 
-    void compileMarkup({
-      currentDocument: {
-        contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
-        canonicalPath: path,
-        source: deferredSource,
-        title,
-      },
-      userComponents,
-      userStyles,
-      previewProvider,
-      signal: controller.signal,
-    })
-      .then((module) => {
+    const compilePreview = async () => {
+      try {
+        const module = await compileMarkup({
+          currentDocument: {
+            contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
+            canonicalPath: path,
+            source: deferredSource,
+            title,
+          },
+          userComponents,
+          userStyles,
+          previewProvider,
+          signal: controller.signal,
+        })
         if (controller.signal.aborted) return
 
         const Content = module.default as MdxContentComponent
@@ -91,8 +92,7 @@ export function MdxRenderer({
             Content,
           })
         })
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (controller.signal.aborted) return
 
         startTransition(() => {
@@ -102,7 +102,9 @@ export function MdxRenderer({
             error: formatMdxError(deferredSource, error, t),
           }))
         })
-      })
+      }
+    }
+    void compilePreview()
 
     return () => {
       controller.abort()

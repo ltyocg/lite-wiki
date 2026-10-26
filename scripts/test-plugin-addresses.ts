@@ -1,4 +1,5 @@
-import { createPluginResourcePath, isPluginId, systemMainPath } from '@lite-wiki/core'
+import { createPluginResourcePath, isPluginId } from '@lite-wiki/core'
+import { systemMainPath } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
 import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
@@ -59,6 +60,6 @@ const sourcePathMapper = createPluginSourcePathMapper(
 )
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
-assert.equal(sourcePathMapper('packages/core/src/application-host.ts'), '$:/core/application-host.js')
+assert.equal(sourcePathMapper('packages/core/src/application.ts'), '$:/core/application.js')
 
 console.log('插件 ID、资源入口地址、运行时插件定义和源码目录边界测试通过。')

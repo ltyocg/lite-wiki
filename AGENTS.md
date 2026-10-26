@@ -11,7 +11,7 @@
 
 ## 目录职责
 
-- `packages/core/`：Kernel 契约、Platform 实现和应用入口。`src/kernel/` 不得依赖 Platform、React 或 Node；`src/platform/` 放浏览器启动、Runtime、Persistence、Resource Store 和 i18n。
+- `packages/core/`：Kernel 契约、Platform 实现和应用入口。
 - `packages/boot/`：Core 加载前执行的 HTML 启动入口，读取 Resource Bundle 并启动共享 Runtime。
 - `packages/runtime/`：Boot、Core 和 Preview 共用的模块运行时、Resource Layer 解析和启动桥接协议。
 - `packages/plugin-cli/`：插件检查、脚手架和独立构建工具，只运行在 Build Host，不进入浏览器运行时。
@@ -19,7 +19,7 @@
 - `plugins/wiki-domain/`：文档、组件、样式等内容领域模型和工具。
 - `plugins/document-organization/`：文档路径、父子关系、链接解析和工作区组织服务。
 - `plugins/preview/`：MDX/TSX/CSS Module 编译和预览运行时。
-- `plugins/workspace-ui/`：React Shell、Workspace 状态和编辑交互，通过 capability 使用宿主服务。
+- `plugins/workspace-ui/`：React Shell、Workspace 状态和编辑交互，通过 Core 公开 API 和插件宿主接口协作。
 - `plugins/css-modules/`：CSS Module 服务。
 - `plugins/minimal-shell/`、`plugins/tiddlywiki-shell/`：独立 Application Shell 插件。
 - `content/`：随应用发布的内容，由构建脚本转换为 Resource Bundle；不是运行时权威数据。
@@ -31,8 +31,8 @@
 - Wiki Domain 不得依赖 Document Organization、Preview、Workspace UI 或 `scripts/`。
 - Document Organization 只能依赖 Core 和 Wiki Domain。
 - Preview 不得依赖 Workspace UI 或 `scripts/`；它可以使用 Core、Wiki Domain、Document Organization 和 CSS Modules 提供的能力。
-- Workspace UI 不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Application Host capability 使用它们。
-- 插件之间通过公开 Plugin API、capability、contribution 和事件协作，不直接访问其他插件的内部实现。
+- Workspace UI 不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Core 公开 API 和 Application Host 接口使用它们。
+- 插件之间通过公开 Plugin API、contribution 和事件协作，不直接访问其他插件的内部实现。
 
 ## 插件与资源身份
 

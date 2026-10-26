@@ -12,7 +12,7 @@ const previewPluginId = '@lite-wiki/preview'
 const previewWorkerPath = createPluginResourcePath(previewPluginId, 'preview-worker.js')
 const previewWorkerShimPath = createPluginResourcePath(previewPluginId, 'preview-worker-dom-shim.js')
 const previewCompilerVendorPath = createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js')
-const runtimeCompilerPath = '$:/core/runtime-compiler.js'
+const runtimeCompilerPath = '$:/core/compiler.js'
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -37,7 +37,7 @@ export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
 
-  workerState.worker.onmessage = (event: MessageEvent<PreviewWorkerResponse>) => {
+  workerState.worker.addEventListener('message', (event: MessageEvent<PreviewWorkerResponse>) => {
     const message = event.data
     if (message.type === 'compiled') {
       pendingRequests.get(message.requestId)?.resolve(message.result)
@@ -45,12 +45,12 @@ export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine
       pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
     }
     pendingRequests.delete(message.requestId)
-  }
-  workerState.worker.onerror = (event) => {
+  })
+  workerState.worker.addEventListener('error', (event) => {
     const error = event.error ?? new Error(event.message || '预览 Worker 发生未知错误。')
     for (const pending of pendingRequests.values()) pending.reject(error)
     pendingRequests.clear()
-  }
+  })
 
   return {
     compile(request, options) {

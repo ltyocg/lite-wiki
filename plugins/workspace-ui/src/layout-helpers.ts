@@ -1,6 +1,9 @@
 import type { ResourceId, ResourceRecord } from '@lite-wiki/core'
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
-import { buildDocumentCanonicalPathMap } from '@lite-wiki/document-organization/document-model.ts'
+import {
+  buildDocumentCanonicalPathMap,
+  type LiteWikiDocument,
+  type LiteWikiEntity,
+} from '@lite-wiki/document-organization/document-model.ts'
 import {
   createDocumentSlug,
   createUniqueDocumentPath,

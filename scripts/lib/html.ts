@@ -1,5 +1,4 @@
-import type { ResourceBundle } from '@lite-wiki/core'
-import { resourceBundleStoreName } from '@lite-wiki/core'
+import { type ResourceBundle, resourceBundleStoreName } from '@lite-wiki/core'
 
 export function buildHtml(resourceBundle: ResourceBundle, bootScript: string, title = 'LiteWiki MVP'): string {
   const serializedResourceBundle = JSON.stringify(resourceBundle).replace(/</g, '\\u003C')

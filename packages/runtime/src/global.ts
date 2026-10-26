@@ -21,16 +21,20 @@ export interface SharedObjectRegistry {
 export const runtimeGlobalSymbolDescription = 'lite-wiki.runtime'
 
 /** Runtime 在当前 realm 中暴露的统一全局协议 API。 */
-export type RuntimeGlobalApi = {
-  publishRuntimeBridge(snapshot: RuntimeBridgeSnapshot): void
+export type RuntimeApi = {
   readRuntimeBridge(): RuntimeBridgeSnapshot
   publishRuntimeCompiler(compiler: RuntimeCompiler): void
   readRuntimeCompiler(): RuntimeCompiler
-  publishRuntimeEnvironment(environment: RuntimeEnvironment): void
   readRuntimeEnvironment(): RuntimeEnvironment
   defineSharedObjectKey<T>(id: string): SharedObjectKey<T>
   getGlobalSharedObjectRegistry(): SharedObjectRegistry
   getOrCreateGlobalSharedObjectRegistry(): SharedObjectRegistry
+}
+
+/** Runtime 在 Boot、Compiler 等初始化阶段使用的内部写入 API。 */
+export type RuntimeInitializationApi = {
+  publishRuntimeBridge(snapshot: RuntimeBridgeSnapshot): void
+  publishRuntimeEnvironment(environment: RuntimeEnvironment): void
 }
 
 type RuntimeGlobalState = {
@@ -40,35 +44,51 @@ type RuntimeGlobalState = {
   sharedObjectRegistry?: SharedObjectRegistry
 }
 
-/** Runtime 暴露给动态模块的统一 API。 */
-export const runtimeGlobalApi: RuntimeGlobalApi = initializeRuntimeGlobalApi()
+const runtimeInitializationGlobalSymbolDescription = 'lite-wiki.runtime.initialization'
 
-function initializeRuntimeGlobalApi(): RuntimeGlobalApi {
+const runtimeApis = initializeRuntimeApis()
+
+/** Runtime 暴露给动态模块的统一 API。 */
+export const runtimeApi: RuntimeApi = runtimeApis.global
+
+/** Runtime 在初始化阶段使用的内部写入 API，不属于公共全局 API。 */
+export const runtimeInitializationApi: RuntimeInitializationApi = runtimeApis.initialization
+
+function initializeRuntimeApis(): {
+  global: RuntimeApi
+  initialization: RuntimeInitializationApi
+} {
   const globalRecord = getGlobalRecord()
-  const symbol = Symbol.for(runtimeGlobalSymbolDescription)
-  const existing = globalRecord[symbol]
-  if (existing !== undefined) {
-    if (!isRuntimeGlobalApi(existing)) throw new Error('LiteWiki Runtime 全局 API 无效。')
-    return existing
+  const globalSymbol = Symbol.for(runtimeGlobalSymbolDescription)
+  const initializationSymbol = Symbol.for(runtimeInitializationGlobalSymbolDescription)
+  const existingGlobal = globalRecord[globalSymbol]
+  const existingInitialization = globalRecord[initializationSymbol]
+  if (existingGlobal !== undefined || existingInitialization !== undefined) {
+    if (!isRuntimeApi(existingGlobal)) throw new Error('LiteWiki Runtime 全局 API 无效。')
+    if (!isRuntimeInitializationApi(existingInitialization)) throw new Error('LiteWiki Runtime 初始化 API 无效。')
+    return { global: existingGlobal, initialization: existingInitialization }
   }
 
   const state: RuntimeGlobalState = {}
-  const api: RuntimeGlobalApi = createRuntimeGlobalApi(state)
-  Object.defineProperty(globalRecord, symbol, {
+  const globalApi = createRuntimeApi(state)
+  const initializationApi = createRuntimeInitializationApi(state)
+  Object.defineProperty(globalRecord, globalSymbol, {
     configurable: false,
     enumerable: false,
-    value: api,
+    value: globalApi,
     writable: false,
   })
-  return api
+  Object.defineProperty(globalRecord, initializationSymbol, {
+    configurable: false,
+    enumerable: false,
+    value: initializationApi,
+    writable: false,
+  })
+  return { global: globalApi, initialization: initializationApi }
 }
 
-function createRuntimeGlobalApi(state: RuntimeGlobalState): RuntimeGlobalApi {
+function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
   return {
-    publishRuntimeBridge(snapshot) {
-      if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge 已经初始化。')
-      state.bridge = snapshot
-    },
     readRuntimeBridge() {
       const snapshot = state.bridge
       if (!isRuntimeBridgeSnapshot(snapshot)) throw new Error('LiteWiki Runtime Bridge 尚未初始化。')
@@ -82,10 +102,6 @@ function createRuntimeGlobalApi(state: RuntimeGlobalState): RuntimeGlobalApi {
       const compiler = state.compiler
       if (!isRuntimeCompiler(compiler)) throw new Error('LiteWiki Runtime Compiler 尚未初始化。')
       return compiler
-    },
-    publishRuntimeEnvironment(environment) {
-      if (state.environment !== undefined) throw new Error('LiteWiki Runtime Environment 已经初始化。')
-      state.environment = environment
     },
     readRuntimeEnvironment() {
       const environment = state.environment
@@ -131,31 +147,51 @@ function createRuntimeGlobalApi(state: RuntimeGlobalState): RuntimeGlobalApi {
   }
 }
 
+function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeInitializationApi {
+  return {
+    publishRuntimeBridge(snapshot) {
+      if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge 已经初始化。')
+      state.bridge = snapshot
+    },
+    publishRuntimeEnvironment(environment) {
+      if (state.environment !== undefined) throw new Error('LiteWiki Runtime Environment 已经初始化。')
+      state.environment = environment
+    },
+  }
+}
+
 export function defineSharedObjectKey<T>(id: string): SharedObjectKey<T> {
-  return runtimeGlobalApi.defineSharedObjectKey(id)
+  return runtimeApi.defineSharedObjectKey(id)
 }
 
 export function getGlobalSharedObjectRegistry(): SharedObjectRegistry {
-  return runtimeGlobalApi.getGlobalSharedObjectRegistry()
+  return runtimeApi.getGlobalSharedObjectRegistry()
 }
 
 export function getOrCreateGlobalSharedObjectRegistry(): SharedObjectRegistry {
-  return runtimeGlobalApi.getOrCreateGlobalSharedObjectRegistry()
+  return runtimeApi.getOrCreateGlobalSharedObjectRegistry()
 }
 
-function isRuntimeGlobalApi(value: unknown): value is RuntimeGlobalApi {
+function isRuntimeApi(value: unknown): value is RuntimeApi {
   if (!value || typeof value !== 'object') return false
-  const candidate = value as Partial<RuntimeGlobalApi>
+  const candidate = value as Partial<RuntimeApi>
   return (
-    typeof candidate.publishRuntimeBridge === 'function' &&
     typeof candidate.readRuntimeBridge === 'function' &&
     typeof candidate.publishRuntimeCompiler === 'function' &&
     typeof candidate.readRuntimeCompiler === 'function' &&
-    typeof candidate.publishRuntimeEnvironment === 'function' &&
     typeof candidate.readRuntimeEnvironment === 'function' &&
     typeof candidate.defineSharedObjectKey === 'function' &&
     typeof candidate.getGlobalSharedObjectRegistry === 'function' &&
     typeof candidate.getOrCreateGlobalSharedObjectRegistry === 'function'
+  )
+}
+
+function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializationApi {
+  if (!value || typeof value !== 'object') return false
+  const candidate = value as Partial<RuntimeInitializationApi>
+  return (
+    typeof candidate.publishRuntimeBridge === 'function' &&
+    typeof candidate.publishRuntimeEnvironment === 'function'
   )
 }
 

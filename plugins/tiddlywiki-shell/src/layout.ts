@@ -1,8 +1,8 @@
 import {
   type ApplicationShellContext,
+  getApplicationRuntimeContext,
   localization,
   type ResourceStore,
-  resourceStoreCapability,
 } from '@lite-wiki/core'
 import type { OrganizedDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
@@ -53,7 +53,7 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
     throw new Error('TiddlyWiki Shell 需要挂载到 HTMLElement。')
   }
 
-  const resourceStore = host.get(resourceStoreCapability)
+  const { resourceStore } = getApplicationRuntimeContext()
   const resources = readWorkspaceResources(resourceStore)
   const documents = createInitialWorkspace(resources).documents
   const state: ShellState = {
@@ -201,7 +201,7 @@ function createSidebarView(
     siteTitle.textContent = labels.shellTitle
     siteSubtitle.textContent = labels.shellDescription
     search.placeholder = labels.searchPlaceholder
-    search.setAttribute('aria-label', labels.searchPlaceholder)
+    search.ariaLabel = labels.searchPlaceholder
     listTitle.textContent = labels.allTiddlers
     nav.replaceChildren(
       createNavButton(labels.allTiddlers, `${allTiddlers.length}`, () => {
@@ -559,7 +559,7 @@ function createActionButton(text: string, label: string, onClick: () => void): H
   button.className = 'lw-tiddly-action-button'
   button.type = 'button'
   button.title = label
-  button.setAttribute('aria-label', label)
+  button.ariaLabel = label
   button.textContent = text
   button.addEventListener('click', onClick)
   return button

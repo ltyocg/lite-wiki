@@ -143,22 +143,22 @@ function ComponentRenderer({
       }))
     })
 
-    void previewProvider
-      .compileEntityForPreview({
-        currentEntity: {
-          contentType: componentContentType,
-          id: componentId,
-          kind: 'component',
-          path: componentPath,
-          previewSource: entity.previewSource,
-          source: deferredSource,
-          title: componentTitle,
-        },
-        userComponents,
-        userStyles,
-        signal: controller.signal,
-      })
-      .then((module) => {
+    const compilePreview = async () => {
+      try {
+        const module = await previewProvider.compileEntityForPreview({
+          currentEntity: {
+            contentType: componentContentType,
+            id: componentId,
+            kind: 'component',
+            path: componentPath,
+            previewSource: entity.previewSource,
+            source: deferredSource,
+            title: componentTitle,
+          },
+          userComponents,
+          userStyles,
+          signal: controller.signal,
+        })
         if (controller.signal.aborted) return
 
         const Content = module.default as PreviewContentComponent
@@ -170,8 +170,7 @@ function ComponentRenderer({
             previewNotice: module.componentPreviewNotice,
           })
         })
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (controller.signal.aborted) return
 
         onComponentPreviewRequirementChange?.(null)
@@ -183,11 +182,10 @@ function ComponentRenderer({
             previewNotice: currentState.previewNotice,
           }))
         })
-      })
-
-    return () => {
-      controller.abort()
+      }
     }
+    void compilePreview()
+    return () => controller.abort()
   }, [
     componentContentType,
     componentId,

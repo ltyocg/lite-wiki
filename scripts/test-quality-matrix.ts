@@ -14,13 +14,14 @@ import {
   resolveLocalCssModuleFilePath,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
 import assert from 'node:assert/strict'
-import '../packages/core/src/runtime-compiler.ts'
+import '../packages/core/src/compiler.ts'
 import '@lite-wiki/preview/preview-compiler-vendor.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
+import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
 
@@ -28,6 +29,7 @@ testImportMatrix()
 testResourceIdMatrix()
 testRuntimeResolutionMatrix()
 testHtmlExportMatrix()
+testRuntimeResourceReferenceMatrix()
 await testCssModuleMatrix()
 await testPreviewMatrix()
 testPerformanceBudgetMatrix()
@@ -172,6 +174,32 @@ function testHtmlExportMatrix() {
   const store = html.match(/data-lite-wiki-store="resource-bundle"[^>]*>([\s\S]*?)<\/script>/)?.[1]
   assert.deepEqual(JSON.parse(store ?? ''), resourceBundle)
   assert.doesNotMatch(html, /application-resources|application-state|module-pack/)
+}
+
+function testRuntimeResourceReferenceMatrix() {
+  const validRecord = {
+    id: '$:/core/entry.js',
+    content: { kind: 'text' as const, mimeType: 'application/javascript', text: 'import value from "$:/core/value.js"' },
+    fields: {},
+    origin: { kind: 'core' as const, id: '@lite-wiki/core' },
+    layer: 'bundled' as const,
+  }
+  const valueRecord = {
+    ...validRecord,
+    id: '$:/core/value.js',
+    content: { ...validRecord.content, text: 'export default 1' },
+  }
+  assert.doesNotThrow(() => assertRuntimeResourceReferences([validRecord, valueRecord]))
+  assert.throws(
+    () =>
+      assertRuntimeResourceReferences([
+        {
+          ...validRecord,
+          content: { ...validRecord.content, text: 'import "$:/core/missing.js"' },
+        },
+      ]),
+    /构建产物存在无效运行时模块引用：\$:\/core\/entry\.js -> \$:\/core\/missing\.js/,
+  )
 }
 
 async function testCssModuleMatrix() {

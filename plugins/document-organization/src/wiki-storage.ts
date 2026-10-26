@@ -16,8 +16,7 @@ import {
   parseLocalStyleFilePath,
 } from '@lite-wiki/wiki-domain/wiki-paths.ts'
 import type { TFunction } from 'i18next'
-import type { OrganizedDocument } from './document-model.ts'
-import { buildDocumentCanonicalPathMap } from './document-model.ts'
+import { buildDocumentCanonicalPathMap, type OrganizedDocument } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 import { readComponentResourceRecord, readDocumentResourceRecord, readStyleResourceRecord } from './local-store.ts'
 

@@ -1,4 +1,4 @@
-import { createPluginResourcePath, type LiteWikiPlugin } from '@lite-wiki/core'
+import { createPluginResourcePath, type Plugin } from '@lite-wiki/core'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import { createWorkspaceUiActions } from './workspace-commands.ts'
@@ -20,7 +20,7 @@ const workspaceUiPlugin = {
       createWorkspaceUiActions({ documentOrganization: documentOrganizationServices, wikiDomain: wikiDomainServices }),
     )
   },
-} satisfies LiteWikiPlugin
+} satisfies Plugin
 
 export const workspaceUiActionsContributionKey = 'workspace-ui.actions'
 

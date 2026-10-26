@@ -1,28 +1,14 @@
-import { bindCapability, defineCapability, type LiteWikiPlugin, PluginHost } from '@lite-wiki/core'
+import { type Plugin, PluginHost } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 
 const log: string[] = []
 let externalPluginSignal: AbortSignal | undefined
-const sharedCapability = defineCapability<string>('test.shared-value')
-const host = new PluginHost({
-  capabilities: [bindCapability(sharedCapability, '同一公开能力')],
-})
-assert.throws(
-  () =>
-    new PluginHost({
-      capabilities: [
-        bindCapability(sharedCapability, '第一个实现'),
-        bindCapability(defineCapability<string>('test.shared-value'), '重复实现'),
-      ],
-    }),
-  /能力已注册/,
-)
+const host = new PluginHost()
 
-const firstPartyPlugin: LiteWikiPlugin = {
+const firstPartyPlugin: Plugin = {
   id: '@lite-wiki/first-party-test',
   version: '1.0.0',
   register(context) {
-    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
     assert.equal('register' in context.contributions, false)
     assert.equal('emit' in context.events, false)
     assert.equal('dispatchEvent' in context.events, false)
@@ -32,19 +18,17 @@ const firstPartyPlugin: LiteWikiPlugin = {
   activate() {
     log.push('activate:first-party')
   },
-  deactivate(context) {
-    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
+  deactivate() {
     log.push('deactivate:first-party')
   },
 }
 
-const externalPlugin: LiteWikiPlugin = {
+const externalPlugin: Plugin = {
   id: '@example/external-test',
   version: 'dev',
   requires: ['@lite-wiki/first-party-test'],
   register(context) {
     externalPluginSignal = context.signal
-    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
     context.registerEvent('test.event', (payload: string) => log.push(`event:${payload}`))
     context.registerContribution('test.extension/external', { kind: 'external' })
     log.push('register:external')
@@ -52,8 +36,7 @@ const externalPlugin: LiteWikiPlugin = {
   activate() {
     log.push('activate:external')
   },
-  deactivate(context) {
-    assert.equal(context.capabilities.get(sharedCapability), '同一公开能力')
+  deactivate() {
     log.push('deactivate:external')
   },
 }
@@ -84,7 +67,7 @@ const logLengthAfterStop = log.length
 host.events.dispatchEvent(new CustomEvent('test.event', { detail: 'after-stop' }))
 assert.equal(log.length, logLengthAfterStop)
 
-const missingDependencyHost = new PluginHost({})
+const missingDependencyHost = new PluginHost()
 missingDependencyHost.register({
   id: '@example/missing-dependency',
   version: '1.0.0',
@@ -93,7 +76,7 @@ missingDependencyHost.register({
 })
 await assert.rejects(() => missingDependencyHost.start(), /缺少依赖/)
 
-const cycleHost = new PluginHost({})
+const cycleHost = new PluginHost()
 cycleHost.register({
   id: '@example/cycle-a',
   version: '1.0.0',
@@ -108,14 +91,14 @@ cycleHost.register({
 })
 await assert.rejects(() => cycleHost.start(), /依赖存在循环/)
 
-const duplicateHost = new PluginHost({})
+const duplicateHost = new PluginHost()
 duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} })
 assert.throws(
   () => duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} }),
   /插件 ID 已注册/,
 )
 
-const metadataHost = new PluginHost({})
+const metadataHost = new PluginHost()
 assert.throws(
   () => metadataHost.register({ id: '-invalid-plugin', version: '1.0.0', register() {} }),
   /插件 ID 格式非法/,
@@ -129,4 +112,4 @@ assert.throws(
   /Manifest 与运行时插件 ID 不一致/,
 )
 
-console.log('微内核插件契约、同权 capability、生命周期和依赖解析测试通过。')
+console.log('微内核插件契约、生命周期和依赖解析测试通过。')

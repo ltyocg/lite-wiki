@@ -7,7 +7,7 @@
     "externalLink": "External link",
     "recentTiddlers": "Recently updated",
     "searchPlaceholder": "Search tiddlers, paths, or text…",
-    "shellDescription": "A read-only shell built on LiteWiki kernel capabilities",
+    "shellDescription": "A read-only shell built on LiteWiki kernel services",
     "shellTitle": "LiteWiki Tiddlers",
     "sourceOnly": "This content type is shown as source text in the current shell.",
     "systemTiddler": "System tiddler",

@@ -1,5 +1,11 @@
-import type { ResourceBundle, ResourceOrigin, ResourceRecord } from '@lite-wiki/core'
-import { type LiteWikiPlugin, type PluginWorker, systemMainPath } from '@lite-wiki/core'
+import {
+  type Plugin,
+  type PluginWorker,
+  type ResourceBundle,
+  type ResourceOrigin,
+  type ResourceRecord,
+} from '@lite-wiki/core'
+import { systemMainPath } from '@lite-wiki/runtime'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -20,12 +26,11 @@ import {
   toDependencyPath,
 } from '../../packages/plugin-cli/src/build/paths.ts'
 import { createReactCompilerPlugin } from '../../packages/plugin-cli/src/build/react-compiler-plugin.ts'
-import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
-import { buildResourceComponents } from '../../packages/plugin-cli/src/build/resources.ts'
+import { buildResourceComponents, type BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildPlugin } from '../../packages/plugin-cli/src/build/rolldown-plugin.ts'
 import { loadApplicationContent } from './application-content.ts'
 import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
-import { assertNoDuplicateVirtualPaths } from './checks.ts'
+import { assertNoDuplicateVirtualPaths, assertRuntimeResourceReferences } from './checks.ts'
 import { type ApplicationPluginReference, firstPartyPluginReferences } from './first-party-plugin-catalog.ts'
 import { buildHtml } from './html.ts'
 import { assertPerformanceBudget, checkPerformanceBudget, defaultPerformanceBudget } from './performance-budget.ts'
@@ -48,7 +53,7 @@ export type LiteWikiBuildResult = {
 
 export type LiteWikiBuildOptions = {
   outputFileName?: string
-  pluginDefinitions?: readonly LiteWikiPlugin[]
+  pluginDefinitions?: readonly Plugin[]
   pluginReferences?: readonly ApplicationPluginReference[]
   rootDir?: string
 }
@@ -91,7 +96,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
   const runBuild = async (): Promise<LiteWikiBuildResult> => {
     const startedAt = performance.now()
     const bootFile = path.join(rootDir, 'packages', 'boot', 'src', 'index.ts')
-    const runtimeCompilerFile = path.join(coreSourceDir, 'runtime-compiler.ts')
+    const compilerFile = path.join(coreSourceDir, 'compiler.ts')
     const workerModuleEntries = createWorkerModuleEntries(buildPluginDefinitions, rootDir)
     const workerSourcePaths = new Set(workerModuleEntries.map((entry) => path.resolve(entry.absolutePath)))
     const distDir = path.join(rootDir, 'dist')
@@ -109,7 +114,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     ).filter(
       (entry) =>
         entry.absolutePath !== bootFile &&
-        entry.absolutePath !== runtimeCompilerFile &&
+        entry.absolutePath !== compilerFile &&
         !workerSourcePaths.has(path.resolve(entry.absolutePath)) &&
         isSelectedModuleEntry(entry.name, selectedPluginSourceDirectories, coreSourceDirectory),
     )
@@ -119,7 +124,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       sucrase: '^3.35.1',
     })
     await assertDependencyDeclarations(
-      [...moduleEntries, { absolutePath: runtimeCompilerFile, name: 'runtime-compiler' }, ...workerModuleEntries],
+      [...moduleEntries, { absolutePath: compilerFile, name: 'compiler' }, ...workerModuleEntries],
       rootDir,
       dependencyDeclarations,
     )
@@ -153,7 +158,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     })
     const runtimeCompilerArtifacts = await buildCodeArtifacts({
       distDir,
-      entries: [{ absolutePath: runtimeCompilerFile, name: 'runtime-compiler' }],
+      entries: [{ absolutePath: compilerFile, name: 'compiler' }],
       external: [],
       format: 'iife',
       pathMapper: sourcePathMapper,
@@ -238,7 +243,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
         resourceTypes,
         { minify: true, pathMapper: sourcePathMapper },
       ),
-      includesWikiDomain ? loadApplicationContent(rootDir) : Promise.resolve([]),
+      includesWikiDomain ? loadApplicationContent(rootDir) : [],
     ])
     const allApplicationResourceEntries = mergeResourcesByPath([
       ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
@@ -272,6 +277,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ...allApplicationResourceEntries.map((entry) => entry.path),
       ...dependencyEntries.map((module) => module.path),
     ])
+    assertRuntimeResourceReferences(resourceBundle.records)
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
     const html = buildHtml(resourceBundle, bootScript)
@@ -324,7 +330,7 @@ function normalizeOutputFileName(value: string | undefined): string {
 }
 
 function createWorkerModuleEntries(
-  pluginDefinitions: readonly (LiteWikiPlugin & { sourceDirectory: string })[],
+  pluginDefinitions: readonly (Plugin & { sourceDirectory: string })[],
   rootDir: string,
 ): { absolutePath: string; name: string }[] {
   const entries = new Map<string, { absolutePath: string; name: string }>()
@@ -393,7 +399,7 @@ function toBundledResourceRecord(
   }
 }
 
-function getBuildResourceOrigin(resourceId: string, pluginDefinitions: readonly LiteWikiPlugin[]): ResourceOrigin {
+function getBuildResourceOrigin(resourceId: string, pluginDefinitions: readonly Plugin[]): ResourceOrigin {
   if (resourceId.startsWith('$:/core/')) return { kind: 'core', id: '@lite-wiki/core' }
 
   const plugin = pluginDefinitions.find((candidate) => resourceId.startsWith(`$:/plugins/${candidate.id}/`))

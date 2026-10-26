@@ -191,8 +191,9 @@ function isComponentPreviewModuleFile(fileName: string): boolean {
 }
 
 async function isExistingDirectory(directory: string): Promise<boolean> {
-  return fs
-    .stat(directory)
-    .then((stat) => stat.isDirectory())
-    .catch(() => false)
+  try {
+    return (await fs.stat(directory)).isDirectory()
+  } catch {
+    return false
+  }
 }

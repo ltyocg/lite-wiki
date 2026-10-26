@@ -13,16 +13,16 @@ export function ensureDocumentStyles(targetDocument: Document = document) {
     const sharedObjects = getGlobalSharedObjectRegistry()
     if (!sharedObjects.has(globalStyleRefreshKey)) {
       sharedObjects.set(globalStyleRefreshKey, (stylesheet: CSSStyleSheet) => {
-        if (!document.adoptedStyleSheets.includes(stylesheet)) return
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets]
+        if (!targetDocument.adoptedStyleSheets.includes(stylesheet)) return
+        targetDocument.adoptedStyleSheets = [...targetDocument.adoptedStyleSheets]
       })
     }
     return
   }
-  let styleElement = targetDocument.querySelector(`style[${styleMarkerAttribute}="app"]`)
+  let styleElement = targetDocument.querySelector<HTMLStyleElement>(`style[${styleMarkerAttribute}="app"]`)
   if (!(styleElement instanceof HTMLStyleElement)) {
     styleElement = targetDocument.createElement('style')
-    styleElement.setAttribute(styleMarkerAttribute, 'app')
+    styleElement.dataset.liteWikiStyle = 'app'
     getDocumentHead(targetDocument).append(styleElement)
   }
   styleElement.textContent = ''

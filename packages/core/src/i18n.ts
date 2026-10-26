@@ -1,7 +1,6 @@
-import type { Resource, ResourceLanguage } from 'i18next'
-import i18n from 'i18next'
-import { getApplicationRuntimeContext } from './application-runtime-context.ts'
-import type { ResourceStore } from './resource-store.ts'
+import i18n, { type Resource, type ResourceLanguage } from 'i18next'
+import type { ResourceStore } from './resources.ts'
+import { getApplicationRuntimeContext } from './runtime.ts'
 
 /** Locale 消息树；Core 不限制具体消息结构。 */
 export type LocaleMessages = Readonly<Record<string, unknown>>

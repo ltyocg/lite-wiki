@@ -1,25 +1,22 @@
 import type { RuntimeModuleLoader } from '@lite-wiki/runtime'
-import { getApplicationRuntimeContext } from './application-runtime-context.ts'
-import {
-  type ApplicationResourceExporter,
-  applicationResourceExporterCapability,
-  type ApplicationShellContribution,
-  resourceStoreCapability,
-} from './application.ts'
-import { initializeLocalization } from './localization.ts'
-import { assertPluginId, bindCapability, type LiteWikiPlugin, PluginHost } from './plugin-host.ts'
-import { HtmlResourceStorePersistence, saveApplicationHtml } from './resource-persistence.ts'
-import type { ResourceStore } from './resource-store.ts'
-import { createPluginResourcePath } from './resources.ts'
+import type { ApplicationShellContribution } from './application.ts'
+import { HtmlResourceStorePersistence } from './html.ts'
+import { initializeLocalization } from './i18n.ts'
+import { assertPluginId, type Plugin, PluginHost } from './plugins.ts'
+import { createPluginResourcePath, type ResourceStore } from './resources.ts'
+import { getApplicationRuntimeContext } from './runtime.ts'
 
+/** 应用启动后可供 Shell 和宿主使用的运行时实例。 */
 export type ApplicationRuntime = {
   host: PluginHost
-  plugins: readonly LiteWikiPlugin[]
-}
-type PluginModule = {
-  default?: LiteWikiPlugin
+  plugins: readonly Plugin[]
 }
 
+type PluginModule = {
+  default?: Plugin
+}
+
+/** 读取应用插件、加载静态资源、启动插件宿主并挂载 Shell。 */
 export async function startApplication(container: unknown = document.body): Promise<ApplicationRuntime> {
   initializeLocalization()
   const { resourceStore, runtimeModuleLoader } = getApplicationRuntimeContext()
@@ -28,12 +25,7 @@ export async function startApplication(container: unknown = document.body): Prom
   htmlPersistence.start()
   await loadApplicationAssets(plugins, resourceStore, runtimeModuleLoader)
 
-  const host = new PluginHost({
-    capabilities: [
-      bindCapability(resourceStoreCapability, resourceStore),
-      bindCapability(applicationResourceExporterCapability, createApplicationResourceExporter(htmlPersistence)),
-    ],
-  })
+  const host = new PluginHost()
 
   for (const plugin of plugins) host.register(plugin)
   await host.start()
@@ -54,8 +46,8 @@ export async function startApplication(container: unknown = document.body): Prom
 async function loadApplicationPlugins(
   resourceStore: ResourceStore,
   runtimeModuleLoader: RuntimeModuleLoader,
-): Promise<readonly LiteWikiPlugin[]> {
-  const plugins: LiteWikiPlugin[] = []
+): Promise<readonly Plugin[]> {
+  const plugins: Plugin[] = []
   for (const entry of discoverPluginEntries(resourceStore)) {
     const pluginModule = (await runtimeModuleLoader.import(entry.path)) as PluginModule
     const plugin = pluginModule.default
@@ -81,7 +73,7 @@ function discoverPluginEntries(resourceStore: ResourceStore): readonly { path: s
 }
 
 async function loadApplicationAssets(
-  plugins: readonly LiteWikiPlugin[],
+  plugins: readonly Plugin[],
   resourceStore: ResourceStore,
   runtimeModuleLoader: RuntimeModuleLoader,
 ): Promise<void> {
@@ -108,7 +100,7 @@ async function loadApplicationAssets(
   }
 }
 
-function resolveShellPlugin(plugins: readonly LiteWikiPlugin[]): LiteWikiPlugin {
+function resolveShellPlugin(plugins: readonly Plugin[]): Plugin {
   const shellPlugins = plugins.filter((plugin) => plugin.shell === true)
   if (shellPlugins.length !== 1) {
     throw new Error(`应用必须且只能有一个 Shell，当前找到 ${shellPlugins.length} 个。`)
@@ -130,19 +122,8 @@ async function loadClassicScript(url: string, source: string, id: string): Promi
       return
     }
     script.src = url
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`无法加载应用资源：${id}`))
+    script.addEventListener('load', () => resolve(), { once: true })
+    script.addEventListener('error', () => reject(new Error(`无法加载应用资源：${id}`)), { once: true })
     document.head.appendChild(script)
   })
-}
-
-function createApplicationResourceExporter(htmlPersistence: HtmlResourceStorePersistence): ApplicationResourceExporter {
-  return {
-    saveHtml(options) {
-      saveApplicationHtml({
-        createDocument: (title) => htmlPersistence.createHtmlDocument(title),
-        title: options.title,
-      })
-    },
-  }
 }

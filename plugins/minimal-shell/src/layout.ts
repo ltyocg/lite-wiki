@@ -6,11 +6,11 @@ export default function mountMinimalShell({ container, host }: ApplicationShellC
   }
 
   const main = document.createElement('main')
-  main.style.boxSizing = 'border-box'
-  main.style.minHeight = '100vh'
-  main.style.padding = '2rem'
-  main.style.fontFamily = 'system-ui, sans-serif'
-  main.style.color = '#1f2937'
+  main.attributeStyleMap.set('box-sizing', 'border-box')
+  main.attributeStyleMap.set('min-height', '100vh')
+  main.attributeStyleMap.set('padding', '2rem')
+  main.attributeStyleMap.set('font-family', 'system-ui, sans-serif')
+  main.attributeStyleMap.set('color', '#1f2937')
 
   const heading = document.createElement('h1')
   heading.textContent = 'LiteWiki Minimal Shell'

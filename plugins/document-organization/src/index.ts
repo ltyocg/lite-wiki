@@ -1,4 +1,4 @@
-import type { LiteWikiPlugin } from '@lite-wiki/core'
+import type { Plugin } from '@lite-wiki/core'
 
 const documentOrganizationPlugin = {
   id: '@lite-wiki/document-organization',
@@ -6,7 +6,7 @@ const documentOrganizationPlugin = {
   shell: false,
   version: '1.0.0',
   register() {},
-} satisfies LiteWikiPlugin
+} satisfies Plugin
 
 export { documentOrganizationServices, type DocumentOrganizationServices } from './services.ts'
 

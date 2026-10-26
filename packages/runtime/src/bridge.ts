@@ -4,7 +4,10 @@
  * 全局状态由 Runtime 统一管理；Boot、Core 通过 Runtime 导出的 API 访问，
  * 动态生成模块通过 Runtime 约定的 Symbol.for 入口访问同一个 API。
  */
-export const runtimeCompilerResourceId = '$:/core/runtime-compiler.js'
+export const runtimeCompilerResourceId = '$:/core/compiler.js'
+
+/** Boot、Core 和构建流程共用的应用系统入口 ResourceId。 */
+export const systemMainPath = '$:/core/main.js'
 
 export type RuntimeResourceLayer = 'bundled' | 'document' | 'ephemeral'
 

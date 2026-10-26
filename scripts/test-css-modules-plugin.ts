@@ -5,7 +5,7 @@ import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@l
 import assert from 'node:assert/strict'
 
 const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
-const host = new PluginHost({ capabilities: [] })
+const host = new PluginHost()
 host.register(cssModulesPlugin)
 await host.start()
 
@@ -16,7 +16,7 @@ const runtimeSource = cssModuleServices.createRuntimeModuleSource('.root { color
 assert.match(runtimeSource, /lite-wiki\.css-modules\.runtime/)
 assert.match(runtimeSource, /cssModuleRuntime\.createModule/)
 assert.match(runtimeSource, /Symbol\.for\("lite-wiki\.runtime"\)/)
-assert.match(runtimeSource, /\.root \{ color: red; \}/)
+assert.match(runtimeSource, /\.root { color: red; }/)
 
 await host.stop()
 assert.equal(sharedObjects.has(runtimeKey), false)
