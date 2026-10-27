@@ -1,5 +1,5 @@
 import { createPluginResourcePath, type ResourceStore } from '@lite-wiki/core'
-import { createRuntimeWorker, type RuntimeResourceRecord, type RuntimeWorker } from '@lite-wiki/runtime'
+import { createRuntimeWorker, isTextMimeType, type RuntimeResourceRecord, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
@@ -152,7 +152,7 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
   return resourceStore.readRecords().flatMap((record) => {
     if (
       bootstrapPaths.has(record.id) ||
-      record.content.kind !== 'text' ||
+      !isTextMimeType(record.content.mimeType) ||
       (record.origin.kind !== 'dependency' && !prefixes.some((prefix) => record.id.startsWith(prefix)))
     ) {
       return []
@@ -172,8 +172,8 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
 
 function requireTextResource(resourceStore: ResourceStore, id: string): string {
   const resource = resourceStore.read(id)
-  if (!resource || resource.content.kind !== 'text') throw new Error(`未找到 Preview Worker 资源：${id}`)
-  return resource.content.text
+  if (!resource || !isTextMimeType(resource.content.mimeType)) throw new Error(`未找到 Preview Worker 资源：${id}`)
+  return resource.content.data
 }
 
 function createPreviewDiagnosticError(diagnostic: PreviewDiagnostic): Error & PreviewDiagnostic {

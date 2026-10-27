@@ -1,5 +1,6 @@
 // LiteWiki 共享 Runtime Module Loader；Boot、Core Platform 和 Preview Worker 共用。
 import {
+  isTextMimeType,
   type RuntimeCompiler,
   runtimeCompilerResourceId,
   type RuntimeCompilerTransformOptions,
@@ -50,11 +51,8 @@ type DecodedModuleRequest = {
   userResourceId: string | null
 }
 
+// 构建期把 import attributes 编码进 specifier：运行时 require 只有一个字符串参数，请求上下文只能随字符串传递。
 const encodedRequestPrefix = 'litewiki-request:'
-
-export type RuntimeEnvironment = {
-  readonly loader: RuntimeModuleLoader
-}
 
 export function createRuntimeModuleLoader(
   catalog: RuntimeResourceCatalog,
@@ -84,21 +82,22 @@ export function createRuntimeModuleLoader(
       runtimeCompiler = runtimeApi.readRuntimeCompiler()
       return
     } catch {
-      // Runtime Compiler 由同一个 Resource Bundle 中的 Core 资源按需加载。
+      // Core 资源可能已在同一页面发布过编译器；读不到才需要从 Resource Bundle 拉取并执行。
     }
 
+    // 并发 import 共享同一次加载，避免重复执行编译器模块。
     if (runtimeCompilerPromise) return runtimeCompilerPromise
     runtimeCompilerPromise = (async () => {
       const record = catalog.read(runtimeCompilerResourceId)
-      if (!record || record.content.kind !== 'text') {
-        throw new Error(`未找到 LiteWiki Runtime Compiler：${runtimeCompilerResourceId}`)
+      if (!record || !isTextMimeType(record.content.mimeType)) {
+        throw new Error(`LiteWiki Runtime Compiler not found: ${runtimeCompilerResourceId}`)
       }
 
-      const url = createBlobUrl(record.content.text, record.content.mimeType)
+      const url = createBlobUrl(record.content.data, record.content.mimeType)
       try {
         await import(url)
       } catch (error) {
-        throw new Error(`LiteWiki Runtime Compiler 加载失败：${runtimeCompilerResourceId}`, { cause: error })
+        throw new Error(`Failed to load LiteWiki Runtime Compiler: ${runtimeCompilerResourceId}`, { cause: error })
       } finally {
         URL.revokeObjectURL(url)
       }
@@ -106,7 +105,7 @@ export function createRuntimeModuleLoader(
       try {
         runtimeCompiler = runtimeApi.readRuntimeCompiler()
       } catch (error) {
-        throw new Error(`LiteWiki Runtime Compiler 未注册：${runtimeCompilerResourceId}`, { cause: error })
+        throw new Error(`LiteWiki Runtime Compiler is not registered: ${runtimeCompilerResourceId}`, { cause: error })
       }
     })()
     return runtimeCompilerPromise
@@ -121,6 +120,7 @@ export function createRuntimeModuleLoader(
       exports: {},
       state: 'loading',
     }
+    // 先注册再执行：循环依赖的另一方会拿到这份尚未填充的 exports，与原生 ESM 的部分初始化语义一致。
     moduleInstances.set(id, instance)
 
     try {
@@ -130,7 +130,7 @@ export function createRuntimeModuleLoader(
         instance.state = 'loaded'
         return instance.exports
       }
-      const source = prepareRuntimeModuleSource(record.content.text, id, runtimeCompiler!)
+      const source = prepareRuntimeModuleSource(record.content.data, id, runtimeCompiler!)
       const module = { exports: instance.exports }
       const require = (specifier: unknown, options?: unknown) => requireModule(specifier, options, id)
       const dynamicImport = (specifier: unknown, options?: unknown) => importModule(specifier, options, id)
@@ -155,6 +155,7 @@ export function createRuntimeModuleLoader(
       instance.state = 'loaded'
       return instance.exports
     } catch (error) {
+      // 执行失败时丢弃半成品实例，下一次 import 会重新执行，而不是永远拿到损坏的 exports。
       moduleInstances.delete(id)
       throw error
     }
@@ -165,7 +166,7 @@ export function createRuntimeModuleLoader(
     const targetId = resolveResourceRequest(request, originId)
     if (targetId) return executeModule(targetId, request.attributes)
 
-    throw new Error(`无法解析运行时模块“${request.specifier}”（来自“${originId}”）。`)
+    throw new Error(`Unable to resolve runtime module "${request.specifier}" (from "${originId}").`)
   }
 
   async function importModule(
@@ -181,6 +182,7 @@ export function createRuntimeModuleLoader(
   }
 
   function resolveResourceRequest(request: DecodedModuleRequest, originId: string): string | null {
+    // 用户资源（with { liteWiki: 'user-resource' }）不参与模块解析，ResourceId 由调用方直接指定。
     if (request.userResourceId !== null) {
       readTextResource(catalog, request.userResourceId)
       return request.userResourceId
@@ -193,7 +195,7 @@ export function createRuntimeModuleLoader(
 
     if (isRelativeSpecifier(request.specifier)) {
       const resourceId = resolveRelativeResourceId(catalog, originId, request.specifier)
-      if (!resourceId) throw new Error(`未找到运行时模块“${request.specifier}”（来自“${originId}”）。`)
+      if (!resourceId) throw new Error(`Runtime module not found: "${request.specifier}" (from "${originId}").`)
       return resourceId
     }
 
@@ -205,7 +207,7 @@ export function createRuntimeModuleLoader(
     const existingUrl = resourceUrls.get(id)
     if (existingUrl) return existingUrl
     const record = readTextResource(catalog, id)
-    const url = createBlobUrl(record.content.text, record.content.mimeType)
+    const url = createBlobUrl(record.content.data, record.content.mimeType)
     resourceUrls.set(id, url)
     return url
   }
@@ -242,7 +244,7 @@ function setRecordSpecifier(
 ): void {
   const existing = recordsBySpecifier.get(specifier)
   if (existing && existing.id !== record.id) {
-    throw new Error(`运行时模块标识冲突：${specifier} 同时指向 ${existing.id} 和 ${record.id}`)
+    throw new Error(`Runtime module specifier conflict: ${specifier} points to both ${existing.id} and ${record.id}`)
   }
   recordsBySpecifier.set(specifier, record)
 }
@@ -263,7 +265,7 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
           attributes.liteWiki === 'user-resource' && typeof request.specifier === 'string' ? request.specifier : null,
       }
     } catch {
-      throw new Error(`LiteWiki 模块请求编码无效：${specifier}`)
+      throw new Error(`Invalid LiteWiki module request encoding: ${specifier}`)
     }
   }
 
@@ -292,7 +294,7 @@ function prepareRuntimeModuleSource(source: string, originId: string, compiler: 
     }
     return compiler.transform(normalizedAttributes, options)
   } catch (error) {
-    throw new Error(`运行时模块编译失败：${originId}`, { cause: error })
+    throw new Error(`Failed to compile runtime module: ${originId}`, { cause: error })
   }
 }
 
@@ -316,23 +318,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readTextResource(catalog: RuntimeResourceCatalog, id: string): RuntimeResourceRecord {
   const record = catalog.read(id)
-  if (!record) throw new Error(`未找到运行时资源：${id}`)
-  if (record.content.kind !== 'text') throw new Error(`运行时资源不是文本资源：${id}`)
+  if (!record) throw new Error(`Runtime resource not found: ${id}`)
+  if (!isTextMimeType(record.content.mimeType)) throw new Error(`Runtime resource is not a text resource: ${id}`)
   return record
 }
 
 function parseImportedResource(record: RuntimeResourceRecord, attributes: Readonly<Record<string, unknown>>): unknown {
   if (record.content.mimeType === 'application/json' && attributes.type === 'json') {
     try {
-      return JSON.parse(record.content.text)
+      return JSON.parse(record.content.data)
     } catch (error) {
-      throw new Error(`JSON 资源解析失败：${record.id}`, { cause: error })
+      throw new Error(`Failed to parse JSON resource: ${record.id}`, { cause: error })
     }
   }
   if (record.content.mimeType === 'text/plain' && (attributes.type === 'text' || attributes.type === 'text/plain')) {
-    return record.content.text
+    return record.content.data
   }
-  throw new Error(`运行时资源缺少受支持的 import attribute：${record.id}`)
+  throw new Error(`Runtime resource is missing a supported import attribute: ${record.id}`)
 }
 
 function resolveRelativeResourceId(
@@ -353,6 +355,7 @@ function resolveRelativeResourceId(
   }
 
   const baseId = originSegments.join('/')
+  // 相对导入通常省略扩展名，而 ResourceId 是精确字符串，只能按约定顺序枚举补全。
   const candidates = [baseId, `${baseId}.js`, `${baseId}.json`, `${baseId}.css`, `${baseId}.txt`]
   return candidates.find((candidate) => catalog.read(candidate) !== null) ?? null
 }
@@ -366,6 +369,7 @@ function isRelativeSpecifier(specifier: string): boolean {
   return specifier.startsWith('./') || specifier.startsWith('../')
 }
 
+// blob/data/网络 URL 属于浏览器原生模块，不在 Resource Layer 里，直接交给原生 import。
 function isNativeModuleUrl(specifier: string): boolean {
   return /^(?:blob|data|file|http|https):/i.test(specifier)
 }

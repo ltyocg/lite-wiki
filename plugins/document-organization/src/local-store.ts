@@ -1,4 +1,4 @@
-import type { ResourceRecord, ResourceStore } from '@lite-wiki/core'
+import { isTextMimeType, type ResourceRecord, type ResourceStore } from '@lite-wiki/core'
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
@@ -14,10 +14,7 @@ export function readWorkspaceResources(resourceStore: ResourceStore): ResourceRe
       (record) =>
         typeof record.fields.resourceType === 'string' && managedResourceTypes.has(record.fields.resourceType),
     )
-    .filter(
-      (record): record is ResourceRecord & { content: Extract<ResourceRecord['content'], { kind: 'text' }> } =>
-        record.content.kind === 'text',
-    )
+    .filter((record) => isTextMimeType(record.content.mimeType))
     .toSorted((left, right) => left.id.localeCompare(right.id))
 }
 
@@ -60,7 +57,7 @@ export function syncWorkspaceResources(
 function createDocumentResourceRecord(document: OrganizedDocument): ResourceRecord {
   return {
     id: document.id,
-    content: { kind: 'text', mimeType: document.contentType, text: document.source },
+    content: { mimeType: document.contentType, data: document.source },
     fields: {
       contentType: document.contentType,
       documentId: document.id,
@@ -80,7 +77,7 @@ function createDocumentResourceRecord(document: OrganizedDocument): ResourceReco
 function createComponentResourceRecord(component: LiteWikiUserComponentEntity): ResourceRecord {
   return {
     id: createLocalComponentFilePath(component.path),
-    content: { kind: 'text', mimeType: component.contentType, text: component.source },
+    content: { mimeType: component.contentType, data: component.source },
     fields: {
       resourceType: 'component',
       ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
@@ -97,7 +94,7 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
 function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceRecord {
   return {
     id: style.path,
-    content: { kind: 'text', mimeType: style.contentType, text: style.source },
+    content: { mimeType: style.contentType, data: style.source },
     fields: {
       resourceType: 'style',
       ...(style.system ? { system: true } : {}),
@@ -111,7 +108,7 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceReco
 }
 
 function createVariableResourceRecord(record: ResourceRecord): ResourceRecord {
-  if (record.content.kind !== 'text') throw new Error(`变量资源必须是文本：${record.id}`)
+  if (!isTextMimeType(record.content.mimeType)) throw new Error(`变量资源必须是文本：${record.id}`)
   return {
     ...structuredClone(record),
     fields: { ...record.fields, resourceType: 'variable' },
@@ -123,11 +120,8 @@ function createVariableResourceRecord(record: ResourceRecord): ResourceRecord {
 function sameResourceRecord(left: ResourceRecord | null, right: ResourceRecord): boolean {
   return Boolean(
     left &&
-    left.content.kind === right.content.kind &&
     left.content.mimeType === right.content.mimeType &&
-    left.content.kind === 'text' &&
-    right.content.kind === 'text' &&
-    left.content.text === right.content.text &&
+    left.content.data === right.content.data &&
     JSON.stringify(left.fields) === JSON.stringify(right.fields) &&
     left.createdAt === right.createdAt &&
     left.updatedAt === right.updatedAt,
@@ -135,7 +129,7 @@ function sameResourceRecord(left: ResourceRecord | null, right: ResourceRecord):
 }
 
 export function readDocumentResourceRecord(record: ResourceRecord, index = 0) {
-  if (record.content.kind !== 'text' || record.fields.resourceType !== 'document') return null
+  if (!isTextMimeType(record.content.mimeType) || record.fields.resourceType !== 'document') return null
   assertDocumentId(record.id, `文档资源[${index}]`)
   const title = typeof record.fields.title === 'string' ? normalizeDocumentTitle(record.fields.title) : null
   const slug = typeof record.fields.slug === 'string' ? createDocumentSlug(record.fields.slug) : null
@@ -148,7 +142,7 @@ export function readDocumentResourceRecord(record: ResourceRecord, index = 0) {
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     id: record.id,
     parentId,
-    source: record.content.text,
+    source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
     title,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
@@ -157,7 +151,7 @@ export function readDocumentResourceRecord(record: ResourceRecord, index = 0) {
 }
 
 export function readComponentResourceRecord(record: ResourceRecord) {
-  if (record.content.kind !== 'text' || record.fields.resourceType !== 'component') return null
+  if (!isTextMimeType(record.content.mimeType) || record.fields.resourceType !== 'component') return null
   if (!/\.(jsx|tsx)$/i.test(record.id)) return null
   return {
     contentType:
@@ -168,7 +162,7 @@ export function readComponentResourceRecord(record: ResourceRecord) {
     parent: null,
     path: record.id,
     previewSource: typeof record.fields.previewSource === 'string' ? record.fields.previewSource : '',
-    source: record.content.text,
+    source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
     title:
       typeof record.fields.title === 'string' && record.fields.title.trim() !== ''
@@ -183,7 +177,7 @@ export function readComponentResourceRecord(record: ResourceRecord) {
 
 export function readStyleResourceRecord(record: ResourceRecord) {
   if (
-    record.content.kind !== 'text' ||
+    !isTextMimeType(record.content.mimeType) ||
     record.fields.resourceType !== 'style' ||
     record.content.mimeType !== 'text/css'
   )
@@ -194,7 +188,7 @@ export function readStyleResourceRecord(record: ResourceRecord) {
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     parent: null,
     path: record.id,
-    source: record.content.text,
+    source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
     title: record.id.split('/').at(-1) ?? record.id,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',

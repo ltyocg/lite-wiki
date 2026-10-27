@@ -25,18 +25,18 @@ async function main(): Promise<void> {
     return
   }
 
-  throw new Error(`未知命令：${command}。运行 pnpm plugin -- help 查看用法。`)
+  throw new Error(`Unknown command: ${command}. Run pnpm plugin -- help for usage.`)
 }
 
 async function runCreate(args: string[]): Promise<void> {
-  const pluginId = takePositional(args, 'create 需要提供插件 ID，例如 example 或 @acme/example。')
+  const pluginId = takePositional(args, 'create requires a plugin ID, for example example or @acme/example.')
   const directory = takeOption(args, '--directory')
   const shell = takeBooleanOption(args, '--shell')
   assertNoArguments(args)
   const plugin = await createPluginPackage({ directory, pluginId, shell })
-  console.log(`插件创建完成：${plugin.directory}`)
-  console.log(`插件 ID：${plugin.plugin.id}`)
-  console.log('下一步：pnpm plugin -- check ' + plugin.directory)
+  console.log(`Plugin created: ${plugin.directory}`)
+  console.log(`Plugin ID: ${plugin.plugin.id}`)
+  console.log('Next step: pnpm plugin -- check ' + plugin.directory)
 }
 
 async function runCheck(args: string[]): Promise<void> {
@@ -44,15 +44,15 @@ async function runCheck(args: string[]): Promise<void> {
   assertNoArguments(args)
   const result = await inspectPluginPackage(directory)
   const packageDirectory = resolvePluginDirectory(directory)
-  for (const warning of result.warnings) console.warn(`警告：${warning}`)
+  for (const warning of result.warnings) console.warn(`Warning: ${warning}`)
   if (result.errors.length > 0) {
-    console.error(`插件检查失败：${packageDirectory}`)
+    console.error(`Plugin check failed: ${packageDirectory}`)
     for (const error of result.errors) console.error(`- ${error}`)
     process.exitCode = 1
     return
   }
-  console.log(`插件检查通过：${result.package?.plugin.id}`)
-  console.log(`源码目录：${result.package?.sourceDirectory}`)
+  console.log(`Plugin check passed: ${result.package?.plugin.id}`)
+  console.log(`Source directory: ${result.package?.sourceDirectory}`)
 }
 
 async function runBuild(args: string[]): Promise<void> {
@@ -60,10 +60,10 @@ async function runBuild(args: string[]): Promise<void> {
   const outputDirectory = takeOption(args, '--output')
   assertNoArguments(args)
   const result = await buildPluginPackage({ packageDirectory: directory, outputDirectory })
-  console.log(`插件构建完成：${result.pluginId}`)
-  console.log(`输出目录：${result.outputDirectory}`)
-  console.log(`构建 Manifest：${result.manifestFile}`)
-  console.log(`资源文件数量：${result.fileCount}`)
+  console.log(`Plugin build completed: ${result.pluginId}`)
+  console.log(`Output directory: ${result.outputDirectory}`)
+  console.log(`Build manifest: ${result.manifestFile}`)
+  console.log(`Resource file count: ${result.fileCount}`)
 }
 
 function takePositional(args: string[], message: string): string {
@@ -77,7 +77,7 @@ function takeOption(args: string[], name: string): string | undefined {
   const index = args.indexOf(name)
   if (index < 0) return undefined
   const value = args[index + 1]
-  if (!value || value.startsWith('--')) throw new Error(`${name} 后面必须提供值。`)
+  if (!value || value.startsWith('--')) throw new Error(`${name} requires a value.`)
   args.splice(index, 2)
   return value
 }
@@ -90,11 +90,11 @@ function takeBooleanOption(args: string[], name: string): boolean {
 }
 
 function assertNoArguments(args: readonly string[]): void {
-  if (args.length > 0) throw new Error(`未知参数：${args.join(' ')}`)
+  if (args.length > 0) throw new Error(`Unknown arguments: ${args.join(' ')}`)
 }
 
 function printHelp(): void {
   console.log(
-    `LiteWiki Plugin CLI\n\n命令：\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>]\n\n示例：\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n`,
+    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n`,
   )
 }

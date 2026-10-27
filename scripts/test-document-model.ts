@@ -116,18 +116,18 @@ resourceStore.subscribe({ prefix: 'Button' }, (event) => {
   resourceEvents.push(String(event.changes.length))
 })
 
-assert.equal(resourceStore.read('Button.tsx')?.content.kind, 'text')
+assert.equal(resourceStore.read('Button.tsx')?.content.mimeType, 'text/tsx')
 resourceStore.write('Button.tsx', {
-  content: { kind: 'text', mimeType: 'text/tsx', text: '新组件' },
+  content: { mimeType: 'text/tsx', data: '新组件' },
   fields: { resourceType: 'component' },
 })
-assert.equal(resourceStore.read('Button.tsx')?.content.kind, 'text')
+assert.equal(resourceStore.read('Button.tsx')?.content.mimeType, 'text/tsx')
 assert.equal(resourceStore.stat('Button.tsx')?.overridden, false)
 assert.ok(resourceEvents.length > 0)
 
 resourceStore.delete('Button.tsx')
 assert.equal(resourceStore.read('Button.tsx'), null)
-assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /基础资源不可直接删除/)
+assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /Bundled resources cannot be deleted directly/)
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'

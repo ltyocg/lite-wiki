@@ -1,5 +1,5 @@
 import type { RuntimeBridgeSnapshot, RuntimeCompiler } from './bridge.ts'
-import type { RuntimeEnvironment } from './index.ts'
+import type { RuntimeModuleLoader } from './index.ts'
 
 declare const sharedObjectValue: unique symbol
 
@@ -25,7 +25,7 @@ export type RuntimeApi = {
   readRuntimeBridge(): RuntimeBridgeSnapshot
   publishRuntimeCompiler(compiler: RuntimeCompiler): void
   readRuntimeCompiler(): RuntimeCompiler
-  readRuntimeEnvironment(): RuntimeEnvironment
+  readRuntimeLoader(): RuntimeModuleLoader
   defineSharedObjectKey<T>(id: string): SharedObjectKey<T>
   getGlobalSharedObjectRegistry(): SharedObjectRegistry
   getOrCreateGlobalSharedObjectRegistry(): SharedObjectRegistry
@@ -33,14 +33,13 @@ export type RuntimeApi = {
 
 /** Runtime 在 Boot、Compiler 等初始化阶段使用的内部写入 API。 */
 export type RuntimeInitializationApi = {
-  publishRuntimeBridge(snapshot: RuntimeBridgeSnapshot): void
-  publishRuntimeEnvironment(environment: RuntimeEnvironment): void
+  setRuntimeBridge(records: RuntimeBridgeSnapshot, loader: RuntimeModuleLoader): void
 }
 
 type RuntimeGlobalState = {
   bridge?: RuntimeBridgeSnapshot
   compiler?: RuntimeCompiler
-  environment?: RuntimeEnvironment
+  loader?: RuntimeModuleLoader
   sharedObjectRegistry?: SharedObjectRegistry
 }
 
@@ -61,17 +60,21 @@ function initializeRuntimeApis(): {
   const globalRecord = getGlobalRecord()
   const globalSymbol = Symbol.for(runtimeGlobalSymbolDescription)
   const initializationSymbol = Symbol.for(runtimeInitializationGlobalSymbolDescription)
+  // Runtime 源码可能随 Boot、Core、Preview 各自带一份副本进入同一页面；
+  // Symbol.for 让所有副本落到同一份全局状态，而不是各自初始化。
   const existingGlobal = globalRecord[globalSymbol]
   const existingInitialization = globalRecord[initializationSymbol]
   if (existingGlobal !== undefined || existingInitialization !== undefined) {
-    if (!isRuntimeApi(existingGlobal)) throw new Error('LiteWiki Runtime 全局 API 无效。')
-    if (!isRuntimeInitializationApi(existingInitialization)) throw new Error('LiteWiki Runtime 初始化 API 无效。')
+    if (!isRuntimeApi(existingGlobal)) throw new Error('Invalid LiteWiki Runtime global API.')
+    if (!isRuntimeInitializationApi(existingInitialization))
+      throw new Error('Invalid LiteWiki Runtime initialization API.')
     return { global: existingGlobal, initialization: existingInitialization }
   }
 
   const state: RuntimeGlobalState = {}
   const globalApi = createRuntimeApi(state)
   const initializationApi = createRuntimeInitializationApi(state)
+  // 不可重写、不可重配置：任何后加载的副本都无法替换全局 API，保证所有模块看到同一实例。
   Object.defineProperty(globalRecord, globalSymbol, {
     configurable: false,
     enumerable: false,
@@ -90,31 +93,31 @@ function initializeRuntimeApis(): {
 function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
   return {
     readRuntimeBridge() {
-      const snapshot = state.bridge
-      if (!isRuntimeBridgeSnapshot(snapshot)) throw new Error('LiteWiki Runtime Bridge 尚未初始化。')
-      return snapshot
+      const records = state.bridge
+      if (!Array.isArray(records)) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
+      return records
     },
     publishRuntimeCompiler(compiler) {
-      if (state.compiler !== undefined) throw new Error('LiteWiki Runtime Compiler 已经初始化。')
+      if (state.compiler !== undefined) throw new Error('LiteWiki Runtime Compiler is already initialized.')
       state.compiler = compiler
     },
     readRuntimeCompiler() {
       const compiler = state.compiler
-      if (!isRuntimeCompiler(compiler)) throw new Error('LiteWiki Runtime Compiler 尚未初始化。')
+      if (!isRuntimeCompiler(compiler)) throw new Error('LiteWiki Runtime Compiler is not initialized yet.')
       return compiler
     },
-    readRuntimeEnvironment() {
-      const environment = state.environment
-      if (!isRuntimeEnvironment(environment)) throw new Error('LiteWiki Runtime Environment 尚未初始化。')
-      return environment
+    readRuntimeLoader() {
+      const loader = state.loader
+      if (!isRuntimeLoader(loader)) throw new Error('LiteWiki Runtime Loader is not initialized yet.')
+      return loader
     },
     defineSharedObjectKey<T>(id: string): SharedObjectKey<T> {
-      if (!id.trim()) throw new Error('共享对象 key 不能为空。')
+      if (!id.trim()) throw new Error('Shared object key cannot be empty.')
       return id as SharedObjectKey<T>
     },
     getGlobalSharedObjectRegistry() {
       const registry = state.sharedObjectRegistry
-      if (!isSharedObjectRegistry(registry)) throw new Error('LiteWiki 共享对象注册表尚未初始化。')
+      if (!isSharedObjectRegistry(registry)) throw new Error('LiteWiki shared object registry is not initialized yet.')
       return registry
     },
     getOrCreateGlobalSharedObjectRegistry() {
@@ -135,7 +138,7 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
         },
         require<T>(key: SharedObjectKey<T>): T {
           const value = values.get(key)
-          if (value === undefined) throw new Error(`未找到共享对象：${key}`)
+          if (value === undefined) throw new Error(`Shared object not found: ${key}`)
           return value as T
         },
         set<T>(key: SharedObjectKey<T>, value: T): void {
@@ -149,13 +152,11 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
 
 function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeInitializationApi {
   return {
-    publishRuntimeBridge(snapshot) {
-      if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge 已经初始化。')
-      state.bridge = snapshot
-    },
-    publishRuntimeEnvironment(environment) {
-      if (state.environment !== undefined) throw new Error('LiteWiki Runtime Environment 已经初始化。')
-      state.environment = environment
+    // 记录和 loader 成对发布：分开写入会留下半初始化窗口，让读取方拿到记录却拿不到 loader。
+    setRuntimeBridge(records, loader) {
+      if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
+      state.bridge = records
+      state.loader = loader
     },
   }
 }
@@ -179,7 +180,7 @@ function isRuntimeApi(value: unknown): value is RuntimeApi {
     typeof candidate.readRuntimeBridge === 'function' &&
     typeof candidate.publishRuntimeCompiler === 'function' &&
     typeof candidate.readRuntimeCompiler === 'function' &&
-    typeof candidate.readRuntimeEnvironment === 'function' &&
+    typeof candidate.readRuntimeLoader === 'function' &&
     typeof candidate.defineSharedObjectKey === 'function' &&
     typeof candidate.getGlobalSharedObjectRegistry === 'function' &&
     typeof candidate.getOrCreateGlobalSharedObjectRegistry === 'function'
@@ -189,25 +190,16 @@ function isRuntimeApi(value: unknown): value is RuntimeApi {
 function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializationApi {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<RuntimeInitializationApi>
-  return (
-    typeof candidate.publishRuntimeBridge === 'function' && typeof candidate.publishRuntimeEnvironment === 'function'
-  )
-}
-
-function isRuntimeBridgeSnapshot(value: unknown): value is RuntimeBridgeSnapshot {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as Partial<RuntimeBridgeSnapshot>
-  return Array.isArray(candidate.records)
+  return typeof candidate.setRuntimeBridge === 'function'
 }
 
 function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
   return Boolean(value) && typeof value === 'object' && typeof (value as RuntimeCompiler).transform === 'function'
 }
 
-function isRuntimeEnvironment(value: unknown): value is RuntimeEnvironment {
+function isRuntimeLoader(value: unknown): value is RuntimeModuleLoader {
   if (!value || typeof value !== 'object') return false
-  const loader = (value as Partial<RuntimeEnvironment>).loader
-  return Boolean(loader) && typeof loader?.import === 'function'
+  return typeof (value as Partial<RuntimeModuleLoader>).import === 'function'
 }
 
 function isSharedObjectRegistry(value: unknown): value is SharedObjectRegistry {

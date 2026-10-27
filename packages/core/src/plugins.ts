@@ -40,12 +40,12 @@ export function isPluginId(value: unknown): value is string {
 
 /** 校验插件 ID，并在失败时抛出包含具体原因的错误。 */
 export function assertPluginId(value: unknown): asserts value is string {
-  if (typeof value !== 'string') throw new Error(`插件 ID 必须是字符串：${String(value)}`)
+  if (typeof value !== 'string') throw new Error(`Plugin ID must be a string: ${String(value)}`)
   if (value.length > pluginIdMaxLength) {
-    throw new Error(`插件 ID 不能超过 ${pluginIdMaxLength} 个字符：${value}`)
+    throw new Error(`Plugin ID cannot exceed ${pluginIdMaxLength} characters: ${value}`)
   }
   if (!pluginIdPattern.test(value)) {
-    throw new Error(`插件 ID 格式非法：${value}。格式应为 name 或 @scope/name。`)
+    throw new Error(`Invalid plugin ID format: ${value}. Expected name or @scope/name.`)
   }
 }
 
@@ -225,13 +225,13 @@ export class PluginHost {
     options?: { signal?: AbortSignal },
   ): void {
     if (this.#lifecycleState !== 'created') {
-      throw new Error(`插件宿主当前状态为 ${this.#lifecycleState}，不能继续注册插件。`)
+      throw new Error(`Plugin host state is ${this.#lifecycleState}; cannot register more plugins.`)
     }
     options?.signal?.throwIfAborted()
     this.#validatePlugin(plugin)
     if (expectedMetadata) this.#assertPluginMetadata(plugin, expectedMetadata)
     if (this.#plugins.has(plugin.id)) {
-      throw new Error(`插件 ID 已注册：${plugin.id}`)
+      throw new Error(`Plugin ID already registered: ${plugin.id}`)
     }
 
     const registration: PluginHostRegistration = {
@@ -260,7 +260,7 @@ export class PluginHost {
   async start(): Promise<void> {
     if (this.#lifecycleState === 'active') return
     if (this.#lifecycleState !== 'created') {
-      throw new Error(`插件宿主当前状态为 ${this.#lifecycleState}，不能启动。`)
+      throw new Error(`Plugin host state is ${this.#lifecycleState}; cannot start.`)
     }
 
     const order = this.#resolvePluginOrder([...this.#plugins.values()].map(({ plugin }) => plugin))
@@ -269,7 +269,7 @@ export class PluginHost {
     try {
       for (const plugin of order) {
         const registration = this.#plugins.get(plugin.id)
-        if (!registration) throw new Error(`插件注册状态丢失：${plugin.id}`)
+        if (!registration) throw new Error(`Plugin registration state lost: ${plugin.id}`)
         registered.push(registration)
         const context = this.#createContext(plugin, registration)
         registration.context = context
@@ -278,13 +278,13 @@ export class PluginHost {
 
       for (const plugin of order) {
         const registration = this.#plugins.get(plugin.id)
-        if (!registration) throw new Error(`插件注册状态丢失：${plugin.id}`)
+        if (!registration) throw new Error(`Plugin registration state lost: ${plugin.id}`)
         if (!plugin.activate) {
           registration.activated = true
           activated.push(registration)
           continue
         }
-        if (!registration.context) throw new Error(`插件上下文丢失：${plugin.id}`)
+        if (!registration.context) throw new Error(`Plugin context lost: ${plugin.id}`)
         await plugin.activate(registration.context)
         registration.activated = true
         activated.push(registration)
@@ -305,7 +305,7 @@ export class PluginHost {
         this.diagnostics.report({
           code: 'plugin-cleanup-failed',
           details: cleanupError,
-          message: `插件启动失败后的清理过程也失败：${this.#formatUnknownError(cleanupError)}`,
+          message: `Cleanup after plugin startup failure also failed: ${this.#formatUnknownError(cleanupError)}`,
           severity: 'error',
           source: 'lite-wiki.core',
         })
@@ -367,6 +367,7 @@ export class PluginHost {
   }
 
   #abortRegistrations(registrations: readonly PluginHostRegistration[]): void {
+    // 逆序终止：清理顺序与激活顺序相反，后激活的插件先释放。
     for (const registration of registrations.slice().reverse()) {
       registration.controller.abort()
       registration.activated = false
@@ -385,7 +386,7 @@ export class PluginHost {
     let firstError: unknown
     for (const registration of registrations) {
       if (!registration.activated || !registration.plugin.deactivate) continue
-      if (!registration.context) throw new Error(`插件上下文丢失：${registration.plugin.id}`)
+      if (!registration.context) throw new Error(`Plugin context lost: ${registration.plugin.id}`)
       try {
         await registration.plugin.deactivate(registration.context)
       } catch (error) {
@@ -406,12 +407,13 @@ export class PluginHost {
     const visit = (plugin: Plugin, chain: readonly string[]) => {
       if (visited.has(plugin.id)) return
       if (visiting.has(plugin.id)) {
-        throw new Error(`插件依赖存在循环：${[...chain, plugin.id].join(' -> ')}`)
+        throw new Error(`Plugin dependency cycle: ${[...chain, plugin.id].join(' -> ')}`)
       }
+      // DFS 排序保证依赖先于依赖者激活；visiting 集合保存递归栈上的节点，用来识别循环。
       visiting.add(plugin.id)
       for (const dependencyId of plugin.requires ?? []) {
         const dependency = byId.get(dependencyId)
-        if (!dependency) throw new Error(`插件 ${plugin.id} 缺少依赖：${dependencyId}`)
+        if (!dependency) throw new Error(`Plugin ${plugin.id} is missing dependency: ${dependencyId}`)
         visit(dependency, [...chain, plugin.id])
       }
       visiting.delete(plugin.id)
@@ -425,24 +427,27 @@ export class PluginHost {
 
   #validatePlugin(plugin: Plugin): void {
     assertPluginId(plugin.id)
-    if (!plugin.version) throw new Error(`插件版本不能为空：${plugin.id}`)
+    if (!plugin.version) throw new Error(`Plugin version cannot be empty: ${plugin.id}`)
     for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
   }
 
   #assertPluginMetadata(plugin: Plugin, expectedMetadata: Pick<Plugin, 'id' | 'version' | 'requires'>): void {
     if (plugin.id !== expectedMetadata.id) {
-      throw new Error(`插件 Manifest 与运行时插件 ID 不一致：Manifest 为 ${expectedMetadata.id}，运行时为 ${plugin.id}`)
+      throw new Error(
+        `Plugin Manifest and runtime plugin ID mismatch: Manifest is ${expectedMetadata.id}, runtime is ${plugin.id}`,
+      )
     }
     if (plugin.version !== expectedMetadata.version) {
       throw new Error(
-        `插件 Manifest 与运行时插件版本不一致：${plugin.id} 的 Manifest 为 ${expectedMetadata.version}，运行时为 ${plugin.version}`,
+        `Plugin Manifest and runtime plugin version mismatch: Manifest for ${plugin.id} is ${expectedMetadata.version}, runtime is ${plugin.version}`,
       )
     }
     if (!this.#sameDependencyList(plugin.requires, expectedMetadata.requires)) {
-      throw new Error(`插件 Manifest 与运行时插件依赖不一致：${plugin.id}`)
+      throw new Error(`Plugin Manifest and runtime plugin dependency mismatch: ${plugin.id}`)
     }
   }
 
+  // 逐位比较而不是排序后比较：依赖列表的顺序决定同层插件的激活顺序，顺序漂移也应视为 Manifest 不一致。
   #sameDependencyList(left: Plugin['requires'], right: Plugin['requires']): boolean {
     const leftDependencies = left ?? []
     const rightDependencies = right ?? []
@@ -506,7 +511,7 @@ class DefaultContributionRegistry implements ContributionRegistry {
   /** 注册贡献并在关联 signal 终止时移除它。 */
   register<T>(key: string, value: T, options?: { signal?: AbortSignal }): void {
     options?.signal?.throwIfAborted()
-    if (this.#contributions.has(key)) throw new Error(`贡献已注册：${key}`)
+    if (this.#contributions.has(key)) throw new Error(`Contribution already registered: ${key}`)
     this.#contributions.set(key, value)
     options?.signal?.addEventListener(
       'abort',

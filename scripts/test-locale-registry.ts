@@ -54,7 +54,7 @@ assert.throws(
       messages: {},
       namespace: 'test',
     }),
-  /Locale bundle 已注册/,
+  /Locale bundle already registered/,
 )
 
 const controller = new AbortController()

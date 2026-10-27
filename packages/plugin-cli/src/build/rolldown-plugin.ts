@@ -9,7 +9,9 @@ import { normalizePath, toCssModuleRuntimePath, toSourcePath } from './paths.ts'
 
 const require = createRequire(import.meta.url)
 const systemResourcePrefix = '$:/'
+// \0 是打包器约定的虚拟模块前缀，保证这个 id 永远不会被当成文件路径去解析。
 const dependencyAliasPrefix = '\0lite-wiki-dependency-alias:'
+// 同一依赖文件会被多个入口重复分析，缓存 reexport 映射避免重复读盘和解析。
 const directReexportCache = new Map<string, Map<string, { importedName: string; resolvedPath: string }>>()
 
 export function createLiteWikiBuildPlugin(
@@ -36,6 +38,7 @@ export function createLiteWikiBuildPlugin(
         externalizeInternalModules && importer
           ? resolveInternalResourceId(source, importer, srcDir, outputPathMapper)
           : null
+      // 应用内模块不随每个插件重复打包，统一外置为 ResourceId 交给运行时加载器解析——这是插件间共享代码的机制。
       if (internalResourceId) return { id: internalResourceId, external: true }
       if (source.startsWith(systemResourcePrefix)) return { id: source, external: true }
       return null
@@ -47,7 +50,7 @@ export function createLiteWikiBuildPlugin(
 
       const specifier = decodeURIComponent(id.slice(dependencyAliasPrefix.length))
       const resourceId = dependencyResourceIds[specifier]
-      if (!resourceId) throw new Error(`未找到依赖 ResourceId：${specifier}`)
+      if (!resourceId) throw new Error(`Dependency ResourceId not found: ${specifier}`)
       return createDependencyAliasModuleSource(resourceId)
     },
     renderChunk(code, chunk) {
@@ -58,6 +61,7 @@ export function createLiteWikiBuildPlugin(
 
 function createDependencyAliasModuleSource(resourceId: string): string {
   const serializedResourceId = JSON.stringify(resourceId)
+  // "module.exports" 具名导出兼容把依赖当 CJS 使用的消费方。
   return `import * as dependencyNamespace from ${serializedResourceId}
 export * from ${serializedResourceId}
 export { dependencyNamespace as "module.exports" }
@@ -88,6 +92,7 @@ function resolveModulePath(specifier: string, importer: string): string | null {
   try {
     return require.resolve(specifier, { paths: [path.dirname(importer)] })
   } catch {
+    // 解析失败返回 null 交给 rolldown 默认解析（例如真正的 npm 包），而不是在这里报错。
     return null
   }
 }
@@ -112,6 +117,7 @@ function resolveRelativeModulePath(basePath: string): string | null {
 function isInternalSourcePath(filePath: string, srcDir: string): boolean {
   const relativePath = path.relative(srcDir, filePath)
   if (relativePath === '' || relativePath === '..' || relativePath.startsWith(`..${path.sep}`)) return false
+  // pnpm workspace 的 node_modules 位于项目根（即 srcDir）之内，必须显式排除，否则第三方包会被误判为内部模块。
   if (filePath.split(path.sep).includes('node_modules')) return false
   return /\.(?:css|json|js|jsx|mjs|ts|tsx)$/.test(filePath)
 }
@@ -122,6 +128,7 @@ function rewriteChunkImportSpecifiers(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string,
 ): string {
+  // rolldown 输出的相对路径是产物文件名，运行时需要 ResourceId；压缩后的代码无法用正则可靠定位 import，所以走 AST 改写。
   const result = ts.transform(
     ts.createSourceFile(importerFileName, sourceText, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS),
     [
@@ -205,6 +212,7 @@ function isAbsoluteModulePath(specifier: string): boolean {
 }
 
 function stripRegionComments(sourceText: string): string {
+  // #region 是编辑器折叠标记，留在产物里只会浪费体积。
   return sourceText.replace(/^[ \t]*\/\/#(?:end)?region[^\n]*(?:\r?\n)?/gm, '')
 }
 
@@ -258,6 +266,7 @@ const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespac
     ? Object.keys(require(request.resolvedPath) as Record<string, unknown>).filter(isSafeExportName)
     : request.namedExports) {
     if (isSafeExportName(exportName))
+      // 命名导出同时探测 namespace 和 CJS default 上的同名成员，兼容两种模块形态。
       appendLine(
         `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace ? dependencyNamespace.${exportName} : dependencyModule.${exportName}`,
       )
@@ -272,6 +281,8 @@ function createKnownCommonJsResourceModule(
   },
   dependencyResourceIds: Readonly<Record<string, string>>,
 ): string | null {
+  // React 的 CJS 生产构建无法被 ESM 改写正确处理：它的 require 是运行时调用。
+  // 这里把已知的生产源码整体内联成自包含模块，静态可见的 require 改写成对其他 Resource 的 import。
   const productionPath = resolveKnownProductionPath(request.specifier, request.resolvedPath)
   if (!productionPath || !fs.existsSync(productionPath)) return null
 
@@ -303,7 +314,7 @@ function createKnownCommonJsResourceModule(
   return `${imports.join('\n')}
 const require = (specifier) => {
   ${requireCases.join('\n  ')}
-  throw new Error(\`无法解析 React 运行时依赖：\${specifier}\`)
+  throw new Error(\`Unable to resolve React runtime dependency: \${specifier}\`)
 }
 const module = { exports: {} }
 const exports = module.exports
@@ -314,6 +325,7 @@ export default exportsObject`
 }
 
 function resolveKnownProductionPath(specifier: string, resolvedPath: string): string | null {
+  // 解析到的入口通常带开发告警，必须换成同包内的生产构建文件。
   const packageDirectory = path.dirname(resolvedPath)
   if (specifier === 'react') return path.join(packageDirectory, 'cjs', 'react.production.js')
   if (specifier === 'react/compiler-runtime') {
@@ -326,6 +338,7 @@ function resolveKnownProductionPath(specifier: string, resolvedPath: string): st
 }
 
 function isSafeExportName(name: string): boolean {
+  // default 和 __esModule 携带 CJS interop 语义，不能当普通命名导出生成。
   return name !== '__esModule' && name !== 'default' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }
 
@@ -336,6 +349,7 @@ function collectDirectReexports(resolvedPath: string, exportNames: string[]): Ma
   const groupedReexports = new Map<string, string[]>()
   for (const exportName of exportNames) {
     const target = reexportMap.get(exportName)
+    // 任一导出无法直接透传就整体回退：经过依赖模块 reexport 比拼凑半静态方案更安全。
     if (!target) return null
     const specifier = target.importedName === exportName ? exportName : `${target.importedName} as ${exportName}`
     const currentSpecifiers = groupedReexports.get(target.resolvedPath) ?? []

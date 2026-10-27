@@ -74,7 +74,7 @@ missingDependencyHost.register({
   requires: ['@example/not-installed'],
   register() {},
 })
-await assert.rejects(() => missingDependencyHost.start(), /缺少依赖/)
+await assert.rejects(() => missingDependencyHost.start(), /is missing dependency/)
 
 const cycleHost = new PluginHost()
 cycleHost.register({
@@ -89,19 +89,19 @@ cycleHost.register({
   requires: ['@example/cycle-a'],
   register() {},
 })
-await assert.rejects(() => cycleHost.start(), /依赖存在循环/)
+await assert.rejects(() => cycleHost.start(), /dependency cycle/)
 
 const duplicateHost = new PluginHost()
 duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} })
 assert.throws(
   () => duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} }),
-  /插件 ID 已注册/,
+  /Plugin ID already registered/,
 )
 
 const metadataHost = new PluginHost()
 assert.throws(
   () => metadataHost.register({ id: '-invalid-plugin', version: '1.0.0', register() {} }),
-  /插件 ID 格式非法/,
+  /Invalid plugin ID format/,
 )
 assert.throws(
   () =>
@@ -109,7 +109,7 @@ assert.throws(
       { id: '@example/runtime', version: '1.0.0', register() {} },
       { id: '@example/manifest', version: '1.0.0' },
     ),
-  /Manifest 与运行时插件 ID 不一致/,
+  /Manifest and runtime plugin ID mismatch/,
 )
 
 console.log('微内核插件契约、生命周期和依赖解析测试通过。')

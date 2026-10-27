@@ -1,4 +1,4 @@
-import { runtimeApi, type RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { runtimeApi, type RuntimeBridgeSnapshot, type RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { MemoryResourceStore, type ResourceRecord, type ResourceStore } from './resources.ts'
 
 /** 浏览器启动时使用的应用运行时上下文。 */
@@ -11,23 +11,17 @@ let applicationRuntimeContext: ApplicationRuntimeContext | undefined
 
 /** 读取 Runtime Bridge 并创建应用级 Resource Store 与模块加载器。 */
 export function getApplicationRuntimeContext(): ApplicationRuntimeContext {
-  if (!applicationRuntimeContext) applicationRuntimeContext = createApplicationRuntimeContext()
+  // 惰性单例：所有调用方共享同一个 Store 和 loader，测试也能选择不触发应用初始化。
+  if (!applicationRuntimeContext)
+    applicationRuntimeContext = {
+      resourceStore: new MemoryResourceStore(readResourceRecords(runtimeApi.readRuntimeBridge())),
+      runtimeModuleLoader: runtimeApi.readRuntimeLoader(),
+    }
   return applicationRuntimeContext
 }
 
-function createApplicationRuntimeContext(): ApplicationRuntimeContext {
-  const bridge = runtimeApi.readRuntimeBridge()
-  return {
-    resourceStore: new MemoryResourceStore(readResourceRecords(bridge.records)),
-    runtimeModuleLoader: runtimeApi.readRuntimeEnvironment().loader,
-  }
-}
-
-function readResourceRecords(records: readonly unknown[]): ResourceRecord[] {
-  return records.map((value, index) => {
-    if (!value || typeof value !== 'object') {
-      throw new Error(`Runtime Bridge 第 ${index + 1} 条资源记录无效。`)
-    }
-    return value as ResourceRecord
-  })
+function readResourceRecords(records: RuntimeBridgeSnapshot): ResourceRecord[] {
+  // 记录结构已由 Boot 校验（RuntimeBridgeSnapshot 即契约）；Runtime 刻意使用宽松的 origin 类型，
+  // 不依赖 Core 的判别联合，这里只做这一层的形状适配。
+  return records.map((record) => ({ ...record, origin: record.origin as ResourceRecord['origin'] }))
 }

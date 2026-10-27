@@ -3,6 +3,7 @@ import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki
 import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
+  isTextMimeType,
   runtimeGlobalSymbolDescription,
 } from '@lite-wiki/runtime'
 import {
@@ -320,12 +321,12 @@ export function createEntityPreviewCompiler(resourceStore: ResourceStore) {
         if (resolvingRuntimeModules.has(runtimeModule.id)) {
           throw createDocumentModuleError(`运行时模块存在循环依赖：${runtimeModule.id}`, 'lite-wiki:preview-import')
         }
-        if (runtimeModule.content.kind !== 'text') {
+        if (!isTextMimeType(runtimeModule.content.mimeType)) {
           throw createDocumentModuleError(`运行时模块不是文本资源：${runtimeModule.id}`, 'lite-wiki:preview-import')
         }
         resolvingRuntimeModules.add(runtimeModule.id)
         try {
-          const nextUrl = await createRuntimeModuleUrl(runtimeModule.content.text, runtimeModule.id)
+          const nextUrl = await createRuntimeModuleUrl(runtimeModule.content.data, runtimeModule.id)
           runtimeModuleUrls.set(runtimeModule.id, nextUrl)
           return nextUrl
         } finally {
@@ -381,11 +382,11 @@ function mergePreviewStyles(resourceStore: ResourceStore, currentStyles: readonl
 
 function listVariableResources(resourceStore: ResourceStore) {
   return resourceStore.readRecords({ resourceType: 'variable' }).flatMap((record) => {
-    if (record.content.kind !== 'text') return []
+    if (!isTextMimeType(record.content.mimeType)) return []
     return [
       {
         path: record.id,
-        text: record.content.text,
+        text: record.content.data,
         type: record.content.mimeType,
       },
     ]
@@ -394,14 +395,15 @@ function listVariableResources(resourceStore: ResourceStore) {
 
 function listRuntimeModuleResources(resourceStore: ResourceStore) {
   return resourceStore.readRecords().flatMap((record) => {
-    if ((record.origin.kind === 'user' && !record.id.startsWith('$:/')) || record.content.kind !== 'text') return []
+    if ((record.origin.kind === 'user' && !record.id.startsWith('$:/')) || !isTextMimeType(record.content.mimeType))
+      return []
     if (record.content.mimeType !== 'application/javascript') return []
     if (!record.id.startsWith('$:/') && typeof record.fields.moduleAlias !== 'string') return []
     return [
       {
         moduleAlias: typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : undefined,
         path: record.id,
-        text: record.content.text,
+        text: record.content.data,
         type: record.content.mimeType,
       },
     ]

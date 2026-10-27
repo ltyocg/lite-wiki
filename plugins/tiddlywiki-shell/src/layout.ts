@@ -1,6 +1,7 @@
 import {
   type ApplicationShellContext,
   getApplicationRuntimeContext,
+  isTextMimeType,
   localization,
   type ResourceStore,
 } from '@lite-wiki/core'
@@ -479,7 +480,7 @@ function readTiddlers(resourceStore: ResourceStore, documents: readonly Organize
   return documents
     .map((document) => {
       const resource = resourceStore.read(document.id)
-      const text = resource?.content.kind === 'text' ? resource.content.text : document.source
+      const text = resource && isTextMimeType(resource.content.mimeType) ? resource.content.data : document.source
       return {
         contentType: document.contentType,
         path: document.canonicalPath,

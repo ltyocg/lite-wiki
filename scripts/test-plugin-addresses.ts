@@ -30,9 +30,12 @@ assert.equal(isPluginId('@publisher/.plugin'), false)
 assert.equal(isPluginId('@publisher/plugin$'), false)
 assert.equal(isPluginId(`@example/${'a'.repeat(214)}`), false)
 assert.equal(createPluginResourcePath('react', 'index.js'), '$:/plugins/react/index.js')
-assert.throws(() => createPluginResourcePath('Workspace UI', 'layout.js'), /插件 ID 格式非法/)
-assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', ''), /相对路径格式非法/)
-assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', '../layout.js'), /相对路径格式非法/)
+assert.throws(() => createPluginResourcePath('Workspace UI', 'layout.js'), /Invalid plugin ID format/)
+assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', ''), /Invalid plugin resource relative path/)
+assert.throws(
+  () => createPluginResourcePath('@lite-wiki/workspace-ui', '../layout.js'),
+  /Invalid plugin resource relative path/,
+)
 assert.equal(
   createPluginResourcePath('@lite-wiki/workspace-ui', 'assets/../layout.js'),
   '$:/plugins/@lite-wiki/workspace-ui/layout.js',

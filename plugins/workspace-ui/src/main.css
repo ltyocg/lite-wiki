@@ -69,11 +69,11 @@
     line-height: var(--lw-line-height);
   }
 
-  html[data-theme="light"] {
+  html[data-theme='light'] {
     color-scheme: light;
   }
 
-  html[data-theme="dark"] {
+  html[data-theme='dark'] {
     color-scheme: dark;
   }
 }

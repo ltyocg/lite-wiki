@@ -32,6 +32,7 @@ export class HtmlResourceStorePersistence {
     this.#resourceStore.subscribe({ layer: 'document' }, schedule, { signal: this.#controller.signal })
     this.#sync()
 
+    // 移动浏览器可能不触发 unload；pagehide 和 visibilitychange(hidden) 是最后两个可靠的落盘点。
     window.addEventListener('pagehide', () => this.flush(), { signal: this.#controller.signal })
     document.addEventListener(
       'visibilitychange',
@@ -58,6 +59,7 @@ export class HtmlResourceStorePersistence {
   }
 
   #schedule(): void {
+    // 同一同步批次内的多次写入合并成一次序列化；全量序列化 HTML 的开销不适合每次写都执行。
     if (this.#scheduled) return
     this.#scheduled = true
     queueMicrotask(() => {
@@ -69,7 +71,7 @@ export class HtmlResourceStorePersistence {
   #sync(): void {
     const resourceBundleScript = findHtmlStoreScript(document, resourceBundleStoreName)
     if (!resourceBundleScript) {
-      throw new Error('未找到 LiteWiki Resource Bundle 脚本，无法同步当前页面。')
+      throw new Error('LiteWiki Resource Bundle script not found; cannot sync the current page.')
     }
     resourceBundleScript.textContent = serializeResourceBundle(this.#resourceStore.exportRecords())
   }
@@ -85,7 +87,7 @@ export function createApplicationHtmlDocument(resourceStore: ResourceStore, titl
 
   const resourceBundleScript = findHtmlStoreScript(nextDocumentElement, resourceBundleStoreName)
   if (!resourceBundleScript) {
-    throw new Error('未找到 LiteWiki Resource Bundle 脚本，无法导出当前页面。')
+    throw new Error('LiteWiki Resource Bundle script not found; cannot export the current page.')
   }
   resourceBundleScript.textContent = serializeResourceBundle(resourceStore.exportRecords())
   return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
@@ -95,6 +97,7 @@ export function serializeResourceBundle(records: readonly ResourceRecord[]): str
   const resourceBundle: ResourceBundle = {
     records,
   }
+  // JSON 里的 </script> 会让浏览器提前闭合标签；把 < 转义成等价的 Unicode 转义序列后 JSON 语义不变，HTML 也安全。
   return JSON.stringify(resourceBundle).replace(/</g, '\\u003C')
 }
 
@@ -107,10 +110,12 @@ export function findHtmlStoreScript(root: ParentNode, storeName: string): HTMLSc
 }
 
 export function pruneHtmlRuntimeNodes(root: ParentNode): void {
+  // 导出的 HTML 必须回到可启动状态：title 和内联 bootstrap 之后的节点都是运行时注入的，裁掉后由下次启动重新生成。
   const titleElement = root.querySelector('head > title')
   if (titleElement) removeFollowingSiblings(titleElement)
 
   const bootstrapScriptElement = root.querySelector('script[data-lite-wiki-bootstrap][type="module"]')
+  // 只有内联 bootstrap 之后的内容能确定是运行时注入的；外链脚本场景保守不裁剪。
   if (bootstrapScriptElement instanceof HTMLScriptElement && bootstrapScriptElement.src === '') {
     removeFollowingSiblings(bootstrapScriptElement)
   }

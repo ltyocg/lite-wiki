@@ -8,7 +8,7 @@ const value = { value: 42 }
 
 assert.equal(registry.has(valueKey), false)
 assert.equal(registry.get(valueKey), undefined)
-assert.throws(() => registry.require(valueKey), /未找到共享对象/)
+assert.throws(() => registry.require(valueKey), /Shared object not found/)
 registry.set(valueKey, value)
 assert.equal(registry.has(valueKey), true)
 assert.equal(registry.get(valueKey), value)

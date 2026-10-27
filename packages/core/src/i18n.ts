@@ -1,3 +1,4 @@
+import { isTextMimeType } from '@lite-wiki/runtime'
 import i18n, { type Resource, type ResourceLanguage } from 'i18next'
 import type { ResourceStore } from './resources.ts'
 import { getApplicationRuntimeContext } from './runtime.ts'
@@ -8,7 +9,7 @@ export type LocaleMessages = Readonly<Record<string, unknown>>
 /** 使用浏览器 Intl 实现 BCP 47 的解析和规范化。 */
 export function normalizeLocale(locale: string): string {
   const value = locale.trim()
-  if (!value) throw new RangeError('Locale 不能为空。')
+  if (!value) throw new RangeError('Locale cannot be empty.')
   return new Intl.Locale(value).toString()
 }
 
@@ -74,7 +75,7 @@ export class LocaleRegistry {
   /** 注册 bundle；signal 终止时自动移除该 bundle。 */
   register(bundle: LocaleBundle, options?: { signal?: AbortSignal }): void {
     options?.signal?.throwIfAborted()
-    if (!bundle.namespace) throw new Error('Locale bundle namespace 不能为空。')
+    if (!bundle.namespace) throw new Error('Locale bundle namespace cannot be empty.')
 
     const normalizedBundle = {
       ...bundle,
@@ -82,7 +83,7 @@ export class LocaleRegistry {
     }
     const key = this.#bundleKey(normalizedBundle.locale, normalizedBundle.namespace)
     if (this.#bundles.has(key)) {
-      throw new Error(`Locale bundle 已注册：${normalizedBundle.locale}/${normalizedBundle.namespace}`)
+      throw new Error(`Locale bundle already registered: ${normalizedBundle.locale}/${normalizedBundle.namespace}`)
     }
     this.#bundles.set(key, normalizedBundle)
 
@@ -178,6 +179,7 @@ export function registerLocaleBundle(bundle: LocaleBundle, options?: { signal?: 
   localeRegistry.register(normalizedBundle, options)
 
   if (localizationInitialized) {
+    // 深合并并允许覆盖：热更新或重复注册同一 bundle 时以最新内容为准。
     localization.addResourceBundle(
       normalizedBundle.locale,
       normalizedBundle.namespace,
@@ -209,6 +211,7 @@ export function initializeLocalization(): typeof localization {
   const initialLocale =
     selectInitialLocale(document.documentElement.lang, navigator.language, activeLocaleOrder) ?? fallbackLocale
 
+  // 同步初始化：插件在 register 阶段就可能调用 t()，不能等异步加载。
   void localization.init({
     fallbackLng: activeLocaleOrder.length > 0 ? [...activeLocaleOrder] : fallbackLocale,
     initAsync: false,
@@ -222,6 +225,7 @@ export function initializeLocalization(): typeof localization {
   })
 
   localization.on('languageChanged', (language) => {
+    // 回写 <html lang> 让 DOM 与 i18next 状态一致；observeDocumentLanguage 也以它为输入。
     const resolvedLocale = resolveActiveLocale(language)
     if (document.documentElement.lang !== resolvedLocale) {
       document.documentElement.lang = resolvedLocale
@@ -236,6 +240,8 @@ export function initializeLocalization(): typeof localization {
 }
 
 function observeDocumentLanguage(): void {
+  // 允许通过修改 <html lang> 驱动语言切换。回写规范化值会再次触发本 observer，
+  // 但此时值已一致会自然终止；比较用解析后的 Locale，避免原始字符串的大小写差异造成循环。
   const documentElement = document.documentElement
   new MutationObserver(() => {
     const requestedLocale =
@@ -285,20 +291,21 @@ function readLocaleResources(resourceStore: ResourceStore): Resource {
   const bundleKeys = new Set<string>()
   for (const record of resourceStore.readRecords({ prefix: '$:/plugins/' })) {
     const localeResource = parseLocaleResourceId(record.id)
-    if (!localeResource || record.content.kind !== 'text') continue
-    const messages = parseLocaleMessages(record.id, record.content.text)
+    if (!localeResource || !isTextMimeType(record.content.mimeType)) continue
+    const messages = parseLocaleMessages(record.id, record.content.data)
     if (!messages) continue
 
     const locale = localeResource.locale
     const namespace = localeResource.namespace
     const bundleKey = `${locale}/${namespace}`
     if (bundleKeys.has(bundleKey)) {
-      throw new Error(`应用 Locale bundle 重复：${bundleKey}`)
+      throw new Error(`Duplicate application Locale bundle: ${bundleKey}`)
     }
     bundleKeys.add(bundleKey)
     bundles.push({ locale, messages, namespace })
   }
 
+  // 应用资源里的语言包跟随应用生命周期，不绑定任何插件 signal。
   for (const bundle of bundles) localeRegistry.register(bundle)
 
   for (const bundle of localeRegistry.listBundles()) {
@@ -315,6 +322,7 @@ function parseLocaleResourceId(resourceId: string): { locale: string; namespace:
   if (!resourceId.startsWith(prefix)) return null
 
   const relativePath = resourceId.slice(prefix.length)
+  // 取最后一个 /locales/：插件 ID 或资源路径里可能包含同名目录；markerIndex 为 0 说明缺少插件 ID 部分。
   const markerIndex = relativePath.lastIndexOf(marker)
   if (markerIndex <= 0) return null
 
@@ -334,7 +342,7 @@ function parseLocaleMessages(componentPath: string, source: string): LocaleMessa
     if (!isRecord(value)) return null
     return (isRecord(value.translation) ? value.translation : value) as LocaleMessages
   } catch (error) {
-    console.warn(`无法解析语言资源 ${componentPath}，已跳过。`, error)
+    console.warn(`Failed to parse locale resource ${componentPath}, skipped.`, error)
     return null
   }
 }

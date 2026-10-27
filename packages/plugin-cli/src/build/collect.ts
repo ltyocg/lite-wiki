@@ -32,6 +32,7 @@ export async function collectSourceFiles(
   },
   rootDirectory = directory,
 ): Promise<string[]> {
+  // 固定排序保证产物和 Manifest 的文件顺序稳定，避免构建输出抖动。
   return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions, options, rootDirectory))).toSorted(
     (a, b) => a.localeCompare(b),
   )
@@ -58,6 +59,7 @@ async function* walkSourceFiles(
       continue
     }
     if (!entry.isFile()) continue
+    // 类型声明没有运行时代码，进入产物只会增加体积。
     if (entry.name.endsWith('.d.ts')) continue
     const extension = path.extname(entry.name)
     if (allowedExtensions.has(extension)) {

@@ -56,7 +56,7 @@ try {
     ),
     {
       id: '$:/data.json',
-      content: { kind: 'text', mimeType: 'application/json', text: '{"value": 1}' },
+      content: { mimeType: 'application/json', data: '{"value": 1}' },
       fields: {},
       origin: { kind: 'bundled', id: 'test' },
       layer: 'bundled',
@@ -115,7 +115,7 @@ try {
     createModuleRecord('$:/core/effective.js', 'bundled', { kind: 'core', id: '@lite-wiki/core' }),
     createModuleRecord('$:/core/effective.js', 'document', { kind: 'user' }, 'document'),
   ])
-  assert.equal(effectiveRecords[0]?.content.text, 'document')
+  assert.equal(effectiveRecords[0]?.content.data, 'document')
 
   const entry = await loader.import('$:/core/entry.js')
   assert.equal(entry.default, 5)
@@ -176,7 +176,7 @@ function createModuleRecord(
 ): RuntimeResourceRecord {
   return {
     id,
-    content: { kind: 'text', mimeType: 'application/javascript', text },
+    content: { mimeType: 'application/javascript', data: text },
     fields,
     origin,
     layer,

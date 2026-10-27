@@ -1,6 +1,15 @@
 import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
 import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
-import { type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  startTransition,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import { createMdxComponents } from './mdx-components.tsx'
@@ -48,7 +57,11 @@ export function MdxRenderer({
     Content: null,
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
-  const components = useMemo(() => createMdxComponents({ documents, openDocument }), [documents, openDocument])
+  const resolveResourceSrc = useCallback((src: string) => previewProvider.createResourceSrc(src), [previewProvider])
+  const components = useMemo(
+    () => createMdxComponents({ documents, openDocument, resolveResourceSrc }),
+    [documents, openDocument, resolveResourceSrc],
+  )
   const effectiveLoadingLabel = loadingLabel ?? t('@lite-wiki/preview:compilingMdx')
 
   useEffect(() => {

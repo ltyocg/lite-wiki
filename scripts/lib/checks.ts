@@ -1,4 +1,4 @@
-import { type ResourceRecord } from '@lite-wiki/core'
+import { isTextMimeType, type ResourceRecord } from '@lite-wiki/core'
 import { iterateModuleRequests } from '@lite-wiki/runtime'
 
 export function assertNoDuplicateVirtualPaths(paths: string[]): void {
@@ -14,8 +14,8 @@ export function assertRuntimeResourceReferences(records: readonly ResourceRecord
   const recordsById = new Set(records.map((record) => record.id))
 
   for (const record of records) {
-    if (record.content.kind !== 'text' || !isJavaScriptMimeType(record.content.mimeType)) continue
-    for (const request of iterateModuleRequests(record.content.text)) {
+    if (!isTextMimeType(record.content.mimeType) || !isJavaScriptMimeType(record.content.mimeType)) continue
+    for (const request of iterateModuleRequests(record.content.data)) {
       if (!request.specifier.startsWith('$:/') || recordsById.has(request.specifier)) continue
       throw new Error(`构建产物存在无效运行时模块引用：${record.id} -> ${request.specifier}`)
     }

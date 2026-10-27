@@ -1,6 +1,7 @@
 import {
   type ApplicationShellContext,
   getApplicationRuntimeContext,
+  isTextMimeType,
   localization,
   type ResourceId,
   type ResourceQuery,
@@ -829,7 +830,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
 
 function listTextResources(resourceStore: ResourceStore, query: ResourceQuery = {}, cacheVersion?: number) {
   void cacheVersion
-  return resourceStore.readRecords(query).filter((record) => record.content.kind === 'text')
+  return resourceStore.readRecords(query).filter((record) => isTextMimeType(record.content.mimeType))
 }
 
 function getComponentCreateDirectory(node: SidebarTreeNode): string {

@@ -21,6 +21,7 @@ export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorke
 
   try {
     let workerSource = options.workerSource
+    // file: 页面里 Worker 无法加载额外的 blob URL（会被当作跨源请求拦截），bootstrap 源码只能整体内联。
     if (location.protocol === 'file:') {
       for (const script of options.bootstrapScripts ?? []) {
         workerSource = workerSource.replaceAll(script.placeholder, '')

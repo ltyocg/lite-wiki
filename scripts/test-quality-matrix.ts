@@ -111,14 +111,14 @@ function testRuntimeResolutionMatrix() {
   const records = [
     {
       id: '$:/dependencies/react.js',
-      content: { kind: 'text' as const, mimeType: 'application/javascript', text: 'export default 2' },
+      content: { mimeType: 'application/javascript', data: 'export default 2' },
       fields: { moduleAlias: 'react' },
       origin: { kind: 'dependency' as const, specifier: 'react' },
       layer: 'bundled' as const,
     },
     {
       id: '$:/core/data/example.txt',
-      content: { kind: 'text' as const, mimeType: 'text/plain', text: 'plain text' },
+      content: { mimeType: 'text/plain', data: 'plain text' },
       fields: {},
       origin: { kind: 'core' as const, id: '@lite-wiki/core' },
       layer: 'bundled' as const,
@@ -126,20 +126,20 @@ function testRuntimeResolutionMatrix() {
   ]
   const catalog = createRecordCatalog(records)
   assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
-  assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.text, 'export default 2')
+  assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.data, 'export default 2')
   assert.throws(
     () =>
       createRecordCatalog([
         ...records,
         {
           id: '$:/dependencies/other.js',
-          content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 3' },
+          content: { mimeType: 'application/javascript', data: 'export default 3' },
           fields: { moduleAlias: 'react' },
           origin: { kind: 'dependency', specifier: 'other' },
           layer: 'bundled',
         },
       ]),
-    /运行时模块标识冲突/,
+    /Runtime module specifier conflict/,
   )
 }
 
@@ -154,14 +154,14 @@ function testHtmlExportMatrix() {
     records: [
       {
         id: '特殊内容',
-        content: { kind: 'text', mimeType: 'text/markdown', text: '<script>const value = "<script>"</script> & 内容' },
+        content: { mimeType: 'text/markdown', data: '<script>const value = "<script>"</script> & 内容' },
         fields: {},
         origin: { kind: 'bundled', id: 'quality-matrix' },
         layer: 'bundled',
       },
       {
         id: '$:/core/runtime/test.js',
-        content: { kind: 'text', mimeType: 'application/javascript', text: 'export default 1' },
+        content: { mimeType: 'application/javascript', data: 'export default 1' },
         fields: { resourceType: 'module' },
         origin: { kind: 'bundled', id: 'quality-matrix' },
         layer: 'bundled',
@@ -180,9 +180,8 @@ function testRuntimeResourceReferenceMatrix() {
   const validRecord = {
     id: '$:/core/entry.js',
     content: {
-      kind: 'text' as const,
       mimeType: 'application/javascript',
-      text: 'import value from "$:/core/value.js"',
+      data: 'import value from "$:/core/value.js"',
     },
     fields: {},
     origin: { kind: 'core' as const, id: '@lite-wiki/core' },
@@ -191,7 +190,7 @@ function testRuntimeResourceReferenceMatrix() {
   const valueRecord = {
     ...validRecord,
     id: '$:/core/value.js',
-    content: { ...validRecord.content, text: 'export default 1' },
+    content: { ...validRecord.content, data: 'export default 1' },
   }
   assert.doesNotThrow(() => assertRuntimeResourceReferences([validRecord, valueRecord]))
   assert.throws(
@@ -199,7 +198,7 @@ function testRuntimeResourceReferenceMatrix() {
       assertRuntimeResourceReferences([
         {
           ...validRecord,
-          content: { ...validRecord.content, text: 'import "$:/core/missing.js"' },
+          content: { ...validRecord.content, data: 'import "$:/core/missing.js"' },
         },
       ]),
     /构建产物存在无效运行时模块引用：\$:\/core\/entry\.js -> \$:\/core\/missing\.js/,
@@ -247,7 +246,7 @@ async function testCssModuleMatrix() {
       cssModuleSource: 'Panel.module.css',
       resourceType: 'module',
     })
-    assert.match(builtRuntimeModule.text, /Symbol\.for\("lite-wiki\.runtime"\)/)
+    assert.match(builtRuntimeModule.data, /Symbol\.for\("lite-wiki\.runtime"\)/)
   } finally {
     await fs.rm(temporaryRoot, { recursive: true, force: true })
   }
@@ -381,28 +380,28 @@ function testPerformanceBudgetMatrix() {
     records: [
       {
         id: '$:/core/main.js',
-        content: { kind: 'text', mimeType: 'application/javascript', text: 'x'.repeat(100) },
+        content: { mimeType: 'application/javascript', data: 'x'.repeat(100) },
         fields: {},
         origin: { kind: 'core', id: '@lite-wiki/core' },
         layer: 'bundled',
       },
       {
         id: 'doc_test',
-        content: { kind: 'text', mimeType: 'text/markdown', text: 'x'.repeat(50) },
+        content: { mimeType: 'text/markdown', data: 'x'.repeat(50) },
         fields: { resourceType: 'document' },
         origin: { kind: 'bundled', id: 'quality-matrix' },
         layer: 'bundled',
       },
       {
         id: 'Button.tsx',
-        content: { kind: 'text', mimeType: 'text/tsx', text: 'x'.repeat(20) },
+        content: { mimeType: 'text/tsx', data: 'x'.repeat(20) },
         fields: { resourceType: 'component' },
         origin: { kind: 'bundled', id: 'quality-matrix' },
         layer: 'bundled',
       },
       {
         id: '$:/dependencies/react.js',
-        content: { kind: 'text', mimeType: 'application/javascript', text: 'x'.repeat(80) },
+        content: { mimeType: 'application/javascript', data: 'x'.repeat(80) },
         fields: { resourceType: 'module', moduleAlias: 'react' },
         origin: { kind: 'dependency', specifier: 'react' },
         layer: 'bundled',

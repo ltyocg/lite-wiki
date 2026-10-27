@@ -390,7 +390,7 @@ function toBundledResourceRecord(
 ): ResourceRecord {
   return {
     id: entry.path,
-    content: { kind: 'text', mimeType: entry.type, text: entry.text },
+    content: { mimeType: entry.type, data: entry.data },
     fields: { ...(entry.fields ?? {}), ...extraFields },
     origin: layer === 'document' ? { kind: 'user' } : origin,
     layer,
@@ -424,5 +424,5 @@ function extractBootScript(artifacts: BuiltCodeArtifact[]): string {
   const extraArtifacts = artifacts.filter((artifact) => artifact.fileName !== bootArtifact.fileName)
   if (extraArtifacts.length > 0)
     throw new Error(`boot 脚本不能依赖额外 chunk：${extraArtifacts.map((artifact) => artifact.fileName).join(', ')}`)
-  return bootArtifact.text.trim()
+  return bootArtifact.data.trim()
 }

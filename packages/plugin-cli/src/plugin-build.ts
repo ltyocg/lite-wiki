@@ -59,7 +59,7 @@ export async function buildPluginPackage(options: {
   const projectRoot = await resolvePluginProjectRoot(packageDirectory, initialProjectRoot)
   const inspection = await inspectPluginPackage(packageDirectory, projectRoot)
   if (inspection.errors.length > 0 || !inspection.package) {
-    throw new Error(`插件检查失败：\n${inspection.errors.map((error) => `- ${error}`).join('\n')}`)
+    throw new Error(`Plugin check failed:\n${inspection.errors.map((error) => `- ${error}`).join('\n')}`)
   }
 
   const pluginPackage = inspection.package
@@ -73,6 +73,7 @@ export async function buildPluginPackage(options: {
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
   const hasReact = Boolean(buildDefinition.dependencies?.react)
   await assertDependencyDeclarations(moduleEntries, projectRoot, dependencyDeclarations)
+  // 只有声明了 react 的插件才注入 JSX/Compiler 运行时，避免给无 React 插件塞进无关依赖。
   const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, projectRoot, {
     compilerRuntimeByPlugin: hasReact ? { [buildDefinition.id]: 'react/compiler-runtime' } : {},
     dependencyDeclarations,
@@ -111,6 +112,7 @@ export async function buildPluginPackage(options: {
     minify: true,
     pathMapper: sourcePathMapper,
   })
+  // 过滤掉只剩 sourceURL 注释的空 chunk：无运行时代码的文件不进入 Resource Bundle。
   const artifacts = [...moduleArtifacts.filter(hasRuntimeCode), ...dependencyArtifacts, ...resourceEntries]
   const manifest = createPluginBuildManifest(pluginPackage.plugin, buildDefinition.dependencies, artifacts)
   await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
@@ -163,7 +165,7 @@ async function writePluginArtifacts(
     const relativePath = toOutputPath(artifact.path, pluginId)
     const outputPath = path.join(outputDirectory, ...relativePath.split('/'))
     await fs.mkdir(path.dirname(outputPath), { recursive: true })
-    await fs.writeFile(outputPath, artifact.text, 'utf8')
+    await fs.writeFile(outputPath, artifact.data, 'utf8')
   }
   await fs.writeFile(path.join(outputDirectory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 }
@@ -175,5 +177,5 @@ function toOutputPath(resourcePath: string, pluginId: string): string {
   if (resourcePath.startsWith('$:/core/')) return `core/${resourcePath.slice('$:/core/'.length)}`
   if (resourcePath.startsWith('$:/dependencies/'))
     return `dependencies/${resourcePath.slice('$:/dependencies/'.length)}`
-  throw new Error(`插件构建产物使用了不支持的资源地址：${resourcePath}`)
+  throw new Error(`Plugin build artifact uses an unsupported resource path: ${resourcePath}`)
 }

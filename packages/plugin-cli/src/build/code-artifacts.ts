@@ -14,7 +14,8 @@ const esmMinifyOptions: MinifyOptions = {
 }
 
 export function hasRuntimeCode(artifact: BuiltCodeArtifact): boolean {
-  return artifact.text.replace(/\n?\/\/# sourceURL=.*\n?$/, '').trim() !== ''
+  // rolldown 对无副作用的入口仍会产出 chunk，剥掉 sourceURL 注释后为空说明没有运行时代码。
+  return artifact.data.replace(/\n?\/\/# sourceURL=.*\n?$/, '').trim() !== ''
 }
 
 export async function buildCodeArtifacts(options: {
@@ -48,22 +49,27 @@ export async function buildCodeArtifacts(options: {
       platform: 'browser',
       plugins,
       onLog(level, log, defaultHandler) {
+        // 三方包的模块级指令（如 React 生态的 "use client"）在浏览器运行时无意义，相关告警只是噪音。
         if (level === 'warn' && isExternalModuleDirectiveWarning(log)) return
         defaultHandler(level, log)
       },
       transform: {
+        // 运行时没有构建期替换，统一注入生产开关以剔除开发分支代码（如 React 的开发告警）。
         define: {
           'process.env.NODE_ENV': JSON.stringify('production'),
         },
       },
       output: {
         format,
+        // 资源模块之间按导出名互相引用，ES 产物的导出名不能压缩。
         ...(format === 'es' ? { minifyInternalExports: false } : {}),
         dir: distDir,
         entryFileNames: '[name].js',
         minify: outputMinify,
         sourcemap: false,
+        // 运行时按 ResourceId 单独加载模块，没有 chunk 图的概念，每个入口必须产出自包含单文件。
         codeSplitting: false,
+        // 把 ResourceId 写进 sourceURL，DevTools 里能显示资源身份而不是匿名 blob。
         postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`,
       },
     })
@@ -74,7 +80,7 @@ export async function buildCodeArtifacts(options: {
         fileName: output.fileName,
         path: pathMapper(output.fileName),
         type: 'application/javascript',
-        text: output.code,
+        data: output.code,
       })
     }
   }

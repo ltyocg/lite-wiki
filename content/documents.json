@@ -10,7 +10,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在把文档、组件、样式和变量都作为统一的 Resource Record。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 当前约束\n\n- 用户内容使用普通 ResourceId\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/...` 保留名称\n- 第三方依赖通过裸模块别名解析\n"
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在把文档、组件、样式和变量都作为统一的 Resource Record。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 示例图片\n\n二进制资源（如图片）以 base64 存进单 HTML 文件，通过资源 ID 引用：\n\n![用户头像](assets/user-avatar.jpg)\n\n## 当前约束\n\n- 用户内容使用普通 ResourceId\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/...` 保留名称\n- 第三方依赖通过裸模块别名解析\n"
     },
     {
       "id": "doc_3c5e8a1f7b2d4e6c9a0f1b3d5e7c9a2b",

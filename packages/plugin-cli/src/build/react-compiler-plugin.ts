@@ -11,6 +11,7 @@ export function createReactCompilerPlugin(srcDir: string, sourceDirectories: rea
   return {
     name: 'react-compiler',
     resolveId(source) {
+      // 保持外部引用，让依赖收集把 compiler-runtime 纳入 vendor 构建计划。
       return source === 'react/compiler-runtime' ? { id: source, external: true } : null
     },
     transform(code, id) {
@@ -18,6 +19,7 @@ export function createReactCompilerPlugin(srcDir: string, sourceDirectories: rea
       const result = transformSync(code, {
         ast: false,
         babelrc: false,
+        // 保留注释：React Compiler 依赖 "use no memo" 等指令注释决定跳过范围。
         comments: true,
         configFile: false,
         filename: id,
@@ -38,6 +40,7 @@ export function createReactCompilerPlugin(srcDir: string, sourceDirectories: rea
 }
 
 function shouldCompileWithReactCompiler(id: string, srcDir: string, sourceDirectories: readonly string[]): boolean {
+  // 虚拟模块没有对应源文件，不能进 Babel。
   if (id.startsWith('\0')) return false
   const normalizedId = normalizePath(id)
   const normalizedSrcDir = normalizePath(srcDir)

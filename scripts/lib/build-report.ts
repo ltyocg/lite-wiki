@@ -1,4 +1,4 @@
-import { createPluginResourcePath, type ResourceBundle, type ResourceRecord } from '@lite-wiki/core'
+import { createPluginResourcePath, isTextMimeType, type ResourceBundle, type ResourceRecord } from '@lite-wiki/core'
 import previewPlugin from '@lite-wiki/preview'
 
 export type LiteWikiBuildReport = {
@@ -74,13 +74,20 @@ function getRecordBytesById(records: readonly ResourceRecord[], id: string): num
 }
 
 function getRecordBytes(record: ResourceRecord): number {
-  return record.content.kind === 'text' ? byteLength(record.content.text) : record.content.bytes.byteLength
+  return isTextMimeType(record.content.mimeType)
+    ? byteLength(record.content.data)
+    : getBase64ByteLength(record.content.data)
+}
+
+/** base64 字符串的解码后字节数；按编码长度推算，避免为了统计而完整解码。 */
+function getBase64ByteLength(data: string): number {
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
+  return Math.floor((data.length * 3) / 4) - padding
 }
 
 function isApplicationModule(record: ResourceRecord): boolean {
   return (
     (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) &&
-    record.content.kind === 'text' &&
     (record.content.mimeType === 'application/javascript' || record.content.mimeType === 'text/javascript')
   )
 }

@@ -43,6 +43,7 @@ export function getThirdPartyDependencies(
   )
 }
 
+// 分类需要读盘解析 package.json，构建过程中同一包会被反复查询，以 rootDir+包名 为键缓存。
 const packageKindCache = new Map<string, LiteWikiPackageKind>()
 
 export function classifyPackage(packageName: string, rootDir: string): LiteWikiPackageKind {
@@ -111,6 +112,7 @@ export async function collectDependencyBuildPlan(
     for (const specifier of usages.keys()) importerBySpecifier.set(specifier, entry.absolutePath)
 
     const ownerId = resolveDependencyOwner(entry, options?.dependencyDeclarations)
+    // TSX 编译后会隐式引入 jsx-runtime / compiler-runtime，源码里看不到 import，必须按入口扩展名补标记。
     const jsxImportSource = ownerId ? options?.jsxImportSourceByPlugin?.[ownerId] : undefined
     if (path.extname(entry.absolutePath) === '.tsx' && jsxImportSource) {
       const jsxRuntimeSpecifier = `${jsxImportSource}/jsx-runtime`
@@ -134,6 +136,7 @@ export async function collectDependencyBuildPlan(
   const resolvedSpecifierSet = new Set(
     usagesBySpecifier.keys().filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir)),
   )
+  // react-dom 的 CJS 源码在运行时 require scheduler，静态 import 分析看不到，需要手动补进构建计划。
   if ([...resolvedSpecifierSet].some((specifier) => specifier === 'react-dom' || specifier === 'react-dom/client')) {
     try {
       const importer = importerBySpecifier.get('react-dom') ?? importerBySpecifier.get('react-dom/client')
@@ -165,6 +168,7 @@ export async function collectDependencyBuildPlan(
     const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
     const resolveParent = importer ? pathToFileURL(importer).href : importResolveParent
     const resolvedPath = normalizePath(await resolveDependency(resolveFromImporter, specifier, resolveParent))
+    // 同一 specifier+解析路径只打包一份，多个引用方共享同一 vendor 资源。
     const bundleKey = `${specifier}\0${resolvedPath}`
     let modulePath = bundlesByKey.get(bundleKey)
 
@@ -215,7 +219,7 @@ export async function assertDependencyDeclarations(
     if (path.extname(entry.absolutePath) === '.tsx' && ownerId && ownerId !== 'system') {
       const jsxPackage = 'react'
       if (!ownerDependencies[jsxPackage]) {
-        throw new Error(`插件 ${ownerId} 包含 TSX，但没有声明 JSX 运行时依赖：${jsxPackage}`)
+        throw new Error(`Plugin ${ownerId} contains TSX but does not declare the JSX runtime dependency: ${jsxPackage}`)
       }
     }
 
@@ -225,18 +229,22 @@ export async function assertDependencyDeclarations(
       if (!packageName) continue
       const declaredVersion = ownerDependencies[packageName]
       if (!declaredVersion) {
-        throw new Error(`${ownerId === 'system' ? '系统层' : `插件 ${ownerId}`} 使用了未声明的第三方依赖：${specifier}`)
+        throw new Error(
+          `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} uses an undeclared third-party dependency: ${specifier}`,
+        )
       }
 
+      // 版本核对按「包+声明版本」缓存，同一组合只读一次 package.json。
       if (checkedPackages.has(`${packageName}\0${declaredVersion}`)) continue
       const packageJsonPath =
         tryResolvePackageJson(resolveFromEntry, packageName) ?? tryResolvePackageJson(resolveFromRoot, packageName)
-      if (!packageJsonPath) throw new Error(`第三方依赖 ${packageName} 无法从项目根目录解析。`)
+      if (!packageJsonPath)
+        throw new Error(`Third-party dependency ${packageName} cannot be resolved from the project root.`)
       const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as { version?: unknown }
       if (typeof packageJson.version !== 'string' || !satisfiesVersion(packageJson.version, declaredVersion)) {
         throw new Error(
-          `${ownerId === 'system' ? '系统层' : `插件 ${ownerId}`} 声明 ${packageName}@${declaredVersion}，` +
-            `但实际安装版本为 ${String(packageJson.version ?? 'unknown')}。`,
+          `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} declares ${packageName}@${declaredVersion}, ` +
+            `but the installed version is ${String(packageJson.version ?? 'unknown')}.`,
         )
       }
       checkedPackages.add(`${packageName}\0${declaredVersion}`)
@@ -385,6 +393,7 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
   }
 
   ts.forEachChild(sourceFile, collectImports)
+  // 命名空间成员访问散布在任意表达式里，需要先收集绑定再全树扫第二遍。
   ts.forEachChild(sourceFile, collectNamespaceUsage)
   return usages
 }
@@ -448,7 +457,7 @@ async function resolveDependency(
     try {
       return resolveFromRoot.resolve(specifier)
     } catch (requireResolveError) {
-      throw new Error(`运行时依赖 ${specifier} 无法从项目根目录解析。`, {
+      throw new Error(`Runtime dependency ${specifier} cannot be resolved from the project root.`, {
         cause: requireResolveError,
       })
     }
@@ -456,6 +465,7 @@ async function resolveDependency(
 }
 
 async function resolvePreferredModulePath(resolveFromRoot: NodeJS.Require, specifier: string): Promise<string | null> {
+  // 优先取 package.json 的 module 字段（ESM 入口），运行时按 ESM 语义执行；解析器默认入口可能是 CJS。
   const packageName = getBarePackageName(specifier)
   if (!packageName || packageName !== specifier) {
     return null
@@ -503,6 +513,7 @@ function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDec
   if (!declarations) return null
   const normalizedEntryName = normalizePath(entry.name)
   const sourceDirectory = Object.keys(declarations.pluginIdsBySourceDirectory)
+    // 最长前缀优先，防止外层目录抢先匹配嵌套插件。
     .toSorted((left, right) => right.length - left.length)
     .find((candidate) => normalizedEntryName === candidate || normalizedEntryName.startsWith(`${candidate}/`))
   if (!sourceDirectory) return 'system'
@@ -532,6 +543,7 @@ function getBarePackageName(specifier: string): string | null {
 }
 
 function satisfiesVersion(actualVersion: string, versionRange: string): boolean {
+  // 只实现 npm 最常用的三种范围写法；其余（||、>= 等）按不满足处理并报错——宁可误报也不放过声明漂移。
   const actual = parseVersion(actualVersion)
   const range = versionRange.trim()
   if (!actual) return false
@@ -574,6 +586,7 @@ function inspectDependencyExportMode(
   requireFromRoot: NodeJS.Require,
   resolvedPath: string,
 ): VirtualDependencyRequest['exportMode'] {
+  // .mjs 必是 ESM；其余尝试 require：能加载说明是 CJS，需要 module.exports 适配，失败则按纯 ESM 透传。
   if (resolvedPath.endsWith('.mjs')) {
     return 'reexport'
   }
@@ -591,6 +604,7 @@ function createVirtualDependencyId(request: VirtualDependencyRequest): string {
 }
 
 function createVendorBundleSlug(specifier: string, resolvedPath: string): string {
+  // 不同插件声明同一依赖的不同版本会解析到不同文件，hash 让产物名互不冲突且跨构建稳定。
   const baseName = specifier
     .replace(/^@/, '')
     .replace(/[\\/]+/g, '-')
@@ -633,6 +647,7 @@ function mergeDependencyUsages(target: Map<string, DependencyUsage>, source: Map
 }
 
 function isUnsafeNamespaceReference(node: ts.Identifier): boolean {
+  // namespace 标识符被当成整个值使用（传参、比较等）时无法静态枚举成员，只能退化为全量导出。
   const parent = node.parent
   if (!parent) {
     return false

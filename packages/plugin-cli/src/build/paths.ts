@@ -31,6 +31,7 @@ export function createPluginSourcePathMapper(
     }[]
   },
 ): (relativePath: string) => string {
+  // 嵌套的源码目录按最长前缀优先匹配，否则外层目录会吞掉内层插件的文件。
   const mappings = pluginDefinitions
     .map((plugin) => ({
       pluginId: plugin.id,
@@ -64,7 +65,7 @@ export function createPluginSourcePathMapper(
       )
     if (systemMapping) {
       const systemRelativePath = normalizedPath.slice(systemMapping.sourceDirectory.length).replace(/^\/+/, '')
-      if (!systemRelativePath) throw new Error(`系统资源路径不能为空：${relativePath}`)
+      if (!systemRelativePath) throw new Error(`System resource path cannot be empty: ${relativePath}`)
       const systemOutputPath = systemMapping.outputDirectory
         ? `${systemMapping.outputDirectory}/${systemRelativePath}`
         : systemRelativePath
@@ -73,7 +74,7 @@ export function createPluginSourcePathMapper(
     if (!mapping) return toSourcePath(normalizedPath)
 
     const pluginRelativePath = normalizedPath.slice(mapping.sourceDirectory.length).replace(/^\/+/, '')
-    if (!pluginRelativePath) throw new Error(`插件资源路径不能为空：${relativePath}`)
+    if (!pluginRelativePath) throw new Error(`Plugin resource path cannot be empty: ${relativePath}`)
     return createPluginResourcePath(mapping.pluginId, pluginRelativePath.replace(/\.tsx?$/, '.js'))
   }
 }
@@ -89,6 +90,6 @@ export function toDependencyPath(relativePath: string): string {
 }
 
 export function toCssModuleRuntimePath(resourcePath: string): string {
-  if (!resourcePath.endsWith('.module.css')) throw new Error(`不是 CSS Module 资源路径：${resourcePath}`)
+  if (!resourcePath.endsWith('.module.css')) throw new Error(`Not a CSS Module resource path: ${resourcePath}`)
   return `${resourcePath}.js`
 }

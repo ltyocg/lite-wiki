@@ -15,7 +15,7 @@ child.once('error', (error) => {
 
 child.once('exit', (code, signal) => {
   if (signal) {
-    console.error(`lite-wiki-plugin 被信号 ${signal} 终止。`)
+    console.error(`lite-wiki-plugin was terminated by signal ${signal}.`)
     process.exitCode = 1
     return
   }

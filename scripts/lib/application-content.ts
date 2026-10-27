@@ -7,8 +7,17 @@ const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
   ['.tsx', 'text/tsx'],
 ])
+const assetContentTypeByExtension = new Map<string, string>([
+  ['.gif', 'image/gif'],
+  ['.ico', 'image/x-icon'],
+  ['.jpeg', 'image/jpeg'],
+  ['.jpg', 'image/jpeg'],
+  ['.png', 'image/png'],
+  ['.webp', 'image/webp'],
+])
 const localCssModuleSuffix = '.module.css'
 const componentMetadataFile = 'components.manifest.json'
+const assetsDirectoryName = 'assets'
 
 type ComponentMetadataRecord = {
   path?: unknown
@@ -55,7 +64,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
           resourceType: 'component',
           ...(previewSource ? { previewSource } : {}),
         },
-        text,
+        data: text,
         type,
         updatedAt: stats.mtime.toISOString(),
       } satisfies BuildResourceEntry
@@ -69,7 +78,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
         createdAt: stats.birthtime.toISOString(),
         path: normalizePath(path.relative(componentsDir, absolutePath)),
         fields: { resourceType: 'style' },
-        text,
+        data: text,
         type: 'text/css',
         updatedAt: stats.mtime.toISOString(),
       } satisfies BuildResourceEntry
@@ -80,6 +89,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
     ...componentEntries.filter((entry: BuildResourceEntry | null): entry is BuildResourceEntry => entry !== null),
   )
   files.push(...cssModuleEntries)
+  files.push(...(await loadAssetEntries(contentDirectory)))
 
   return files.toSorted((left, right) => left.path.localeCompare(right.path))
 }
@@ -123,11 +133,35 @@ function loadDocumentEntries(
         ...(record.system === true ? { system: true } : {}),
         title,
       },
-      text: source,
+      data: source,
       type: contentType,
       updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt,
     } satisfies BuildResourceEntry
   })
+}
+
+/** 收集 content/assets 下的二进制资源；字节在构建期转成 base64，与 ResourceContent 的 data 约定一致。 */
+async function loadAssetEntries(contentDirectory: string): Promise<BuildResourceEntry[]> {
+  const assetsDirectory = path.join(contentDirectory, assetsDirectoryName)
+  const assetFiles = await collectOptionalSourceFiles(assetsDirectory, new Set(assetContentTypeByExtension.keys()))
+
+  return Promise.all(
+    assetFiles.map(async (absolutePath): Promise<BuildResourceEntry> => {
+      const [stats, bytes] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath)])
+      const extension = path.extname(absolutePath).toLowerCase()
+      const type = assetContentTypeByExtension.get(extension)
+      if (!type) throw new Error(`Unsupported asset type: ${absolutePath}`)
+
+      return {
+        createdAt: stats.birthtime.toISOString(),
+        data: bytes.toString('base64'),
+        fields: { resourceType: 'asset' },
+        path: normalizePath(path.relative(contentDirectory, absolutePath)),
+        type,
+        updatedAt: stats.mtime.toISOString(),
+      } satisfies BuildResourceEntry
+    }),
+  )
 }
 
 async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {

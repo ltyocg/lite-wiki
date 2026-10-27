@@ -1,22 +1,16 @@
+import { isTextMimeType } from '@lite-wiki/runtime'
 import { assertPluginId } from './plugins.ts'
 
 /** 资源的规范化身份；它是一个不透明字符串，`/` 不自动表示目录。 */
 export type ResourceId = string
 
-/** 资源内容的统一表示；文本资源保留字符串，二进制资源保留字节。 */
-export type ResourceContent =
-  | {
-      /** 文本内容使用 MIME 类型描述编码和语义。 */
-      kind: 'text'
-      mimeType: string
-      text: string
-    }
-  | {
-      /** 二进制内容由调用方负责保证字节数组的语义。 */
-      kind: 'binary'
-      mimeType: string
-      bytes: Uint8Array
-    }
+/** 资源内容的统一表示；mimeType 同时决定 data 的编码方式。 */
+export type ResourceContent = {
+  /** 内容的 MIME 类型；文本格式（isTextMimeType）的 data 是原文，其余是 base64 编码。 */
+  mimeType: string
+  /** 文本格式为原文，其余为 base64 编码的字节。 */
+  data: string
+}
 
 /** 资源的可扩展字段；领域插件可以在其中保存自己的元数据。 */
 export interface ResourceFields {
@@ -58,20 +52,20 @@ export function createPluginResourcePath(pluginId: string, relativePath: string)
 
   const normalizedPath = relativePath.replaceAll('\\', '/').replace(/^\/+/, '')
   if (normalizedPath === '' || normalizedPath.includes('?') || normalizedPath.includes('#')) {
-    throw new Error(`插件资源相对路径格式非法：${relativePath}`)
+    throw new Error(`Invalid plugin resource relative path: ${relativePath}`)
   }
 
   const segments: string[] = []
   for (const segment of normalizedPath.split('/')) {
     if (segment === '' || segment === '.') continue
     if (segment === '..') {
-      if (segments.length === 0) throw new Error(`插件资源相对路径格式非法：${relativePath}`)
+      if (segments.length === 0) throw new Error(`Invalid plugin resource relative path: ${relativePath}`)
       segments.pop()
       continue
     }
     segments.push(segment)
   }
-  if (segments.length === 0) throw new Error(`插件资源相对路径格式非法：${relativePath}`)
+  if (segments.length === 0) throw new Error(`Invalid plugin resource relative path: ${relativePath}`)
 
   return `$:/plugins/${pluginId}/${segments.join('/')}`
 }
@@ -91,7 +85,6 @@ export interface ResourceMetadata {
   fields: ResourceFields
   byteLength: number
   createdAt?: string
-  contentKind: ResourceContent['kind']
   mimeType: string
   overridden: boolean
   origin: ResourceOrigin
@@ -152,6 +145,7 @@ export interface ResourceStore {
 }
 
 const resourceChangeEventType = 'resource-change'
+// 数组顺序即覆盖优先级：运行时临时状态 > 用户文档层 > 随应用发布的 bundled 层。
 const layerPriority: ResourceLayer[] = ['ephemeral', 'document', 'bundled']
 
 type StoredRecordMap = Map<ResourceLayer, ResourceRecord>
@@ -172,9 +166,10 @@ export class MemoryResourceStore implements ResourceStore {
 
   constructor(records: readonly ResourceRecord[] = []) {
     for (const record of records) this.#storeInitialRecord(record)
+    // 构造期校验：导入的记录里不允许出现「没有 bundled 可回退」的保留资源，防止损坏的 HTML 把框架资源置于不可恢复状态。
     for (const [id, variants] of this.#records) {
       if (id.startsWith('$:/') && variants.has('document') && !variants.has('bundled')) {
-        throw new Error(`框架保留资源的用户记录缺少可覆盖的 bundled 记录：${id}`)
+        throw new Error(`User record for a framework-reserved resource is missing an overridable bundled record: ${id}`)
       }
     }
   }
@@ -184,9 +179,10 @@ export class MemoryResourceStore implements ResourceStore {
     const variants = this.#records.get(id)
     if (!variants) return []
 
+    // 删除只作用于用户可写层；优先删 ephemeral，因为它当前遮住了 document 层。
     const layer = variants.has('ephemeral') ? 'ephemeral' : 'document'
     if (!variants.has(layer)) {
-      if (variants.has('bundled')) throw new Error(`基础资源不可直接删除：${id}`)
+      if (variants.has('bundled')) throw new Error(`Bundled resources cannot be deleted directly: ${id}`)
       return []
     }
 
@@ -231,8 +227,9 @@ export class MemoryResourceStore implements ResourceStore {
     assertResourceId(id)
     const layer = write.layer ?? 'document'
     const variants = this.#records.get(id)
+    // $:/ 前缀是框架保留地址，用户只能在已有 bundled 记录之上覆盖，防止伪造框架资源。
     if (id.startsWith('$:/') && layer === 'document' && !variants?.has('bundled')) {
-      throw new Error(`普通用户不能新建框架保留资源：${id}`)
+      throw new Error(`Regular users cannot create framework-reserved resources: ${id}`)
     }
 
     const previous = this.#readMetadata(id)
@@ -257,6 +254,7 @@ export class MemoryResourceStore implements ResourceStore {
       (event) => {
         const resourceEvent = (event as CustomEvent<ResourceEvent>).detail
         const changes = resourceEvent.changes.filter((change) => {
+          // previous 和 next 任一命中即通知：资源跨出/跨入查询范围时订阅者也需要感知。
           return (
             (change.previous ? matchesResourceQuery(change.previous, query) : false) ||
             (change.next ? matchesResourceQuery(change.next, query) : false)
@@ -288,6 +286,7 @@ export class MemoryResourceStore implements ResourceStore {
   }
 
   exportRecords(): ResourceRecord[] {
+    // ephemeral 层是运行时临时状态，导出（生成 HTML）时必须丢弃，否则会把内存态固化成文档。
     return [...this.#records.values()]
       .flatMap((variants) => [...variants.values()])
       .filter((record) => record.layer !== 'ephemeral')
@@ -296,6 +295,7 @@ export class MemoryResourceStore implements ResourceStore {
   }
 
   transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T> {
+    // 只有根事务做快照和回滚：嵌套事务的成败由根事务统一决定，避免内层失败触发部分回滚。
     const isRootTransaction = this.#transactionDepth === 0
     const snapshot = isRootTransaction ? cloneRecordMap(this.#records) : null
     if (isRootTransaction) this.#transactionChanges.clear()
@@ -321,7 +321,7 @@ export class MemoryResourceStore implements ResourceStore {
     assertResourceId(record.id)
     const variants = this.#records.get(record.id) ?? new Map<ResourceLayer, ResourceRecord>()
     if (variants.has(record.layer)) {
-      throw new Error(`资源记录重复：${record.id} (${record.layer})`)
+      throw new Error(`Duplicate resource record: ${record.id} (${record.layer})`)
     }
     variants.set(record.layer, cloneResourceRecord(record))
     this.#records.set(record.id, variants)
@@ -329,6 +329,7 @@ export class MemoryResourceStore implements ResourceStore {
   }
 
   #storeRecord(record: ResourceRecord): void {
+    // 入库前深拷贝，切断调用方持有的引用，外部修改写入对象不会影响 Store 内部状态。
     const variants = this.#records.get(record.id) ?? new Map<ResourceLayer, ResourceRecord>()
     variants.set(record.layer, cloneResourceRecord(record))
     this.#records.set(record.id, variants)
@@ -366,6 +367,7 @@ export class MemoryResourceStore implements ResourceStore {
 
   #commitEffectiveChange(id: ResourceId, previous?: ResourceMetadata | null, next?: ResourceMetadata | null) {
     const change = createEffectiveChange(id, previous ?? undefined, next ?? undefined)
+    // 事务内不立即通知，同 id 的连续变化合并成首尾两个状态；回滚或提交时订阅者都不会看到中间态。
     if (this.#transactionDepth > 0) {
       const pending = this.#transactionChanges.get(id)
       if (pending) {
@@ -405,7 +407,7 @@ export function createTextResourceRecord(
 ): ResourceRecord {
   return {
     id,
-    content: { kind: 'text', mimeType, text },
+    content: { mimeType, data: text },
     fields: {},
     origin: { kind: 'user' },
     layer: 'document',
@@ -415,7 +417,7 @@ export function createTextResourceRecord(
 
 function assertResourceId(id: ResourceId): void {
   if (typeof id !== 'string' || id.length === 0 || /[\r\n]/.test(id)) {
-    throw new Error(`资源 ID 非法：${String(id)}`)
+    throw new Error(`Invalid resource ID: ${String(id)}`)
   }
 }
 
@@ -425,7 +427,6 @@ function createMetadata(record: ResourceRecord, overridden: boolean): ResourceMe
     fields: structuredClone(record.fields),
     byteLength: getByteLength(record.content),
     createdAt: record.createdAt,
-    contentKind: record.content.kind,
     mimeType: record.content.mimeType,
     overridden,
     origin: structuredClone(record.origin),
@@ -447,6 +448,7 @@ function createEffectiveChange(
       id,
       next,
       previous,
+      // 删除 document 覆盖后 effective 记录回落到 bundled：资源并未消失，而是「露出」底层版本，所以单独用 reveal 类型。
       type: previous.layer === 'document' && next.layer === 'bundled' ? 'reveal' : 'update',
     }
   }
@@ -470,7 +472,15 @@ function cloneRecordMap(source: Map<ResourceId, StoredRecordMap>): Map<ResourceI
 }
 
 function getByteLength(content: ResourceContent): number {
-  return content.kind === 'text' ? new TextEncoder().encode(content.text).byteLength : content.bytes.byteLength
+  return isTextMimeType(content.mimeType)
+    ? new TextEncoder().encode(content.data).byteLength
+    : getBase64ByteLength(content.data)
+}
+
+/** base64 字符串的解码后字节数；按编码长度推算，避免为了统计而完整解码。 */
+function getBase64ByteLength(data: string): number {
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
+  return Math.floor((data.length * 3) / 4) - padding
 }
 
 function matchesResourceQuery(metadata: ResourceMetadata, query?: ResourceQuery): boolean {

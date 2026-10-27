@@ -39,6 +39,7 @@ export async function loadPluginPackage(directory: string, projectRoot = process
   const sourceRoot = path.join(packageDirectory, 'src')
 
   const packageJson = await readPackageJson(packageJsonPath)
+  // Node 的 ESM 加载器按 URL 缓存模块，追加时间戳强制每次检查都重新执行入口，否则改完代码仍会看到旧结果。
   const module = await import(`${pathToFileURL(entryFile).href}?liteWikiPlugin=${Date.now()}`)
   const plugin = module.default as Plugin
   assertPluginModule(plugin, entryFile)
@@ -78,59 +79,61 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
 
   if (!packageJson) return { errors: dedupe(errors), package: loadedPackage, warnings }
 
-  if (packageJson.type !== 'module') errors.push('package.json 必须声明 "type": "module"。')
+  if (packageJson.type !== 'module') errors.push('package.json must declare "type": "module".')
   if (packageJson.liteWiki?.kind !== 'plugin') {
-    errors.push('package.json 必须声明 "liteWiki": { "kind": "plugin" }。')
+    errors.push('package.json must declare "liteWiki": { "kind": "plugin" }.')
   }
   if (!packageJson.devDependencies?.['@lite-wiki/plugin-cli']) {
-    errors.push('插件必须在 devDependencies 中声明 @lite-wiki/plugin-cli。')
+    errors.push('Plugins must declare @lite-wiki/plugin-cli in devDependencies.')
   }
   if (packageJson.scripts?.check !== 'lite-wiki-plugin check .') {
-    warnings.push('建议将 scripts.check 设置为 "lite-wiki-plugin check ."。')
+    warnings.push('Consider setting scripts.check to "lite-wiki-plugin check .".')
   }
   if (packageJson.scripts?.build !== 'lite-wiki-plugin build .') {
-    warnings.push('建议将 scripts.build 设置为 "lite-wiki-plugin build ."。')
+    warnings.push('Consider setting scripts.build to "lite-wiki-plugin build .".')
   }
   if (packageJson.exports?.['.'] !== './src/index.ts') {
-    errors.push('package.json 的 exports["."] 必须指向 "./src/index.ts"。')
+    errors.push('package.json exports["."] must point to "./src/index.ts".')
   }
   if (typeof packageJson.name !== 'string' || !isPluginId(packageJson.name)) {
-    errors.push('package.json 的 name 必须使用合法的 npm 包名插件 ID（name 或 @scope/name）。')
+    errors.push('package.json name must be a valid npm package name plugin ID (name or @scope/name).')
   }
   if (!packageJson.dependencies?.['@lite-wiki/core']) {
-    errors.push('插件必须在 dependencies 中声明 @lite-wiki/core。')
+    errors.push('Plugins must declare @lite-wiki/core in dependencies.')
   }
 
   if (!loadedPackage) return { errors: dedupe(errors), package: loadedPackage, warnings }
 
   const { plugin } = loadedPackage
   if (packageJson.name !== plugin.id) {
-    errors.push(`package.json 的 name 与插件 id 不一致：${String(packageJson.name)} !== ${plugin.id}`)
+    errors.push(`package.json name does not match plugin id: ${String(packageJson.name)} !== ${plugin.id}`)
   }
   if (!isPluginId(plugin.id)) {
-    errors.push(`插件 ID 非法：${plugin.id}`)
+    errors.push(`Invalid plugin ID: ${plugin.id}`)
   }
   if (typeof plugin.version !== 'string' || plugin.version.trim() === '') {
-    errors.push(`插件 ${plugin.id} 必须声明非空 version。`)
+    errors.push(`Plugin ${plugin.id} must declare a non-empty version.`)
   }
   if (typeof plugin.register !== 'function') {
-    errors.push(`插件 ${plugin.id} 必须提供 register 函数。`)
+    errors.push(`Plugin ${plugin.id} must provide a register function.`)
   }
   validateDependencies(plugin.id, plugin.requires, packageJson.dependencies, resolvedProjectRoot, errors)
   validateAssets(plugin.id, plugin.assets, errors)
 
   const expectedSourceDirectory = path.join(packageDirectory, 'src')
   if (path.resolve(loadedPackage.sourceRoot) !== path.resolve(expectedSourceDirectory)) {
-    errors.push('插件源码必须位于当前插件包的 src 目录，入口必须是 src/index.ts。')
+    errors.push('Plugin source must live in the plugin package src directory with entry src/index.ts.')
   }
 
   const layoutFiles = ['layout.ts', 'layout.tsx'].map((fileName) => path.join(loadedPackage.sourceRoot, fileName))
   const layoutFile = await firstExistingFile(layoutFiles)
   if (plugin.shell === true && !layoutFile) {
-    errors.push(`Shell 插件缺少 ${path.relative(loadedPackage.directory, layoutFiles[0])} 或 layout.tsx。`)
+    errors.push(`Shell plugin is missing ${path.relative(loadedPackage.directory, layoutFiles[0])} or layout.tsx.`)
   }
   if (plugin.shell !== true && layoutFile) {
-    warnings.push('非 Shell 插件包含 layout.ts 或 layout.tsx；构建时不会把它作为 Application Shell 使用。')
+    warnings.push(
+      'Non-shell plugin contains layout.ts or layout.tsx; it will not be used as an Application Shell during build.',
+    )
   }
 
   return { errors: dedupe(errors), package: loadedPackage, warnings: dedupe(warnings) }
@@ -148,7 +151,7 @@ export async function createPluginPackage(options: {
   const directory = path.resolve(projectRoot, options.directory ?? defaultDirectory)
   const existingEntries = await readDirectoryEntries(directory)
   if (existingEntries.length > 0) {
-    throw new Error(`目标插件目录不为空，拒绝覆盖：${directory}`)
+    throw new Error(`Target plugin directory is not empty, refusing to overwrite: ${directory}`)
   }
 
   const packageJson = {
@@ -184,6 +187,7 @@ export async function createPluginPackage(options: {
 }
 
 export function resolvePluginDirectory(directory: string, projectRoot = process.cwd()): string {
+  // 同时接受插件名和路径：按「长得像路径」判断而不是探测存在性，因为 create 场景下目标目录还不存在。
   const candidate = directory.trim() === '' ? '.' : directory
   const looksLikePath = candidate === '.' || candidate === '..' || candidate.includes('/') || candidate.includes('\\')
   return path.resolve(projectRoot, looksLikePath ? candidate : path.join('plugins', candidate))
@@ -193,6 +197,7 @@ export async function resolvePluginProjectRoot(
   packageDirectory: string,
   fallbackRoot = process.cwd(),
 ): Promise<string> {
+  // 依赖分类和校验都以 workspace 根为基准；插件目录可以嵌套任意深，只能向上查找 pnpm-workspace.yaml。
   let currentDirectory = path.resolve(packageDirectory)
   while (true) {
     if (await fileExists(path.join(currentDirectory, 'pnpm-workspace.yaml'))) return currentDirectory
@@ -209,14 +214,14 @@ export function getPluginName(pluginId: string): string {
 
 function assertPluginModule(plugin: unknown, entryFile: string): asserts plugin is Plugin {
   if (!plugin || typeof plugin !== 'object') {
-    throw new Error(`插件入口必须默认导出对象：${entryFile}`)
+    throw new Error(`Plugin entry must default-export an object: ${entryFile}`)
   }
 }
 
 async function readPackageJson(packageJsonPath: string): Promise<LiteWikiPackageJson> {
   const text = await fs.readFile(packageJsonPath, 'utf8')
   const value = JSON.parse(text) as LiteWikiPackageJson
-  if (!value || typeof value !== 'object') throw new Error(`package.json 必须是 JSON 对象：${packageJsonPath}`)
+  if (!value || typeof value !== 'object') throw new Error(`package.json must be a JSON object: ${packageJsonPath}`)
   return value
 }
 
@@ -253,13 +258,15 @@ function validateDependencies(
   errors: string[],
 ) {
   for (const dependency of dependencies ?? []) {
-    if (!isPluginId(dependency)) errors.push(`插件 ${pluginId} 声明了非法依赖 ID：${dependency}`)
+    if (!isPluginId(dependency)) errors.push(`Plugin ${pluginId} declares an invalid dependency ID: ${dependency}`)
     if (!packageDependencies?.[dependency]) {
-      errors.push(`插件 ${pluginId} 的 requires 依赖未在 package.json dependencies 中声明：${dependency}`)
+      errors.push(
+        `Dependency ${dependency} required by plugin ${pluginId} is not declared in package.json dependencies.`,
+      )
       continue
     }
     if (classifyPackage(dependency, projectRoot) !== 'plugin') {
-      errors.push(`插件 ${pluginId} 的 requires 依赖不是 LiteWiki Plugin 包：${dependency}`)
+      errors.push(`Dependency ${dependency} required by plugin ${pluginId} is not a LiteWiki Plugin package.`)
     }
   }
 }
@@ -268,7 +275,7 @@ function validateAssets(pluginId: string, assets: Plugin['assets'], errors: stri
   const prefix = `$:/plugins/${pluginId}/`
   for (const asset of assets ?? []) {
     if (!asset.path.startsWith(prefix)) {
-      errors.push(`插件 ${pluginId} 的资源不属于自身资源路径：${asset.path}`)
+      errors.push(`Asset of plugin ${pluginId} is outside its own resource path: ${asset.path}`)
     }
   }
 }
@@ -278,7 +285,7 @@ function createIndexSource(pluginId: string, shell: boolean): string {
 }
 
 function createLayoutSource(pluginId: string): string {
-  return `import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell({ container }: ApplicationShellContext): void {\n  if (!(container instanceof HTMLElement)) {\n    throw new Error('LiteWiki Shell 需要挂载到 HTMLElement。')\n  }\n\n  const main = document.createElement('main')\n  main.textContent = ${JSON.stringify(`${pluginId} Shell`)}\n  container.replaceChildren(main)\n}\n`
+  return `import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell({ container }: ApplicationShellContext): void {\n  if (!(container instanceof HTMLElement)) {\n    throw new Error('LiteWiki Shell must mount to an HTMLElement.')\n  }\n\n  const main = document.createElement('main')\n  main.textContent = ${JSON.stringify(`${pluginId} Shell`)}\n  container.replaceChildren(main)\n}\n`
 }
 
 function formatError(error: unknown): string {

@@ -1,3 +1,5 @@
+// 这里用轻量词法扫描而不是完整 AST：这段代码会进浏览器运行时，体积比语法覆盖面更重要，
+// 因此只处理 import/export 这类受限语法。
 export type ModuleRequestAttributes = Readonly<Record<string, string>>
 
 export type ModuleRequest = {
@@ -128,6 +130,7 @@ export function rewriteDynamicImportExpressions(
   }
 
   if (edits.length === 0) return source
+  // 从后往前应用替换，避免前面的编辑让后面编辑的偏移量失效。
   edits.sort((left, right) => right.start - left.start)
   let rewrittenSource = source
   for (const edit of edits) {
@@ -149,6 +152,7 @@ export function rewriteModuleRequests(
       edits.push({ end: request.specifierEnd, replacement, start: request.specifierStart })
     }
 
+    // liteWiki attribute 只有 user-resource 值属于运行时协议需要剥离；其余自定义值保留给调用方。
     const attributeKey = options?.removeAttribute
     const removeAllAttributes = options?.removeAllAttributes === true && request.attributeEntries.length > 0
     const shouldRemoveAttribute =
@@ -207,6 +211,7 @@ export function rewriteModuleSpecifiers(source: string, replacements: Record<str
 
 function parseImportRequest(source: string, statementStart: number): ModuleRequest | null {
   const cursor = skipStatementSpacing(source, statementStart + 'import'.length)
+  // import 后面紧跟点号只会是 import.meta，不是模块请求。
   if (source[cursor] === '.') return null
   if (source[cursor] === '(') return parseDynamicImportRequest(source, statementStart)
   if (source[cursor] === "'" || source[cursor] === '"') return readModuleSpecifier(source, cursor, 'static')
@@ -354,6 +359,7 @@ function parseDynamicImportExpression(source: string, importStart: number): Dyna
   }
 }
 
+// import(...) 后面紧跟 { 或 : 说明它是「名为 import 的方法」声明，不是动态导入调用。
 function isImportMethodDeclaration(source: string, closeParenthesis: number): boolean {
   let cursor = skipStatementSpacing(source, closeParenthesis + 1)
   if (source[cursor] === '{') return true
@@ -514,6 +520,7 @@ function readDynamicModuleSpecifier(source: string, quoteIndex: number): { end: 
       cursor += 2
       continue
     }
+    // 含插值的模板字符串无法静态求值，返回 null 交给动态诊断路径报告。
     if (source[cursor] === '$' && source[cursor + 1] === '{') return null
     if (source[cursor] === '`') {
       const raw = source.slice(quoteIndex + 1, cursor)
@@ -602,6 +609,7 @@ function skipStatementSpacing(source: string, index: number): number {
 
 function hasTokenBoundary(source: string, start: number, token: string): boolean {
   if (!source.startsWith(token, start)) return false
+  // 前导点排除「obj.import」这类成员访问，确保只匹配独立的关键字。
   if (source[start - 1] === '.') return false
   return !isIdentifierCharacter(source[start - 1]) && !isIdentifierCharacter(source[start + token.length])
 }
