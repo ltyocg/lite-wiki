@@ -340,7 +340,7 @@ export default function LayoutWorkspace({
                   <div className={classes.editorFrame}>
                     <CodeEditor
                       ariaLabel={t('entryEditorAriaLabel')}
-                      minHeight="calc(var(--size-px-14) + var(--size-px-13))"
+                      minHeight="20rem"
                       placeholder={editorPlaceholder}
                       value={editorState.source}
                       onChange={onSourceChange}

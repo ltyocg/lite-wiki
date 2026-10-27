@@ -69,7 +69,7 @@ function discoverPluginEntries(resourceStore: ResourceStore): readonly { path: s
     assertPluginId(pluginId)
     entries.push({ path: record.id, pluginId })
   }
-  return entries.sort((left, right) => left.pluginId.localeCompare(right.pluginId))
+  return entries.toSorted((left, right) => left.pluginId.localeCompare(right.pluginId))
 }
 
 async function loadApplicationAssets(

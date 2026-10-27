@@ -10,7 +10,7 @@ const editorTextAreaStyle: CSSProperties = {
   width: '100%',
   padding: '1rem',
   border: '1px solid var(--lw-border)',
-  borderRadius: 'var(--lw-radius-soft)',
+  borderRadius: 'var(--lw-radius-1)',
   background: 'var(--lw-bg)',
   color: 'var(--lw-text)',
   boxSizing: 'border-box',

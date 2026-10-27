@@ -1,5 +1,6 @@
 import type { ResourceId } from '@lite-wiki/core'
 import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/api'
+import { iterateModuleRequests } from '@lite-wiki/runtime'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
@@ -447,7 +448,7 @@ function validateSupportedImports(
       'dynamic-import-not-static',
     )
   }
-  for (const request of collectModuleRequests(source)) {
+  for (const request of iterateModuleRequests(source)) {
     if (!isSupportedSpecifier(request, originPath, moduleIds, moduleAliases)) {
       throw createPreviewCompileError(`不支持的模块导入：${request.specifier}`, origin, 'unsupported-import')
     }

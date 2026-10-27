@@ -179,7 +179,11 @@ function testHtmlExportMatrix() {
 function testRuntimeResourceReferenceMatrix() {
   const validRecord = {
     id: '$:/core/entry.js',
-    content: { kind: 'text' as const, mimeType: 'application/javascript', text: 'import value from "$:/core/value.js"' },
+    content: {
+      kind: 'text' as const,
+      mimeType: 'application/javascript',
+      text: 'import value from "$:/core/value.js"',
+    },
     fields: {},
     origin: { kind: 'core' as const, id: '@lite-wiki/core' },
     layer: 'bundled' as const,

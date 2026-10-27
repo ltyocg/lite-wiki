@@ -190,8 +190,7 @@ function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializat
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<RuntimeInitializationApi>
   return (
-    typeof candidate.publishRuntimeBridge === 'function' &&
-    typeof candidate.publishRuntimeEnvironment === 'function'
+    typeof candidate.publishRuntimeBridge === 'function' && typeof candidate.publishRuntimeEnvironment === 'function'
   )
 }
 

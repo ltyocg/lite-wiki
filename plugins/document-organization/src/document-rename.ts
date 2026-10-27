@@ -44,7 +44,7 @@ export function renameDocumentReferencesInWorkspace(options: {
 
 function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<string, string>): string {
   let rewrittenSource = source
-  const replacements = [...changedPaths.entries()].sort(([left], [right]) => right.length - left.length)
+  const replacements = [...changedPaths.entries()].toSorted(([left], [right]) => right.length - left.length)
   for (const [previousPath, nextPath] of replacements) {
     const escapedPath = previousPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}_$.-])${escapedPath}(?=$|\\s|#|[<>()[\\]{}])`, 'gu')

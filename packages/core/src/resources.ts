@@ -202,14 +202,14 @@ export class MemoryResourceStore implements ResourceStore {
   list(query?: ResourceQuery): ResourceMetadata[] {
     return [...this.#metadata.values()]
       .filter((metadata) => matchesResourceQuery(metadata, query))
-      .sort((left, right) => left.id.localeCompare(right.id))
+      .toSorted((left, right) => left.id.localeCompare(right.id))
       .map(cloneResourceMetadata)
   }
 
   readRecords(query?: ResourceQuery): ResourceRecord[] {
     return [...this.#metadata.values()]
       .filter((metadata) => matchesResourceQuery(metadata, query))
-      .sort((left, right) => left.id.localeCompare(right.id))
+      .toSorted((left, right) => left.id.localeCompare(right.id))
       .flatMap((metadata) => {
         const record = this.#readEffectiveRecord(metadata.id)
         return record ? [cloneResourceRecord(record)] : []
@@ -274,7 +274,7 @@ export class MemoryResourceStore implements ResourceStore {
     if (!variants) return []
     const effectiveLayer = this.#readEffectiveRecord(id)?.layer
     return [...variants.entries()]
-      .sort(([left], [right]) => layerPriority.indexOf(left) - layerPriority.indexOf(right))
+      .toSorted(([left], [right]) => layerPriority.indexOf(left) - layerPriority.indexOf(right))
       .map(([layer, record]) => ({
         effective: layer === effectiveLayer,
         record: cloneResourceRecord(record),
@@ -291,7 +291,7 @@ export class MemoryResourceStore implements ResourceStore {
     return [...this.#records.values()]
       .flatMap((variants) => [...variants.values()])
       .filter((record) => record.layer !== 'ephemeral')
-      .sort((left, right) => left.id.localeCompare(right.id) || left.layer.localeCompare(right.layer))
+      .toSorted((left, right) => left.id.localeCompare(right.id) || left.layer.localeCompare(right.layer))
       .map(cloneResourceRecord)
   }
 

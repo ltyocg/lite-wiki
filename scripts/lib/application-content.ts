@@ -46,8 +46,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
 
       const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-      const componentPath = relativePath
-      const previewSource = componentMetadata.get(componentPath)
+      const previewSource = componentMetadata.get(relativePath)
 
       return {
         createdAt: stats.birthtime.toISOString(),
@@ -82,7 +81,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
   )
   files.push(...cssModuleEntries)
 
-  return files.sort((left, right) => left.path.localeCompare(right.path))
+  return files.toSorted((left, right) => left.path.localeCompare(right.path))
 }
 
 function loadDocumentEntries(
@@ -159,24 +158,27 @@ async function collectOptionalSourceFiles(directory: string, allowedExtensions: 
 }
 
 async function collectSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
+  return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions))).toSorted((left, right) =>
+    left.localeCompare(right),
+  )
+}
+
+async function* walkSourceFiles(directory: string, allowedExtensions: Set<string>): AsyncGenerator<string> {
   const entries = await fs.readdir(directory, { withFileTypes: true })
-  const collected: string[] = []
 
   for (const entry of entries) {
     const absolutePath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
-      collected.push(...(await collectSourceFiles(absolutePath, allowedExtensions)))
+      yield* walkSourceFiles(absolutePath, allowedExtensions)
       continue
     }
     if (!entry.isFile()) continue
 
     const extension = path.extname(entry.name)
     if (allowedExtensions.has(extension) && !isComponentPreviewModuleFile(entry.name)) {
-      collected.push(path.normalize(absolutePath))
+      yield path.normalize(absolutePath)
     }
   }
-
-  return collected.sort((left, right) => left.localeCompare(right))
 }
 
 function normalizeComponentMetadataPath(value: unknown): string | null {

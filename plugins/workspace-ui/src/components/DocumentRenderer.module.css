@@ -11,3 +11,42 @@
 .markdownPreview > :last-child {
   margin-bottom: 0;
 }
+
+/*
+ * 用调色板接管 github-markdown 的默认配色,并应用阅读度量:
+ * 正文 15px/22px,标题不加粗,链接用 accent。
+ */
+.markdownPreview:global(.markdown-body) {
+  font-size: var(--lw-font-lg);
+  line-height: var(--lw-line-height-lg);
+
+  --fgColor-default: var(--lw-text);
+  --fgColor-muted: var(--lw-muted);
+  --fgColor-accent: var(--lw-accent);
+  --fgColor-success: var(--lw-success);
+  --fgColor-danger: var(--lw-danger);
+  --fgColor-attention: var(--lw-muted);
+  --bgColor-default: var(--lw-bg);
+  --bgColor-muted: var(--lw-bg-muted);
+  --borderColor-default: var(--lw-border);
+  --borderColor-muted: var(--lw-border);
+  --focus-outlineColor: var(--lw-accent);
+}
+
+.markdownPreview:global(.markdown-body) h1,
+.markdownPreview:global(.markdown-body) h2,
+.markdownPreview:global(.markdown-body) h3,
+.markdownPreview:global(.markdown-body) h4,
+.markdownPreview:global(.markdown-body) h5,
+.markdownPreview:global(.markdown-body) h6 {
+  font-weight: var(--lw-title-weight);
+}
+
+.markdownPreview:global(.markdown-body) a {
+  color: var(--lw-accent);
+}
+
+.markdownPreview:global(.markdown-body) blockquote {
+  color: var(--lw-muted);
+  border-left: 4px solid var(--lw-border);
+}

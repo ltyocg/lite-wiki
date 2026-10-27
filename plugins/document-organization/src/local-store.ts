@@ -18,7 +18,7 @@ export function readWorkspaceResources(resourceStore: ResourceStore): ResourceRe
       (record): record is ResourceRecord & { content: Extract<ResourceRecord['content'], { kind: 'text' }> } =>
         record.content.kind === 'text',
     )
-    .sort((left, right) => left.id.localeCompare(right.id))
+    .toSorted((left, right) => left.id.localeCompare(right.id))
 }
 
 export function syncWorkspaceResources(

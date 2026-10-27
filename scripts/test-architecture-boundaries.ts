@@ -115,7 +115,7 @@ async function listSourceFiles(directory: string): Promise<string[]> {
       files.push(path.resolve(entryPath))
     }
   }
-  return files.sort()
+  return files.toSorted()
 }
 
 function collectModuleSpecifiers(sourceFile: ts.SourceFile): string[] {

@@ -429,10 +429,7 @@ export class PluginHost {
     for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
   }
 
-  #assertPluginMetadata(
-    plugin: Plugin,
-    expectedMetadata: Pick<Plugin, 'id' | 'version' | 'requires'>,
-  ): void {
+  #assertPluginMetadata(plugin: Plugin, expectedMetadata: Pick<Plugin, 'id' | 'version' | 'requires'>): void {
     if (plugin.id !== expectedMetadata.id) {
       throw new Error(`插件 Manifest 与运行时插件 ID 不一致：Manifest 为 ${expectedMetadata.id}，运行时为 ${plugin.id}`)
     }

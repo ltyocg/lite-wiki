@@ -11,7 +11,7 @@ import {
 export type PreviewRuntimeModuleResolver = (request: ModuleRequest) => boolean
 
 export function createPreviewModuleRequestKey(request: ModuleRequest): string {
-  return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).sort())}`
+  return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).toSorted())}`
 }
 
 export function isPreviewVariableFileSpecifier(request: ModuleRequest): boolean {

@@ -33,8 +33,7 @@ type ImportAttributeEntry = {
   value: string
 }
 
-export function collectModuleRequests(source: string): ModuleRequest[] {
-  const requests: ModuleRequest[] = []
+export function* iterateModuleRequests(source: string): Generator<ModuleRequest> {
   let cursor = 0
 
   while (cursor < source.length) {
@@ -47,7 +46,7 @@ export function collectModuleRequests(source: string): ModuleRequest[] {
     if (hasTokenBoundary(source, cursor, 'import')) {
       const request = parseImportRequest(source, cursor)
       if (request) {
-        requests.push(request)
+        yield request
         cursor = request.statementEnd
         continue
       }
@@ -56,7 +55,7 @@ export function collectModuleRequests(source: string): ModuleRequest[] {
     if (hasTokenBoundary(source, cursor, 'export')) {
       const request = parseExportRequest(source, cursor)
       if (request) {
-        requests.push(request)
+        yield request
         cursor = request.statementEnd
         continue
       }
@@ -64,26 +63,29 @@ export function collectModuleRequests(source: string): ModuleRequest[] {
 
     cursor += 1
   }
+}
 
-  return requests
+export function collectModuleRequests(source: string): ModuleRequest[] {
+  return [...iterateModuleRequests(source)]
 }
 
 export function collectStaticImportStatements(source: string): StaticImportStatement[] {
-  return collectModuleRequests(source).filter((request) => request.kind === 'static')
+  const statements: StaticImportStatement[] = []
+  for (const request of iterateModuleRequests(source)) {
+    if (request.kind === 'static') statements.push(request)
+  }
+  return statements
 }
 
 export function collectModuleSpecifiers(source: string): string[] {
-  return [...new Set(collectStaticImportStatements(source).map((request) => request.specifier))]
+  const specifiers = new Set<string>()
+  for (const request of iterateModuleRequests(source)) {
+    if (request.kind === 'static') specifiers.add(request.specifier)
+  }
+  return [...specifiers]
 }
 
-export function collectDynamicImportDiagnostics(source: string): number[] {
-  return collectDynamicImportExpressions(source)
-    .filter((expression) => !expression.staticRequest)
-    .map((expression) => expression.callStart)
-}
-
-export function collectDynamicImportExpressions(source: string): DynamicImportExpression[] {
-  const expressions: DynamicImportExpression[] = []
+export function* iterateDynamicImportExpressions(source: string): Generator<DynamicImportExpression> {
   let cursor = 0
 
   while (cursor < source.length) {
@@ -102,23 +104,28 @@ export function collectDynamicImportExpressions(source: string): DynamicImportEx
       cursor += 1
       continue
     }
-    expressions.push(expression)
+    yield expression
     cursor = expression.callEnd
   }
+}
 
-  return expressions
+export function collectDynamicImportDiagnostics(source: string): number[] {
+  const positions: number[] = []
+  for (const expression of iterateDynamicImportExpressions(source)) {
+    if (!expression.staticRequest) positions.push(expression.callStart)
+  }
+  return positions
 }
 
 export function rewriteDynamicImportExpressions(
   source: string,
   resolve: (expression: DynamicImportExpression) => string | null,
 ): string {
-  const edits = collectDynamicImportExpressions(source)
-    .map((expression) => {
-      const replacement = resolve(expression)
-      return replacement ? { end: expression.callEnd, replacement, start: expression.callStart } : null
-    })
-    .filter((edit): edit is { end: number; replacement: string; start: number } => Boolean(edit))
+  const edits: Array<{ end: number; replacement: string; start: number }> = []
+  for (const expression of iterateDynamicImportExpressions(source)) {
+    const replacement = resolve(expression)
+    if (replacement) edits.push({ end: expression.callEnd, replacement, start: expression.callStart })
+  }
 
   if (edits.length === 0) return source
   edits.sort((left, right) => right.start - left.start)
@@ -136,7 +143,7 @@ export function rewriteModuleRequests(
 ): string {
   const edits: Array<{ end: number; replacement: string; start: number }> = []
 
-  for (const request of collectModuleRequests(source)) {
+  for (const request of iterateModuleRequests(source)) {
     const replacement = resolve(request)
     if (replacement) {
       edits.push({ end: request.specifierEnd, replacement, start: request.specifierStart })
@@ -182,12 +189,12 @@ export function rewriteModuleRequests(
 }
 
 export function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
-  const edits = collectStaticImportStatements(source)
-    .map((request) => {
-      const replacement = replacements[request.specifier]
-      return replacement ? { end: request.specifierEnd, replacement, start: request.specifierStart } : null
-    })
-    .filter((edit): edit is { end: number; replacement: string; start: number } => Boolean(edit))
+  const edits: Array<{ end: number; replacement: string; start: number }> = []
+  for (const request of iterateModuleRequests(source)) {
+    if (request.kind !== 'static') continue
+    const replacement = replacements[request.specifier]
+    if (replacement) edits.push({ end: request.specifierEnd, replacement, start: request.specifierStart })
+  }
 
   if (edits.length === 0) return source
   edits.sort((left, right) => right.start - left.start)

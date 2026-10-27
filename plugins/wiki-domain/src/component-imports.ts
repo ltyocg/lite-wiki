@@ -4,6 +4,7 @@ import {
   collectModuleRequests,
   collectModuleSpecifiers,
   collectStaticImportStatements,
+  iterateModuleRequests,
   type ModuleRequest,
   type ModuleRequestAttributes,
   rewriteModuleRequests,
@@ -62,7 +63,7 @@ export function normalizeModuleAttributesForCompiler(source: string): string {
 /** 恢复编译器阶段暂存的标准 import attributes；LiteWiki 专用 attribute 不会在这里重新出现。 */
 export function restoreModuleAttributesAfterCompiler(source: string): string {
   const edits: Array<{ end: number; replacement: string; start: number }> = []
-  for (const request of collectModuleRequests(source)) {
+  for (const request of iterateModuleRequests(source)) {
     if (!request.specifier.startsWith(compilerAttributeSpecifierPrefix)) continue
     let decoded: { entries: Array<{ key: string; value: string }>; specifier: string }
     try {

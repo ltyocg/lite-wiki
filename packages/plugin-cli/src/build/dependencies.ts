@@ -132,7 +132,7 @@ export async function collectDependencyBuildPlan(
   const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
   const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
   const resolvedSpecifierSet = new Set(
-    [...usagesBySpecifier.keys()].filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir)),
+    usagesBySpecifier.keys().filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir)),
   )
   if ([...resolvedSpecifierSet].some((specifier) => specifier === 'react-dom' || specifier === 'react-dom/client')) {
     try {
@@ -146,7 +146,7 @@ export async function collectDependencyBuildPlan(
       // React DOM 依赖的 scheduler 无法解析时，保留原始依赖错误路径。
     }
   }
-  const resolvedSpecifiers = [...resolvedSpecifierSet].sort((a, b) => a.localeCompare(b))
+  const resolvedSpecifiers = [...resolvedSpecifierSet].toSorted((a, b) => a.localeCompare(b))
   if (resolvedSpecifiers.length === 0) {
     return {
       entries: [],
@@ -179,7 +179,7 @@ export async function collectDependencyBuildPlan(
           specifier,
           exportMode,
           hasSideEffectImport: usage.hasSideEffectImport,
-          namedExports: [...usage.namedExports].sort((left, right) => left.localeCompare(right)),
+          namedExports: [...usage.namedExports].toSorted((left, right) => left.localeCompare(right)),
           needsAllExports: usage.needsAllExports,
           needsDefaultExport: usage.needsDefaultExport,
         }),
@@ -503,7 +503,7 @@ function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDec
   if (!declarations) return null
   const normalizedEntryName = normalizePath(entry.name)
   const sourceDirectory = Object.keys(declarations.pluginIdsBySourceDirectory)
-    .sort((left, right) => right.length - left.length)
+    .toSorted((left, right) => right.length - left.length)
     .find((candidate) => normalizedEntryName === candidate || normalizedEntryName.startsWith(`${candidate}/`))
   if (!sourceDirectory) return 'system'
   return declarations.pluginIdsBySourceDirectory[sourceDirectory] ?? 'system'

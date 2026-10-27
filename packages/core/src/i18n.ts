@@ -31,7 +31,7 @@ export function orderLocales(
   availableLocales: readonly string[],
 ): readonly string[] {
   const normalizedPreferred = normalizeLocaleOrder(preferredLocales)
-  const normalizedAvailable = [...normalizeLocaleOrder(availableLocales)].sort((left, right) =>
+  const normalizedAvailable = normalizeLocaleOrder(availableLocales).toSorted((left, right) =>
     left.localeCompare(right),
   )
   const available = new Set(normalizedAvailable)
@@ -66,7 +66,7 @@ export class LocaleRegistry {
 
   /** 返回当前所有 Locale，并按字符串排序。 */
   listLocales(): readonly string[] {
-    return [...new Set([...this.#bundles.values()].map((bundle) => bundle.locale))].sort((left, right) =>
+    return [...new Set([...this.#bundles.values()].map((bundle) => bundle.locale))].toSorted((left, right) =>
       left.localeCompare(right),
     )
   }

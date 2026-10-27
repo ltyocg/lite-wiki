@@ -211,7 +211,7 @@ function createSidebarView(
       }),
       createNavButton(labels.recentTiddlers, '', () => {
         resetFilter()
-        const recent = [...allTiddlers].sort(compareUpdatedAt)[0]
+        const recent = allTiddlers.toSorted(compareUpdatedAt)[0]
         if (recent) openTiddler(recent.path)
       }),
     )
@@ -490,7 +490,7 @@ function readTiddlers(resourceStore: ResourceStore, documents: readonly Organize
         updatedAt: document.updatedAt,
       } satisfies Tiddler
     })
-    .sort(compareTiddlers)
+    .toSorted(compareTiddlers)
 }
 
 function resolveDocumentPath(

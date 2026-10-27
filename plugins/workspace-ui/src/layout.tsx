@@ -52,8 +52,8 @@ import {
 import {
   buildComponentTreeData,
   buildDocumentTreeCollection,
-  collectDocumentAncestorPaths,
-  collectTreeAncestorValues,
+  iterateDocumentAncestorPaths,
+  iterateTreeAncestorValues,
   type SidebarTreeNode,
 } from './layout-tree.ts'
 import classes from './layout.module.css'
@@ -630,16 +630,15 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
 
     previousActiveDocumentPathRef.current = activeDocumentPath
     const branchValues = new Set(documentTreeCollection.getBranchValues())
-    const requiredExpandedValues = activeDocumentPath
-      ? collectDocumentAncestorPaths(activeDocumentPath, sidebarDocuments)
-      : []
 
     setExpandedDocumentPaths((currentPaths) => {
       const nextPaths = currentPaths.filter((path) => branchValues.has(path))
 
-      for (const path of requiredExpandedValues) {
-        if (branchValues.has(path) && !nextPaths.includes(path)) {
-          nextPaths.push(path)
+      if (activeDocumentPath) {
+        for (const path of iterateDocumentAncestorPaths(activeDocumentPath, sidebarDocuments)) {
+          if (branchValues.has(path) && !nextPaths.includes(path)) {
+            nextPaths.push(path)
+          }
         }
       }
 
@@ -658,16 +657,15 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
 
     previousActiveComponentPathRef.current = activeComponentTreePath
     const branchValues = new Set(componentTreeData.collection.getBranchValues())
-    const requiredExpandedValues = activeComponentTreePath
-      ? collectTreeAncestorValues(activeComponentTreePath, componentTreeData.parentByValue)
-      : []
 
     setExpandedComponentPaths((currentPaths) => {
       const nextPaths = currentPaths.filter((path) => branchValues.has(path))
 
-      for (const path of requiredExpandedValues) {
-        if (branchValues.has(path) && !nextPaths.includes(path)) {
-          nextPaths.push(path)
+      if (activeComponentTreePath) {
+        for (const value of iterateTreeAncestorValues(activeComponentTreePath, componentTreeData.parentByValue)) {
+          if (branchValues.has(value) && !nextPaths.includes(value)) {
+            nextPaths.push(value)
+          }
         }
       }
 

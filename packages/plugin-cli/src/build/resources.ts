@@ -95,7 +95,7 @@ async function buildCssModuleResources(
   )
   return components
     .flatMap(({ runtime, source }) => [source, runtime])
-    .sort((left, right) => left.path.localeCompare(right.path))
+    .toSorted((left, right) => left.path.localeCompare(right.path))
 }
 
 function createCssModuleRuntimeModuleSource(sourcePath: string): string {

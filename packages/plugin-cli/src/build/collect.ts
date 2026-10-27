@@ -32,24 +32,36 @@ export async function collectSourceFiles(
   },
   rootDirectory = directory,
 ): Promise<string[]> {
+  return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions, options, rootDirectory))).toSorted(
+    (a, b) => a.localeCompare(b),
+  )
+}
+
+async function* walkSourceFiles(
+  directory: string,
+  allowedExtensions: Set<string>,
+  options?: {
+    ignoredDirectories?: Set<string>
+    ignoredRelativeDirectories?: Set<string>
+  },
+  rootDirectory = directory,
+): AsyncGenerator<string> {
   const relativeDirectory = normalizePath(path.relative(rootDirectory, directory))
-  if (options?.ignoredRelativeDirectories?.has(relativeDirectory)) return []
+  if (options?.ignoredRelativeDirectories?.has(relativeDirectory)) return
 
   const entries = await fs.readdir(directory, { withFileTypes: true })
-  const collected: string[] = []
   for (const entry of entries) {
     const absolutePath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
       if (options?.ignoredDirectories?.has(entry.name)) continue
-      collected.push(...(await collectSourceFiles(absolutePath, allowedExtensions, options, rootDirectory)))
+      yield* walkSourceFiles(absolutePath, allowedExtensions, options, rootDirectory)
       continue
     }
     if (!entry.isFile()) continue
     if (entry.name.endsWith('.d.ts')) continue
     const extension = path.extname(entry.name)
     if (allowedExtensions.has(extension)) {
-      collected.push(path.normalize(absolutePath))
+      yield path.normalize(absolutePath)
     }
   }
-  return collected.sort((a, b) => a.localeCompare(b))
 }

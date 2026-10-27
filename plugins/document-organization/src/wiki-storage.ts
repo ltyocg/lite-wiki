@@ -90,7 +90,7 @@ function getInitialOpenEntityPaths(
   initialActiveEntityPath: string | null,
 ): string[] {
   const recentEntityPaths = [...documents, ...userComponents, ...userStyles]
-    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+    .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
     .slice(0, 2)
     .map((entity) => (entity.kind === 'document' ? entity.canonicalPath : entity.path))
 

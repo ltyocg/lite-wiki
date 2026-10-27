@@ -68,7 +68,7 @@ export function buildComponentTreeData(
   const parentByValue = new Map<string, string | null>()
   const nodeByValue = new Map<string, SidebarTreeNode>([[rootNode.value, rootNode]])
 
-  for (const component of [...components].sort((left, right) => left.path.localeCompare(right.path))) {
+  for (const component of components.toSorted((left, right) => left.path.localeCompare(right.path))) {
     const relativePath = getComponentRelativePath(component.path)
     const { pathSegments, parentValue } = ensureComponentTreeDirectories(
       relativePath,
@@ -87,7 +87,7 @@ export function buildComponentTreeData(
     parentByValue.set(component.path, parentValue === rootNode.value ? null : parentValue)
   }
 
-  for (const style of [...styles].sort((left, right) => left.path.localeCompare(right.path))) {
+  for (const style of styles.toSorted((left, right) => left.path.localeCompare(right.path))) {
     const relativePath = style.path
     const { pathSegments, parentValue } = ensureComponentTreeDirectories(
       relativePath,
@@ -114,49 +114,42 @@ export function buildComponentTreeData(
   }
 }
 
-export function collectDocumentAncestorPaths(path: string, documents: LiteWikiDocument[]): string[] {
-  const ancestorPaths: string[] = []
-  const visitedPaths = new Set<string>()
+/** 按从根到直接父级的顺序遍历文档祖先路径；带环状引用保护。 */
+export function* iterateDocumentAncestorPaths(path: string, documents: LiteWikiDocument[]): Generator<string> {
   const documentsByPath = new Map(documents.map((document) => [document.canonicalPath, document] as const))
   const documentsById = new Map(documents.map((document) => [document.id, document] as const))
-  let currentPath = path
+  const visitedPaths = new Set<string>()
 
-  while (!visitedPaths.has(currentPath)) {
+  function* walk(currentPath: string): Generator<string> {
+    if (visitedPaths.has(currentPath)) return
     visitedPaths.add(currentPath)
     const currentDocument = documentsByPath.get(currentPath)
-    if (!currentDocument?.parentId) {
-      break
-    }
-
-    const parentDocument = documentsById.get(currentDocument.parentId)
-    if (!parentDocument) {
-      break
-    }
-
-    ancestorPaths.unshift(parentDocument.canonicalPath)
-    currentPath = parentDocument.canonicalPath
+    const parentDocument = currentDocument?.parentId ? documentsById.get(currentDocument.parentId) : undefined
+    if (!parentDocument) return
+    yield* walk(parentDocument.canonicalPath)
+    yield parentDocument.canonicalPath
   }
 
-  return ancestorPaths
+  yield* walk(path)
 }
 
-export function collectTreeAncestorValues(value: string, parentByValue: Map<string, string | null>): string[] {
-  const ancestorValues: string[] = []
+/** 按从根到直接父级的顺序遍历树节点祖先值；带环状引用保护。 */
+export function* iterateTreeAncestorValues(
+  value: string,
+  parentByValue: Map<string, string | null>,
+): Generator<string> {
   const visitedValues = new Set<string>()
-  let currentValue: string | null = value
 
-  while (currentValue && !visitedValues.has(currentValue)) {
+  function* walk(currentValue: string): Generator<string> {
+    if (visitedValues.has(currentValue)) return
     visitedValues.add(currentValue)
     const parentValue: string | null = parentByValue.get(currentValue) ?? null
-    if (!parentValue) {
-      break
-    }
-
-    ancestorValues.unshift(parentValue)
-    currentValue = parentValue
+    if (!parentValue) return
+    yield* walk(parentValue)
+    yield parentValue
   }
 
-  return ancestorValues
+  yield* walk(value)
 }
 
 function ensureComponentTreeDirectories(
