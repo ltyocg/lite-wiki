@@ -10,7 +10,7 @@ assert.equal(systemMainPath, '$:/core/main.js')
 assert.equal(toBootPath('index.js'), '$:/boot/index.js')
 assert.equal(
   createPluginResourcePath('@lite-wiki/workspace-ui', 'layout.js'),
-  '$:/plugins/@lite-wiki/workspace-ui/layout.js',
+  '$:/plugins/@lite-wiki/workspace-ui/layout.js'
 )
 assert.equal(isPluginId('@example/plugin-name'), true)
 assert.equal(isPluginId('@publisher/plugin.name_2'), true)
@@ -34,11 +34,11 @@ assert.throws(() => createPluginResourcePath('Workspace UI', 'layout.js'), /Inva
 assert.throws(() => createPluginResourcePath('@lite-wiki/workspace-ui', ''), /Invalid plugin resource relative path/)
 assert.throws(
   () => createPluginResourcePath('@lite-wiki/workspace-ui', '../layout.js'),
-  /Invalid plugin resource relative path/,
+  /Invalid plugin resource relative path/
 )
 assert.equal(
   createPluginResourcePath('@lite-wiki/workspace-ui', 'assets/../layout.js'),
-  '$:/plugins/@lite-wiki/workspace-ui/layout.js',
+  '$:/plugins/@lite-wiki/workspace-ui/layout.js'
 )
 assert.equal(classifyPackage('@lite-wiki/core', process.cwd()), 'core')
 assert.equal(classifyPackage('@lite-wiki/css-modules', process.cwd()), 'plugin')
@@ -58,8 +58,8 @@ const sourcePathMapper = createPluginSourcePathMapper(
   resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
   {
     entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
-    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }],
-  },
+    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
+  }
 )
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
@@ -70,13 +70,13 @@ const rawSourcePathMapper = createPluginSourcePathMapper(
   {
     preserveExtensionsForPluginIds: new Set(['@lite-wiki/preview']),
     entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
-    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }],
-  },
+    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
+  }
 )
 assert.equal(rawSourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.ts')
 assert.equal(
   rawSourcePathMapper('plugins/preview/src/preview-worker.ts'),
-  '$:/plugins/@lite-wiki/preview/preview-worker.ts',
+  '$:/plugins/@lite-wiki/preview/preview-worker.ts'
 )
 assert.equal(rawSourcePathMapper('packages/core/src/application.ts'), '$:/core/application.js')
 

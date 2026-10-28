@@ -71,25 +71,25 @@ export function createWorkspaceState(options: {
     domain: {
       documents: options.documents,
       userComponents: options.userComponents,
-      userStyles: options.userStyles,
+      userStyles: options.userStyles
     },
     persistence: {
       savedPageSignature: options.savedPageSignature,
-      varFilesVersion: 0,
+      varFilesVersion: 0
     },
     preview: {
-      componentPreviewRequirement: null,
+      componentPreviewRequirement: null
     },
     session: {
       activeEntityPath: options.activeEntityPath,
       drafts: {
-        active: options.editorState,
+        active: options.editorState
       },
       navigatorState: {
         isEditing: options.isEditing,
-        sidebarTreeMode: options.sidebarTreeMode,
+        sidebarTreeMode: options.sidebarTreeMode
       },
-      openTabs: options.openTabs,
-    },
+      openTabs: options.openTabs
+    }
   }
 }

@@ -112,7 +112,7 @@ async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'co
     const previewCache = cache!
     const result = await compiler.compilePreviewRequest(message.request, {
       cache: previewCache,
-      isCancelled: () => cancelledRequests.has(message.requestId),
+      isCancelled: () => cancelledRequests.has(message.requestId)
     })
     if (cancelledRequests.has(message.requestId)) {
       cancelledRequests.delete(message.requestId)
@@ -127,13 +127,13 @@ async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'co
     workerScope.postMessage({
       diagnostic: compilerModule?.serializePreviewDiagnostic(error) ?? createWorkerDiagnostic(error),
       requestId: message.requestId,
-      type: 'failed',
+      type: 'failed'
     })
   }
 }
 
 function createWorkerDiagnostic(error: unknown): PreviewDiagnostic {
   return {
-    message: error instanceof Error ? error.message : String(error),
+    message: error instanceof Error ? error.message : String(error)
   }
 }

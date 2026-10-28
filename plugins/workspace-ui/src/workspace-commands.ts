@@ -39,13 +39,13 @@ export type WorkspaceUiActions = {
     state: WorkspaceState,
     t: TFunction,
     now?: string,
-    options?: CommitEditorOptions,
+    options?: CommitEditorOptions
   ): WorkspaceCommandResult
   createComponentDraft(state: WorkspaceState, directory: string | undefined, t: TFunction): WorkspaceCommandResult
   createDocumentDraft(
     state: WorkspaceState,
     options: { parentId?: string | null; path?: string; title?: string } | undefined,
-    t: TFunction,
+    t: TFunction
   ): WorkspaceCommandResult
   deleteActiveEntity(state: WorkspaceState): WorkspaceCommandResult
   openEntityCommand(state: WorkspaceState, path: string, t: TFunction): WorkspaceCommandResult
@@ -64,7 +64,7 @@ export function createWorkspaceUiActions(options: {
     createComponentDraft,
     createDocumentDraft: (state, options, t) => createDocumentDraft(state, options, t, domain),
     deleteActiveEntity: (state) => deleteActiveEntity(state, domain),
-    openEntityCommand: (state, path, t) => openEntityCommand(state, path, t, domain),
+    openEntityCommand: (state, path, t) => openEntityCommand(state, path, t, domain)
   }
 }
 
@@ -72,7 +72,7 @@ export function createDocumentDraft(
   state: WorkspaceState,
   options: { parentId?: string | null; path?: string; title?: string } | undefined,
   t: TFunction,
-  domain: WorkspaceDomainServices,
+  domain: WorkspaceDomainServices
 ): WorkspaceCommandResult {
   const parentId = options?.parentId ?? null
   const parentDocument = parentId ? (state.domain.documents.find((document) => document.id === parentId) ?? null) : null
@@ -84,7 +84,7 @@ export function createDocumentDraft(
     parent: parentId,
     path,
     title: options?.title ?? getDocumentSlug(path),
-    t,
+    t
   })
 
   return {
@@ -92,22 +92,22 @@ export function createDocumentDraft(
       activeEntityPath: editorState.path,
       editorState,
       sidebarTreeMode: 'documents',
-      type: 'session/start-new',
-    },
+      type: 'session/start-new'
+    }
   }
 }
 
 export function createComponentDraft(
   state: WorkspaceState,
   directory: string | undefined,
-  t: TFunction,
+  t: TFunction
 ): WorkspaceCommandResult {
   const editorState = createNewEditorState({
     id: directory
       ? createNextComponentFilePathInDirectory(state.domain.userComponents, directory)
       : createNextComponentFileName(state.domain.userComponents),
     kind: 'component',
-    t,
+    t
   })
 
   return {
@@ -115,8 +115,8 @@ export function createComponentDraft(
       activeEntityPath: editorState.path,
       editorState,
       sidebarTreeMode: 'components',
-      type: 'session/start-new',
-    },
+      type: 'session/start-new'
+    }
   }
 }
 
@@ -124,7 +124,7 @@ export function openEntityCommand(
   state: WorkspaceState,
   path: string,
   t: TFunction,
-  domain: WorkspaceDomainServices,
+  domain: WorkspaceDomainServices
 ): WorkspaceCommandResult {
   const resolvedPath = domain.resolveDocumentReferencePath(path, state.domain.documents) ?? path
   const existingEntity = getEntityMap(state).get(resolvedPath)
@@ -133,8 +133,8 @@ export function openEntityCommand(
       action: {
         activeEntityPath: resolvedPath,
         sidebarTreeMode: existingEntity.kind === 'document' ? 'documents' : 'components',
-        type: 'session/open-existing',
-      },
+        type: 'session/open-existing'
+      }
     }
   }
 
@@ -149,10 +149,10 @@ export function openEntityCommand(
     {
       parentId: parentDocument?.id ?? null,
       path: missingDocumentReference.path,
-      title: getDocumentSlug(missingDocumentReference.path),
+      title: getDocumentSlug(missingDocumentReference.path)
     },
     t,
-    domain,
+    domain
   )
 }
 
@@ -161,7 +161,7 @@ export function commitEditorDraft(
   t: TFunction,
   domain: WorkspaceDomainServices,
   now = new Date().toISOString(),
-  options: CommitEditorOptions = {},
+  options: CommitEditorOptions = {}
 ): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   const activeEntity = getActiveEntity(state)
@@ -186,7 +186,7 @@ export function commitEditorDraft(
     const originalDocumentId = activeEntity?.kind === 'document' ? activeEntity.id : null
     if (
       state.domain.documents.some(
-        (document) => document.canonicalPath === nextPath && document.id !== (originalDocumentId ?? editorState.id),
+        (document) => document.canonicalPath === nextPath && document.id !== (originalDocumentId ?? editorState.id)
       )
     ) {
       return { error: t('duplicateDocumentName', { defaultValue: '文档名称已存在，请使用其他名称。' }) }
@@ -203,7 +203,7 @@ export function commitEditorDraft(
       source: editorState.source,
       ...(activeEntity?.system ? { system: true } : {}),
       title: normalizedTitle,
-      updatedAt: now,
+      updatedAt: now
     }
 
     try {
@@ -213,7 +213,7 @@ export function commitEditorDraft(
           : [nextDocument, ...state.domain.documents],
         previousDocuments: state.domain.documents,
         updatedAt: now,
-        userComponents: state.domain.userComponents,
+        userComponents: state.domain.userComponents
       })
       const persistedDocument =
         documentMutation.documents.find((document) => document.id === nextDocument.id) ?? nextDocument
@@ -232,13 +232,13 @@ export function commitEditorDraft(
                 : (documentMutation.documents.find((document) => document.id === previousDocument?.id)?.canonicalPath ??
                     path)
             }),
-            nextActivePath,
+            nextActivePath
           ),
           isEditing: options.keepEditing === true,
           type: 'entity/commit',
           userComponents: documentMutation.userComponents,
-          userStyles: state.domain.userStyles,
-        },
+          userStyles: state.domain.userStyles
+        }
       }
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) }
@@ -256,7 +256,7 @@ export function commitEditorDraft(
       source: editorState.source,
       ...(activeEntity?.system ? { system: true } : {}),
       title: normalizedTitle || t('untitledEntry'),
-      updatedAt: now,
+      updatedAt: now
     }
 
     return {
@@ -271,8 +271,8 @@ export function commitEditorDraft(
         userStyles:
           editorState.mode === 'new'
             ? [nextStyle, ...state.domain.userStyles]
-            : state.domain.userStyles.map((style) => (style.path === nextStyle.path ? nextStyle : style)),
-      },
+            : state.domain.userStyles.map((style) => (style.path === nextStyle.path ? nextStyle : style))
+      }
     }
   }
 
@@ -286,7 +286,7 @@ export function commitEditorDraft(
   const originalPath = editorState.originalPath as ResourceId | null
   if (
     state.domain.userComponents.some(
-      (component) => component.path === nextComponentPath && component.path !== (originalPath ?? nextComponentPath),
+      (component) => component.path === nextComponentPath && component.path !== (originalPath ?? nextComponentPath)
     )
   ) {
     return { error: t('duplicateComponentFileName') }
@@ -303,12 +303,12 @@ export function commitEditorDraft(
     source: editorState.source,
     ...(activeEntity?.system ? { system: true } : {}),
     title: normalizeComponentEditorTitle(editorState.title) || t('untitledEntry'),
-    updatedAt: now,
+    updatedAt: now
   }
   const previousComponentPath = originalPath ?? (editorState.path as LiteWikiUserComponentEntity['path'])
   const nextOpenTabs = prependUniquePath(
     state.session.openTabs.map((path) => (path === previousComponentPath ? nextComponent.path : path)),
-    nextComponent.path,
+    nextComponent.path
   )
 
   if (!originalPath) {
@@ -321,20 +321,20 @@ export function commitEditorDraft(
         isEditing: options.keepEditing === true,
         type: 'entity/commit',
         userComponents: [nextComponent, ...state.domain.userComponents],
-        userStyles: state.domain.userStyles,
-      },
+        userStyles: state.domain.userStyles
+      }
     }
   }
 
   try {
     const nextUserComponents = state.domain.userComponents.map((component) =>
-      component.path === originalPath ? nextComponent : component,
+      component.path === originalPath ? nextComponent : component
     )
     const renamedWorkspace = domain.renameComponentReferencesInWorkspace({
       documents: state.domain.documents,
       newPath: nextComponent.path,
       oldPath: originalPath,
-      userComponents: nextUserComponents,
+      userComponents: nextUserComponents
     })
 
     return {
@@ -346,8 +346,8 @@ export function commitEditorDraft(
         isEditing: options.keepEditing === true,
         type: 'entity/commit',
         userComponents: renamedWorkspace.userComponents,
-        userStyles: state.domain.userStyles,
-      },
+        userStyles: state.domain.userStyles
+      }
     }
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) }
@@ -372,8 +372,8 @@ export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
         editorState: activeEntity ? buildEditorState(activeEntity) : editorState,
         isEditing: activeEntityPath === null,
         openTabs,
-        type: 'session/cancel',
-      },
+        type: 'session/cancel'
+      }
     }
   }
 
@@ -385,8 +385,8 @@ export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
       editorState: buildEditorState(activeEntity),
       isEditing: false,
       openTabs: state.session.openTabs,
-      type: 'session/cancel',
-    },
+      type: 'session/cancel'
+    }
   }
 }
 
@@ -434,7 +434,7 @@ export function deleteActiveEntity(state: WorkspaceState, domain: WorkspaceDomai
       openTabs,
       type: 'entity/delete',
       userComponents,
-      userStyles,
-    },
+      userStyles
+    }
   }
 }

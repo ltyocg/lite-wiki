@@ -60,5 +60,5 @@ const reservedComponentNames = new Set([
   'void',
   'while',
   'with',
-  'yield',
+  'yield'
 ])

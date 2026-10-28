@@ -37,7 +37,7 @@ export function parseDocumentReference(value: string): {
   try {
     return {
       fragment: fragment ? decodeFragment(fragment) : null,
-      path: createDocumentPath(pathValue),
+      path: createDocumentPath(pathValue)
     }
   } catch {
     return null

@@ -20,22 +20,22 @@ const previousDocuments: LiteWikiDocument[] = [
     slug: '旧首页',
     canonicalPath: '旧首页',
     parentId: null,
-    title: '旧首页',
+    title: '旧首页'
   }),
   createDocument({
     id: 'doc_child',
     slug: '子页',
     canonicalPath: '旧首页/子页',
     parentId: 'doc_root',
-    title: '子页',
+    title: '子页'
   }),
   createDocument({
     id: 'doc_grandchild',
     slug: '更深一层',
     canonicalPath: '旧首页/子页/更深一层',
     parentId: 'doc_child',
-    title: '更深一层',
-  }),
+    title: '更深一层'
+  })
 ]
 
 const referenceComponent = createComponent('[子页](<旧首页/子页>)')
@@ -58,7 +58,7 @@ const reducerEditorState = {
   path: '新建文档',
   previewSource: '',
   source: '# 新建文档',
-  title: '新建文档',
+  title: '新建文档'
 }
 const reducerInitialState = createWorkspaceState({
   activeEntityPath: null,
@@ -69,19 +69,19 @@ const reducerInitialState = createWorkspaceState({
   savedPageSignature: 'initial',
   sidebarTreeMode: 'documents',
   userComponents: [],
-  userStyles: [],
+  userStyles: []
 })
 const startedWorkspace = workspaceReducer(reducerInitialState, {
   activeEntityPath: reducerEditorState.path,
   editorState: reducerEditorState,
   sidebarTreeMode: 'documents',
-  type: 'session/start-new',
+  type: 'session/start-new'
 })
 assert.deepEqual(startedWorkspace.session.openTabs, ['新建文档'])
 assert.equal(startedWorkspace.session.navigatorState.isEditing, true)
 const editedWorkspace = workspaceReducer(startedWorkspace, {
   patch: { source: '# 已修改' },
-  type: 'editor/update',
+  type: 'editor/update'
 })
 assert.equal(editedWorkspace.session.drafts.active.source, '# 已修改')
 const committedWorkspace = workspaceReducer(editedWorkspace, {
@@ -91,12 +91,12 @@ const committedWorkspace = workspaceReducer(editedWorkspace, {
   openTabs: ['新建文档'],
   type: 'entity/commit',
   userComponents: [],
-  userStyles: [],
+  userStyles: []
 })
 assert.equal(committedWorkspace.session.navigatorState.isEditing, false)
 const savedWorkspace = workspaceReducer(committedWorkspace, {
   signature: 'saved',
-  type: 'persistence/saved',
+  type: 'persistence/saved'
 })
 assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
 
@@ -104,13 +104,13 @@ const resourceEvents: string[] = []
 const resourceStore = new ResourceStore([
   createTextResourceRecord('$:/platform/readonly.js', 'system', 'application/javascript', {
     variant: 'original',
-    editable: false,
+    editable: false
   }),
   createTextResourceRecord('Button.tsx', '旧组件', 'text/tsx', {
     fields: { resourceType: 'component' },
     variant: 'original',
-    editable: true,
-  }),
+    editable: true
+  })
 ])
 resourceStore.subscribe({ prefix: 'Button' }, (event) => {
   resourceEvents.push(String(event.changes.length))
@@ -119,7 +119,7 @@ resourceStore.subscribe({ prefix: 'Button' }, (event) => {
 assert.equal(resourceStore.getRecord('Button.tsx')?.content.mimeType, 'text/tsx')
 resourceStore.write('Button.tsx', {
   content: { mimeType: 'text/tsx', data: '新组件' },
-  fields: { resourceType: 'component' },
+  fields: { resourceType: 'component' }
 })
 assert.equal(resourceStore.getRecord('Button.tsx')?.content.mimeType, 'text/tsx')
 assert.equal(resourceStore.getMetadata('Button.tsx')?.hasShadow, false)
@@ -134,24 +134,24 @@ const renamedDocuments = previousDocuments.map((document) =>
     ? { ...document, slug: '新首页', title: '新首页' }
     : document.id === 'doc_child'
       ? { ...document, source: '[返回](旧首页#顶部)' }
-      : document,
+      : document
 )
 const boundaryReferenceComponent = createComponent(
   ['[精确](旧首页/子页#章节)', '[带空格](<旧首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '旧首页/子页'].join(
-    '\n',
+    '\n'
   ),
-  '<旧首页/子页>',
+  '<旧首页/子页>'
 )
 const renamedWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: renamedDocuments,
   previousDocuments,
   updatedAt: '2026-10-14T00:00:00.000Z',
-  userComponents: [referenceComponent, boundaryReferenceComponent],
+  userComponents: [referenceComponent, boundaryReferenceComponent]
 })
 
 assert.deepEqual(
   renamedWorkspace.documents.map((document) => document.canonicalPath),
-  ['新首页', '新首页/子页', '新首页/子页/更深一层'],
+  ['新首页', '新首页/子页', '新首页/子页/更深一层']
 )
 assert.equal(renamedWorkspace.documents[1]?.updatedAt, '2026-10-14T00:00:00.000Z')
 assert.equal(renamedWorkspace.userComponents[0]?.source, '[子页](<新首页/子页>)')
@@ -159,8 +159,8 @@ assert.equal(renamedWorkspace.documents[1]?.source, '[返回](新首页#顶部)'
 assert.equal(
   renamedWorkspace.userComponents[1]?.source,
   ['[精确](新首页/子页#章节)', '[带空格](<新首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '新首页/子页'].join(
-    '\n',
-  ),
+    '\n'
+  )
 )
 assert.equal(renamedWorkspace.userComponents[1]?.previewSource, '<新首页/子页>')
 
@@ -170,31 +170,31 @@ const spacedPreviousDocuments = previousDocuments.map((document) => {
   return { ...document, canonicalPath: '旧 首页/子页/更深一层' }
 })
 const spacedNextDocuments = spacedPreviousDocuments.map((document) =>
-  document.id === 'doc_root' ? { ...document, slug: '新 首页', title: '新 首页' } : document,
+  document.id === 'doc_root' ? { ...document, slug: '新 首页', title: '新 首页' } : document
 )
 const encodedReferenceComponent = createComponent('<旧 首页/子页>', '<旧 首页/子页>')
 const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: spacedNextDocuments,
   previousDocuments: spacedPreviousDocuments,
   updatedAt: '2026-10-12T00:00:00.000Z',
-  userComponents: [encodedReferenceComponent],
+  userComponents: [encodedReferenceComponent]
 })
 assert.equal(spacedRenameWorkspace.userComponents[0]?.source, '<新 首页/子页>')
 assert.equal(spacedRenameWorkspace.userComponents[0]?.previewSource, '<新 首页/子页>')
 
 const movedDocuments = previousDocuments.map((document) =>
-  document.id === 'doc_child' ? { ...document, parentId: null } : document,
+  document.id === 'doc_child' ? { ...document, parentId: null } : document
 )
 const movedWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: movedDocuments,
   previousDocuments,
   updatedAt: '2026-10-12T00:00:00.000Z',
-  userComponents: [referenceComponent],
+  userComponents: [referenceComponent]
 })
 
 assert.deepEqual(
   movedWorkspace.documents.map((document) => document.canonicalPath),
-  ['旧首页', '子页', '子页/更深一层'],
+  ['旧首页', '子页', '子页/更深一层']
 )
 assert.equal(movedWorkspace.userComponents[0]?.source, '[子页](<子页>)')
 
@@ -202,13 +202,13 @@ assert.throws(
   () =>
     commitDocumentWorkspaceMutation({
       nextDocuments: previousDocuments.map((document) =>
-        document.id === 'doc_root' ? { ...document, parentId: 'doc_grandchild' } : document,
+        document.id === 'doc_root' ? { ...document, parentId: 'doc_grandchild' } : document
       ),
       previousDocuments,
       updatedAt: '2026-10-12T00:00:00.000Z',
-      userComponents: [],
+      userComponents: []
     }),
-  /父级关系存在循环/,
+  /父级关系存在循环/
 )
 
 assert.throws(() => deleteDocumentFromWorkspace(previousDocuments, 'doc_root'), /请先处理它的子文档/)
@@ -218,9 +218,9 @@ assert.throws(
   () =>
     buildDocumentCanonicalPathMap([
       { id: 'doc_root', slug: '首页', parentId: null },
-      { id: 'doc_other', slug: '首页', parentId: null },
+      { id: 'doc_other', slug: '首页', parentId: null }
     ]),
-  /重复的文档路径/,
+  /重复的文档路径/
 )
 
 console.log('文档身份、路径和父子关系模型测试通过。')
@@ -242,7 +242,7 @@ function createDocument(options: {
     slug: options.slug,
     source: '',
     title: options.title,
-    updatedAt: '2026-10-12T00:00:00.000Z',
+    updatedAt: '2026-10-12T00:00:00.000Z'
   }
 }
 
@@ -257,6 +257,6 @@ function createComponent(source: string, previewSource = ''): LiteWikiUserCompon
     previewSource,
     source,
     title: 'Button',
-    updatedAt: '2026-10-12T00:00:00.000Z',
+    updatedAt: '2026-10-12T00:00:00.000Z'
   }
 }

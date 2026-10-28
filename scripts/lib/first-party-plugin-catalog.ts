@@ -15,42 +15,42 @@ export type ApplicationPluginReference = {
 export const firstPartyPluginReferences: readonly ApplicationPluginReference[] = [
   {
     definition: cssModulesPlugin,
-    sourceUrl: new URL('../../plugins/css-modules/src/index.ts', import.meta.url).href,
+    sourceUrl: new URL('../../plugins/css-modules/src/index.ts', import.meta.url).href
   },
   {
     definition: wikiDomainPlugin,
-    sourceUrl: new URL('../../plugins/wiki-domain/src/index.ts', import.meta.url).href,
+    sourceUrl: new URL('../../plugins/wiki-domain/src/index.ts', import.meta.url).href
   },
   {
     definition: documentOrganizationPlugin,
-    sourceUrl: new URL('../../plugins/document-organization/src/index.ts', import.meta.url).href,
+    sourceUrl: new URL('../../plugins/document-organization/src/index.ts', import.meta.url).href
   },
   {
     definition: previewPlugin,
-    sourceUrl: new URL('../../plugins/preview/src/index.ts', import.meta.url).href,
+    sourceUrl: new URL('../../plugins/preview/src/index.ts', import.meta.url).href
   },
   {
     definition: workspaceUiPlugin,
-    sourceUrl: new URL('../../plugins/workspace-ui/src/index.ts', import.meta.url).href,
-  },
+    sourceUrl: new URL('../../plugins/workspace-ui/src/index.ts', import.meta.url).href
+  }
 ]
 
 export const availableFirstPartyPluginReferences: readonly ApplicationPluginReference[] = [
   ...firstPartyPluginReferences,
   {
     definition: minimalShellPlugin,
-    sourceUrl: new URL('../../plugins/minimal-shell/src/index.ts', import.meta.url).href,
+    sourceUrl: new URL('../../plugins/minimal-shell/src/index.ts', import.meta.url).href
   },
   {
     definition: tiddlyWikiShellPlugin,
-    sourceUrl: new URL('../../plugins/tiddlywiki-shell/src/index.ts', import.meta.url).href,
-  },
+    sourceUrl: new URL('../../plugins/tiddlywiki-shell/src/index.ts', import.meta.url).href
+  }
 ]
 
 export const firstPartyPluginDefinitions: readonly Plugin[] = [
-  ...firstPartyPluginReferences.map(({ definition }) => definition),
+  ...firstPartyPluginReferences.map(({ definition }) => definition)
 ]
 
 export const availableFirstPartyPluginDefinitions: readonly Plugin[] = [
-  ...availableFirstPartyPluginReferences.map(({ definition }) => definition),
+  ...availableFirstPartyPluginReferences.map(({ definition }) => definition)
 ]

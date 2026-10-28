@@ -29,11 +29,11 @@ export function normalizeLocaleOrder(locales: readonly string[]): readonly strin
 /** 按显式顺序排列可用 Locale；未显式指定的 Locale 按规范化字符串排序追加。 */
 export function orderLocales(
   preferredLocales: readonly string[],
-  availableLocales: readonly string[],
+  availableLocales: readonly string[]
 ): readonly string[] {
   const normalizedPreferred = normalizeLocaleOrder(preferredLocales)
   const normalizedAvailable = normalizeLocaleOrder(availableLocales).toSorted((left, right) =>
-    left.localeCompare(right),
+    left.localeCompare(right)
   )
   const available = new Set(normalizedAvailable)
   const ordered = normalizedPreferred.filter((locale) => available.has(locale))
@@ -68,7 +68,7 @@ export class LocaleRegistry {
   /** 返回当前所有 Locale，并按字符串排序。 */
   listLocales(): readonly string[] {
     return [...new Set([...this.#bundles.values()].map((bundle) => bundle.locale))].toSorted((left, right) =>
-      left.localeCompare(right),
+      left.localeCompare(right)
     )
   }
 
@@ -79,7 +79,7 @@ export class LocaleRegistry {
 
     const normalizedBundle = {
       ...bundle,
-      locale: normalizeLocale(bundle.locale),
+      locale: normalizeLocale(bundle.locale)
     }
     const key = this.#bundleKey(normalizedBundle.locale, normalizedBundle.namespace)
     if (this.#bundles.has(key)) {
@@ -92,7 +92,7 @@ export class LocaleRegistry {
       () => {
         if (this.#bundles.get(key) === normalizedBundle) this.#bundles.delete(key)
       },
-      { once: true },
+      { once: true }
     )
   }
 
@@ -106,7 +106,7 @@ export class LocaleRegistry {
 export function resolveSupportedLocale(
   language: string | null | undefined,
   supportedLocales: readonly string[],
-  preferredLocales: readonly string[] = supportedLocales,
+  preferredLocales: readonly string[] = supportedLocales
 ): string | null {
   if (!language?.trim()) return null
 
@@ -119,7 +119,7 @@ export function resolveSupportedLocale(
 
   const normalizedSupportedLocales = normalizeLocaleOrder(supportedLocales)
   const exactMatch = normalizedSupportedLocales.find(
-    (candidate) => candidate.toLowerCase() === normalizedLanguage.toLowerCase(),
+    (candidate) => candidate.toLowerCase() === normalizedLanguage.toLowerCase()
   )
   if (exactMatch) return exactMatch
 
@@ -132,7 +132,7 @@ export function resolveSupportedLocale(
 export function selectInitialLocale(
   documentLanguage: string | null | undefined,
   navigatorLanguage: string | null | undefined,
-  orderedLocales: readonly string[],
+  orderedLocales: readonly string[]
 ): string | null {
   return (
     resolveSupportedLocale(documentLanguage, orderedLocales, orderedLocales) ??
@@ -174,7 +174,7 @@ export function setLocaleOrder(locales: readonly string[]): readonly string[] {
 export function registerLocaleBundle(bundle: LocaleBundle, options?: { signal?: AbortSignal }): void {
   const normalizedBundle = {
     ...bundle,
-    locale: normalizeLocale(bundle.locale),
+    locale: normalizeLocale(bundle.locale)
   }
   localeRegistry.register(normalizedBundle, options)
 
@@ -185,7 +185,7 @@ export function registerLocaleBundle(bundle: LocaleBundle, options?: { signal?: 
       normalizedBundle.namespace,
       normalizedBundle.messages as ResourceLanguage,
       true,
-      true,
+      true
     )
     refreshLocalizationState()
   }
@@ -197,7 +197,7 @@ export function registerLocaleBundle(bundle: LocaleBundle, options?: { signal?: 
       localization.removeResourceBundle(normalizedBundle.locale, normalizedBundle.namespace)
       refreshLocalizationState()
     },
-    { once: true },
+    { once: true }
   )
 }
 
@@ -216,12 +216,12 @@ export function initializeLocalization(): typeof localization {
     fallbackLng: activeLocaleOrder.length > 0 ? [...activeLocaleOrder] : fallbackLocale,
     initAsync: false,
     interpolation: {
-      escapeValue: false,
+      escapeValue: false
     },
     lng: initialLocale,
     ns: [...new Set(localeRegistry.listBundles().map((bundle) => bundle.namespace))],
     resources,
-    supportedLngs: [...SUPPORTED_LOCALES],
+    supportedLngs: [...SUPPORTED_LOCALES]
   })
 
   localization.on('languageChanged', (language) => {
@@ -332,7 +332,7 @@ function parseLocaleResourceId(resourceId: string): { locale: string; namespace:
 
   return {
     locale: normalizeLocale(localeName),
-    namespace,
+    namespace
   }
 }
 

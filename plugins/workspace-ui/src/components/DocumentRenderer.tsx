@@ -53,7 +53,7 @@ export function DocumentRenderer({
   openDocument,
   previewProvider,
   userComponents,
-  userStyles,
+  userStyles
 }: DocumentRendererProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   if (entity.kind !== 'style' && entity.source.trim() === '') {
@@ -103,7 +103,7 @@ function ComponentRenderer({
   onComponentPreviewRequirementChange,
   previewProvider,
   userComponents,
-  userStyles,
+  userStyles
 }: {
   entity: Extract<LiteWikiEntity, { kind: 'component' }>
   loadingLabel: string
@@ -121,7 +121,7 @@ function ComponentRenderer({
   const [state, setState] = useState<ComponentRendererState>({
     status: 'idle',
     Content: null,
-    previewNotice: null,
+    previewNotice: null
   })
   const [stableContent, setStableContent] = useState<PreviewContentComponent | null>(null)
 
@@ -139,7 +139,7 @@ function ComponentRenderer({
       setState((currentState) => ({
         status: 'loading',
         Content: currentState.Content,
-        previewNotice: currentState.previewNotice,
+        previewNotice: currentState.previewNotice
       }))
     })
 
@@ -153,11 +153,11 @@ function ComponentRenderer({
             path: componentPath,
             previewSource: entity.previewSource,
             source: deferredSource,
-            title: componentTitle,
+            title: componentTitle
           },
           userComponents,
           userStyles,
-          signal: controller.signal,
+          signal: controller.signal
         })
         if (controller.signal.aborted) return
 
@@ -167,7 +167,7 @@ function ComponentRenderer({
           setState({
             status: 'ready',
             Content,
-            previewNotice: module.componentPreviewNotice,
+            previewNotice: module.componentPreviewNotice
           })
         })
       } catch (error: unknown) {
@@ -179,7 +179,7 @@ function ComponentRenderer({
             status: 'error',
             Content: currentState.Content,
             error: formatMdxError(deferredSource, error, t),
-            previewNotice: currentState.previewNotice,
+            previewNotice: currentState.previewNotice
           }))
         })
       }
@@ -197,7 +197,7 @@ function ComponentRenderer({
     previewProvider,
     t,
     userComponents,
-    userStyles,
+    userStyles
   ])
 
   if (state.status === 'error' && !state.Content) {
@@ -228,7 +228,7 @@ function ComponentRenderer({
         <RenderSuccessReporter
           onRender={() => {
             setStableContent((currentContent: PreviewContentComponent | null) =>
-              currentContent === Content ? currentContent : Content,
+              currentContent === Content ? currentContent : Content
             )
           }}
         />
@@ -262,7 +262,7 @@ function MdxErrorCard({ error }: { error: MdxErrorDetails }) {
     error.line
       ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`
       : null,
-    error.origin,
+    error.origin
   ].filter((value): value is string => Boolean(value))
 
   return (

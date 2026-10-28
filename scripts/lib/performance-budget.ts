@@ -28,12 +28,12 @@ export const defaultPerformanceBudget: LiteWikiPerformanceBudget = {
   largestModuleBytes: 900_000,
   previewRuntimeBytes: 900_000,
   previewWorkerBytes: 128_000,
-  vendorBytes: 1_300_000,
+  vendorBytes: 1_300_000
 }
 
 export function checkPerformanceBudget(
   report: LiteWikiBuildReport,
-  budget: LiteWikiPerformanceBudget = defaultPerformanceBudget,
+  budget: LiteWikiPerformanceBudget = defaultPerformanceBudget
 ): PerformanceBudgetViolation[] {
   const metrics: Record<keyof LiteWikiPerformanceBudget, number> = {
     applicationBytes: report.applicationBytes,
@@ -44,7 +44,7 @@ export function checkPerformanceBudget(
     largestModuleBytes: report.largestModule.bytes,
     previewRuntimeBytes: report.previewRuntimeBytes,
     previewWorkerBytes: report.previewWorkerBytes,
-    vendorBytes: report.vendorBytes,
+    vendorBytes: report.vendorBytes
   }
 
   return (Object.keys(budget) as Array<keyof LiteWikiPerformanceBudget>)
@@ -52,13 +52,13 @@ export function checkPerformanceBudget(
     .map((metric) => ({
       actual: metrics[metric],
       limit: budget[metric],
-      metric,
+      metric
     }))
 }
 
 export function assertPerformanceBudget(
   report: LiteWikiBuildReport,
-  budget: LiteWikiPerformanceBudget = defaultPerformanceBudget,
+  budget: LiteWikiPerformanceBudget = defaultPerformanceBudget
 ): void {
   const violations = checkPerformanceBudget(report, budget)
   if (violations.length === 0) return

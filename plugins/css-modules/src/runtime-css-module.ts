@@ -13,7 +13,7 @@ const localCssModuleRegistryKey = defineSharedObjectKey<
   Map<string, { classes: Record<string, string>; cssText: string }>
 >('lite-wiki.local-css-module-registry')
 const localCssModuleSheetMapKey = defineSharedObjectKey<Map<string, CSSStyleSheet>>(
-  'lite-wiki.local-css-module-sheet-map',
+  'lite-wiki.local-css-module-sheet-map'
 )
 const localCssModuleStyleAttribute = 'data-lite-wiki-local-css-module'
 
@@ -50,7 +50,7 @@ export function createLocalCssModule(cssText: string, modulePath: string): Recor
 }
 
 export const cssModuleRuntime: CssModuleRuntime = {
-  createModule: createLocalCssModule,
+  createModule: createLocalCssModule
 }
 
 export function installCssModuleRuntime(): void {
@@ -100,7 +100,7 @@ function getCssModuleSharedObjects() {
 }
 
 function getOrCreateLocalCssModuleRegistry(
-  sharedObjects: SharedObjectRegistry,
+  sharedObjects: SharedObjectRegistry
 ): Map<string, { classes: Record<string, string>; cssText: string }> {
   const existing = sharedObjects.get(localCssModuleRegistryKey)
   if (existing) return existing
@@ -130,7 +130,7 @@ export function compileLocalCssModule(source: string, modulePath: string): Compi
     modulePath,
     scopedClassNames,
     composedClassNames,
-    scopedAnimationNames,
+    scopedAnimationNames
   )
 
   return {
@@ -140,12 +140,12 @@ export function compileLocalCssModule(source: string, modulePath: string): Compi
         [
           scopedName,
           ...(composedClassNames.get(localName) ?? []).map((name) =>
-            getScopedClassName(name, modulePath, scopedClassNames),
-          ),
-        ].join(' '),
-      ]),
+            getScopedClassName(name, modulePath, scopedClassNames)
+          )
+        ].join(' ')
+      ])
     ),
-    cssText: transformedCssText,
+    cssText: transformedCssText
   }
 }
 
@@ -154,7 +154,7 @@ function transformCssBlocks(
   modulePath: string,
   scopedClassNames: Map<string, string>,
   composedClassNames: Map<string, string[]>,
-  scopedAnimationNames: Map<string, string>,
+  scopedAnimationNames: Map<string, string>
 ): string {
   let cursor = 0
   let segmentStart = 0
@@ -189,7 +189,7 @@ function transformCssBlocks(
       : extractComposes(body)
     const nextBody = replaceAnimationNames(
       transformCssBlocks(bodyWithoutComposes, modulePath, scopedClassNames, composedClassNames, scopedAnimationNames),
-      scopedAnimationNames,
+      scopedAnimationNames
     )
 
     if (compositionNames.length > 0) {
@@ -232,7 +232,7 @@ function readLocalClassNames(prelude: string): string[] {
 function transformSelectorPrelude(
   selectorText: string,
   modulePath: string,
-  scopedClassNames: Map<string, string>,
+  scopedClassNames: Map<string, string>
 ): string {
   let cursor = 0
   let result = ''
@@ -303,7 +303,7 @@ function isAtRulePrelude(prelude: string): boolean {
 function transformAtRulePrelude(
   prelude: string,
   modulePath: string,
-  scopedAnimationNames: Map<string, string>,
+  scopedAnimationNames: Map<string, string>
 ): string {
   return prelude.replace(
     /(^|\s)(@(?:-webkit-)?keyframes\s+)([A-Za-z_][A-Za-z0-9_-]*)/g,
@@ -311,7 +311,7 @@ function transformAtRulePrelude(
       const scopedName = scopedAnimationNames.get(name) ?? createCssModuleClassName(modulePath, name)
       scopedAnimationNames.set(name, scopedName)
       return `${prefix}${rule}${scopedName}`
-    },
+    }
   )
 }
 
@@ -334,7 +334,7 @@ function replaceAnimationNames(source: string, scopedAnimationNames: Map<string,
         nextValue = nextValue.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'g'), scopedName)
       }
       return `${prefix}${property}${nextValue}`
-    },
+    }
   )
 }
 

@@ -28,7 +28,7 @@ const documents = [
     source: '# 首页',
     system: true,
     title: '首页',
-    updatedAt: '2026-10-13T00:00:00.000Z',
+    updatedAt: '2026-10-13T00:00:00.000Z'
   },
   {
     canonicalPath: '首页/子页',
@@ -40,8 +40,8 @@ const documents = [
     slug: '子页',
     source: '# 子页',
     title: '子页',
-    updatedAt: '2026-10-13T00:00:00.000Z',
-  },
+    updatedAt: '2026-10-13T00:00:00.000Z'
+  }
 ]
 
 const descendants = [...organization.getDocumentDescendantIds(documents, 'doc_root')]
@@ -49,11 +49,11 @@ assert.deepEqual(descendants, ['doc_child'])
 
 const mutation = organization.commitDocumentWorkspaceMutation({
   nextDocuments: documents.map((document) =>
-    document.id === 'doc_root' ? { ...document, slug: '新首页', title: '新首页' } : document,
+    document.id === 'doc_root' ? { ...document, slug: '新首页', title: '新首页' } : document
   ),
   previousDocuments: documents,
   updatedAt: '2026-10-13T00:00:00.000Z',
-  userComponents: [],
+  userComponents: []
 })
 assert.equal(mutation.documents[0]?.canonicalPath, '新首页')
 assert.equal(mutation.documents[1]?.canonicalPath, '新首页/子页')

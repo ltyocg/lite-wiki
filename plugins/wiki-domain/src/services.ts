@@ -13,7 +13,7 @@ export const wikiDomainServices = {
   createUniqueComponentPath,
   getComponentFileName,
   getComponentRelativePath,
-  normalizeTitle,
+  normalizeTitle
 } as const
 
 export type WikiDomainServices = typeof wikiDomainServices

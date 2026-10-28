@@ -18,6 +18,6 @@ export function createPreviewProvider(resourceStore: ResourceReader): PreviewPro
       return isTextMimeType(record.content.mimeType)
         ? `data:${record.content.mimeType};charset=utf-8,${encodeURIComponent(record.content.data)}`
         : `data:${record.content.mimeType};base64,${record.content.data}`
-    },
+    }
   }
 }

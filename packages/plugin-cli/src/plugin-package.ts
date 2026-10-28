@@ -52,7 +52,7 @@ export async function loadPluginPackage(directory: string, projectRoot = process
     packageJsonPath,
     plugin,
     sourceDirectory: relativeSourceDirectory,
-    sourceRoot,
+    sourceRoot
   }
 }
 
@@ -132,7 +132,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
   }
   if (plugin.shell !== true && layoutFile) {
     warnings.push(
-      'Non-shell plugin contains layout.ts or layout.tsx; it will not be used as an Application Shell during build.',
+      'Non-shell plugin contains layout.ts or layout.tsx; it will not be used as an Application Shell during build.'
     )
   }
 
@@ -159,21 +159,21 @@ export async function createPluginPackage(options: {
     version: '0.1.0',
     type: 'module',
     liteWiki: {
-      kind: 'plugin',
+      kind: 'plugin'
     },
     exports: {
-      '.': './src/index.ts',
+      '.': './src/index.ts'
     },
     scripts: {
       check: 'lite-wiki-plugin check .',
-      build: 'lite-wiki-plugin build .',
+      build: 'lite-wiki-plugin build .'
     },
     dependencies: {
-      '@lite-wiki/core': 'workspace:*',
+      '@lite-wiki/core': 'workspace:*'
     },
     devDependencies: {
-      '@lite-wiki/plugin-cli': '^0.1.0',
-    },
+      '@lite-wiki/plugin-cli': '^0.1.0'
+    }
   }
   const indexSource = createIndexSource(options.pluginId, options.shell === true)
   await fs.mkdir(path.join(directory, 'src'), { recursive: true })
@@ -195,7 +195,7 @@ export function resolvePluginDirectory(directory: string, projectRoot = process.
 
 export async function resolvePluginProjectRoot(
   packageDirectory: string,
-  fallbackRoot = process.cwd(),
+  fallbackRoot = process.cwd()
 ): Promise<string> {
   // 依赖分类和校验都以 workspace 根为基准；插件目录可以嵌套任意深，只能向上查找 pnpm-workspace.yaml。
   let currentDirectory = path.resolve(packageDirectory)
@@ -255,13 +255,13 @@ function validateDependencies(
   dependencies: PluginDependencyList | undefined,
   packageDependencies: Readonly<Record<string, string>> | undefined,
   projectRoot: string,
-  errors: string[],
+  errors: string[]
 ) {
   for (const dependency of dependencies ?? []) {
     if (!isPluginId(dependency)) errors.push(`Plugin ${pluginId} declares an invalid dependency ID: ${dependency}`)
     if (!packageDependencies?.[dependency]) {
       errors.push(
-        `Dependency ${dependency} required by plugin ${pluginId} is not declared in package.json dependencies.`,
+        `Dependency ${dependency} required by plugin ${pluginId} is not declared in package.json dependencies.`
       )
       continue
     }

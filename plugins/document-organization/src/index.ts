@@ -5,7 +5,7 @@ const documentOrganizationPlugin = {
   requires: ['@lite-wiki/wiki-domain'],
   shell: false,
   version: '1.0.0',
-  register() {},
+  register() {}
 } satisfies Plugin
 
 export { documentOrganizationServices, type DocumentOrganizationServices } from './services.ts'

@@ -7,12 +7,12 @@ export function transpileJsxModule(
   options?: {
     fileName?: string
     typescript?: boolean
-  },
+  }
 ): string {
   try {
     return getPreviewCompilerDependencies().transformJsx(source, {
       fileName: options?.fileName ?? runtimeModuleFileName,
-      typescript: options?.typescript,
+      typescript: options?.typescript
     })
   } catch (error) {
     throw createJsxTranspileError(error)

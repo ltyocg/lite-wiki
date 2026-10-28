@@ -50,7 +50,7 @@ export default async function (): Promise<ApplicationRuntime> {
 
 async function loadApplicationPlugins(
   resourceStore: ResourceReader & ResourcePackageReader,
-  runtimeModuleLoader: RuntimeModuleLoader,
+  runtimeModuleLoader: RuntimeModuleLoader
 ): Promise<readonly Plugin[]> {
   const plugins: Plugin[] = []
   for (const entry of discoverPluginEntries(resourceStore)) {
@@ -66,7 +66,7 @@ async function loadApplicationPlugins(
 }
 
 function discoverPluginEntries(
-  resourceStore: ResourceReader & ResourcePackageReader,
+  resourceStore: ResourceReader & ResourcePackageReader
 ): readonly { path: string; pluginId: string }[] {
   const entries: { path: string; pluginId: string }[] = []
   for (const packageSummary of resourceStore.listPackageSummaries()) {
@@ -88,7 +88,7 @@ function discoverPluginEntries(
 function resolvePluginModulePath(
   resourceStore: ResourceReader & ResourcePackageReader,
   pluginId: string,
-  moduleName: string,
+  moduleName: string
 ): string {
   const packageId = `$:/plugins/${pluginId}`
   const packageEntry = resourceStore.listPackageSummaries().find((summary) => summary.id === packageId)?.package.entry
@@ -104,7 +104,7 @@ function resolvePluginModulePath(
 async function loadApplicationAssets(
   plugins: readonly Plugin[],
   resourceStore: ResourceReader,
-  runtimeModuleLoader: RuntimeModuleLoader,
+  runtimeModuleLoader: RuntimeModuleLoader
 ): Promise<void> {
   for (const plugin of plugins) {
     for (const asset of plugin.assets ?? []) {
@@ -155,7 +155,7 @@ async function loadClassicScript(url: string, source: string, id: string): Promi
     script.src = url
     script.addEventListener('load', () => resolve(), { once: true })
     script.addEventListener('error', () => reject(new Error(`Unable to load application resource: ${id}`)), {
-      once: true,
+      once: true
     })
     document.head.appendChild(script)
   })

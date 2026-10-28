@@ -57,7 +57,7 @@ export default function mountTiddlyWikiShell({ host }: ApplicationShellContext):
   const documents = createInitialWorkspace(resources).documents
   const state: ShellState = {
     filter: '',
-    openPaths: [],
+    openPaths: []
   }
   const labels = createLabels(localization)
   const root = document.createElement('div')
@@ -119,7 +119,7 @@ export default function mountTiddlyWikiShell({ host }: ApplicationShellContext):
       () => {
         state.openPaths = []
         renderContent()
-      },
+      }
     )
     story.replaceChildren(...nextStory.childNodes)
     footer.textContent = labels.tiddlerCount(tiddlers.length)
@@ -165,7 +165,7 @@ function createSidebarView(
   state: ShellState,
   openTiddler: (path: string) => void,
   resetFilter: () => void,
-  updateFilter: (value: string) => void,
+  updateFilter: (value: string) => void
 ): SidebarView {
   const sidebar = document.createElement('aside')
   sidebar.className = 'lw-tiddly-sidebar'
@@ -212,7 +212,7 @@ function createSidebarView(
         resetFilter()
         const recent = allTiddlers.toSorted(compareUpdatedAt)[0]
         if (recent) openTiddler(recent.path)
-      }),
+      })
     )
     list.replaceChildren()
     if (visibleTiddlers.length === 0) {
@@ -247,7 +247,7 @@ function createStoryRiver(
   state: ShellState,
   labels: ShellLabels,
   openTiddler: (path: string) => void,
-  collapseAll: () => void,
+  collapseAll: () => void
 ): HTMLElement {
   const story = document.createElement('main')
   story.className = 'lw-tiddly-story'
@@ -279,7 +279,7 @@ function createTiddlerCard(
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
   state: ShellState,
   labels: ShellLabels,
-  openTiddler: (path: string) => void,
+  openTiddler: (path: string) => void
 ): HTMLElement {
   const card = document.createElement('article')
   card.className = 'lw-tiddly-tiddler'
@@ -332,7 +332,7 @@ function renderMarkdown(
   source: string,
   currentPath: string,
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
-  openTiddler: (path: string) => void,
+  openTiddler: (path: string) => void
 ): void {
   const lines = source.replaceAll('\r\n', '\n').split('\n')
   let paragraph: string[] = []
@@ -432,7 +432,7 @@ function appendInlineMarkdown(
   source: string,
   currentPath: string,
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
-  openTiddler: (path: string) => void,
+  openTiddler: (path: string) => void
 ): void {
   const tokenPattern = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|~~([^~]+)~~/g
   let lastIndex = 0
@@ -486,7 +486,7 @@ function readTiddlers(resourceStore: ResourceReader, documents: readonly Organiz
         system: document.system === true,
         tags: document.system === true ? ['system'] : [],
         title: document.title || document.canonicalPath.split('/').at(-1) || document.canonicalPath,
-        updatedAt: document.updatedAt,
+        updatedAt: document.updatedAt
       } satisfies Tiddler
     })
     .toSorted(compareTiddlers)
@@ -495,7 +495,7 @@ function readTiddlers(resourceStore: ResourceReader, documents: readonly Organiz
 function resolveDocumentPath(
   reference: string,
   currentPath: string,
-  tiddlersByPath: ReadonlyMap<string, Tiddler>,
+  tiddlersByPath: ReadonlyMap<string, Tiddler>
 ): string | null {
   if (reference.startsWith('#')) return tiddlersByPath.has(currentPath) ? currentPath : null
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(reference)) return null
@@ -513,7 +513,7 @@ function filterTiddlers(tiddlers: readonly Tiddler[], filter: string): Tiddler[]
   const normalized = filter.trim().toLocaleLowerCase()
   if (!normalized) return [...tiddlers]
   return tiddlers.filter((tiddler) =>
-    `${tiddler.title} ${tiddler.path} ${tiddler.source}`.toLocaleLowerCase().includes(normalized),
+    `${tiddler.title} ${tiddler.path} ${tiddler.source}`.toLocaleLowerCase().includes(normalized)
   )
 }
 
@@ -533,7 +533,7 @@ function createLabels(localization: Localization): ShellLabels {
     sourceOnly: translate('sourceOnly', '此内容类型在当前 Shell 中以源码形式展示。'),
     systemTiddler: translate('systemTiddler', '系统条目'),
     tiddlerCount: (count) => translate('tiddlerCount', `${count} 个条目`).replace('{{count}}', String(count)),
-    updatedAt: translate('updatedAt', '更新于'),
+    updatedAt: translate('updatedAt', '更新于')
   }
 }
 
@@ -585,8 +585,8 @@ function appendText(container: HTMLElement, text: string): void {
 function dispatchOpenDocument(host: ApplicationShellContext['host'], path: string): void {
   host.events.dispatchEvent(
     new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
-      detail: { path },
-    }),
+      detail: { path }
+    })
   )
 }
 

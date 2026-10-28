@@ -36,7 +36,7 @@ export function createInitialWorkspace(resources: readonly ResourceRecord[]): Or
     workspace.documents,
     workspace.userComponents,
     workspace.userStyles,
-    initialActiveEntityPath,
+    initialActiveEntityPath
   )
 
   return {
@@ -44,7 +44,7 @@ export function createInitialWorkspace(resources: readonly ResourceRecord[]): Or
     documents: workspace.documents,
     openEntityPaths,
     userComponents: workspace.userComponents,
-    userStyles: workspace.userStyles,
+    userStyles: workspace.userStyles
   }
 }
 export function suggestUntitledTitle(t: TFunction): string {
@@ -70,7 +70,7 @@ function buildResourceWorkspace(resources: readonly ResourceRecord[]): {
     documents: documentResources.map((resource) => ({
       ...resource,
       canonicalPath: canonicalPathById.get(resource.id) as string,
-      kind: 'document' as const,
+      kind: 'document' as const
     })),
     userComponents: resources
       .map(readComponentResourceRecord)
@@ -79,7 +79,7 @@ function buildResourceWorkspace(resources: readonly ResourceRecord[]): {
     userStyles: resources
       .map(readStyleResourceRecord)
       .filter((resource): resource is NonNullable<ReturnType<typeof readStyleResourceRecord>> => resource !== null)
-      .map((resource) => normalizeStyleResource(resource)),
+      .map((resource) => normalizeStyleResource(resource))
   }
 }
 
@@ -87,7 +87,7 @@ function getInitialOpenEntityPaths(
   documents: OrganizedDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],
-  initialActiveEntityPath: string | null,
+  initialActiveEntityPath: string | null
 ): string[] {
   const recentEntityPaths = [...documents, ...userComponents, ...userStyles]
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
@@ -106,7 +106,7 @@ function normalizeDocumentResource(resource: NonNullable<ReturnType<typeof readD
     ...resource,
     contentType: normalizeDocumentContentType(resource.contentType),
     slug: createDocumentSlug(resource.slug),
-    title: normalizeDocumentTitle(resource.title),
+    title: normalizeDocumentTitle(resource.title)
   }
 }
 
@@ -116,7 +116,7 @@ function normalizeComponentResource(resource: LiteWikiUserComponentResourceData)
     contentType: normalizeComponentContentType(resource.contentType),
     id: parseComponentReference(resource.path)?.relativePath ?? getComponentRelativePath(resource.path),
     kind: 'component',
-    previewSource: typeof resource.previewSource === 'string' ? resource.previewSource : '',
+    previewSource: typeof resource.previewSource === 'string' ? resource.previewSource : ''
   }
 }
 
@@ -125,6 +125,6 @@ function normalizeStyleResource(resource: LiteWikiUserStyleResourceData): LiteWi
     ...resource,
     contentType: normalizeStyleContentType(resource.contentType),
     id: parseLocalStyleFilePath(resource.path)?.relativePath ?? resource.path,
-    kind: 'style',
+    kind: 'style'
   }
 }

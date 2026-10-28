@@ -26,7 +26,7 @@ export const documentOrganizationServices = {
   readWorkspaceResources,
   syncWorkspaceResources,
   renameComponentReferencesInWorkspace,
-  resolveDocumentReferencePath,
+  resolveDocumentReferencePath
 } as const
 
 export type DocumentOrganizationServices = typeof documentOrganizationServices

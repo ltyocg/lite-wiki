@@ -11,8 +11,7 @@ export function readWorkspaceResources(resourceStore: ResourceWorkspaceStore): R
   return resourceStore
     .listRecords()
     .filter(
-      (record) =>
-        typeof record.fields.resourceType === 'string' && managedResourceTypes.has(record.fields.resourceType),
+      (record) => typeof record.fields.resourceType === 'string' && managedResourceTypes.has(record.fields.resourceType)
     )
     .filter((record) => isTextMimeType(record.content.mimeType))
     .toSorted((left, right) => left.id.localeCompare(right.id))
@@ -25,20 +24,20 @@ export function syncWorkspaceResources(
     userComponents: readonly LiteWikiUserComponentEntity[]
     userStyles: readonly LiteWikiUserStyleEntity[]
     varFiles: readonly ResourceRecord[]
-  },
+  }
 ): void {
   const nextRecords = [
     ...options.documents.map(createDocumentResourceRecord),
     ...options.userComponents.map(createComponentResourceRecord),
     ...options.userStyles.map(createStyleResourceRecord),
-    ...options.varFiles.map(createVariableResourceRecord),
+    ...options.varFiles.map(createVariableResourceRecord)
   ]
   const currentWorkspaceIds = new Set(readWorkspaceResources(resourceStore).map((record) => record.id))
   const nextEntries = nextRecords.map(toResourceEntry)
   const unchangedIds = new Set(
     nextRecords
       .filter((record) => sameResourceRecord(resourceStore.getRecord(record.id), record))
-      .map((record) => record.id),
+      .map((record) => record.id)
   )
   const entriesToWrite = nextEntries.filter((entry) => !unchangedIds.has(entry.id))
   const entriesToKeep = [...currentWorkspaceIds]
@@ -56,7 +55,7 @@ function toResourceEntry(record: ResourceRecord): ResourceEntry {
     content: record.content,
     fields: record.fields,
     ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-    ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {}),
+    ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
   }
 }
 
@@ -71,12 +70,12 @@ function createDocumentResourceRecord(document: OrganizedDocument): ResourceReco
       resourceType: 'document',
       slug: document.slug,
       ...(document.system ? { system: true } : {}),
-      title: document.title,
+      title: document.title
     },
     variant: 'original',
     editable: true,
     createdAt: document.createdAt,
-    updatedAt: document.updatedAt,
+    updatedAt: document.updatedAt
   }
 }
 
@@ -88,12 +87,12 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
       resourceType: 'component',
       ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
       ...(component.system ? { system: true } : {}),
-      title: component.title,
+      title: component.title
     },
     variant: 'original',
     editable: true,
     createdAt: component.createdAt,
-    updatedAt: component.updatedAt,
+    updatedAt: component.updatedAt
   }
 }
 
@@ -104,12 +103,12 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceReco
     fields: {
       resourceType: 'style',
       ...(style.system ? { system: true } : {}),
-      title: style.title,
+      title: style.title
     },
     variant: 'original',
     editable: true,
     createdAt: style.createdAt,
-    updatedAt: style.updatedAt,
+    updatedAt: style.updatedAt
   }
 }
 
@@ -119,7 +118,7 @@ function createVariableResourceRecord(record: ResourceRecord): ResourceRecord {
     ...structuredClone(record),
     fields: { ...record.fields, resourceType: 'variable' },
     variant: 'original',
-    editable: true,
+    editable: true
   }
 }
 
@@ -130,7 +129,7 @@ function sameResourceRecord(left: ResourceRecord | null, right: ResourceRecord):
     left.content.data === right.content.data &&
     JSON.stringify(left.fields) === JSON.stringify(right.fields) &&
     left.createdAt === right.createdAt &&
-    left.updatedAt === right.updatedAt,
+    left.updatedAt === right.updatedAt
   )
 }
 
@@ -152,7 +151,7 @@ export function readDocumentResourceRecord(record: ResourceRecord, index = 0) {
     ...(record.fields.system === true ? { system: true } : {}),
     title,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
-    slug,
+    slug
   }
 }
 
@@ -177,7 +176,7 @@ export function readComponentResourceRecord(record: ResourceRecord) {
             .split('/')
             .at(-1)!
             .replace(/\.(jsx|tsx)$/i, ''),
-    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
+    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
   }
 }
 
@@ -197,6 +196,6 @@ export function readStyleResourceRecord(record: ResourceRecord) {
     source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
     title: record.id.split('/').at(-1) ?? record.id,
-    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
+    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
   }
 }

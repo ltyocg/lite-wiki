@@ -27,7 +27,7 @@ export function isPreviewVariableFileSpecifier(request: ModuleRequest): boolean 
 export function collectPreviewRuntimeDependencies(
   source: string,
   originPath: ResourceId | undefined,
-  isRuntimeModule: PreviewRuntimeModuleResolver,
+  isRuntimeModule: PreviewRuntimeModuleResolver
 ): ModuleRequest[] {
   return collectModuleRequests(source).filter((request) => {
     const specifier = request.specifier
@@ -44,7 +44,7 @@ export function collectPreviewRuntimeDependencies(
 
 export function isPreviewRuntimeModuleSpecifier(
   request: ModuleRequest,
-  isRuntimeModule: PreviewRuntimeModuleResolver,
+  isRuntimeModule: PreviewRuntimeModuleResolver
 ): boolean {
   if (request.attributes.type !== undefined) return false
   return isRuntimeModule(request)

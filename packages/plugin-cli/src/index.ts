@@ -2,7 +2,7 @@ export {
   buildPluginPackage,
   type PluginBuildFile,
   type PluginBuildManifest,
-  type PluginBuildResult,
+  type PluginBuildResult
 } from './plugin-build.ts'
 export {
   createPluginPackage,
@@ -12,10 +12,10 @@ export {
   resolvePluginDirectory,
   type LiteWikiPackageJson,
   type LoadedPluginPackage,
-  type PluginCheckResult,
+  type PluginCheckResult
 } from './plugin-package.ts'
 export {
   buildResourcePackageSnapshot,
   toResourceRecords,
-  type ResourcePackageBuildOptions,
+  type ResourcePackageBuildOptions
 } from './build/resource-packages.ts'

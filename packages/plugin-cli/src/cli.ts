@@ -97,6 +97,6 @@ function assertNoArguments(args: readonly string[]): void {
 
 function printHelp(): void {
   console.log(
-    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`,
+    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`
   )
 }

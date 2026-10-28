@@ -11,7 +11,7 @@ export function resolveFirstPartyPluginDefinitions(requestedNames?: readonly str
 }
 
 export function resolveFirstPartyPluginReferences(
-  requestedNames?: readonly string[],
+  requestedNames?: readonly string[]
 ): readonly ApplicationPluginReference[] {
   if (!requestedNames || requestedNames.length === 0) return firstPartyPluginReferences
 
@@ -36,7 +36,7 @@ export function resolveFirstPartyPluginReferences(
       throw new Error(
         `未知插件：${name}。可选插件：${availableFirstPartyPluginReferences
           .map((candidate) => getPluginDirectoryName(candidate.sourceUrl))
-          .join(', ')}`,
+          .join(', ')}`
       )
     }
     const definition = reference.definition
@@ -58,7 +58,7 @@ export function resolveFirstPartyPluginReferences(
   }
 
   const selectedReferences = availableFirstPartyPluginReferences.filter((reference) =>
-    selectedIds.has(reference.definition.id),
+    selectedIds.has(reference.definition.id)
   )
   const shellDefinitions = selectedReferences.filter(({ definition }) => definition.shell)
   if (shellDefinitions.length === 0) {
@@ -66,7 +66,7 @@ export function resolveFirstPartyPluginReferences(
   }
   if (shellDefinitions.length > 1) {
     throw new Error(
-      `当前插件组合包含多个 Application Shell：${shellDefinitions.map(({ definition }) => definition.id).join(', ')}`,
+      `当前插件组合包含多个 Application Shell：${shellDefinitions.map(({ definition }) => definition.id).join(', ')}`
     )
   }
 

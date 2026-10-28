@@ -6,7 +6,7 @@ import type { ComponentPropsWithoutRef } from 'react'
 export function createMdxComponents({
   documents,
   openDocument,
-  resolveResourceSrc,
+  resolveResourceSrc
 }: {
   documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
   openDocument: (path: string) => void
@@ -44,7 +44,7 @@ export function createMdxComponents({
     },
     img(props: ComponentPropsWithoutRef<'img'>) {
       return <ResourceImage {...props} resolveResourceSrc={resolveResourceSrc} />
-    },
+    }
   }
 }
 

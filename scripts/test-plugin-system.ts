@@ -20,7 +20,7 @@ const firstPartyPlugin: Plugin = {
   },
   deactivate() {
     log.push('deactivate:first-party')
-  },
+  }
 }
 
 const externalPlugin: Plugin = {
@@ -38,7 +38,7 @@ const externalPlugin: Plugin = {
   },
   deactivate() {
     log.push('deactivate:external')
-  },
+  }
 }
 
 host.register(externalPlugin)
@@ -50,13 +50,13 @@ assert.deepEqual(log.slice(0, 4), [
   'register:first-party',
   'register:external',
   'activate:first-party',
-  'activate:external',
+  'activate:external'
 ])
 host.events.dispatchEvent(new CustomEvent('test.event', { detail: 'payload' }))
 assert.equal(log.at(-1), 'event:payload')
 assert.deepEqual(host.contributions.list(), [
   { key: 'test.extension/first-party', value: { kind: 'first-party' } },
-  { key: 'test.extension/external', value: { kind: 'external' } },
+  { key: 'test.extension/external', value: { kind: 'external' } }
 ])
 
 await host.stop()
@@ -72,7 +72,7 @@ missingDependencyHost.register({
   id: '@example/missing-dependency',
   version: '1.0.0',
   requires: ['@example/not-installed'],
-  register() {},
+  register() {}
 })
 await assert.rejects(() => missingDependencyHost.start(), /is missing dependency/)
 
@@ -81,13 +81,13 @@ cycleHost.register({
   id: '@example/cycle-a',
   version: '1.0.0',
   requires: ['@example/cycle-b'],
-  register() {},
+  register() {}
 })
 cycleHost.register({
   id: '@example/cycle-b',
   version: '1.0.0',
   requires: ['@example/cycle-a'],
-  register() {},
+  register() {}
 })
 await assert.rejects(() => cycleHost.start(), /dependency cycle/)
 
@@ -95,21 +95,21 @@ const duplicateHost = new PluginHost()
 duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} })
 assert.throws(
   () => duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} }),
-  /Plugin ID already registered/,
+  /Plugin ID already registered/
 )
 
 const metadataHost = new PluginHost()
 assert.throws(
   () => metadataHost.register({ id: '-invalid-plugin', version: '1.0.0', register() {} }),
-  /Invalid plugin ID format/,
+  /Invalid plugin ID format/
 )
 assert.throws(
   () =>
     metadataHost.register(
       { id: '@example/runtime', version: '1.0.0', register() {} },
-      { id: '@example/manifest', version: '1.0.0' },
+      { id: '@example/manifest', version: '1.0.0' }
     ),
-  /Manifest and runtime plugin ID mismatch/,
+  /Manifest and runtime plugin ID mismatch/
 )
 
 console.log('微内核插件契约、生命周期和依赖解析测试通过。')

@@ -7,8 +7,8 @@ const workspaceUiPlugin = {
   assets: [
     {
       kind: 'stylesheet',
-      path: createPluginResourcePath('@lite-wiki/workspace-ui', 'main.css'),
-    },
+      path: createPluginResourcePath('@lite-wiki/workspace-ui', 'main.css')
+    }
   ],
   id: '@lite-wiki/workspace-ui',
   requires: ['@lite-wiki/document-organization', '@lite-wiki/preview', '@lite-wiki/wiki-domain'],
@@ -17,9 +17,9 @@ const workspaceUiPlugin = {
   register(context) {
     context.registerContribution(
       workspaceUiActionsContributionKey,
-      createWorkspaceUiActions({ documentOrganization: documentOrganizationServices, wikiDomain: wikiDomainServices }),
+      createWorkspaceUiActions({ documentOrganization: documentOrganizationServices, wikiDomain: wikiDomainServices })
     )
-  },
+  }
 } satisfies Plugin
 
 export const workspaceUiActionsContributionKey = 'workspace-ui.actions'

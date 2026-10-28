@@ -21,7 +21,7 @@ try {
   const created = await createPluginPackage({
     directory: packageDirectory,
     pluginId: '@acme/plugin-cli-fixture',
-    shell: true,
+    shell: true
   })
   assert.equal(created.plugin.id, '@acme/plugin-cli-fixture')
   assert.equal(created.sourceDirectory, 'plugins/.plugin-cli-fixture/src')
@@ -43,7 +43,7 @@ try {
 
   const build = await buildPluginPackage({
     outputDirectory,
-    packageDirectory,
+    packageDirectory
   })
   assert.equal(build.pluginId, '@acme/plugin-cli-fixture')
   assert.ok(build.fileCount >= 2)
@@ -70,7 +70,7 @@ try {
   const sourceBuild = await buildPluginPackage({
     outputDirectory: sourceOutputDirectory,
     packageDirectory,
-    source: true,
+    source: true
   })
   const sourceManifest = JSON.parse(await fs.readFile(sourceBuild.manifestFile, 'utf8')) as {
     entry: string
@@ -103,7 +103,7 @@ try {
   const [sourceTsx] = await buildSourceModuleResources(
     [{ absolutePath: tsxPath, name: 'plugins/.plugin-cli-fixture/src/fixture-component' }],
     packageDirectory,
-    (relativePath) => `$:/plugins/@acme/plugin-cli-fixture/${relativePath.replace(/^src\//, '')}`,
+    (relativePath) => `$:/plugins/@acme/plugin-cli-fixture/${relativePath.replace(/^src\//, '')}`
   )
   assert.equal(sourceTsx?.path, '$:/plugins/@acme/plugin-cli-fixture/fixture-component.tsx')
   assert.equal(sourceTsx?.type, 'text/tsx')

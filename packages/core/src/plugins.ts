@@ -193,7 +193,7 @@ export class PluginHost {
     this.contributions = new DefaultContributionRegistry()
     this.#contributionAccess = {
       get: <T>(key: string) => this.contributions.get<T>(key),
-      list: () => this.contributions.list(),
+      list: () => this.contributions.list()
     }
     this.#eventSubscription = this.#createEventSubscription(this.events)
   }
@@ -222,7 +222,7 @@ export class PluginHost {
   register(
     plugin: Plugin,
     expectedMetadata?: Pick<Plugin, 'id' | 'version' | 'requires'>,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal }
   ): void {
     if (this.#lifecycleState !== 'created') {
       throw new Error(`Plugin host state is ${this.#lifecycleState}; cannot register more plugins.`)
@@ -237,7 +237,7 @@ export class PluginHost {
     const registration: PluginHostRegistration = {
       activated: false,
       controller: new AbortController(),
-      plugin,
+      plugin
     }
     this.#plugins.set(plugin.id, registration)
     options?.signal?.addEventListener(
@@ -247,7 +247,7 @@ export class PluginHost {
           this.#plugins.delete(plugin.id)
         }
       },
-      { once: true },
+      { once: true }
     )
   }
 
@@ -307,7 +307,7 @@ export class PluginHost {
           details: cleanupError,
           message: `Cleanup after plugin startup failure also failed: ${this.#formatUnknownError(cleanupError)}`,
           severity: 'error',
-          source: 'lite-wiki.core',
+          source: 'lite-wiki.core'
         })
       }
       throw error
@@ -360,9 +360,9 @@ export class PluginHost {
       reportDiagnostic: (diagnostic) => {
         this.diagnostics.report({
           ...diagnostic,
-          source: diagnostic.source ?? plugin.id,
+          source: diagnostic.source ?? plugin.id
         })
-      },
+      }
     }
   }
 
@@ -378,7 +378,7 @@ export class PluginHost {
   #createEventSubscription(target: EventTarget): EventSubscription {
     return {
       addEventListener: target.addEventListener.bind(target),
-      removeEventListener: target.removeEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target)
     }
   }
 
@@ -434,12 +434,12 @@ export class PluginHost {
   #assertPluginMetadata(plugin: Plugin, expectedMetadata: Pick<Plugin, 'id' | 'version' | 'requires'>): void {
     if (plugin.id !== expectedMetadata.id) {
       throw new Error(
-        `Plugin Manifest and runtime plugin ID mismatch: Manifest is ${expectedMetadata.id}, runtime is ${plugin.id}`,
+        `Plugin Manifest and runtime plugin ID mismatch: Manifest is ${expectedMetadata.id}, runtime is ${plugin.id}`
       )
     }
     if (plugin.version !== expectedMetadata.version) {
       throw new Error(
-        `Plugin Manifest and runtime plugin version mismatch: Manifest for ${plugin.id} is ${expectedMetadata.version}, runtime is ${plugin.version}`,
+        `Plugin Manifest and runtime plugin version mismatch: Manifest for ${plugin.id} is ${expectedMetadata.version}, runtime is ${plugin.version}`
       )
     }
     if (!this.#sameDependencyList(plugin.requires, expectedMetadata.requires)) {
@@ -485,7 +485,7 @@ class DefaultDiagnosticSink implements DiagnosticSink {
     this.#events.addEventListener(
       diagnosticEventType,
       (event) => listener((event as CustomEvent<Diagnostic>).detail),
-      options,
+      options
     )
   }
 }
@@ -504,7 +504,7 @@ class DefaultContributionRegistry implements ContributionRegistry {
   list(): readonly { key: string; value: unknown }[] {
     return [...this.#contributions.entries()].map(([key, value]) => ({
       key,
-      value,
+      value
     }))
   }
 
@@ -519,7 +519,7 @@ class DefaultContributionRegistry implements ContributionRegistry {
         if (this.#contributions.get(key) !== value) return
         this.#contributions.delete(key)
       },
-      { once: true },
+      { once: true }
     )
   }
 }

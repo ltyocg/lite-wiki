@@ -111,7 +111,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
   const previewEngine = createPreviewEngine(resourceStore)
 
   return async function compileEntityForPreview(
-    options: CompileEntityForPreviewOptions,
+    options: CompileEntityForPreviewOptions
   ): Promise<CompiledEntityPreviewModule> {
     const { currentEntity, userComponents, userStyles } = options
     const availableComponents = mergePreviewComponents(resourceStore, userComponents)
@@ -123,18 +123,18 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
         currentEntity: toPreviewCompileEntity(currentEntity),
         modules: listRuntimeModuleResources(resourceStore),
         styles: availableStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType })),
-        variables: listVariableResources(resourceStore),
+        variables: listVariableResources(resourceStore)
       },
-      { signal: options.signal },
+      { signal: options.signal }
     )
     const compiledModuleCache = new Map<ResourceId, { dependencies: ResourceId[]; source: string }>(
       Object.entries(compileResult.components).map(([path, module]) => [
         path,
         {
           dependencies: module.dependencies,
-          source: module.source,
-        },
-      ]),
+          source: module.source
+        }
+      ])
     )
     const moduleUrls = new Map<ResourceId, string>()
     const runtimeModuleUrls = new Map<ResourceId, string>()
@@ -147,7 +147,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
     try {
       reactModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'react', React))
       jsxRuntimeModuleUrl = createImportableModuleUrl(
-        createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime),
+        createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime)
       )
       const compiledRuntimeModuleUrl = await createRuntimeModuleUrl(compileResult.current.source, currentComponentPath)
 
@@ -164,7 +164,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
             hasParameters: componentHasParameters,
             originPath: currentEntity.path,
             previewSource: currentEntity.previewSource,
-            compiledPreviewSource: compileResult.previewSource,
+            compiledPreviewSource: compileResult.previewSource
           })
         }
 
@@ -177,10 +177,10 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
                 resolvedComponentPreview?.mode === 'props'
                   ? {
                       components: props.components,
-                      ...resolvedComponentPreview.props,
+                      ...resolvedComponentPreview.props
                     }
                   : {
-                      components: props.components,
+                      components: props.components
                     }
 
               return React.createElement(defaultExport as React.ComponentType<Record<string, unknown>>, componentProps)
@@ -197,7 +197,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
             return React.createElement('pre', null, String(defaultExport))
           },
           componentHasParameters,
-          componentPreviewNotice: resolvedComponentPreview?.notice ?? null,
+          componentPreviewNotice: resolvedComponentPreview?.notice ?? null
         }
       } finally {
         URL.revokeObjectURL(compiledRuntimeModuleUrl)
@@ -219,12 +219,12 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
 
     async function ensureCompiledComponent(
       path: ResourceId,
-      stack: ResourceId[],
+      stack: ResourceId[]
     ): Promise<{ dependencies: ResourceId[]; source: string }> {
       if (stack.includes(path)) {
         throw createDocumentModuleError(
           `暂不支持循环组件导入：${[...stack, path].join(' -> ')}`,
-          'lite-wiki:component-import',
+          'lite-wiki:component-import'
         )
       }
 
@@ -247,11 +247,11 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
     async function createRuntimeModuleUrl(source: string, originPath?: ResourceId): Promise<string> {
       const dependencyUrls = new Map<string, string>()
       for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
-        isRuntimeModuleSpecifier(runtimeRequest, resourceStore),
+        isRuntimeModuleSpecifier(runtimeRequest, resourceStore)
       )) {
         dependencyUrls.set(
           createPreviewModuleRequestKey(request),
-          await resolveDependencyModuleUrl(request, originPath),
+          await resolveDependencyModuleUrl(request, originPath)
         )
       }
 
@@ -269,8 +269,8 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
             if (request.specifier === 'react/jsx-runtime') return jsxRuntimeModuleUrl
             return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
           },
-          { removeAttribute: 'liteWiki' },
-        ),
+          { removeAttribute: 'liteWiki' }
+        )
       )
     }
 
@@ -301,7 +301,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
         if (!compiledStyle) {
           throw createDocumentModuleError(
             `未找到可导入的 CSS Module“${localCssModuleFilePath}”。`,
-            'lite-wiki:preview-import',
+            'lite-wiki:preview-import'
           )
         }
         return createAuxiliaryModuleUrl(localCssModuleFilePath, compiledStyle.source)
@@ -349,7 +349,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
 
 function mergePreviewComponents(
   resourceStore: ResourceReader,
-  currentComponents: readonly PreviewComponent[],
+  currentComponents: readonly PreviewComponent[]
 ): PreviewComponent[] {
   const components = new Map<string, PreviewComponent>()
   for (const record of resourceStore.listRecords({ resourceType: 'component' })) {
@@ -359,7 +359,7 @@ function mergePreviewComponents(
       ...component,
       contentType: component.contentType as PreviewComponent['contentType'],
       id: component.path,
-      kind: 'component',
+      kind: 'component'
     })
   }
   for (const component of currentComponents) components.set(component.path, component)
@@ -373,7 +373,7 @@ function mergePreviewStyles(resourceStore: ResourceReader, currentStyles: readon
     if (!style) continue
     styles.set(style.path, {
       ...style,
-      contentType: style.contentType as PreviewStyle['contentType'],
+      contentType: style.contentType as PreviewStyle['contentType']
     })
   }
   for (const style of currentStyles) styles.set(style.path, style)
@@ -387,8 +387,8 @@ function listVariableResources(resourceStore: ResourceReader) {
       {
         path: record.id,
         text: record.content.data,
-        type: record.content.mimeType,
-      },
+        type: record.content.mimeType
+      }
     ]
   })
 }
@@ -404,8 +404,8 @@ function listRuntimeModuleResources(resourceStore: ResourceReader) {
         moduleAlias: typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : undefined,
         path: record.id,
         text: record.content.data,
-        type: record.content.mimeType,
-      },
+        type: record.content.mimeType
+      }
     ]
   })
 }
@@ -440,7 +440,7 @@ function createImportableModuleUrl(source: string): string {
 function createRegistryBackedModuleSource(
   scopeId: string,
   registryField: keyof PreviewModuleRegistry[string],
-  exportsObject: Record<string, unknown>,
+  exportsObject: Record<string, unknown>
 ): string {
   const exportNames = Object.keys(exportsObject).filter(isSafeExportName)
   const serializedScopeId = JSON.stringify(scopeId)
@@ -463,7 +463,7 @@ function registerPreviewScope(): string {
   previewScopeCounter += 1
   getPreviewModuleRegistry()[scopeId] = {
     jsxRuntime,
-    react: React,
+    react: React
   }
   return scopeId
 }
@@ -507,21 +507,21 @@ async function resolveComponentPreview(options: {
   if (typeof defaultExport !== 'function') {
     return {
       mode: 'fallback',
-      notice: null,
+      notice: null
     }
   }
 
   if (previewSource.trim() === '') {
     return {
       mode: 'fallback',
-      notice: hasParameters ? { reason: 'missing' } : null,
+      notice: hasParameters ? { reason: 'missing' } : null
     }
   }
 
   if (!compiledPreviewSource) {
     return {
       mode: 'fallback',
-      notice: hasParameters ? { reason: 'invalid' } : null,
+      notice: hasParameters ? { reason: 'invalid' } : null
     }
   }
   const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath)
@@ -538,14 +538,14 @@ async function resolveComponentPreview(options: {
   if (!previewDefinition) {
     return {
       mode: 'fallback',
-      notice: hasParameters ? { reason: 'invalid' } : null,
+      notice: hasParameters ? { reason: 'invalid' } : null
     }
   }
 
   return {
     mode: 'props',
     notice: null,
-    props: previewDefinition.props,
+    props: previewDefinition.props
   }
 }
 
@@ -559,7 +559,7 @@ function parseComponentPreviewDefinition(previewExport: unknown): ComponentPrevi
   }
 
   return {
-    props: previewExport.props,
+    props: previewExport.props
   }
 }
 
@@ -578,6 +578,6 @@ function toPreviewCompileEntity(entity: PreviewEntity): PreviewCompileEntity {
     kind: entity.kind,
     path: entity.path,
     source: entity.source,
-    title: entity.title,
+    title: entity.title
   }
 }

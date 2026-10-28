@@ -15,7 +15,7 @@ const registry = new LocaleRegistry()
 registry.register({
   locale: 'zh-cn',
   messages: { hello: '你好' },
-  namespace: 'test',
+  namespace: 'test'
 })
 assert.equal(normalizeLocale('zh-cn'), 'zh-CN')
 assert.equal(registry.getBundle('zh-CN', 'test')?.messages.hello, '你好')
@@ -39,9 +39,9 @@ registerLocaleBundle(
   {
     locale: 'fr-FR',
     messages: { hello: 'Bonjour' },
-    namespace: 'runtime',
+    namespace: 'runtime'
   },
-  { signal: runtimeController.signal },
+  { signal: runtimeController.signal }
 )
 assert.equal(localeRegistry.getBundle('fr-FR', 'runtime')?.messages.hello, 'Bonjour')
 runtimeController.abort()
@@ -52,9 +52,9 @@ assert.throws(
     registry.register({
       locale: 'zh-CN',
       messages: {},
-      namespace: 'test',
+      namespace: 'test'
     }),
-  /Locale bundle already registered/,
+  /Locale bundle already registered/
 )
 
 const controller = new AbortController()
@@ -62,9 +62,9 @@ registry.register(
   {
     locale: 'zh-CN',
     messages: { hello: '临时' },
-    namespace: 'temp',
+    namespace: 'temp'
   },
-  { signal: controller.signal },
+  { signal: controller.signal }
 )
 assert.equal(registry.getBundle('zh-CN', 'temp')?.messages.hello, '临时')
 controller.abort()

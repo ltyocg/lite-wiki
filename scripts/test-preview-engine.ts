@@ -13,25 +13,25 @@ const request = {
       path: 'Button.tsx',
       source:
         "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
-      title: 'Button',
-    },
+      title: 'Button'
+    }
   ],
   currentEntity: {
     contentType: 'text/mdx' as const,
     kind: 'document' as const,
     path: '测试',
     source: "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# 测试\n\n<Button />",
-    title: '测试',
+    title: '测试'
   },
   modules: [],
   styles: [
     {
       path: 'Button.module.css',
       text: '.root { color: red; }',
-      type: 'text/css',
-    },
+      type: 'text/css'
+    }
   ],
-  variables: [],
+  variables: []
 }
 
 const firstResult = await compilePreviewRequest(request, { cache })
@@ -54,13 +54,13 @@ await assert.rejects(
         kind: 'component',
         path: 'Broken.tsx',
         source: '<div />',
-        title: 'Broken',
-      },
+        title: 'Broken'
+      }
     }),
   (error: unknown) => {
     assert.equal((error as { code?: string }).code, 'jsx-default-export-required')
     return true
-  },
+  }
 )
 
 console.log('预览 Worker 编译、缓存和诊断测试通过。')

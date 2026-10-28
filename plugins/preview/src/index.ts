@@ -11,17 +11,17 @@ const previewPlugin = {
     {
       bootstrap: ['preview-worker-dom-shim.ts', 'preview-compiler-vendor.ts'],
       entry: 'preview-worker.ts',
-      name: 'lite-wiki-preview',
-    },
+      name: 'lite-wiki-preview'
+    }
   ],
   async register(context) {
     const { resourceStore } = applicationRuntimeContext
     const { createPreviewProvider } = await import('./preview-provider.ts')
     context.registerContribution('preview.runtime', {
-      compilerVersion: 'preview-compiler-v1',
+      compilerVersion: 'preview-compiler-v1'
     })
     context.registerContribution(previewProviderContributionKey, createPreviewProvider(resourceStore))
-  },
+  }
 } satisfies Plugin
 
 export const previewProviderContributionKey = 'preview.provider'

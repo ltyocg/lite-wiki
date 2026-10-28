@@ -42,32 +42,32 @@ Object.defineProperty(globalThis, 'Blob', {
 
     mimeType: string
     source: string
-  },
+  }
 })
 Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
 Object.defineProperty(URL, 'createObjectURL', {
   configurable: true,
   value(blob: TestBlob) {
     return 'blob:test-' + createdBlobs.indexOf(blob)
-  },
+  }
 })
 Object.defineProperty(URL, 'revokeObjectURL', {
   configurable: true,
   value(url: string) {
     revokedUrls.push(url)
-  },
+  }
 })
 
 try {
   Object.defineProperty(globalThis, 'location', {
     configurable: true,
-    value: { protocol: 'http:' },
+    value: { protocol: 'http:' }
   })
 
   const runtimeWorker = createRuntimeWorker({
     bootstrapScripts: [{ placeholder: '__BOOTSTRAP__', source: 'self.bootstrapReady = true' }],
     name: 'test-runtime-worker',
-    workerSource: 'importScripts("__BOOTSTRAP__")',
+    workerSource: 'importScripts("__BOOTSTRAP__")'
   })
   assert.ok(runtimeWorker)
   assert.equal(TestWorker.instances[0]?.options.name, 'test-runtime-worker')
@@ -82,13 +82,13 @@ try {
   TestWorker.instances.length = 0
   Object.defineProperty(globalThis, 'location', {
     configurable: true,
-    value: { protocol: 'file:' },
+    value: { protocol: 'file:' }
   })
 
   const fileWorker = createRuntimeWorker({
     bootstrapScripts: [{ placeholder: '__BOOTSTRAP__', source: 'self.bootstrapReady = true' }],
     name: 'file-runtime-worker',
-    workerSource: 'importScripts("__BOOTSTRAP__")',
+    workerSource: 'importScripts("__BOOTSTRAP__")'
   })
   assert.ok(fileWorker)
   assert.equal(createdBlobs.length, 1)

@@ -7,14 +7,14 @@ import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts
 
 export function resolveBuildPluginDefinitions(
   pluginReferences: readonly ApplicationPluginReference[],
-  repositoryRoot: string,
+  repositoryRoot: string
 ): readonly BuildPluginDefinition[] {
   return pluginReferences.map(({ definition, sourceUrl }) => {
     const sourceFile = fileURLToPath(sourceUrl)
     return {
       ...definition,
       dependencies: readThirdPartyDependencies(sourceFile, repositoryRoot),
-      sourceDirectory: getPluginSourceDirectory(sourceUrl, repositoryRoot),
+      sourceDirectory: getPluginSourceDirectory(sourceUrl, repositoryRoot)
     }
   })
 }

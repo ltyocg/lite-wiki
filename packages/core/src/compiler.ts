@@ -8,7 +8,7 @@ runtimeApi.publishRuntimeCompiler({
       filePath: options.filePath,
       jsxRuntime: options.jsxRuntime,
       production: options.production,
-      transforms: [...options.transforms],
+      transforms: [...options.transforms]
     }).code
-  },
+  }
 })

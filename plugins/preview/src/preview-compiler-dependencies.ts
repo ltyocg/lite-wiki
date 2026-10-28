@@ -11,7 +11,7 @@ export type PreviewCompilerDependencies = {
     options?: {
       fileName?: string
       typescript?: boolean
-    },
+    }
   ): string
 }
 

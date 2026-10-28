@@ -31,7 +31,7 @@ export function buildEditorState(entity: LiteWikiEntity): EditorState {
     path,
     previewSource: entity.kind === 'component' ? entity.previewSource : '',
     source: entity.source,
-    title: entity.title,
+    title: entity.title
   }
 }
 
@@ -46,7 +46,7 @@ export function createNewEditorState(options: {
   const title =
     normalizeTitle(
       options.title ??
-        (options.kind === 'component' ? suggestUntitledComponentTitle() : suggestUntitledTitle(options.t)),
+        (options.kind === 'component' ? suggestUntitledComponentTitle() : suggestUntitledTitle(options.t))
     ) || options.t('untitledEntry')
 
   return {
@@ -70,7 +70,7 @@ export function createNewEditorState(options: {
         : options.kind === 'style'
           ? ''
           : createInitialDraftBody(title, options.t),
-    title,
+    title
   }
 }
 
@@ -80,7 +80,7 @@ export function normalizeComponentEditorTitle(title: string): string {
 
 export function createDraftComponentPath(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'path' | 'title'>,
-  t: TFunction,
+  t: TFunction
 ): ResourceId {
   if (editorState.kind !== 'component') {
     throw new Error('仅组件支持文件名路径推导。')
@@ -108,11 +108,11 @@ export function createDraftComponentPath(
 export function createNextDocumentNameInParent(
   documents: LiteWikiDocument[],
   t: TFunction,
-  parent: string | null,
+  parent: string | null
 ): string {
   return createUniqueDocumentPath(
     documents.map((document) => document.canonicalPath),
-    parent ? `${parent}/${suggestUntitledTitle(t)}` : suggestUntitledTitle(t),
+    parent ? `${parent}/${suggestUntitledTitle(t)}` : suggestUntitledTitle(t)
   )
 }
 
@@ -120,14 +120,14 @@ export function createNextComponentFileName(userComponents: LiteWikiUserComponen
   return getComponentFileName(
     createUniqueComponentPath(
       userComponents.map((component) => component.path),
-      suggestUntitledComponentTitle(),
-    ),
+      suggestUntitledComponentTitle()
+    )
   )
 }
 
 export function createNextComponentFilePathInDirectory(
   userComponents: LiteWikiUserComponentEntity[],
-  directory: string,
+  directory: string
 ): string {
   const existingPaths = new Set(userComponents.map((component) => component.path))
   const initialFileName = getComponentFileName(createUniqueComponentPath([], suggestUntitledComponentTitle()))

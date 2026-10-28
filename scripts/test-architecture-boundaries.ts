@@ -26,7 +26,7 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'Boot 与 Core 必须通过 Runtime Bridge 解耦',
     sourcePrefixes: ['packages/boot/src/'],
-    forbiddenExternal: (specifier) => specifier === '@lite-wiki/core' || specifier.startsWith('@lite-wiki/core/'),
+    forbiddenExternal: (specifier) => specifier === '@lite-wiki/core' || specifier.startsWith('@lite-wiki/core/')
   },
   {
     name: 'Core 不得依赖 Boot、插件或构建脚本',
@@ -35,24 +35,24 @@ const boundaryRules: readonly BoundaryRule[] = [
       (specifier.startsWith('@lite-wiki/') && specifier !== '@lite-wiki/core' && specifier !== '@lite-wiki/runtime') ||
       specifier === '@lite-wiki/boot' ||
       specifier.startsWith('@lite-wiki/boot/'),
-    forbiddenTargets: ['packages/boot/src/', 'plugins/', 'scripts/'],
+    forbiddenTargets: ['packages/boot/src/', 'plugins/', 'scripts/']
   },
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
-    forbiddenTargets: ['plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/'],
+    forbiddenTargets: ['plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/']
   },
   {
     name: '插件只能通过 Core 统一入口访问 Core',
     sourcePrefixes: ['plugins/'],
     forbiddenExternal: (specifier) => specifier.startsWith('@lite-wiki/core/'),
-    forbiddenTargets: ['packages/core/src/'],
+    forbiddenTargets: ['packages/core/src/']
   },
   {
     name: 'Preview 核心不得依赖页面 UI 或构建脚本',
     sourcePrefixes: ['plugins/preview/src/'],
-    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/'],
-  },
+    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/']
+  }
 ]
 
 const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot)))).flat()
@@ -67,7 +67,7 @@ for (const filePath of sourceFiles) {
     source,
     ts.ScriptTarget.Latest,
     true,
-    filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   )
 
   for (const specifier of collectModuleSpecifiers(sourceFile)) {
@@ -84,7 +84,7 @@ for (const filePath of sourceFiles) {
           from: relativeFrom,
           message: `${rule.name}：命中了禁止依赖目录`,
           specifier,
-          to: relativeTo,
+          to: relativeTo
         })
         continue
       }
@@ -93,7 +93,7 @@ for (const filePath of sourceFiles) {
         violations.push({
           from: relativeFrom,
           message: `${rule.name}：命中了禁止的外部运行时依赖`,
-          specifier,
+          specifier
         })
       }
     }

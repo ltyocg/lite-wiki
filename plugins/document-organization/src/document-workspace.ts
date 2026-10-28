@@ -31,7 +31,7 @@ export function commitDocumentWorkspaceMutation(options: {
     return {
       ...document,
       canonicalPath,
-      ...(entityChanged ? { updatedAt: options.updatedAt } : {}),
+      ...(entityChanged ? { updatedAt: options.updatedAt } : {})
     }
   })
   const pathChanges = new Map<string, string>()
@@ -47,13 +47,13 @@ export function commitDocumentWorkspaceMutation(options: {
     documents,
     previousDocuments: options.previousDocuments,
     updatedAt: options.updatedAt,
-    userComponents: options.userComponents,
+    userComponents: options.userComponents
   })
 
   return {
     documents: rewrittenWorkspace.documents,
     pathChanges,
-    userComponents: rewrittenWorkspace.userComponents,
+    userComponents: rewrittenWorkspace.userComponents
   }
 }
 

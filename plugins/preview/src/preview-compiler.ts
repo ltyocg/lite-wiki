@@ -50,13 +50,13 @@ export function createPreviewCompilerCache(maxEntries = 128): PreviewCompilerCac
   return {
     modules: new Map(),
     resources: new Map(),
-    maxEntries,
+    maxEntries
   }
 }
 
 export async function compilePreviewRequest(
   request: PreviewCompileRequest,
-  options: PreviewCompilerOptions = {},
+  options: PreviewCompilerOptions = {}
 ): Promise<PreviewCompileResult> {
   const cache = options.cache ?? createPreviewCompilerCache()
   const stats = { hits: 0, misses: 0 }
@@ -101,20 +101,20 @@ export async function compilePreviewRequest(
   const runtimeSources = [
     {
       originPath: request.currentEntity.kind === 'component' ? request.currentEntity.path : undefined,
-      source: current.source,
+      source: current.source
     },
     ...[...compiledComponents.values()].map((module) => ({
       originPath: module.path,
-      source: module.source,
+      source: module.source
     })),
     ...(previewSource && request.currentEntity.kind === 'component'
       ? [{ originPath: request.currentEntity.path, source: previewSource }]
-      : []),
+      : [])
   ]
   const runtimeDependencies = new Map<string, { originPath: ResourceId | undefined; request: ModuleRequest }>()
   for (const { originPath, source } of runtimeSources) {
     for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
-      isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases),
+      isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases)
     )) {
       runtimeDependencies.set(createPreviewModuleRequestKey(request), { originPath, request })
     }
@@ -137,10 +137,10 @@ export async function compilePreviewRequest(
             path: userResourceId ?? specifier,
             source: (options.cssModuleServices ?? cssModuleServices).createRuntimeModuleSource(
               directStyle.text,
-              userResourceId ?? specifier,
-            ),
+              userResourceId ?? specifier
+            )
           }),
-          stats,
+          stats
         )
         compiledStyles.set(userResourceId ?? specifier, compiledStyle)
         continue
@@ -159,12 +159,12 @@ export async function compilePreviewRequest(
               'variable',
               userResourceId ?? specifier,
               directVariable.type,
-              directVariable.text,
+              directVariable.text
             ),
             path: userResourceId ?? specifier,
-            source: createVarModuleSource(userResourceId ?? specifier, directVariable),
+            source: createVarModuleSource(userResourceId ?? specifier, directVariable)
           }),
-          stats,
+          stats
         )
         compiledVariables.set(userResourceId ?? specifier, compiledVariable)
         continue
@@ -189,9 +189,9 @@ export async function compilePreviewRequest(
         () => ({
           cacheKey: createPreviewCacheKey('style', stylePath, style.type, style.text),
           path: stylePath,
-          source: (options.cssModuleServices ?? cssModuleServices).createRuntimeModuleSource(style.text, stylePath),
+          source: (options.cssModuleServices ?? cssModuleServices).createRuntimeModuleSource(style.text, stylePath)
         }),
-        stats,
+        stats
       )
       compiledStyles.set(stylePath, compiledStyle)
       continue
@@ -212,9 +212,9 @@ export async function compilePreviewRequest(
         () => ({
           cacheKey: createPreviewCacheKey('variable', variablePath, variable.type, variable.text),
           path: specifier,
-          source: createVarModuleSource(specifier, variable),
+          source: createVarModuleSource(specifier, variable)
         }),
-        stats,
+        stats
       )
       compiledVariables.set(specifier, compiledVariable)
     }
@@ -227,7 +227,7 @@ export async function compilePreviewRequest(
     diagnostics: [],
     previewSource,
     styles: Object.fromEntries(compiledStyles),
-    variables: Object.fromEntries(compiledVariables),
+    variables: Object.fromEntries(compiledVariables)
   }
 
   async function compileEntity(entity: PreviewCompileEntity): Promise<CompiledPreviewModule> {
@@ -246,10 +246,10 @@ export async function compilePreviewRequest(
           cacheKey,
           dependencies: collectComponentDependencies(source, entity.kind === 'component' ? entity.path : undefined),
           path: entity.path,
-          source,
+          source
         }
       },
-      stats,
+      stats
     )
   }
 
@@ -263,7 +263,7 @@ export async function compilePreviewRequest(
     if (componentStack.includes(path)) {
       throw createPreviewCompileError(
         `暂不支持循环组件导入：${[...componentStack, path].join(' -> ')}`,
-        'lite-wiki:component-import',
+        'lite-wiki:component-import'
       )
     }
 
@@ -312,7 +312,7 @@ export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
     message,
     ...(getString(record, 'origin') ? { origin: getString(record, 'origin') } : {}),
     ...(getString(record, 'reason') ? { reason: getString(record, 'reason') } : {}),
-    ...(getString(record, 'title') ? { title: getString(record, 'title') } : {}),
+    ...(getString(record, 'title') ? { title: getString(record, 'title') } : {})
   }
 }
 
@@ -321,7 +321,7 @@ async function getCachedModule(
   cacheKey: string,
   path: string,
   create: () => CompiledPreviewModule | Promise<CompiledPreviewModule>,
-  stats: { hits: number; misses: number },
+  stats: { hits: number; misses: number }
 ): Promise<CompiledPreviewModule> {
   const cached = cache.modules.get(cacheKey)
   if (cached) {
@@ -343,7 +343,7 @@ function getCachedResource(
   contentType: string,
   source: string,
   create: () => CompiledPreviewResource,
-  stats: { hits: number; misses: number },
+  stats: { hits: number; misses: number }
 ): CompiledPreviewResource {
   const cacheKey = createPreviewCacheKey(kind, path, contentType, source)
   const cached = cache.resources.get(cacheKey)
@@ -372,11 +372,11 @@ function setBoundedCacheValue<T>(cache: Map<string, T>, maxEntries: number, key:
 async function compileDocumentSource(
   entity: PreviewCompileEntity,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>
 ): Promise<string> {
   const source = await getPreviewCompilerDependencies().compileMdx(
     normalizeModuleAttributesForCompiler(normalizeLiteWikiImportAttributes(entity.source)),
-    entity.contentType === 'text/markdown' ? 'md' : 'mdx',
+    entity.contentType === 'text/markdown' ? 'md' : 'mdx'
   )
   const restoredSource = restoreModuleAttributesAfterCompiler(source)
   validateSupportedImports(restoredSource, 'lite-wiki:document-import', undefined, moduleIds, moduleAliases)
@@ -386,15 +386,15 @@ async function compileDocumentSource(
 function compileComponentSource(
   entity: PreviewCompileEntity,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>
 ): string {
   const normalizedSource = normalizeModuleAttributesForCompiler(normalizeLiteWikiImportAttributes(entity.source))
   validateJsxModuleSource(normalizedSource)
   const source = restoreModuleAttributesAfterCompiler(
     transpileJsxModule(normalizedSource, {
       fileName: entity.id ?? entity.path,
-      typescript: entity.contentType === 'text/tsx',
-    }),
+      typescript: entity.contentType === 'text/tsx'
+    })
   )
   validateSupportedImports(source, 'lite-wiki:component-import', entity.path, moduleIds, moduleAliases)
   return source
@@ -403,17 +403,17 @@ function compileComponentSource(
 function compileComponentPreviewSource(
   entity: PreviewCompileEntity,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>
 ): string {
   const previewSource = normalizeModuleAttributesForCompiler(
-    normalizeLiteWikiImportAttributes(entity.previewSource ?? ''),
+    normalizeLiteWikiImportAttributes(entity.previewSource ?? '')
   )
   validatePreviewModuleSource(previewSource)
   const source = restoreModuleAttributesAfterCompiler(
     transpileJsxModule(previewSource, {
       fileName: `${entity.id ?? entity.path}.preview`,
-      typescript: entity.contentType === 'text/tsx',
-    }),
+      typescript: entity.contentType === 'text/tsx'
+    })
   )
   validateSupportedImports(source, 'lite-wiki:component-preview', entity.path, moduleIds, moduleAliases)
   return source
@@ -438,14 +438,14 @@ function validateSupportedImports(
   origin: string,
   originPath: ResourceId | undefined,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>
 ) {
   const dynamicImportPositions = collectDynamicImportDiagnostics(source)
   if (dynamicImportPositions.length > 0) {
     throw createPreviewCompileError(
       '动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。',
       origin,
-      'dynamic-import-not-static',
+      'dynamic-import-not-static'
     )
   }
   for (const request of iterateModuleRequests(source)) {
@@ -459,7 +459,7 @@ function isSupportedSpecifier(
   request: ModuleRequest,
   originPath: ResourceId | undefined,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>
 ): boolean {
   const specifier = request.specifier
   return (
@@ -470,7 +470,7 @@ function isSupportedSpecifier(
     (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
     isPreviewVariableFileSpecifier(request) ||
     isPreviewRuntimeModuleSpecifier(request, (runtimeRequest) =>
-      isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases),
+      isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases)
     ) ||
     request.attributes.type !== undefined
   )
@@ -479,7 +479,7 @@ function isSupportedSpecifier(
 function isRuntimeModuleSpecifier(
   request: ModuleRequest,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>,
+  moduleAliases: ReadonlySet<string>
 ): boolean {
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return true
   const publicRuntimeModuleId = resolvePublicRuntimeModuleId(request.specifier)
@@ -503,7 +503,7 @@ function createVarModuleSource(specifier: string, file: PreviewCompileResource):
       throw createPreviewCompileError(
         `变量文件 ${specifier} 不是有效的 JSON：${error instanceof Error ? error.message : String(error)}`,
         'lite-wiki:var-import',
-        'invalid-json',
+        'invalid-json'
       )
     }
   }
@@ -515,7 +515,7 @@ function validatePreviewModuleSource(source: string) {
     throw createPreviewCompileError(
       '组件预览模块必须显式使用 export default 导出预览配置。',
       'lite-wiki:component-preview',
-      'component-preview-default-export-required',
+      'component-preview-default-export-required'
     )
   }
 
@@ -523,7 +523,7 @@ function validatePreviewModuleSource(source: string) {
     throw createPreviewCompileError(
       '组件预览模块当前只支持 import 与 export default，不支持其他 export 语句。',
       'lite-wiki:component-preview',
-      'component-preview-named-export-unsupported',
+      'component-preview-named-export-unsupported'
     )
   }
 }
@@ -533,7 +533,7 @@ function validateJsxModuleSource(source: string) {
     throw createPreviewCompileError(
       'JSX 文档必须显式使用 export default 导出默认组件，不能直接写裸 JSX 片段。',
       'lite-wiki:jsx-module',
-      'jsx-default-export-required',
+      'jsx-default-export-required'
     )
   }
 
@@ -541,7 +541,7 @@ function validateJsxModuleSource(source: string) {
     throw createPreviewCompileError(
       'JSX 文档当前只支持 import 与 export default，不支持其他 export 语句。',
       'lite-wiki:jsx-module',
-      'jsx-named-export-unsupported',
+      'jsx-named-export-unsupported'
     )
   }
 }

@@ -21,7 +21,7 @@ export function createLiteWikiBuildPlugin(
     dependencyResourceIds?: Readonly<Record<string, string>>
     externalizeInternalModules?: boolean
     externalSpecifiers?: ReadonlySet<string>
-  },
+  }
 ): Plugin {
   const externalizeInternalModules = options?.externalizeInternalModules ?? true
   const dependencyResourceIds = options?.dependencyResourceIds ?? {}
@@ -55,7 +55,7 @@ export function createLiteWikiBuildPlugin(
     },
     renderChunk(code, chunk) {
       return rewriteChunkImportSpecifiers(stripRegionComments(code), chunk.fileName, srcDir, outputPathMapper)
-    },
+    }
   }
 }
 
@@ -72,7 +72,7 @@ function resolveInternalResourceId(
   specifier: string,
   importer: string,
   srcDir: string,
-  outputPathMapper: (relativePath: string) => string,
+  outputPathMapper: (relativePath: string) => string
 ): string | null {
   if (!path.isAbsolute(importer) || specifier.startsWith(systemResourcePrefix)) return null
 
@@ -109,7 +109,7 @@ function resolveRelativeModulePath(basePath: string): string | null {
     `${basePath}.css`,
     path.join(basePath, 'index.js'),
     path.join(basePath, 'index.ts'),
-    path.join(basePath, 'index.tsx'),
+    path.join(basePath, 'index.tsx')
   ]
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null
 }
@@ -126,7 +126,7 @@ function rewriteChunkImportSpecifiers(
   sourceText: string,
   importerFileName: string,
   srcDir: string,
-  outputPathMapper: (relativePath: string) => string,
+  outputPathMapper: (relativePath: string) => string
 ): string {
   // rolldown 输出的相对路径是产物文件名，运行时需要 ResourceId；压缩后的代码无法用正则可靠定位 import，所以走 AST 改写。
   const result = ts.transform(
@@ -141,9 +141,9 @@ function rewriteChunkImportSpecifiers(
               node.modifiers,
               node.importClause,
               factory.createStringLiteral(
-                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper),
+                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)
               ),
-              node.attributes,
+              node.attributes
             )
           if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
             return factory.updateExportDeclaration(
@@ -152,9 +152,9 @@ function rewriteChunkImportSpecifiers(
               node.isTypeOnly,
               node.exportClause,
               factory.createStringLiteral(
-                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper),
+                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)
               ),
-              node.attributes,
+              node.attributes
             )
           if (
             ts.isCallExpression(node) &&
@@ -164,14 +164,14 @@ function rewriteChunkImportSpecifiers(
           )
             return factory.updateCallExpression(node, node.expression, node.typeArguments, [
               factory.createStringLiteral(
-                resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper),
-              ),
+                resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper)
+              )
             ])
           return ts.visitEachChild(node, visit, context)
         }
         return (node: ts.Node) => ts.visitNode(node, visit)
-      },
-    ],
+      }
+    ]
   )
   const transformedSourceFile = result.transformed[0] as ts.SourceFile
   const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed })
@@ -184,7 +184,7 @@ function resolveOutputSpecifier(
   specifier: string,
   importerFileName: string,
   srcDir: string,
-  outputPathMapper: (relativePath: string) => string,
+  outputPathMapper: (relativePath: string) => string
 ): string {
   if (specifier.startsWith(systemResourcePrefix)) {
     return specifier.endsWith('.module.css') ? toCssModuleRuntimePath(specifier) : specifier
@@ -192,7 +192,7 @@ function resolveOutputSpecifier(
   if (specifier.startsWith('./') || specifier.startsWith('../'))
     return mapOutputResourcePath(
       path.posix.normalize(path.posix.join(path.posix.dirname(normalizePath(importerFileName)), specifier)),
-      outputPathMapper,
+      outputPathMapper
     )
   if (isAbsoluteModulePath(specifier)) {
     const relativePath = normalizePath(path.relative(srcDir, specifier))
@@ -226,7 +226,7 @@ function createDependencyEntryModule(
     resolvedPath: string
     specifier: string
   },
-  dependencyResourceIds: Readonly<Record<string, string>>,
+  dependencyResourceIds: Readonly<Record<string, string>>
 ): string {
   const commonJsResourceModule = createKnownCommonJsResourceModule(request, dependencyResourceIds)
   if (commonJsResourceModule) return commonJsResourceModule
@@ -268,7 +268,7 @@ const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespac
     if (isSafeExportName(exportName))
       // 命名导出同时探测 namespace 和 CJS default 上的同名成员，兼容两种模块形态。
       appendLine(
-        `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace ? dependencyNamespace.${exportName} : dependencyModule.${exportName}`,
+        `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace ? dependencyNamespace.${exportName} : dependencyModule.${exportName}`
       )
   }
   return moduleSource
@@ -279,7 +279,7 @@ function createKnownCommonJsResourceModule(
     resolvedPath: string
     specifier: string
   },
-  dependencyResourceIds: Readonly<Record<string, string>>,
+  dependencyResourceIds: Readonly<Record<string, string>>
 ): string | null {
   // React 的 CJS 生产构建无法被 ESM 改写正确处理：它的 require 是运行时调用。
   // 这里把已知的生产源码整体内联成自包含模块，静态可见的 require 改写成对其他 Resource 的 import。
@@ -302,8 +302,8 @@ function createKnownCommonJsResourceModule(
   const exportNames = [
     ...new Set([
       ...[...source.matchAll(/exports\.([A-Za-z_$][A-Za-z0-9_$]*)/g)].map((match) => match[1]),
-      ...[...source.matchAll(/module\.exports\.([A-Za-z_$][A-Za-z0-9_$]*)/g)].map((match) => match[1]),
-    ]),
+      ...[...source.matchAll(/module\.exports\.([A-Za-z_$][A-Za-z0-9_$]*)/g)].map((match) => match[1])
+    ])
   ]
   const exports = exportNames
     .map((name, index) => {
@@ -368,7 +368,7 @@ function getDirectReexportMap(resolvedPath: string): Map<string, { importedName:
     sourceText,
     ts.ScriptTarget.ESNext,
     true,
-    resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx') ? ts.ScriptKind.TS : ts.ScriptKind.JS,
+    resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx') ? ts.ScriptKind.TS : ts.ScriptKind.JS
   )
   const reexportMap = new Map<string, { importedName: string; resolvedPath: string }>()
   for (const statement of sourceFile.statements) {
@@ -386,7 +386,7 @@ function getDirectReexportMap(resolvedPath: string): Map<string, { importedName:
       if (!isSafeExportName(element.name.text)) continue
       reexportMap.set(element.name.text, {
         importedName: element.propertyName?.text ?? element.name.text,
-        resolvedPath: reexportPath,
+        resolvedPath: reexportPath
       })
     }
   }

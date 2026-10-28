@@ -35,10 +35,10 @@ export type LiteWikiPackageKind = 'core' | 'external' | 'plugin' | 'runtime'
 
 export function getThirdPartyDependencies(
   dependencies: Readonly<Record<string, string>> | undefined,
-  rootDir: string,
+  rootDir: string
 ): Readonly<Record<string, string>> {
   return Object.fromEntries(
-    Object.entries(dependencies ?? {}).filter(([packageName]) => classifyPackage(packageName, rootDir) === 'external'),
+    Object.entries(dependencies ?? {}).filter(([packageName]) => classifyPackage(packageName, rootDir) === 'external')
   )
 }
 
@@ -68,14 +68,14 @@ export type DependencyBuildOptions = {
 
 export function createDependencyDeclarations(
   pluginDefinitions: readonly DependencyPluginDefinition[],
-  systemDependencies: Readonly<Record<string, string>>,
+  systemDependencies: Readonly<Record<string, string>>
 ): DependencyDeclarations {
   return {
     pluginIdsBySourceDirectory: Object.fromEntries(
-      pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id]),
+      pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id])
     ),
     plugins: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.dependencies ?? {}])),
-    system: systemDependencies,
+    system: systemDependencies
   }
 }
 
@@ -99,7 +99,7 @@ type VirtualDependencyRequest = {
 export async function collectDependencyBuildPlan(
   moduleEntries: ModuleEntry[],
   rootDir: string,
-  options?: DependencyBuildOptions,
+  options?: DependencyBuildOptions
 ): Promise<DependencyBuildPlan> {
   const usagesBySpecifier = new Map<string, DependencyUsage>()
   const importerBySpecifier = new Map<string, string>()
@@ -133,7 +133,7 @@ export async function collectDependencyBuildPlan(
   const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
   const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
   const resolvedSpecifierSet = new Set(
-    usagesBySpecifier.keys().filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir)),
+    usagesBySpecifier.keys().filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir))
   )
   // react-dom 的 CJS 源码在运行时 require scheduler，静态 import 分析看不到，需要手动补进构建计划。
   if (resolvedSpecifierSet.has('react-dom') || resolvedSpecifierSet.has('react-dom/client')) {
@@ -153,7 +153,7 @@ export async function collectDependencyBuildPlan(
     return {
       entries: [],
       imports: {},
-      specifiers: [],
+      specifiers: []
     }
   }
 
@@ -184,9 +184,9 @@ export async function collectDependencyBuildPlan(
           hasSideEffectImport: usage.hasSideEffectImport,
           namedExports: [...usage.namedExports].toSorted((left, right) => left.localeCompare(right)),
           needsAllExports: usage.needsAllExports,
-          needsDefaultExport: usage.needsDefaultExport,
+          needsDefaultExport: usage.needsDefaultExport
         }),
-        name: outputName,
+        name: outputName
       })
     }
 
@@ -196,14 +196,14 @@ export async function collectDependencyBuildPlan(
   return {
     entries,
     imports,
-    specifiers: resolvedSpecifiers,
+    specifiers: resolvedSpecifiers
   }
 }
 
 export async function assertDependencyDeclarations(
   entries: readonly ModuleEntry[],
   rootDir: string,
-  declarations: DependencyDeclarations,
+  declarations: DependencyDeclarations
 ): Promise<void> {
   const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
   const checkedPackages = new Set<string>()
@@ -229,7 +229,7 @@ export async function assertDependencyDeclarations(
       const declaredVersion = ownerDependencies[packageName]
       if (!declaredVersion) {
         throw new Error(
-          `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} uses an undeclared third-party dependency: ${specifier}`,
+          `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} uses an undeclared third-party dependency: ${specifier}`
         )
       }
 
@@ -243,7 +243,7 @@ export async function assertDependencyDeclarations(
       if (typeof packageJson.version !== 'string' || !satisfiesVersion(packageJson.version, declaredVersion)) {
         throw new Error(
           `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} declares ${packageName}@${declaredVersion}, ` +
-            `but the installed version is ${String(packageJson.version ?? 'unknown')}.`,
+            `but the installed version is ${String(packageJson.version ?? 'unknown')}.`
         )
       }
       checkedPackages.add(`${packageName}\0${declaredVersion}`)
@@ -443,7 +443,7 @@ function readPackageKind(packageJsonPath: string): LiteWikiPackageKind {
 async function resolveDependency(
   resolveFromRoot: NodeJS.Require,
   specifier: string,
-  importResolveParent: string,
+  importResolveParent: string
 ): Promise<string> {
   const preferredModulePath = await resolvePreferredModulePath(resolveFromRoot, specifier)
   if (preferredModulePath) {
@@ -457,7 +457,7 @@ async function resolveDependency(
       return resolveFromRoot.resolve(specifier)
     } catch (requireResolveError) {
       throw new Error(`Runtime dependency ${specifier} cannot be resolved from the project root.`, {
-        cause: requireResolveError,
+        cause: requireResolveError
       })
     }
   }
@@ -521,7 +521,7 @@ function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDec
 
 function getOwnerDependencies(
   ownerId: string | null,
-  declarations: DependencyDeclarations,
+  declarations: DependencyDeclarations
 ): Readonly<Record<string, string>> {
   if (!ownerId || ownerId === 'system') return declarations.system
   return declarations.plugins[ownerId] ?? {}
@@ -570,20 +570,20 @@ function parseVersion(value: string): { major: number; minor: number; patch: num
   return {
     major: Number(match[1]),
     minor: Number(match[2]),
-    patch: Number(match[3]),
+    patch: Number(match[3])
   }
 }
 
 function compareVersions(
   left: { major: number; minor: number; patch: number },
-  right: { major: number; minor: number; patch: number },
+  right: { major: number; minor: number; patch: number }
 ): number {
   return left.major - right.major || left.minor - right.minor || left.patch - right.patch
 }
 
 function inspectDependencyExportMode(
   requireFromRoot: NodeJS.Require,
-  resolvedPath: string,
+  resolvedPath: string
 ): VirtualDependencyRequest['exportMode'] {
   // .mjs 必是 ESM；其余尝试 require：能加载说明是 CJS，需要 module.exports 适配，失败则按纯 ESM 透传。
   if (resolvedPath.endsWith('.mjs')) {
@@ -621,7 +621,7 @@ function createDependencyUsage(): DependencyUsage {
     hasSideEffectImport: false,
     namedExports: new Set<string>(),
     needsAllExports: false,
-    needsDefaultExport: false,
+    needsDefaultExport: false
   }
 }
 

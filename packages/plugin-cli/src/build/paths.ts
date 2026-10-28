@@ -30,39 +30,39 @@ export function createPluginSourcePathMapper(
       outputDirectory: string
       sourceDirectory: string
     }[]
-  },
+  }
 ): (relativePath: string) => string {
   // 嵌套的源码目录按最长前缀优先匹配，否则外层目录会吞掉内层插件的文件。
   const mappings = pluginDefinitions
     .map((plugin) => ({
       pluginId: plugin.id,
-      sourceDirectory: normalizePath(plugin.sourceDirectory).replace(/\/+$/, ''),
+      sourceDirectory: normalizePath(plugin.sourceDirectory).replace(/\/+$/, '')
     }))
     .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
   const entryMappings = (options?.entryMappings ?? []).map((mapping) => ({
     sourcePath: normalizePath(mapping.sourcePath).replace(/\.(?:tsx?|jsx?)$/, '.js'),
-    targetPath: mapping.targetPath,
+    targetPath: mapping.targetPath
   }))
 
   return (relativePath) => {
     const normalizedPath = normalizePath(relativePath)
     const normalizedOutputPath = normalizedPath.replace(/\.(?:tsx?|jsx?)$/, '.js')
     const entryMapping = entryMappings.find(
-      ({ sourcePath }) => sourcePath === normalizedPath || sourcePath === normalizedOutputPath,
+      ({ sourcePath }) => sourcePath === normalizedPath || sourcePath === normalizedOutputPath
     )
     if (entryMapping) return entryMapping.targetPath
     const mapping = mappings.find(
-      ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`),
+      ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`)
     )
     const systemMapping = options?.systemMappings
       ?.map((candidate) => ({
         ...candidate,
         sourceDirectory: normalizePath(candidate.sourceDirectory).replace(/\/+$/, ''),
-        outputDirectory: normalizePath(candidate.outputDirectory).replace(/\/+$/, ''),
+        outputDirectory: normalizePath(candidate.outputDirectory).replace(/\/+$/, '')
       }))
       .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
       .find(
-        ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`),
+        ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`)
       )
     if (systemMapping) {
       const systemRelativePath = normalizedPath.slice(systemMapping.sourceDirectory.length).replace(/^\/+/, '')
@@ -79,7 +79,7 @@ export function createPluginSourcePathMapper(
     const preserveExtension = options?.preserveExtensionsForPluginIds?.has(mapping.pluginId) ?? false
     return createPluginResourcePath(
       mapping.pluginId,
-      preserveExtension ? pluginRelativePath : pluginRelativePath.replace(/\.(?:tsx?|jsx?)$/, '.js'),
+      preserveExtension ? pluginRelativePath : pluginRelativePath.replace(/\.(?:tsx?|jsx?)$/, '.js')
     )
   }
 }

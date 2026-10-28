@@ -2,7 +2,7 @@ import { type CSSProperties, useLayoutEffect, useRef } from 'react'
 
 const editorRootStyle: CSSProperties = {
   width: '100%',
-  minWidth: 0,
+  minWidth: 0
 }
 
 const editorTextAreaStyle: CSSProperties = {
@@ -23,7 +23,7 @@ const editorTextAreaStyle: CSSProperties = {
   overflowY: 'hidden',
   outline: 'none',
   tabSize: 2,
-  whiteSpace: 'pre',
+  whiteSpace: 'pre'
 }
 
 export function CodeEditor({
@@ -32,7 +32,7 @@ export function CodeEditor({
   onChange,
   placeholder,
   readOnly,
-  value,
+  value
 }: {
   ariaLabel: string
   minHeight?: string
@@ -66,7 +66,7 @@ export function CodeEditor({
         style={{
           ...editorTextAreaStyle,
           background: readOnly ? 'var(--lw-bg-muted)' : editorTextAreaStyle.background,
-          minHeight: minHeight ?? '360px',
+          minHeight: minHeight ?? '360px'
         }}
       />
     </div>

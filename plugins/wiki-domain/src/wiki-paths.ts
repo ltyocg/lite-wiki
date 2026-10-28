@@ -53,7 +53,7 @@ export function getComponentFileName(resourceId: ResourceId): string {
 export function createUniqueComponentPath(
   knownPaths: Iterable<ResourceId>,
   preferredTitle: string,
-  extension: '.jsx' | '.tsx' = '.tsx',
+  extension: '.jsx' | '.tsx' = '.tsx'
 ): ResourceId {
   const existingPaths = new Set(knownPaths)
   const baseName = sanitizeComponentFileStem(preferredTitle) || 'Component'

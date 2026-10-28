@@ -5,7 +5,7 @@ import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/res
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
-  ['.tsx', 'text/tsx'],
+  ['.tsx', 'text/tsx']
 ])
 const assetContentTypeByExtension = new Map<string, string>([
   ['.gif', 'image/gif'],
@@ -13,7 +13,7 @@ const assetContentTypeByExtension = new Map<string, string>([
   ['.jpeg', 'image/jpeg'],
   ['.jpg', 'image/jpeg'],
   ['.png', 'image/png'],
-  ['.webp', 'image/webp'],
+  ['.webp', 'image/webp']
 ])
 const localCssModuleSuffix = '.module.css'
 const componentMetadataFile = 'components.manifest.json'
@@ -31,20 +31,20 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
   const [documentsStats, documentsText, componentMetadata] = await Promise.all([
     fs.stat(documentsFile),
     fs.readFile(documentsFile, 'utf8'),
-    readComponentMetadata(contentDirectory),
+    readComponentMetadata(contentDirectory)
   ])
 
   files.push(
-    ...loadDocumentEntries(documentsText, documentsStats.birthtime.toISOString(), documentsStats.mtime.toISOString()),
+    ...loadDocumentEntries(documentsText, documentsStats.birthtime.toISOString(), documentsStats.mtime.toISOString())
   )
 
   const componentsDir = path.join(contentDirectory, 'components')
   const componentFiles = await collectOptionalSourceFiles(
     componentsDir,
-    new Set(componentContentTypeByExtension.keys()),
+    new Set(componentContentTypeByExtension.keys())
   )
   const cssModuleFiles = (await collectOptionalSourceFiles(componentsDir, new Set(['.css']))).filter((absolutePath) =>
-    absolutePath.endsWith(localCssModuleSuffix),
+    absolutePath.endsWith(localCssModuleSuffix)
   )
 
   const componentEntries = await Promise.all(
@@ -62,13 +62,13 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
         path: relativePath,
         fields: {
           resourceType: 'component',
-          ...(previewSource ? { previewSource } : {}),
+          ...(previewSource ? { previewSource } : {})
         },
         data: text,
         type,
-        updatedAt: stats.mtime.toISOString(),
+        updatedAt: stats.mtime.toISOString()
       } satisfies BuildResourceEntry
-    }),
+    })
   )
   const cssModuleEntries = await Promise.all(
     cssModuleFiles.map(async (absolutePath) => {
@@ -80,13 +80,13 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
         fields: { resourceType: 'style' },
         data: text,
         type: 'text/css',
-        updatedAt: stats.mtime.toISOString(),
+        updatedAt: stats.mtime.toISOString()
       } satisfies BuildResourceEntry
-    }),
+    })
   )
 
   files.push(
-    ...componentEntries.filter((entry: BuildResourceEntry | null): entry is BuildResourceEntry => entry !== null),
+    ...componentEntries.filter((entry: BuildResourceEntry | null): entry is BuildResourceEntry => entry !== null)
   )
   files.push(...cssModuleEntries)
   files.push(...(await loadAssetEntries(contentDirectory)))
@@ -97,7 +97,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
 function loadDocumentEntries(
   documentsText: string,
   defaultCreatedAt: string,
-  defaultUpdatedAt: string,
+  defaultUpdatedAt: string
 ): BuildResourceEntry[] {
   const value = JSON.parse(documentsText) as {
     documents?: unknown
@@ -131,11 +131,11 @@ function loadDocumentEntries(
         resourceType: 'document',
         slug,
         ...(record.system === true ? { system: true } : {}),
-        title,
+        title
       },
       data: source,
       type: contentType,
-      updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt,
+      updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt
     } satisfies BuildResourceEntry
   })
 }
@@ -158,9 +158,9 @@ async function loadAssetEntries(contentDirectory: string): Promise<BuildResource
         fields: { resourceType: 'asset' },
         path: normalizePath(path.relative(contentDirectory, absolutePath)),
         type,
-        updatedAt: stats.mtime.toISOString(),
+        updatedAt: stats.mtime.toISOString()
       } satisfies BuildResourceEntry
-    }),
+    })
   )
 }
 
@@ -193,7 +193,7 @@ async function collectOptionalSourceFiles(directory: string, allowedExtensions: 
 
 async function collectSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
   return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions))).toSorted((left, right) =>
-    left.localeCompare(right),
+    left.localeCompare(right)
   )
 }
 

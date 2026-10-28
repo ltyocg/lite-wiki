@@ -42,15 +42,15 @@ export function createLiteWikiBuildReport(options: {
       const bytes = getRecordBytes(record)
       return bytes > largest.bytes ? { bytes, path: record.id } : largest
     },
-    { bytes: 0, path: '' },
+    { bytes: 0, path: '' }
   )
   const previewWorkerBytes = getRecordBytesById(
     records,
-    createPluginResourcePath(previewPlugin.id, 'preview-worker.js'),
+    createPluginResourcePath(previewPlugin.id, 'preview-worker.js')
   )
   const previewCompilerVendorBytes = getRecordBytesById(
     records,
-    createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js'),
+    createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js')
   )
 
   return {
@@ -70,7 +70,7 @@ export function createLiteWikiBuildReport(options: {
     userDocumentCount: countDocumentBundles(records),
     userStyleCount: records.filter((record) => record.fields.resourceType === 'style').length,
     variableCount: records.filter((record) => record.fields.resourceType === 'variable').length,
-    vendorBytes: sumBytes(records.filter((record) => record.id.startsWith('$:/dependencies/'))),
+    vendorBytes: sumBytes(records.filter((record) => record.id.startsWith('$:/dependencies/')))
   }
 }
 

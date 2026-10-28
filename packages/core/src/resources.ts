@@ -307,7 +307,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
       variant: targetVariant,
       editable: true,
       createdAt: stored?.record.createdAt ?? effective?.record.createdAt ?? now,
-      updatedAt: now,
+      updatedAt: now
     }
 
     // 包内记录原地替换条目，成员关系不变；包变体必须可编辑。
@@ -462,13 +462,13 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
           package: structuredClone(pkg.descriptor),
           variant,
           editable: variantState.editable,
-          entries: this.#readPackageEntries(packageId, variant),
+          entries: this.#readPackageEntries(packageId, variant)
         })
       }
     }
     return records.toSorted(
       (left, right) =>
-        left.id.localeCompare(right.id) || variantSortIndex(left.variant) - variantSortIndex(right.variant),
+        left.id.localeCompare(right.id) || variantSortIndex(left.variant) - variantSortIndex(right.variant)
     )
   }
 
@@ -480,7 +480,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
     return storedVariantValues(slot).map((stored) => ({
       package: this.#readPackageSummary(stored.packageId),
       effective: stored.record.variant === effectiveVariant,
-      record: cloneResourceRecord(stored.record),
+      record: cloneResourceRecord(stored.record)
     }))
   }
 
@@ -498,7 +498,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
         })
         if (changes.length > 0) listener({ changes })
       },
-      options,
+      options
     )
   }
 
@@ -509,7 +509,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
       .toSorted(
         (left, right) =>
           left.record.id.localeCompare(right.record.id) ||
-          variantSortIndex(left.record.variant) - variantSortIndex(right.record.variant),
+          variantSortIndex(left.record.variant) - variantSortIndex(right.record.variant)
       )
       .map((stored) => cloneResourceRecord(stored.record))
     return [...looseRecords, ...this.listPackageRecords()]
@@ -534,7 +534,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
       }
       slot[record.variant] = {
         record: { ...cloneResourceEntry(entry), variant: record.variant, editable: record.editable },
-        packageId: record.id,
+        packageId: record.id
       }
       this.#slots.set(entry.id, slot)
       entryIds.add(entry.id)
@@ -559,7 +559,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
     id: ResourceId,
     variant: ResourceVariant,
     record: ResourceRecord,
-    packageId: ResourceId | undefined,
+    packageId: ResourceId | undefined
   ): void {
     const slot = this.#slots.get(id) ?? {}
     slot[variant] = { record, packageId }
@@ -622,7 +622,7 @@ export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageSto
 
   #commitBatchChanges(
     affectedIds: Set<ResourceId>,
-    previous: Map<ResourceId, ResourceMetadata | null>,
+    previous: Map<ResourceId, ResourceMetadata | null>
   ): readonly ResourceChange[] {
     const changes = [...affectedIds]
       .toSorted((left, right) => left.localeCompare(right))
@@ -643,7 +643,7 @@ export type ResourcePackageResolver = (record: ResourceRecord) => ResourcePackag
 /** 将逻辑资源打包成物理集合；资源包归属由调用方 resolver 决定，通常在构建期完成。 */
 export function createResourcePackageSnapshot(
   records: readonly ResourceRecord[],
-  resolvePackage: ResourcePackageResolver,
+  resolvePackage: ResourcePackageResolver
 ): ResourceSnapshot {
   const packages = new Map<string, ResourcePackageRecord>()
   const resources: ResourceRecord[] = []
@@ -669,7 +669,7 @@ export function createResourcePackageSnapshot(
       package: structuredClone(selection.package),
       variant: record.variant,
       editable: record.editable,
-      entries: [],
+      entries: []
     }
     if (pkg.entries.some((entry) => entry.id === record.id)) {
       throw new Error(`Duplicate resource record: ${record.id} (${record.variant})`)
@@ -681,8 +681,8 @@ export function createResourcePackageSnapshot(
     ...resources,
     ...[...packages.values()].toSorted(
       (left, right) =>
-        left.id.localeCompare(right.id) || variantSortIndex(left.variant) - variantSortIndex(right.variant),
-    ),
+        left.id.localeCompare(right.id) || variantSortIndex(left.variant) - variantSortIndex(right.variant)
+    )
   ]
 }
 
@@ -694,7 +694,7 @@ export function flattenResourcePackageSnapshot(snapshot: ResourceSnapshot): Reso
     return root.entries.map((entry) => ({
       ...cloneResourceEntry(entry),
       variant: root.variant,
-      editable: root.editable,
+      editable: root.editable
     }))
   })
 }
@@ -728,7 +728,7 @@ function selectWritablePackageVariant(pkg: StoredPackage): ResourceVariant {
 function createMetadata(
   record: ResourceRecord,
   packageId: ResourceId | undefined,
-  hasShadow: boolean,
+  hasShadow: boolean
 ): ResourceMetadata {
   return {
     id: record.id,
@@ -739,14 +739,14 @@ function createMetadata(
     hasShadow,
     variant: record.variant,
     editable: record.editable,
-    updatedAt: record.updatedAt,
+    updatedAt: record.updatedAt
   }
 }
 
 function createEffectiveChange(
   id: ResourceId,
   previous?: ResourceMetadata,
-  next?: ResourceMetadata,
+  next?: ResourceMetadata
 ): ResourceChange | null {
   if (!previous && !next) return null
   if (!previous && next) return { id, next, type: 'create' }
@@ -757,7 +757,7 @@ function createEffectiveChange(
       next,
       previous,
       // 删除 shadow 后 effective 记录重新显示 original，资源并未消失，所以单独用 reveal 类型。
-      type: previous.variant === 'shadow' && next.variant === 'original' ? 'reveal' : 'update',
+      type: previous.variant === 'shadow' && next.variant === 'original' ? 'reveal' : 'update'
     }
   }
   return null
@@ -854,7 +854,7 @@ function toResourceEntry(record: ResourceRecord): ResourceEntry {
     content: structuredClone(record.content),
     fields: structuredClone(record.fields),
     ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-    ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {}),
+    ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
   }
 }
 
@@ -888,7 +888,7 @@ export function createTextResourceRecord(
   id: string,
   text: string,
   mimeType: string,
-  options: Partial<Omit<ResourceRecord, 'id' | 'content'>> = {},
+  options: Partial<Omit<ResourceRecord, 'id' | 'content'>> = {}
 ): ResourceRecord {
   return {
     id,
@@ -896,6 +896,6 @@ export function createTextResourceRecord(
     fields: {},
     variant: 'original',
     editable: true,
-    ...options,
+    ...options
   }
 }

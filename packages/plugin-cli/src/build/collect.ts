@@ -17,17 +17,17 @@ export async function collectModuleEntries(
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>
   },
-  rootDirectory = srcDir,
+  rootDirectory = srcDir
 ): Promise<ModuleEntry[]> {
   const absolutePaths = await collectSourceFiles(
     srcDir,
     options?.extensions ?? new Set(['.ts', '.tsx']),
     options,
-    rootDirectory,
+    rootDirectory
   )
   return absolutePaths.map((absolutePath) => ({
     absolutePath,
-    name: normalizePath(path.relative(rootDirectory, absolutePath)).replace(/\.(?:tsx?|jsx?)$/, ''),
+    name: normalizePath(path.relative(rootDirectory, absolutePath)).replace(/\.(?:tsx?|jsx?)$/, '')
   }))
 }
 
@@ -38,11 +38,11 @@ export async function collectSourceFiles(
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>
   },
-  rootDirectory = directory,
+  rootDirectory = directory
 ): Promise<string[]> {
   // 固定排序保证产物和 Manifest 的文件顺序稳定，避免构建输出抖动。
   return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions, options, rootDirectory))).toSorted(
-    (a, b) => a.localeCompare(b),
+    (a, b) => a.localeCompare(b)
   )
 }
 
@@ -53,7 +53,7 @@ async function* walkSourceFiles(
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>
   },
-  rootDirectory = directory,
+  rootDirectory = directory
 ): AsyncGenerator<string> {
   const relativeDirectory = normalizePath(path.relative(rootDirectory, directory))
   if (options?.ignoredRelativeDirectories?.has(relativeDirectory)) return

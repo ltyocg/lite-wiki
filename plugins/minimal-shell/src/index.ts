@@ -4,7 +4,7 @@ const minimalShellPlugin = {
   id: '@lite-wiki/minimal-shell',
   shell: true,
   version: '1.0.0',
-  register() {},
+  register() {}
 } satisfies Plugin
 
 export default minimalShellPlugin

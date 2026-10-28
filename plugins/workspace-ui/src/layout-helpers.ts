@@ -29,7 +29,7 @@ export {
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
   normalizeComponentEditorTitle,
-  prependUniquePath,
+  prependUniquePath
 } from './workspace-helpers.ts'
 
 export function createPageSnapshotSignature(options: {
@@ -47,7 +47,7 @@ export function createPageSnapshotSignature(options: {
       canonicalPath: document.canonicalPath,
       source: document.source,
       system: document.system === true,
-      title: document.title,
+      title: document.title
     })),
     userComponents: options.userComponents.map((component) => ({
       contentType: component.contentType,
@@ -56,7 +56,7 @@ export function createPageSnapshotSignature(options: {
       previewSource: component.previewSource,
       source: component.source,
       system: component.system === true,
-      title: component.title,
+      title: component.title
     })),
     userStyles: options.userStyles.map((style) => ({
       contentType: style.contentType,
@@ -64,13 +64,13 @@ export function createPageSnapshotSignature(options: {
       path: style.path,
       source: style.source,
       system: style.system === true,
-      title: style.title,
+      title: style.title
     })),
     varFiles: options.varFiles.map((file) => ({
       id: file.id,
       content: file.content,
-      fields: file.fields,
-    })),
+      fields: file.fields
+    }))
   })
 }
 
@@ -79,7 +79,7 @@ export function buildPreviewWorkspace(
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],
   editorState: EditorState,
-  t: TFunction,
+  t: TFunction
 ): {
   activeEntity: LiteWikiEntity
   documents: LiteWikiDocument[]
@@ -93,7 +93,7 @@ export function buildPreviewWorkspace(
       activeEntity,
       documents: upsertEntity(documents, activeEntity),
       userComponents,
-      userStyles,
+      userStyles
     }
   }
 
@@ -102,7 +102,7 @@ export function buildPreviewWorkspace(
       activeEntity,
       documents,
       userComponents,
-      userStyles: upsertEntity(userStyles, activeEntity),
+      userStyles: upsertEntity(userStyles, activeEntity)
     }
   }
 
@@ -110,7 +110,7 @@ export function buildPreviewWorkspace(
     activeEntity,
     documents,
     userComponents: upsertEntity(userComponents, activeEntity),
-    userStyles,
+    userStyles
   }
 }
 
@@ -139,7 +139,7 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
       slug,
       source: editorState.source,
       title,
-      updatedAt: now,
+      updatedAt: now
     }
   }
 
@@ -153,7 +153,7 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
       path: editorState.path,
       source: editorState.source,
       title,
-      updatedAt: now,
+      updatedAt: now
     }
   }
 
@@ -167,13 +167,13 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
     previewSource: editorState.previewSource,
     source: editorState.source,
     title,
-    updatedAt: now,
+    updatedAt: now
   }
 }
 
 export function getEditorDisplayTitle(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'title'>,
-  t: TFunction,
+  t: TFunction
 ): string {
   if (editorState.kind === 'component') {
     const componentTitle = normalizeComponentEditorTitle(editorState.title) || t('untitledEntry')
@@ -185,7 +185,7 @@ export function getEditorDisplayTitle(
 
 export function getDraftComponentPath(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'path' | 'title'>,
-  t: TFunction,
+  t: TFunction
 ): ResourceId {
   try {
     return createDraftComponentPath(editorState, t)
@@ -212,14 +212,14 @@ export function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEn
 export function createNextDocumentName(documents: LiteWikiDocument[], t: TFunction): string {
   return createUniqueDocumentPath(
     documents.map((document) => document.canonicalPath),
-    suggestUntitledTitle(t),
+    suggestUntitledTitle(t)
   )
 }
 
 export function replaceDocumentWithPathUpdate(
   documents: LiteWikiDocument[],
   nextDocument: LiteWikiDocument,
-  originalId: string | null,
+  originalId: string | null
 ): LiteWikiDocument[] {
   const nextDocuments = originalId
     ? documents.map((document) => (document.id === originalId ? nextDocument : document))
@@ -228,7 +228,7 @@ export function replaceDocumentWithPathUpdate(
 
   return nextDocuments.map((document) => ({
     ...document,
-    canonicalPath: canonicalPathById.get(document.id) as string,
+    canonicalPath: canonicalPathById.get(document.id) as string
   }))
 }
 
@@ -240,7 +240,7 @@ export function findEntityByPath(
   path: string | null,
   documents: LiteWikiDocument[],
   userComponents: LiteWikiUserComponentEntity[],
-  userStyles: LiteWikiUserStyleEntity[],
+  userStyles: LiteWikiUserStyleEntity[]
 ): LiteWikiEntity | null {
   if (!path) return null
   return (

@@ -23,7 +23,7 @@ export function renameDocumentReferencesInWorkspace(options: {
   if (changedPaths.size === 0) {
     return {
       documents: options.documents,
-      userComponents: options.userComponents,
+      userComponents: options.userComponents
     }
   }
 
@@ -38,7 +38,7 @@ export function renameDocumentReferencesInWorkspace(options: {
       return source === component.source && previewSource === component.previewSource
         ? component
         : { ...component, previewSource, source, updatedAt: options.updatedAt }
-    }),
+    })
   }
 }
 

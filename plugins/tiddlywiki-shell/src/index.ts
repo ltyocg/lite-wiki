@@ -4,14 +4,14 @@ const tiddlyWikiShellPlugin = {
   assets: [
     {
       kind: 'stylesheet',
-      path: createPluginResourcePath('@lite-wiki/tiddlywiki-shell', 'main.css'),
-    },
+      path: createPluginResourcePath('@lite-wiki/tiddlywiki-shell', 'main.css')
+    }
   ],
   id: '@lite-wiki/tiddlywiki-shell',
   requires: ['@lite-wiki/document-organization'],
   shell: true,
   version: '1.0.0',
-  register() {},
+  register() {}
 } satisfies Plugin
 
 export default tiddlyWikiShellPlugin

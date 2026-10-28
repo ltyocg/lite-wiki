@@ -18,7 +18,7 @@ const testScripts = [
   'test-workspace-ui-plugin.ts',
   'test-locale-registry.ts',
   'test-architecture-boundaries.ts',
-  'test-quality-matrix.ts',
+  'test-quality-matrix.ts'
 ]
 
 for (const testScript of testScripts) {
@@ -37,7 +37,7 @@ function runTestScript(testScript: string): Promise<number> {
 
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ['--experimental-strip-types', scriptPath], {
-      stdio: 'inherit',
+      stdio: 'inherit'
     })
 
     child.once('error', reject)

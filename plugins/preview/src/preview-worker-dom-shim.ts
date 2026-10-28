@@ -13,9 +13,9 @@ if (typeof globalScope.document === 'undefined') {
         },
         get textContent() {
           return decodeHtmlCharacterReferences(innerHtml)
-        },
+        }
       }
-    },
+    }
   }
 
   globalScope.document = workerDocument

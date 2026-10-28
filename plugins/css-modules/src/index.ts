@@ -10,7 +10,7 @@ const cssModulesPlugin = {
   },
   deactivate() {
     uninstallCssModuleRuntime()
-  },
+  }
 } satisfies Plugin
 
 export { cssModuleServices, type CssModuleServices } from './services.ts'
@@ -22,7 +22,7 @@ export {
   cssModuleRuntimeServiceKeyDescription,
   type CompiledLocalCssModule,
   type CssModuleRuntime,
-  uninstallCssModuleRuntime,
+  uninstallCssModuleRuntime
 } from './runtime-css-module.ts'
 
 export default cssModulesPlugin

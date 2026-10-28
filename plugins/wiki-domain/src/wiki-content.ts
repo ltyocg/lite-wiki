@@ -12,12 +12,12 @@ export const DEFAULT_STYLE_CONTENT_TYPE: LiteWikiUserStyleContentType = 'text/cs
 
 export const DOCUMENT_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiDocumentContentType }> = [
   { value: 'text/markdown' },
-  { value: 'text/mdx' },
+  { value: 'text/mdx' }
 ]
 
 export const COMPONENT_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserComponentContentType }> = [
   { value: 'text/jsx' },
-  { value: 'text/tsx' },
+  { value: 'text/tsx' }
 ]
 
 export const STYLE_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserStyleContentType }> = [{ value: 'text/css' }]

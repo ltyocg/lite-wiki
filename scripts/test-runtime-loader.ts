@@ -27,60 +27,60 @@ Object.defineProperty(globalThis, 'Blob', {
 
     mimeType: string
     source: string
-  },
+  }
 })
 Object.defineProperty(URL, 'createObjectURL', {
   configurable: true,
   value(blob: TestBlob) {
     return `data:${blob.mimeType},${encodeURIComponent(blob.source)}`
-  },
+  }
 })
 Object.defineProperty(URL, 'revokeObjectURL', {
   configurable: true,
-  value() {},
+  value() {}
 })
 
 try {
   const records: RuntimeResourceRecord[] = [
     createModuleRecord(
       '$:/core/entry.js',
-      `import value from '$:/core/value.js'\nimport user from 'user-value' with { liteWiki: 'user-resource' }\nexport default value + user`,
+      `import value from '$:/core/value.js'\nimport user from 'user-value' with { liteWiki: 'user-resource' }\nexport default value + user`
     ),
     createModuleRecord('$:/core/value.js', 'export default 2'),
     createModuleRecord('user-value', 'export default 3', 'original', {}, 'application/javascript', true),
     createModuleRecord(
       '$:/core/json-consumer.js',
-      `import value from '$:/data.json' with { type: 'json' }\nexport default value.value`,
+      `import value from '$:/data.json' with { type: 'json' }\nexport default value.value`
     ),
     {
       id: '$:/data.json',
       content: { mimeType: 'application/json', data: '{"value": 1}' },
       fields: {},
       variant: 'original',
-      editable: false,
+      editable: false
     },
     createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`),
     createModuleRecord('$:/dependencies/dep.js', 'export default 4', 'original', { moduleAlias: 'dep' }),
     createModuleRecord(
       '$:/core/cycle-a.js',
-      `import { valueB } from '$:/core/cycle-b.js'\nexport const valueA = 'A'\nexport const fromB = valueB`,
+      `import { valueB } from '$:/core/cycle-b.js'\nexport const valueA = 'A'\nexport const fromB = valueB`
     ),
     createModuleRecord(
       '$:/core/cycle-b.js',
-      `import { valueA } from '$:/core/cycle-a.js'\nexport const valueB = 'B'\nexport const fromA = valueA`,
+      `import { valueA } from '$:/core/cycle-a.js'\nexport const valueB = 'B'\nexport const fromA = valueA`
     ),
     createModuleRecord(
       '$:/core/dynamic-expression.js',
-      `export default (resourceName) => import(resourceName, { with: { liteWiki: 'user-resource' } })`,
+      `export default (resourceName) => import(resourceName, { with: { liteWiki: 'user-resource' } })`
     ),
     createModuleRecord(
       '$:/core/template-expression.js',
-      'export default (resourceName) => import(`./${resourceName}.js`)',
+      'export default (resourceName) => import(`./${resourceName}.js`)'
     ),
     createModuleRecord('$:/core/lazy.js', 'export default 7'),
     createModuleRecord(
       '$:/core/minified-expression.js',
-      'export default function () { return[1].find((value) => value) ?? null }',
+      'export default function () { return[1].find((value) => value) ?? null }'
     ),
     createModuleRecord('$:/core/import-method.js', 'export default (object) => object.import()'),
     createModuleRecord('$:/core/native-url-import.js', 'export default (url) => import(url)'),
@@ -89,24 +89,24 @@ try {
       `import { coreValue } from '@lite-wiki/core'\nimport { helperValue } from './helper.ts'\nexport default coreValue + helperValue`,
       'original',
       {},
-      'text/typescript',
+      'text/typescript'
     ),
     createModuleRecord(
       '$:/plugins/@lite-wiki/raw-shell/helper.ts',
       'export const helperValue = 3',
       'original',
       {},
-      'text/typescript',
+      'text/typescript'
     ),
-    createModuleRecord('$:/core/index.js', 'export const coreValue = 2'),
+    createModuleRecord('$:/core/index.js', 'export const coreValue = 2')
   ]
   const loader = createRuntimeModuleLoader(createRecordCatalog(records), {
-    runtimeCompiler: runtimeApi.readRuntimeCompiler(),
+    runtimeCompiler: runtimeApi.readRuntimeCompiler()
   })
 
   const effectiveRecords = selectEffectiveRecords([
     createModuleRecord('$:/core/effective.js', 'base'),
-    createModuleRecord('$:/core/effective.js', 'workspace', 'shadow', {}, 'application/javascript', true),
+    createModuleRecord('$:/core/effective.js', 'workspace', 'shadow', {}, 'application/javascript', true)
   ])
   assert.equal(effectiveRecords[0]?.content.data, 'workspace')
 
@@ -128,13 +128,13 @@ try {
 
   const dynamicExpression = await loader.import('$:/core/dynamic-expression.js')
   const dynamicResult = await (dynamicExpression.default as (resourceId: string) => Promise<{ default: number }>)(
-    'user-value',
+    'user-value'
   )
   assert.equal(dynamicResult.default, 3)
 
   const templateExpression = await loader.import('$:/core/template-expression.js')
   const templateResult = await (templateExpression.default as (resourceId: string) => Promise<{ default: number }>)(
-    'lazy',
+    'lazy'
   )
   assert.equal(templateResult.default, 7)
 
@@ -146,7 +146,7 @@ try {
 
   const nativeUrlImport = await loader.import('$:/core/native-url-import.js')
   const nativeUrlResult = await (nativeUrlImport.default as (url: string) => Promise<{ default: number }>)(
-    'data:text/javascript,export default 9',
+    'data:text/javascript,export default 9'
   )
   assert.equal(nativeUrlResult.default, 9)
 
@@ -169,14 +169,14 @@ function createModuleRecord(
   variant: RuntimeResourceRecord['variant'] = 'original',
   fields: RuntimeResourceRecord['fields'] = {},
   mimeType: string = 'application/javascript',
-  editable = variant === 'shadow',
+  editable = variant === 'shadow'
 ): RuntimeResourceRecord {
   return {
     id,
     content: { mimeType, data: text },
     fields,
     variant,
-    editable,
+    editable
   }
 }
 

@@ -28,7 +28,7 @@ export {
   collectModuleSpecifiers,
   collectStaticImportStatements,
   rewriteModuleRequests,
-  rewriteModuleSpecifiers,
+  rewriteModuleSpecifiers
 }
 export type { ModuleRequest, ModuleRequestAttributes, StaticImportStatement }
 
@@ -37,7 +37,7 @@ export function normalizeLiteWikiImportAttributes(source: string): string {
     source,
     (request) =>
       request.attributes.liteWiki === 'user-resource' ? createLiteWikiUserResourceSpecifier(request.specifier) : null,
-    { removeAttribute: 'liteWiki' },
+    { removeAttribute: 'liteWiki' }
   )
 }
 
@@ -52,11 +52,11 @@ export function normalizeModuleAttributesForCompiler(source: string): string {
         ? `${compilerAttributeSpecifierPrefix}${encodeURIComponent(
             JSON.stringify({
               entries: request.attributeEntries.map(({ key, value }) => ({ key, value })),
-              specifier: request.specifier,
-            }),
+              specifier: request.specifier
+            })
           )}`
         : null,
-    { removeAllAttributes: true },
+    { removeAllAttributes: true }
   )
 }
 
@@ -68,7 +68,7 @@ export function restoreModuleAttributesAfterCompiler(source: string): string {
     let decoded: { entries: Array<{ key: string; value: string }>; specifier: string }
     try {
       decoded = JSON.parse(
-        decodeURIComponent(request.specifier.slice(compilerAttributeSpecifierPrefix.length)),
+        decodeURIComponent(request.specifier.slice(compilerAttributeSpecifierPrefix.length))
       ) as typeof decoded
     } catch {
       continue
@@ -77,13 +77,13 @@ export function restoreModuleAttributesAfterCompiler(source: string): string {
     edits.push({
       end: request.specifierEnd,
       replacement: decoded.specifier,
-      start: request.specifierStart,
+      start: request.specifierStart
     })
     edits.push({
       end: request.specifierEnd + 1,
       replacement:
         request.attributeSyntax === 'dynamic' ? `, { with: { ${attributeText} } }` : ` with { ${attributeText} }`,
-      start: request.specifierEnd + 1,
+      start: request.specifierEnd + 1
     })
   }
   edits.sort((left, right) => right.start - left.start)

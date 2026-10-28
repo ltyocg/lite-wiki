@@ -24,18 +24,18 @@ export function createReactCompilerPlugin(srcDir: string, sourceDirectories: rea
         configFile: false,
         filename: id,
         parserOpts: {
-          plugins: ['jsx', 'typescript'],
+          plugins: ['jsx', 'typescript']
         },
         plugins: [[reactCompiler, { target: '19' }]],
         sourceMaps: false,
-        sourceType: 'module',
+        sourceType: 'module'
       })
       if (!result?.code) return null
       return {
         code: result.code,
-        map: null,
+        map: null
       }
-    },
+    }
   }
 }
 

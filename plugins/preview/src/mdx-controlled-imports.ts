@@ -35,40 +35,40 @@ export function formatMdxError(source: string, error: unknown, translate: Previe
     message: reason,
     origin: getMessageOrigin(record),
     title: title ?? translate('@lite-wiki/preview:mdxCompileFailed'),
-    column,
+    column
   }
 }
 
 function getLocalizedDiagnostic(
   code: string | null,
-  translate: PreviewTranslator,
+  translate: PreviewTranslator
 ): { hint: string; message: string; title: string } | null {
   if (code === 'jsx-default-export-required') {
     return {
       hint: translate('@lite-wiki/preview:jsxDefaultExportRequiredHint'),
       message: translate('@lite-wiki/preview:jsxDefaultExportRequiredMessage'),
-      title: translate('@lite-wiki/preview:jsxDefaultExportRequiredTitle'),
+      title: translate('@lite-wiki/preview:jsxDefaultExportRequiredTitle')
     }
   }
   if (code === 'jsx-named-export-unsupported') {
     return {
       hint: translate('@lite-wiki/preview:jsxDefaultExportRequiredHint'),
       message: translate('@lite-wiki/preview:jsxNamedExportUnsupportedMessage'),
-      title: translate('@lite-wiki/preview:jsxDefaultExportRequiredTitle'),
+      title: translate('@lite-wiki/preview:jsxDefaultExportRequiredTitle')
     }
   }
   if (code === 'component-preview-default-export-required') {
     return {
       hint: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredHint'),
       message: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredMessage'),
-      title: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'),
+      title: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle')
     }
   }
   if (code === 'component-preview-named-export-unsupported') {
     return {
       hint: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredHint'),
       message: translate('@lite-wiki/preview:componentPreviewNamedExportUnsupportedMessage'),
-      title: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'),
+      title: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle')
     }
   }
   return null
@@ -80,7 +80,7 @@ export function formatMdxRuntimeError(source: string, error: unknown, translate:
   return {
     ...formattedError,
     hint: translate('@lite-wiki/preview:mdxHintRuntimeGeneric'),
-    title: translate('@lite-wiki/preview:mdxRuntimeFailed'),
+    title: translate('@lite-wiki/preview:mdxRuntimeFailed')
   }
 }
 

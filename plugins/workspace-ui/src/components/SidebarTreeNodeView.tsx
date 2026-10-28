@@ -10,7 +10,7 @@ export default function SidebarTreeNodeView({
   indexPath,
   node,
   onCreate,
-  createLabel,
+  createLabel
 }: {
   api: tree.Api
   createLabel: string
@@ -53,7 +53,7 @@ export default function SidebarTreeNodeView({
               {...api.getBranchIndicatorProps(nodeProps)}
               className={clsx(
                 classes.documentTreeIndicator,
-                nodeState.expanded && classes.documentTreeIndicatorExpanded,
+                nodeState.expanded && classes.documentTreeIndicatorExpanded
               )}
               aria-hidden="true"
             />

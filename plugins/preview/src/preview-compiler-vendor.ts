@@ -12,8 +12,8 @@ installPreviewCompilerDependencies({
         format,
         jsx: false,
         outputFormat: 'program',
-        remarkPlugins: [remarkGfm],
-      }),
+        remarkPlugins: [remarkGfm]
+      })
     )
   },
   transformJsx(source, options) {
@@ -21,7 +21,7 @@ installPreviewCompilerDependencies({
       filePath: options?.fileName ?? 'lite-wiki-runtime-module.jsx',
       jsxRuntime: 'automatic',
       production: true,
-      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx'],
+      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx']
     })
-  },
+  }
 })

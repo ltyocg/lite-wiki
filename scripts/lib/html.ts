@@ -45,7 +45,7 @@ function escapeHtml(value: string): string {
       "'": '&#39;',
       '"': '&quot;',
       '<': '&lt;',
-      '>': '&gt;',
+      '>': '&gt;'
     }
     return entities[character] ?? character
   })

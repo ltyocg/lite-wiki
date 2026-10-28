@@ -8,7 +8,7 @@ const result = await buildLiteWiki({
   outputFileName,
   pluginDefinitions,
   pluginReferences,
-  ...(source ? { sourcePlugins: pluginDefinitions.map((plugin) => plugin.id) } : {}),
+  ...(source ? { sourcePlugins: pluginDefinitions.map((plugin) => plugin.id) } : {})
 })
 
 console.log(`生成完成: ${result.outputFile}`)
@@ -42,7 +42,7 @@ function parseBuildOptions(args: readonly string[]): {
         ...value
           .split(',')
           .map((name) => name.trim())
-          .filter(Boolean),
+          .filter(Boolean)
       )
       index += 1
       continue
@@ -54,7 +54,7 @@ function parseBuildOptions(args: readonly string[]): {
           .slice('--plugins='.length)
           .split(',')
           .map((name) => name.trim())
-          .filter(Boolean),
+          .filter(Boolean)
       )
       continue
     }
@@ -77,7 +77,7 @@ function parseBuildOptions(args: readonly string[]): {
       continue
     }
     throw new Error(
-      `未知构建选项：${argument}。当前支持：--plugins <plugin-a,plugin-b>、--output <file.html>、--source`,
+      `未知构建选项：${argument}。当前支持：--plugins <plugin-a,plugin-b>、--output <file.html>、--source`
     )
   }
 
@@ -86,6 +86,6 @@ function parseBuildOptions(args: readonly string[]): {
   return {
     ...(names.length > 0 ? { pluginNames: names } : {}),
     ...(outputFileName !== undefined ? { outputFileName } : {}),
-    ...(source ? { source: true } : {}),
+    ...(source ? { source: true } : {})
   }
 }

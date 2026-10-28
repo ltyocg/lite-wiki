@@ -46,7 +46,7 @@ export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorke
         disposed = true
         worker.terminate()
         for (const resourceUrl of resourceUrls) URL.revokeObjectURL(resourceUrl)
-      },
+      }
     }
   } catch (error) {
     for (const resourceUrl of resourceUrls) URL.revokeObjectURL(resourceUrl)

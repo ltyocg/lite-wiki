@@ -44,11 +44,11 @@ function testImportMatrix() {
     {
       source:
         "// import Broken from './Broken.tsx'\n/* import AlsoBroken from './AlsoBroken.tsx' */\nimport Good from './Good.tsx'",
-      expected: ['./Good.tsx'],
+      expected: ['./Good.tsx']
     },
     { source: "const text = `import Fake from './Fake.tsx'`; import Good from './Good.tsx'", expected: ['./Good.tsx'] },
     { source: "export { default as Button } from './Button.tsx'", expected: ['./Button.tsx'] },
-    { source: "const load = () => import('./Lazy.tsx')", expected: [] },
+    { source: "const load = () => import('./Lazy.tsx')", expected: [] }
   ]
 
   for (const testCase of cases) {
@@ -62,49 +62,49 @@ function testImportMatrix() {
   assert.deepEqual(
     collectModuleRequests(attributedSource).map((request) => ({
       attributes: request.attributes,
-      specifier: request.specifier,
+      specifier: request.specifier
     })),
     [
       { attributes: { liteWiki: 'user-resource' }, specifier: 'react' },
       { attributes: { type: 'json' }, specifier: 'data.json' },
-      { attributes: { liteWiki: 'user-resource' }, specifier: 'lazy' },
-    ],
+      { attributes: { liteWiki: 'user-resource' }, specifier: 'lazy' }
+    ]
   )
   assert.equal(
     rewriteModuleRequests(
       attributedSource,
       (request) => (request.attributes.liteWiki === 'user-resource' ? `blob:${request.specifier}` : null),
-      { removeAttribute: 'liteWiki' },
+      { removeAttribute: 'liteWiki' }
     ),
     `import UserReact from 'blob:react'\nimport JsonData from 'data.json' with { type: 'json' }\n` +
-      `const load = () => import('blob:lazy')`,
+      `const load = () => import('blob:lazy')`
   )
   assert.deepEqual(collectDynamicImportDiagnostics('const load = () => import(resourceName)'), [19])
   const methodSource = 'const loader = { async import(id) { return id } }'
   assert.equal(
     rewriteDynamicImportExpressions(methodSource, () => '__liteWikiImport()'),
-    methodSource,
+    methodSource
   )
   const typedMethodSource = 'const loader = { import(id): Promise<unknown> { return Promise.resolve(id) } }'
   assert.equal(
     rewriteDynamicImportExpressions(typedMethodSource, () => '__liteWikiImport()'),
-    typedMethodSource,
+    typedMethodSource
   )
   assert.equal(
     rewriteDynamicImportExpressions("const load = () => import('lazy')", () => '__liteWikiImport()'),
-    'const load = () => __liteWikiImport()',
+    'const load = () => __liteWikiImport()'
   )
   assert.equal(
     rewriteModuleRequests(`import value from 'data' with { liteWiki: 'other' }`, () => 'blob:data', {
-      removeAttribute: 'liteWiki',
+      removeAttribute: 'liteWiki'
     }),
-    `import value from 'blob:data' with { liteWiki: 'other' }`,
+    `import value from 'blob:data' with { liteWiki: 'other' }`
   )
 
   assert.equal(resolveComponentDependencyPath('../shared/Button.tsx', 'forms/Panel.tsx' as never), 'shared/Button.tsx')
   assert.equal(
     resolveLocalCssModuleFilePath('./Panel.module.css', 'forms/Panel.tsx' as never),
-    'forms/Panel.module.css',
+    'forms/Panel.module.css'
   )
 }
 
@@ -115,15 +115,15 @@ function testRuntimeResolutionMatrix() {
       content: { mimeType: 'application/javascript', data: 'export default 2' },
       fields: { moduleAlias: 'react' },
       variant: 'original' as const,
-      editable: false,
+      editable: false
     },
     {
       id: '$:/core/data/example.txt',
       content: { mimeType: 'text/plain', data: 'plain text' },
       fields: {},
       variant: 'original' as const,
-      editable: false,
-    },
+      editable: false
+    }
   ]
   const catalog = createRecordCatalog(records)
   assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
@@ -137,10 +137,10 @@ function testRuntimeResolutionMatrix() {
           content: { mimeType: 'application/javascript', data: 'export default 3' },
           fields: { moduleAlias: 'react' },
           variant: 'original',
-          editable: false,
-        },
+          editable: false
+        }
       ]),
-    /Runtime module specifier conflict/,
+    /Runtime module specifier conflict/
   )
 }
 
@@ -152,17 +152,17 @@ function testResourceIdMatrix() {
         content: { mimeType: 'application/javascript', data: 'export default 1' },
         fields: { moduleAlias: 'react' },
         variant: 'original',
-        editable: false,
+        editable: false
       },
       {
         id: '$:/dependencies/react-jsx-runtime.js',
         content: { mimeType: 'application/javascript', data: 'export default 2' },
         fields: { moduleAlias: 'react/jsx-runtime' },
         variant: 'original',
-        editable: false,
-      },
+        editable: false
+      }
     ],
-    resolveFixtureResourcePackage,
+    resolveFixtureResourcePackage
   )
   const dependencyPackage = dependencySnapshot.find((root) => 'package' in root)
   if (!dependencyPackage || !('package' in dependencyPackage)) throw new Error('未生成 React 依赖资源包。')
@@ -179,17 +179,17 @@ function testHtmlExportMatrix() {
         content: { mimeType: 'text/markdown', data: '<script>const value = "<script>"</script> & 内容' },
         fields: {},
         variant: 'original',
-        editable: false,
+        editable: false
       },
       {
         id: '$:/core/runtime/test.js',
         content: { mimeType: 'application/javascript', data: 'export default 1' },
         fields: { resourceType: 'module' },
         variant: 'original',
-        editable: false,
-      },
+        editable: false
+      }
     ],
-    resolveFixtureResourcePackage,
+    resolveFixtureResourcePackage
   )
   const html = buildHtml(resourcePackageSnapshot, 'console.log("boot")', '标题 <测试> & "引号"')
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
@@ -209,16 +209,16 @@ function testRuntimeResourceReferenceMatrix() {
     id: '$:/core/entry.js',
     content: {
       mimeType: 'application/javascript',
-      data: 'import value from "$:/core/value.js"',
+      data: 'import value from "$:/core/value.js"'
     },
     fields: {},
     variant: 'original' as const,
-    editable: false,
+    editable: false
   }
   const valueRecord = {
     ...validRecord,
     id: '$:/core/value.js',
-    content: { ...validRecord.content, data: 'export default 1' },
+    content: { ...validRecord.content, data: 'export default 1' }
   }
   assert.doesNotThrow(() => assertRuntimeResourceReferences([validRecord, valueRecord]))
   assert.throws(
@@ -226,10 +226,10 @@ function testRuntimeResourceReferenceMatrix() {
       assertRuntimeResourceReferences([
         {
           ...validRecord,
-          content: { ...validRecord.content, data: 'import "$:/core/missing.js"' },
-        },
+          content: { ...validRecord.content, data: 'import "$:/core/missing.js"' }
+        }
       ]),
-    /构建产物存在无效运行时模块引用：\$:\/core\/entry\.js -> \$:\/core\/missing\.js/,
+    /构建产物存在无效运行时模块引用：\$:\/core\/entry\.js -> \$:\/core\/missing\.js/
   )
 }
 
@@ -251,7 +251,7 @@ async function testCssModuleMatrix() {
   assert.match(runtimeModule, /lite-wiki\.css-modules\.runtime/)
   assert.throws(
     () => compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', 'Panel.module.css'),
-    /跨文件 composes/,
+    /跨文件 composes/
   )
 
   const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-matrix-'))
@@ -262,7 +262,7 @@ async function testCssModuleMatrix() {
     await fs.writeFile(cssFile, source, 'utf8')
     const builtResources = await buildResourceComponents([cssFile], sourceDirectory, new Map([['.css', 'text/css']]), {
       minify: false,
-      pathMapper: (relativePath) => relativePath,
+      pathMapper: (relativePath) => relativePath
     })
     const builtModule = builtResources.find((resource) => resource.path === 'Panel.module.css')
     assert.ok(builtModule)
@@ -272,7 +272,7 @@ async function testCssModuleMatrix() {
     assert.equal(builtRuntimeModule.type, 'application/javascript')
     assert.deepEqual(builtRuntimeModule.fields, {
       cssModuleSource: 'Panel.module.css',
-      resourceType: 'module',
+      resourceType: 'module'
     })
     assert.match(builtRuntimeModule.data, /Symbol\.for\("lite-wiki\.runtime"\)/)
   } finally {
@@ -289,34 +289,34 @@ async function testPreviewMatrix() {
         kind: 'component' as const,
         path: 'Button.tsx',
         source: 'export default function Button() { return <button>Button</button> }',
-        title: 'Button',
-      },
+        title: 'Button'
+      }
     ],
     modules: [
       {
         moduleAlias: 'demo-dependency',
         path: '$:/dependencies/demo.js',
         text: 'export default 1',
-        type: 'application/javascript',
+        type: 'application/javascript'
       },
       {
         path: '$:/plugins/demo/runtime.js',
         text: 'export default 2',
-        type: 'application/javascript',
+        type: 'application/javascript'
       },
       {
         path: '$:/core/index.js',
         text: 'export const createPluginResourcePath = () => ""',
-        type: 'application/javascript',
+        type: 'application/javascript'
       },
       {
         path: '$:/plugins/@lite-wiki/preview/user.js',
         text: 'export const previewCompilerVersion = "preview-compiler-v1"',
-        type: 'application/javascript',
-      },
+        type: 'application/javascript'
+      }
     ],
     styles: [],
-    variables: [],
+    variables: []
   }
   const markdown = await compilePreviewRequest({
     ...baseRequest,
@@ -325,8 +325,8 @@ async function testPreviewMatrix() {
       kind: 'document',
       path: 'Markdown',
       source: '# Markdown',
-      title: 'Markdown',
-    },
+      title: 'Markdown'
+    }
   })
   assert.match(markdown.current.source, /react\/jsx-runtime/)
 
@@ -337,8 +337,8 @@ async function testPreviewMatrix() {
       kind: 'document',
       path: 'MDX',
       source: "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n<Button />",
-      title: 'MDX',
-    },
+      title: 'MDX'
+    }
   })
   assert.deepEqual(mdx.current.dependencies, ['Button.tsx'])
 
@@ -350,8 +350,8 @@ async function testPreviewMatrix() {
       path: 'Dependency',
       source:
         "import dependency from 'demo-dependency'\nimport runtime from '$:/plugins/demo/runtime.js'\n\n# Dependency",
-      title: 'Dependency',
-    },
+      title: 'Dependency'
+    }
   })
   assert.match(dependency.current.source, /demo-dependency/)
 
@@ -362,12 +362,12 @@ async function testPreviewMatrix() {
       kind: 'document',
       path: 'StandardJson',
       source: "import data from 'data.json' with { type: 'json' }\n\n# Standard JSON",
-      title: 'Standard JSON',
-    },
+      title: 'Standard JSON'
+    }
   })
   assert.deepEqual(
     collectModuleRequests(standardJson.current.source).find((request) => request.specifier === 'data.json')?.attributes,
-    { type: 'json' },
+    { type: 'json' }
   )
 
   const publicApis = await compilePreviewRequest({
@@ -378,8 +378,8 @@ async function testPreviewMatrix() {
       path: 'PublicApis',
       source:
         "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { previewCompilerVersion } from '@lite-wiki/preview'\n\n# Public APIs",
-      title: 'Public APIs',
-    },
+      title: 'Public APIs'
+    }
   })
   assert.match(publicApis.current.source, /@lite-wiki\/core/)
   assert.match(publicApis.current.source, /@lite-wiki\/preview/)
@@ -388,16 +388,16 @@ async function testPreviewMatrix() {
   const first = await compilePreviewRequest(
     {
       ...baseRequest,
-      currentEntity: { contentType: 'text/mdx', kind: 'document', path: 'Cache', source: '# Cache', title: 'Cache' },
+      currentEntity: { contentType: 'text/mdx', kind: 'document', path: 'Cache', source: '# Cache', title: 'Cache' }
     },
-    { cache },
+    { cache }
   )
   const second = await compilePreviewRequest(
     {
       ...baseRequest,
-      currentEntity: { contentType: 'text/mdx', kind: 'document', path: 'Cache', source: '# Cache', title: 'Cache' },
+      currentEntity: { contentType: 'text/mdx', kind: 'document', path: 'Cache', source: '# Cache', title: 'Cache' }
     },
-    { cache },
+    { cache }
   )
   assert.ok(first.cache.misses > 0)
   assert.ok(second.cache.hits > 0)
@@ -411,36 +411,36 @@ function testPerformanceBudgetMatrix() {
         content: { mimeType: 'application/javascript', data: 'x'.repeat(100) },
         fields: {},
         variant: 'original',
-        editable: false,
+        editable: false
       },
       {
         id: 'doc_test',
         content: { mimeType: 'text/markdown', data: 'x'.repeat(50) },
         fields: { resourceType: 'document' },
         variant: 'original',
-        editable: false,
+        editable: false
       },
       {
         id: 'Button.tsx',
         content: { mimeType: 'text/tsx', data: 'x'.repeat(20) },
         fields: { resourceType: 'component' },
         variant: 'original',
-        editable: false,
+        editable: false
       },
       {
         id: '$:/dependencies/react.js',
         content: { mimeType: 'application/javascript', data: 'x'.repeat(80) },
         fields: { resourceType: 'module', moduleAlias: 'react' },
         variant: 'original',
-        editable: false,
-      },
+        editable: false
+      }
     ],
-    resolveFixtureResourcePackage,
+    resolveFixtureResourcePackage
   )
   const report = createLiteWikiBuildReport({
     bootScript: 'x'.repeat(10),
     resourceSnapshot: resourcePackageSnapshot,
-    html: '<!doctype html>',
+    html: '<!doctype html>'
   })
   assert.equal(report.totalResourceCount, 4)
   assert.equal(report.userComponentCount, 1)

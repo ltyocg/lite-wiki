@@ -2,7 +2,7 @@ import { defineSharedObjectKey, getGlobalSharedObjectRegistry } from '@lite-wiki
 
 const styleMarkerAttribute = 'data-lite-wiki-style'
 const globalStyleRefreshKey = defineSharedObjectKey<(stylesheet: CSSStyleSheet) => void>(
-  'lite-wiki.workspace-ui.refresh-adopted-style-sheet',
+  'lite-wiki.workspace-ui.refresh-adopted-style-sheet'
 )
 
 export function ensureDocumentStyles(targetDocument: Document = document) {

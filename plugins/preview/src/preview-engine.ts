@@ -76,7 +76,7 @@ export function createPreviewEngine(resourceStore: ResourceReader): PreviewEngin
 
         pendingRequests.set(requestId, {
           reject: rejectResult,
-          resolve: resolveResult,
+          resolve: resolveResult
         })
         if (signal) {
           const handleAbort = () => {
@@ -96,7 +96,7 @@ export function createPreviewEngine(resourceStore: ResourceReader): PreviewEngin
     },
     invalidate(paths) {
       workerState.worker.postMessage({ paths: [...paths], type: 'invalidate' })
-    },
+    }
   }
 }
 
@@ -111,23 +111,23 @@ function createPreviewWorkerState(resourceStore: ResourceReader): RuntimeWorker 
       bootstrapScripts: [
         {
           placeholder: '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__',
-          source: shimContent,
+          source: shimContent
         },
         {
           placeholder: '__LITE_WIKI_RUNTIME_COMPILER_URL__',
-          source: runtimeCompilerContent,
+          source: runtimeCompilerContent
         },
         {
           placeholder: '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__',
-          source: vendorContent,
-        },
+          source: vendorContent
+        }
       ],
       name: 'lite-wiki-preview',
-      workerSource: workerContent,
+      workerSource: workerContent
     })
     runtimeWorker.worker.postMessage({
       records: collectPreviewWorkerRecords(resourceStore),
-      type: 'initialize',
+      type: 'initialize'
     } satisfies PreviewWorkerRequest)
     return runtimeWorker
   } catch (error) {
@@ -141,13 +141,13 @@ function collectPreviewWorkerRecords(resourceStore: ResourceReader): RuntimeReso
     '$:/core/',
     '$:/plugins/@lite-wiki/css-modules/',
     '$:/plugins/@lite-wiki/preview/',
-    '$:/plugins/@lite-wiki/wiki-domain/',
+    '$:/plugins/@lite-wiki/wiki-domain/'
   ]
   const bootstrapPaths = new Set([
     previewWorkerPath,
     previewWorkerShimPath,
     previewCompilerVendorPath,
-    runtimeCompilerPath,
+    runtimeCompilerPath
   ])
   return resourceStore.listRecords().flatMap((record) => {
     if (
@@ -164,8 +164,8 @@ function collectPreviewWorkerRecords(resourceStore: ResourceReader): RuntimeReso
         content: record.content,
         fields: record.fields,
         variant: record.variant,
-        editable: record.editable,
-      },
+        editable: record.editable
+      }
     ]
   })
 }

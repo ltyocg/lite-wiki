@@ -24,25 +24,25 @@ export function toResourceRecords(entries: readonly BuildResourceEntry[]): Resou
     variant: 'original',
     editable: false,
     createdAt: entry.createdAt,
-    updatedAt: entry.updatedAt,
+    updatedAt: entry.updatedAt
   }))
 }
 
 /** 将编译产物按 Core、插件和 npm 包组织成 ResourcePackageRecord；普通资源保持 loose record。 */
 export function buildResourcePackageSnapshot(
   entries: readonly BuildResourceEntry[],
-  options: ResourcePackageBuildOptions,
+  options: ResourcePackageBuildOptions
 ): ResourceSnapshot {
   const records = toResourceRecords(entries)
   return createResourcePackageSnapshot(records, (record) =>
-    resolveResourcePackageSelection(record, options.pluginDefinitions, options.sourcePluginIds),
+    resolveResourcePackageSelection(record, options.pluginDefinitions, options.sourcePluginIds)
   )
 }
 
 function resolveResourcePackageSelection(
   record: ResourceRecord,
   pluginDefinitions: readonly Plugin[],
-  sourcePluginIds: ReadonlySet<string> | undefined,
+  sourcePluginIds: ReadonlySet<string> | undefined
 ): ResourcePackageSelection | null {
   if (record.id.startsWith('$:/core/')) {
     return {
@@ -50,8 +50,8 @@ function resolveResourcePackageSelection(
       package: {
         title: 'LiteWiki Core',
         entry: systemMainPath,
-        visible: true,
-      },
+        visible: true
+      }
     }
   }
   const plugin = pluginDefinitions.find((candidate) => record.id.startsWith(`$:/plugins/${candidate.id}/`))
@@ -63,8 +63,8 @@ function resolveResourcePackageSelection(
         version: plugin.version,
         requires: plugin.requires ?? [],
         entry: createPluginResourcePath(plugin.id, sourcePluginIds?.has(plugin.id) ? 'index.ts' : 'index.js'),
-        visible: true,
-      },
+        visible: true
+      }
     }
   }
   if (record.id.startsWith('$:/dependencies/')) {
@@ -75,8 +75,8 @@ function resolveResourcePackageSelection(
         id: `$:/dependencies/${packageName}`,
         package: {
           title: packageName,
-          visible: false,
-        },
+          visible: false
+        }
       }
     }
   }

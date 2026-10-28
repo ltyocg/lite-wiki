@@ -14,13 +14,13 @@ export type SidebarTreeNode = {
 
 export function buildDocumentTreeCollection(
   documents: LiteWikiDocument[],
-  t: TFunction,
+  t: TFunction
 ): NonNullable<tree.Props<SidebarTreeNode>['collection']> {
   const rootNode: SidebarTreeNode = {
     value: '__root__',
     icon: 'folder',
     label: '__root__',
-    children: [],
+    children: []
   }
   const nodeById = new Map<string, SidebarTreeNode>()
 
@@ -29,7 +29,7 @@ export function buildDocumentTreeCollection(
       value: document.canonicalPath,
       icon: 'document',
       label: normalizeTitle(document.title) || t('untitledEntry'),
-      children: [],
+      children: []
     })
   }
 
@@ -54,7 +54,7 @@ export function buildDocumentTreeCollection(
 
 export function buildComponentTreeData(
   components: LiteWikiUserComponentEntity[],
-  styles: LiteWikiUserStyleEntity[],
+  styles: LiteWikiUserStyleEntity[]
 ): {
   collection: NonNullable<tree.Props<SidebarTreeNode>['collection']>
   parentByValue: Map<string, string | null>
@@ -63,7 +63,7 @@ export function buildComponentTreeData(
     value: '__root__',
     icon: 'folder',
     label: '__root__',
-    children: [],
+    children: []
   }
   const parentByValue = new Map<string, string | null>()
   const nodeByValue = new Map<string, SidebarTreeNode>([[rootNode.value, rootNode]])
@@ -74,14 +74,14 @@ export function buildComponentTreeData(
       relativePath,
       nodeByValue,
       parentByValue,
-      rootNode.value,
+      rootNode.value
     )
 
     const fileName = pathSegments.at(-1) ?? relativePath
     const leafNode: SidebarTreeNode = {
       value: component.path,
       icon: 'component',
-      label: fileName,
+      label: fileName
     }
     nodeByValue.get(parentValue)?.children?.push(leafNode)
     parentByValue.set(component.path, parentValue === rootNode.value ? null : parentValue)
@@ -93,14 +93,14 @@ export function buildComponentTreeData(
       relativePath,
       nodeByValue,
       parentByValue,
-      rootNode.value,
+      rootNode.value
     )
 
     const fileName = pathSegments.at(-1) ?? relativePath
     const leafNode: SidebarTreeNode = {
       value: style.path,
       icon: 'style',
-      label: fileName,
+      label: fileName
     }
     nodeByValue.get(parentValue)?.children?.push(leafNode)
     parentByValue.set(style.path, parentValue === rootNode.value ? null : parentValue)
@@ -110,7 +110,7 @@ export function buildComponentTreeData(
 
   return {
     collection: tree.collection({ rootNode }),
-    parentByValue,
+    parentByValue
   }
 }
 
@@ -136,7 +136,7 @@ export function* iterateDocumentAncestorPaths(path: string, documents: LiteWikiD
 /** 按从根到直接父级的顺序遍历树节点祖先值；带环状引用保护。 */
 export function* iterateTreeAncestorValues(
   value: string,
-  parentByValue: Map<string, string | null>,
+  parentByValue: Map<string, string | null>
 ): Generator<string> {
   const visitedValues = new Set<string>()
 
@@ -156,7 +156,7 @@ function ensureComponentTreeDirectories(
   relativePath: string,
   nodeByValue: Map<string, SidebarTreeNode>,
   parentByValue: Map<string, string | null>,
-  rootValue: string,
+  rootValue: string
 ): {
   parentValue: string
   pathSegments: string[]
@@ -175,7 +175,7 @@ function ensureComponentTreeDirectories(
         value,
         icon: 'folder',
         label: segment,
-        children: [],
+        children: []
       }
       nodeByValue.set(value, nextNode)
       nodeByValue.get(parentValue)?.children?.push(nextNode)

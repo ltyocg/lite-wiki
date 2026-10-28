@@ -2,7 +2,7 @@ import { createLocalCssModule, createLocalCssModuleSource } from './runtime-css-
 
 export const cssModuleServices = {
   createModule: createLocalCssModule,
-  createRuntimeModuleSource: createLocalCssModuleSource,
+  createRuntimeModuleSource: createLocalCssModuleSource
 } as const
 
 export type CssModuleServices = typeof cssModuleServices

@@ -99,7 +99,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
     onCaughtError(error, errorInfo) {
       if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) return
       console.error(error)
-    },
+    }
   }).render(
     <StrictMode>
       {createPortal(
@@ -111,17 +111,17 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
           domain={domain}
           workspaceUi={workspaceUi}
         />,
-        document.body,
+        document.body
       )}
-    </StrictMode>,
+    </StrictMode>
   )
 
   console.info(
     localization.t('runtimeIndexSummary', {
       ns: '@lite-wiki/workspace-ui',
       count: components.length,
-      defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`,
-    }),
+      defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`
+    })
   )
 }
 
@@ -134,7 +134,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         initialWorkspace.activeEntityPath,
         initialWorkspace.documents,
         initialWorkspace.userComponents,
-        initialWorkspace.userStyles,
+        initialWorkspace.userStyles
       ) ??
       initialWorkspace.documents[0] ??
       initialWorkspace.userComponents[0] ??
@@ -145,7 +145,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       : createNewEditorState({
           id: domain.createDocumentId(),
           kind: 'document',
-          t,
+          t
         })
 
     return createWorkspaceState({
@@ -158,7 +158,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         documents: initialWorkspace.documents,
         userComponents: initialWorkspace.userComponents,
         userStyles: initialWorkspace.userStyles,
-        varFiles: listTextResources(resourceStore, { resourceType: 'variable' }),
+        varFiles: listTextResources(resourceStore, { resourceType: 'variable' })
       }),
       sidebarTreeMode:
         initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
@@ -166,7 +166,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
           ? 'components'
           : 'documents',
       userComponents: initialWorkspace.userComponents,
-      userStyles: initialWorkspace.userStyles,
+      userStyles: initialWorkspace.userStyles
     })
   })
   const { documents, userComponents, userStyles } = workspace.domain
@@ -178,7 +178,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   const { varFilesVersion } = workspace.persistence
   const varFiles = useMemo(
     () => listTextResources(resourceStore, { resourceType: 'variable' }),
-    [resourceStore, varFilesVersion],
+    [resourceStore, varFilesVersion]
   )
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
@@ -197,9 +197,9 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         documents,
         userComponents,
         userStyles,
-        varFiles,
+        varFiles
       }),
-    [documents, userComponents, userStyles, varFiles],
+    [documents, userComponents, userStyles, varFiles]
   )
   const hasPageChanges = isDirty || currentPageSignature !== savedPageSignature
 
@@ -210,12 +210,12 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
 
   const previewWorkspace = useMemo(
     () => buildPreviewWorkspace(documents, userComponents, userStyles, editorState, t),
-    [documents, editorState, t, userComponents, userStyles],
+    [documents, editorState, t, userComponents, userStyles]
   )
   const sidebarDocuments = previewWorkspace.documents
   const sidebarDocumentsByPath = useMemo(
     () => new Map(sidebarDocuments.map((document) => [document.canonicalPath, document] as const)),
-    [sidebarDocuments],
+    [sidebarDocuments]
   )
   const sidebarUserComponents = previewWorkspace.userComponents
   const sidebarUserStyles = previewWorkspace.userStyles
@@ -228,12 +228,12 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       ...documents
         .filter((document) => document.id !== editorState.id && !descendantIds.has(document.id))
         .toSorted((left, right) => left.canonicalPath.localeCompare(right.canonicalPath))
-        .map((document) => ({ id: document.id, label: document.canonicalPath })),
+        .map((document) => ({ id: document.id, label: document.canonicalPath }))
     ]
   }, [documents, editorState.id, editorState.kind, t, domain])
   const sidebarComponentTreePaths = useMemo<Set<ResourceId>>(
     () => new Set([...sidebarUserComponents, ...sidebarUserStyles].map((entity) => entity.path)),
-    [sidebarUserComponents, sidebarUserStyles],
+    [sidebarUserComponents, sidebarUserStyles]
   )
   const characterCountLabel = t('characterCount', { count: countCharacters(editorState.source) })
   const currentTitle = getEditorDisplayTitle(editorState, t)
@@ -257,70 +257,70 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       selectOnFocus: false,
       submitMode: 'none',
       value: editorState.title,
-      onValueChange: ({ value }) => dispatch({ patch: { title: value }, type: 'editor/update' }),
+      onValueChange: ({ value }) => dispatch({ patch: { title: value }, type: 'editor/update' })
     }),
-    normalizeProps,
+    normalizeProps
   )
   const documentTreeCollection = useMemo(() => buildDocumentTreeCollection(sidebarDocuments, t), [sidebarDocuments, t])
   const componentTreeData = useMemo(
     () => buildComponentTreeData(sidebarUserComponents, sidebarUserStyles),
-    [sidebarUserComponents, sidebarUserStyles],
+    [sidebarUserComponents, sidebarUserStyles]
   )
   const sidebarTreeModeOptions = useMemo<SidebarTreeModeOption[]>(
     () => [
       { label: t('documentsLabel'), value: 'documents' },
-      { label: t('componentsLabel'), value: 'components' },
+      { label: t('componentsLabel'), value: 'components' }
     ],
-    [t],
+    [t]
   )
   const sidebarTreeModeCollection = useMemo(
     () =>
       select.collection<SidebarTreeModeOption>({
         items: sidebarTreeModeOptions,
         itemToString: (item) => item.label,
-        itemToValue: (item) => item.value,
+        itemToValue: (item) => item.value
       }),
-    [sidebarTreeModeOptions],
+    [sidebarTreeModeOptions]
   )
   const componentFileTypeOptions = useMemo<ComponentFileTypeOption[]>(
     () => [
       { label: getContentTypeLabel(t, 'text/tsx'), value: 'text/tsx' },
-      { label: getContentTypeLabel(t, 'text/jsx'), value: 'text/jsx' },
+      { label: getContentTypeLabel(t, 'text/jsx'), value: 'text/jsx' }
     ],
-    [t],
+    [t]
   )
   const componentFileTypeCollection = useMemo(
     () =>
       select.collection<ComponentFileTypeOption>({
         items: componentFileTypeOptions,
         itemToString: (item) => item.label,
-        itemToValue: (item) => item.value,
+        itemToValue: (item) => item.value
       }),
-    [componentFileTypeOptions],
+    [componentFileTypeOptions]
   )
   const currentSidebarTreeModeOption =
     sidebarTreeModeOptions.find((item) => item.value === sidebarTreeMode) ?? sidebarTreeModeOptions[0]
   const currentComponentFileTypeOption =
     componentFileTypeOptions.find(
-      (item) => item.value === (editorState.contentType as LiteWikiUserComponentContentType),
+      (item) => item.value === (editorState.contentType as LiteWikiUserComponentContentType)
     ) ?? componentFileTypeOptions[0]
   const [expandedDocumentPaths, setExpandedDocumentPaths] = useState<string[]>(() =>
-    documentTreeCollection.getBranchValues(),
+    documentTreeCollection.getBranchValues()
   )
   const [expandedComponentPaths, setExpandedComponentPaths] = useState<string[]>(() =>
-    componentTreeData.collection.getBranchValues(),
+    componentTreeData.collection.getBranchValues()
   )
   const [documentTreeFocusedValue, setDocumentTreeFocusedValue] = useState<string>(() =>
     activeEntityPath && documents.some((document) => document.canonicalPath === activeEntityPath)
       ? activeEntityPath
-      : noTreeFocusValue,
+      : noTreeFocusValue
   )
   const [componentTreeFocusedValue, setComponentTreeFocusedValue] = useState<string>(() =>
     activeEntityPath &&
     (userComponents.some((component) => component.path === activeEntityPath) ||
       userStyles.some((style) => style.path === activeEntityPath))
       ? activeEntityPath
-      : noTreeFocusValue,
+      : noTreeFocusValue
   )
   const previousActiveDocumentPathRef = useRef<string | null>(null)
   const previousActiveComponentPathRef = useRef<ResourceId | null>(null)
@@ -331,43 +331,43 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
     {
       key: 'entity-kind',
       icon: CurrentEntityIcon,
-      label: currentEntityKindLabel,
+      label: currentEntityKindLabel
     },
     {
       key: 'content-type',
       icon: FileCode2,
-      label: getContentTypeLabel(t, editorState.contentType),
+      label: getContentTypeLabel(t, editorState.contentType)
     },
     {
       key: 'path',
       icon: Folder,
-      label: draftComponentPath ?? editorState.path,
+      label: draftComponentPath ?? editorState.path
     },
     {
       key: 'source',
       icon: HardDrive,
-      label: currentEntitySourceLabel,
+      label: currentEntitySourceLabel
     },
     {
       key: 'character-count',
       icon: Type,
-      label: characterCountLabel,
-    },
+      label: characterCountLabel
+    }
   ]
   const workspaceTabs = useMemo<WorkspaceTab[]>(
     () =>
       workspace.session.openTabs.map((path) => ({
         active: path === activeEntityPath,
         label: path === activeEntityPath ? currentTitle : (entityMap.get(path)?.title ?? path),
-        path,
+        path
       })),
-    [activeEntityPath, currentTitle, entityMap, workspace.session.openTabs],
+    [activeEntityPath, currentTitle, entityMap, workspace.session.openTabs]
   )
 
   useEffect(() => {
     const controller = new AbortController()
     resourceStore.subscribe({ resourceType: 'variable' }, () => dispatch({ type: 'runtime/variables-changed' }), {
-      signal: controller.signal,
+      signal: controller.signal
     })
     return () => controller.abort()
   }, [resourceStore])
@@ -375,20 +375,20 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   const syncWorkspaceState = (
     nextDocuments: typeof documents,
     nextUserComponents: typeof userComponents,
-    nextUserStyles: typeof userStyles,
+    nextUserStyles: typeof userStyles
   ): string => {
     const nextVarFiles = listTextResources(resourceStore, { resourceType: 'variable' })
     domain.syncWorkspaceResources(resourceStore, {
       documents: nextDocuments,
       userComponents: nextUserComponents,
       userStyles: nextUserStyles,
-      varFiles: nextVarFiles,
+      varFiles: nextVarFiles
     })
     return createPageSnapshotSignature({
       documents: nextDocuments,
       userComponents: nextUserComponents,
       userStyles: nextUserStyles,
-      varFiles: nextVarFiles,
+      varFiles: nextVarFiles
     })
   }
 
@@ -427,7 +427,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         dispatch({
           activeEntityPath: fallbackPath,
           sidebarTreeMode: fallbackEntity.kind === 'document' ? 'documents' : 'components',
-          type: 'session/open-existing',
+          type: 'session/open-existing'
         })
       } else {
         const result = workspaceUi.createDocumentDraft(workspace, undefined, t)
@@ -461,7 +461,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
     userStyles,
     domain,
     workspaceUi,
-    workspace,
+    workspace
   ])
 
   const createDocument = (options?: { parentId?: string | null; path?: string; title?: string }) => {
@@ -502,13 +502,13 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
     if (!parentDocument) return
 
     createDocument({
-      parentId: parentDocument.id,
+      parentId: parentDocument.id
     })
   }
 
   const createComponentAtNode = (node: SidebarTreeNode) => {
     createComponent({
-      directory: getComponentCreateDirectory(node),
+      directory: getComponentCreateDirectory(node)
     })
   }
 
@@ -525,8 +525,8 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
 
     host.events.dispatchEvent(
       new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
-        detail: { path: detail.path },
-      }),
+        detail: { path: detail.path }
+      })
     )
   })
 
@@ -536,7 +536,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       openDocument((event as CustomEvent<OpenDocumentEvent>).detail)
     }
     host.events.addEventListener(openDocumentEventName, handleOpenDocumentEvent, {
-      signal: controller.signal,
+      signal: controller.signal
     })
     window.addEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
     return () => {
@@ -571,7 +571,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
     saveApplicationHtml({ resourceStore, title: document.title })
     dispatch({
       signature,
-      type: 'persistence/saved',
+      type: 'persistence/saved'
     })
   }
 
@@ -602,9 +602,9 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
           documents: result.action.documents,
           userComponents: result.action.userComponents,
           userStyles: result.action.userStyles,
-          varFiles,
+          varFiles
         }),
-        type: 'persistence/saved',
+        type: 'persistence/saved'
       })
     }
   }
@@ -693,10 +693,10 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         openEntity(nextPath)
       },
       translations: {
-        treeLabel: t('documentsLabel'),
-      },
+        treeLabel: t('documentsLabel')
+      }
     }),
-    normalizeProps,
+    normalizeProps
   )
   const componentTreeApi = tree.connect(
     useMachine(tree.machine, {
@@ -717,10 +717,10 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         openEntity(nextPath)
       },
       translations: {
-        treeLabel: t('componentsLabel'),
-      },
+        treeLabel: t('componentsLabel')
+      }
     }),
-    normalizeProps,
+    normalizeProps
   )
   const sidebarTreeSelectApi = select.connect(
     useMachine(select.machine, {
@@ -730,16 +730,16 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       value: [sidebarTreeMode],
       positioning: {
         placement: 'bottom-start',
-        sameWidth: true,
+        sameWidth: true
       },
       onValueChange: ({ value }) => {
         const nextMode = value[0] as WorkspaceSidebarMode | undefined
         if (nextMode) {
           dispatch({ type: 'session/set-sidebar-mode', value: nextMode })
         }
-      },
+      }
     }),
-    normalizeProps,
+    normalizeProps
   )
   const componentFileTypeSelectApi = select.connect(
     useMachine(select.machine, {
@@ -748,7 +748,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       closeOnSelect: true,
       loopFocus: false,
       positioning: {
-        placement: 'bottom-start',
+        placement: 'bottom-start'
       },
       value:
         editorState.kind === 'component' ? [editorState.contentType as LiteWikiUserComponentContentType] : ['text/tsx'],
@@ -757,13 +757,13 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         if (!nextValue) return
 
         dispatch({ patch: { contentType: nextValue }, type: 'editor/update' })
-      },
+      }
     }),
-    normalizeProps,
+    normalizeProps
   )
   const documentTreeNodes = documentTreeCollection.getNodeChildren(documentTreeCollection.rootNode) as SidebarTreeNode[]
   const componentTreeNodes = componentTreeData.collection.getNodeChildren(
-    componentTreeData.collection.rootNode,
+    componentTreeData.collection.rootNode
   ) as SidebarTreeNode[]
   const sidebarTreeApi = sidebarTreeMode === 'documents' ? documentTreeApi : componentTreeApi
   const sidebarTreeNodes = sidebarTreeMode === 'documents' ? documentTreeNodes : componentTreeNodes

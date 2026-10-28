@@ -23,7 +23,7 @@ export function renameComponentReferencesInWorkspace(options: {
   if (options.oldPath === options.newPath) {
     return {
       documents: options.documents,
-      userComponents: options.userComponents,
+      userComponents: options.userComponents
     }
   }
 
@@ -33,8 +33,8 @@ export function renameComponentReferencesInWorkspace(options: {
       source: rewriteSourceForComponentRename({
         newPath: options.newPath,
         oldPath: options.oldPath,
-        source: document.source,
-      }),
+        source: document.source
+      })
     })),
     userComponents: options.userComponents.map((component) => {
       const isRenamedComponent = component.path === options.newPath
@@ -49,17 +49,17 @@ export function renameComponentReferencesInWorkspace(options: {
           oldPath: options.oldPath,
           originPathAfterRename,
           originPathBeforeRename,
-          source: component.previewSource,
+          source: component.previewSource
         }),
         source: rewriteSourceForComponentRename({
           newPath: options.newPath,
           oldPath: options.oldPath,
           originPathAfterRename,
           originPathBeforeRename,
-          source: component.source,
-        }),
+          source: component.source
+        })
       }
-    }),
+    })
   }
 }
 
@@ -78,7 +78,7 @@ function rewriteSourceForComponentRename(options: {
       oldPath: options.oldPath,
       originPathAfterRename: options.originPathAfterRename,
       originPathBeforeRename: options.originPathBeforeRename,
-      specifier,
+      specifier
     })
     if (nextSpecifier && nextSpecifier !== specifier) {
       replacements[specifier] = nextSpecifier
@@ -105,7 +105,7 @@ function rewriteSpecifierForComponentRename(options: {
       return rewriteComponentImportSpecifier({
         nextPath: nextTarget,
         originPath: options.originPathAfterRename,
-        specifier: options.specifier,
+        specifier: options.specifier
       })
     }
 
@@ -121,7 +121,7 @@ function rewriteSpecifierForComponentRename(options: {
     return rewriteLocalStyleImportSpecifier({
       nextPath: styleTarget,
       originPath: options.originPathAfterRename,
-      specifier: options.specifier,
+      specifier: options.specifier
     })
   }
 

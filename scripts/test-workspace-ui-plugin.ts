@@ -11,7 +11,7 @@ host.register(documentOrganizationPlugin)
 const previewPlugin: Plugin = {
   id: '@lite-wiki/preview',
   version: '1.0.0',
-  register() {},
+  register() {}
 }
 host.register(previewPlugin)
 await host.start()

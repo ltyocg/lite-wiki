@@ -79,10 +79,10 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           drafts: {
             active: {
               ...state.session.drafts.active,
-              ...action.patch,
-            },
-          },
-        },
+              ...action.patch
+            }
+          }
+        }
       }
 
     case 'entity/commit': {
@@ -91,24 +91,24 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         domain: {
           documents: action.documents,
           userComponents: action.userComponents,
-          userStyles: action.userStyles,
+          userStyles: action.userStyles
         },
         preview: {
           ...state.preview,
-          componentPreviewRequirement: null,
+          componentPreviewRequirement: null
         },
         session: {
           ...state.session,
           activeEntityPath: action.activeEntityPath,
           drafts: {
-            active: action.editorState,
+            active: action.editorState
           },
           navigatorState: {
             ...state.session.navigatorState,
-            isEditing: action.isEditing ?? false,
+            isEditing: action.isEditing ?? false
           },
-          openTabs: action.openTabs,
-        },
+          openTabs: action.openTabs
+        }
       }
     }
 
@@ -118,24 +118,24 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         domain: {
           documents: action.documents,
           userComponents: action.userComponents,
-          userStyles: action.userStyles,
+          userStyles: action.userStyles
         },
         preview: {
           ...state.preview,
-          componentPreviewRequirement: null,
+          componentPreviewRequirement: null
         },
         session: {
           ...state.session,
           activeEntityPath: action.activeEntityPath,
           drafts: {
-            active: action.editorState,
+            active: action.editorState
           },
           navigatorState: {
             ...state.session.navigatorState,
-            isEditing: action.isEditing,
+            isEditing: action.isEditing
           },
-          openTabs: action.openTabs,
-        },
+          openTabs: action.openTabs
+        }
       }
     }
 
@@ -144,8 +144,8 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          savedPageSignature: action.signature,
-        },
+          savedPageSignature: action.signature
+        }
       }
 
     case 'preview/set-component-requirement':
@@ -153,8 +153,8 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         preview: {
           ...state.preview,
-          componentPreviewRequirement: action.value,
-        },
+          componentPreviewRequirement: action.value
+        }
       }
 
     case 'runtime/variables-changed':
@@ -162,8 +162,8 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         ...state,
         persistence: {
           ...state.persistence,
-          varFilesVersion: state.persistence.varFilesVersion + 1,
-        },
+          varFilesVersion: state.persistence.varFilesVersion + 1
+        }
       }
 
     case 'session/cancel':
@@ -174,14 +174,14 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.session,
           activeEntityPath: action.activeEntityPath,
           drafts: {
-            active: action.editorState,
+            active: action.editorState
           },
           navigatorState: {
             ...state.session.navigatorState,
-            isEditing: action.isEditing,
+            isEditing: action.isEditing
           },
-          openTabs: action.openTabs,
-        },
+          openTabs: action.openTabs
+        }
       }
 
     case 'session/open-existing':
@@ -194,13 +194,13 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           navigatorState: {
             ...state.session.navigatorState,
             isEditing: false,
-            sidebarTreeMode: action.sidebarTreeMode,
+            sidebarTreeMode: action.sidebarTreeMode
           },
           openTabs: [
             action.activeEntityPath,
-            ...state.session.openTabs.filter((path) => path !== action.activeEntityPath),
-          ],
-        },
+            ...state.session.openTabs.filter((path) => path !== action.activeEntityPath)
+          ]
+        }
       }
 
     case 'session/set-editing':
@@ -210,9 +210,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.session,
           navigatorState: {
             ...state.session.navigatorState,
-            isEditing: action.value,
-          },
-        },
+            isEditing: action.value
+          }
+        }
       }
 
     case 'session/set-sidebar-mode':
@@ -222,9 +222,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.session,
           navigatorState: {
             ...state.session.navigatorState,
-            sidebarTreeMode: action.value,
-          },
-        },
+            sidebarTreeMode: action.value
+          }
+        }
       }
 
     case 'session/start-new':
@@ -234,17 +234,17 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
           ...state.session,
           activeEntityPath: action.activeEntityPath,
           drafts: {
-            active: action.editorState,
+            active: action.editorState
           },
           navigatorState: {
             isEditing: true,
-            sidebarTreeMode: action.sidebarTreeMode,
+            sidebarTreeMode: action.sidebarTreeMode
           },
           openTabs: [
             action.activeEntityPath,
-            ...state.session.openTabs.filter((path) => path !== action.activeEntityPath),
-          ],
-        },
+            ...state.session.openTabs.filter((path) => path !== action.activeEntityPath)
+          ]
+        }
       }
 
     case 'session/sync-editor':
@@ -253,9 +253,9 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         session: {
           ...state.session,
           drafts: {
-            active: action.editorState,
-          },
-        },
+            active: action.editorState
+          }
+        }
       }
 
     default:

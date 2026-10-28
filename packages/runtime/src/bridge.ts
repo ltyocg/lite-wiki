@@ -110,13 +110,13 @@ export function materializeRuntimeResourceSnapshot(snapshot: RuntimeResourceSnap
     return root.entries.map((entry) => ({
       ...entry,
       variant: root.variant,
-      editable: root.editable,
+      editable: root.editable
     }))
   })
 }
 
 function isRuntimeResourcePackageRecord(
-  root: RuntimeResourceRecord | RuntimeResourcePackageRecord,
+  root: RuntimeResourceRecord | RuntimeResourcePackageRecord
 ): root is RuntimeResourcePackageRecord {
   return Boolean(root && typeof root === 'object' && 'package' in root && 'entries' in root)
 }

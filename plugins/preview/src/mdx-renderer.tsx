@@ -37,7 +37,7 @@ export function MdxRenderer({
   userComponents,
   userStyles,
   path,
-  title,
+  title
 }: {
   documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
   format?: 'jsx' | 'md' | 'mdx'
@@ -54,13 +54,13 @@ export function MdxRenderer({
   const deferredSource = useDeferredValue(source)
   const [state, setState] = useState<MdxRendererState>({
     status: 'idle',
-    Content: null,
+    Content: null
   })
   const [stableContent, setStableContent] = useState<MdxContentComponent | null>(null)
   const resolveResourceSrc = useCallback((src: string) => previewProvider.createResourceSrc(src), [previewProvider])
   const components = useMemo(
     () => createMdxComponents({ documents, openDocument, resolveResourceSrc }),
-    [documents, openDocument, resolveResourceSrc],
+    [documents, openDocument, resolveResourceSrc]
   )
   const effectiveLoadingLabel = loadingLabel ?? t('@lite-wiki/preview:compilingMdx')
 
@@ -68,7 +68,7 @@ export function MdxRenderer({
     if (deferredSource.trim() === '') {
       setState({
         status: 'idle',
-        Content: null,
+        Content: null
       })
       return
     }
@@ -78,7 +78,7 @@ export function MdxRenderer({
     startTransition(() => {
       setState((currentState) => ({
         status: 'loading',
-        Content: currentState.Content,
+        Content: currentState.Content
       }))
     })
 
@@ -89,12 +89,12 @@ export function MdxRenderer({
             contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
             canonicalPath: path,
             source: deferredSource,
-            title,
+            title
           },
           userComponents,
           userStyles,
           previewProvider,
-          signal: controller.signal,
+          signal: controller.signal
         })
         if (controller.signal.aborted) return
 
@@ -102,7 +102,7 @@ export function MdxRenderer({
         startTransition(() => {
           setState({
             status: 'ready',
-            Content,
+            Content
           })
         })
       } catch (error: unknown) {
@@ -112,7 +112,7 @@ export function MdxRenderer({
           setState((currentState) => ({
             status: 'error',
             Content: currentState.Content,
-            error: formatMdxError(deferredSource, error, t),
+            error: formatMdxError(deferredSource, error, t)
           }))
         })
       }
@@ -160,7 +160,7 @@ export function MdxRenderer({
         <MdxRenderSuccessReporter
           onRender={() => {
             setStableContent((currentContent: MdxContentComponent | null) =>
-              currentContent === Content ? currentContent : Content,
+              currentContent === Content ? currentContent : Content
             )
           }}
         />
@@ -175,7 +175,7 @@ function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleO
     error.line
       ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`
       : null,
-    error.origin,
+    error.origin
   ].filter((value): value is string => Boolean(value))
 
   return (
@@ -202,11 +202,11 @@ async function compileMarkup(options: {
       kind: 'document',
       path: options.currentDocument.canonicalPath,
       source: options.currentDocument.source,
-      title: options.currentDocument.title,
+      title: options.currentDocument.title
     },
     signal: options.signal,
     userComponents: options.userComponents,
-    userStyles: options.userStyles,
+    userStyles: options.userStyles
   })
 }
 

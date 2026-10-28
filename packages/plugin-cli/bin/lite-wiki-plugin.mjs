@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const cliFile = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
 const child = spawn(process.execPath, ['--experimental-strip-types', cliFile, ...process.argv.slice(2)], {
-  stdio: 'inherit',
+  stdio: 'inherit'
 })
 
 child.once('error', (error) => {

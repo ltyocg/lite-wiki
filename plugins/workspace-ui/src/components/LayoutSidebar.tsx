@@ -40,7 +40,7 @@ export default function LayoutSidebar({
   sidebarTreeModeOptions,
   sidebarTreeNodes,
   sidebarTreeSelectApi,
-  t,
+  t
 }: LayoutSidebarProps) {
   const SidebarTreeIcon = sidebarTreeMode === 'documents' ? FolderOpen : Component
 
@@ -75,7 +75,7 @@ export default function LayoutSidebar({
                     {...sidebarTreeSelectApi.getIndicatorProps()}
                     className={clsx(
                       classes.sidebarSectionTitleSelectIndicator,
-                      sidebarTreeSelectApi.open && classes.sidebarSectionTitleSelectIndicatorOpen,
+                      sidebarTreeSelectApi.open && classes.sidebarSectionTitleSelectIndicatorOpen
                     )}
                   >
                     <ChevronRight className={classes.inlineIcon} aria-hidden="true" />
@@ -100,7 +100,7 @@ export default function LayoutSidebar({
                           className={clsx(
                             classes.sidebarSectionTitleSelectItem,
                             itemState.highlighted && classes.sidebarSectionTitleSelectItemHighlighted,
-                            itemState.selected && classes.sidebarSectionTitleSelectItemSelected,
+                            itemState.selected && classes.sidebarSectionTitleSelectItemSelected
                           )}
                         >
                           <span className={classes.sidebarSectionTitleSelectItemLabel}>

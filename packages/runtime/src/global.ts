@@ -86,13 +86,13 @@ function initializeRuntimeApis(): {
     configurable: false,
     enumerable: false,
     value: globalApi,
-    writable: false,
+    writable: false
   })
   Object.defineProperty(globalRecord, initializationSymbol, {
     configurable: false,
     enumerable: false,
     value: initializationApi,
-    writable: false,
+    writable: false
   })
   return { global: globalApi, initialization: initializationApi }
 }
@@ -155,10 +155,10 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
         },
         set<T>(key: SharedObjectKey<T>, value: T): void {
           values.set(key, value)
-        },
+        }
       }
       return (state.sharedObjectRegistry = registry)
-    },
+    }
   }
 }
 
@@ -170,7 +170,7 @@ function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeIniti
       state.bridge = records
       state.records = materializeRuntimeResourceSnapshot(records)
       state.loader = loader
-    },
+    }
   }
 }
 

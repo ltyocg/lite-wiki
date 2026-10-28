@@ -121,7 +121,7 @@ export function collectDynamicImportDiagnostics(source: string): number[] {
 
 export function rewriteDynamicImportExpressions(
   source: string,
-  resolve: (expression: DynamicImportExpression) => string | null,
+  resolve: (expression: DynamicImportExpression) => string | null
 ): string {
   const edits: Array<{ end: number; replacement: string; start: number }> = []
   for (const expression of iterateDynamicImportExpressions(source)) {
@@ -142,7 +142,7 @@ export function rewriteDynamicImportExpressions(
 export function rewriteModuleRequests(
   source: string,
   resolve: (request: ModuleRequest) => string | null,
-  options?: { removeAllAttributes?: boolean; removeAttribute?: string },
+  options?: { removeAllAttributes?: boolean; removeAttribute?: string }
 ): string {
   const edits: Array<{ end: number; replacement: string; start: number }> = []
 
@@ -179,7 +179,7 @@ export function rewriteModuleRequests(
           : request.attributeSyntax === 'dynamic'
             ? `, { with: { ${remainingEntries.map((entry) => source.slice(entry.start, entry.end)).join(', ')} } }`
             : `with { ${remainingEntries.map((entry) => source.slice(entry.start, entry.end)).join(', ')} }`,
-      start: attributeStart,
+      start: attributeStart
     })
   }
 
@@ -226,7 +226,7 @@ function parseExportRequest(source: string, statementStart: number): ModuleReque
 function readFromModuleSpecifier(
   source: string,
   start: number,
-  kind: 'dynamic' | 'static' = 'static',
+  kind: 'dynamic' | 'static' = 'static'
 ): ModuleRequest | null {
   let cursor = start
   while (cursor < source.length) {
@@ -266,7 +266,7 @@ function readModuleSpecifier(source: string, quoteIndex: number, kind: 'dynamic'
         specifier: source.slice(quoteIndex + 1, cursor),
         specifierEnd: cursor,
         specifierStart: quoteIndex + 1,
-        statementEnd: attributes?.end ?? cursor + 1,
+        statementEnd: attributes?.end ?? cursor + 1
       }
     }
     cursor += 1
@@ -294,7 +294,7 @@ function parseDynamicImportRequest(source: string, importStart: number): ModuleR
       specifier: specifier.value,
       specifierEnd: specifier.end - 1,
       specifierStart: quoteIndex + 1,
-      statementEnd: cursor + 1,
+      statementEnd: cursor + 1
     }
   }
 
@@ -324,7 +324,7 @@ function parseDynamicImportRequest(source: string, importStart: number): ModuleR
     specifier: specifier.value,
     specifierEnd: specifier.end - 1,
     specifierStart: quoteIndex + 1,
-    statementEnd: closeParenthesis + 1,
+    statementEnd: closeParenthesis + 1
   }
 }
 
@@ -355,7 +355,7 @@ function parseDynamicImportExpression(source: string, importStart: number): Dyna
     callStart: importStart,
     optionsSource,
     staticRequest: parseDynamicImportRequest(source, importStart) !== null,
-    staticSpecifier: readStaticDynamicSpecifier(source, argumentStart, argumentEnd),
+    staticSpecifier: readStaticDynamicSpecifier(source, argumentStart, argumentEnd)
   }
 }
 
@@ -447,7 +447,7 @@ function findTopLevelComma(source: string, start: number, end: number): number |
 
 function readImportAttributes(
   source: string,
-  afterSpecifier: number,
+  afterSpecifier: number
 ): { attributes: Record<string, string>; end: number; entries: ImportAttributeEntry[]; start: number } | null {
   const withStart = skipStatementSpacing(source, afterSpecifier)
   if (!hasTokenBoundary(source, withStart, 'with')) return null
@@ -459,7 +459,7 @@ function readImportAttributes(
 
 function readAttributeObject(
   source: string,
-  objectStart: number,
+  objectStart: number
 ): { attributes: Record<string, string>; end: number; entries: ImportAttributeEntry[] } | null {
   const attributes: Record<string, string> = {}
   const entries: ImportAttributeEntry[] = []

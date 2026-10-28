@@ -110,7 +110,7 @@ export default function LayoutWorkspace({
   previewWorkspace,
   t,
   titleEditable,
-  workspaceStatusLabel,
+  workspaceStatusLabel
 }: LayoutWorkspaceProps) {
   return (
     <section className={classes.workspace}>
@@ -154,7 +154,7 @@ export default function LayoutWorkspace({
             className={clsx(
               classes.primaryButton,
               classes.pageSaveButton,
-              hasPageChanges && classes.pageSaveButtonDirty,
+              hasPageChanges && classes.pageSaveButtonDirty
             )}
             onClick={onSaveWorkspace}
             title={`${t('saveWorkspace')} (${workspaceStatusLabel})`}
@@ -163,7 +163,7 @@ export default function LayoutWorkspace({
             <span
               className={clsx(
                 classes.pageSaveIndicator,
-                hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean,
+                hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean
               )}
               aria-hidden="true"
             />
@@ -186,14 +186,14 @@ export default function LayoutWorkspace({
                     <div
                       className={clsx(
                         classes.pageTitleInlineGroup,
-                        editorState.kind === 'component' && classes.pageTitleInlineGroupWithSuffix,
+                        editorState.kind === 'component' && classes.pageTitleInlineGroupWithSuffix
                       )}
                     >
                       <input
                         {...titleEditable.getInputProps()}
                         className={clsx(
                           classes.pageTitleInput,
-                          editorState.kind === 'component' && classes.pageTitleInputWithSuffix,
+                          editorState.kind === 'component' && classes.pageTitleInputWithSuffix
                         )}
                       />
                       {editorState.kind === 'component' ? (
@@ -280,7 +280,7 @@ export default function LayoutWorkspace({
                         {...componentFileTypeSelectApi.getIndicatorProps()}
                         className={clsx(
                           classes.metaPillSelectIndicator,
-                          componentFileTypeSelectApi.open && classes.metaPillSelectIndicatorOpen,
+                          componentFileTypeSelectApi.open && classes.metaPillSelectIndicatorOpen
                         )}
                       >
                         <ChevronRight className={classes.inlineIcon} aria-hidden="true" />
@@ -304,7 +304,7 @@ export default function LayoutWorkspace({
                               className={clsx(
                                 classes.metaPillSelectItem,
                                 itemState.highlighted && classes.metaPillSelectItemHighlighted,
-                                itemState.selected && classes.metaPillSelectItemSelected,
+                                itemState.selected && classes.metaPillSelectItemSelected
                               )}
                             >
                               <span {...componentFileTypeSelectApi.getItemTextProps({ item })}>{item.label}</span>
@@ -326,7 +326,7 @@ export default function LayoutWorkspace({
                   <Icon className={classes.inlineIcon} aria-hidden="true" />
                   <span>{label}</span>
                 </span>
-              ),
+              )
             )}
           </div>
 

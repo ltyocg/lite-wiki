@@ -51,7 +51,7 @@ function readResourceSnapshot(): RuntimeResourceSnapshot {
   const roots = candidate.map((value, index) =>
     isRuntimeResourcePackageCandidate(value)
       ? assertRuntimeResourcePackageRecord(value, index)
-      : assertRuntimeResourceRecord(value, index),
+      : assertRuntimeResourceRecord(value, index)
   )
   const packageVariants = new Set<string>()
   for (const root of roots) {
@@ -65,7 +65,7 @@ function readResourceSnapshot(): RuntimeResourceSnapshot {
 
 function readHtmlJsonStore<T>(storeName: string, label: string): T {
   const element = document.querySelector<HTMLScriptElement>(
-    `script[${liteWikiDataAttribute}="${CSS.escape(storeName)}"][type="application/json"]`,
+    `script[${liteWikiDataAttribute}="${CSS.escape(storeName)}"][type="application/json"]`
   )
   if (!element) throw new Error(`LiteWiki ${storeName} store not found.`)
   try {
@@ -102,7 +102,7 @@ function isRuntimeResourcePackageCandidate(value: unknown): boolean {
 }
 
 function isRuntimeResourcePackageRecord(
-  value: RuntimeResourceRecord | RuntimeResourcePackageRecord,
+  value: RuntimeResourceRecord | RuntimeResourcePackageRecord
 ): value is RuntimeResourcePackageRecord {
   return isRuntimeResourcePackageCandidate(value)
 }
@@ -126,14 +126,14 @@ function assertRuntimeResourcePackageRecord(value: unknown, index: number): Runt
     package: record.package,
     variant: record.variant,
     editable: record.editable,
-    entries: record.entries.map((entry, entryIndex) => assertRuntimeResourcePackageEntry(entry, index, entryIndex)),
+    entries: record.entries.map((entry, entryIndex) => assertRuntimeResourcePackageEntry(entry, index, entryIndex))
   } as RuntimeResourcePackageRecord
 }
 
 function assertRuntimeResourcePackageEntry(
   value: unknown,
   packageIndex: number,
-  entryIndex: number,
+  entryIndex: number
 ): RuntimeResourcePackageEntry {
   if (!value || typeof value !== 'object') {
     throw new Error(`Invalid Resource Package entry ${packageIndex + 1}.${entryIndex + 1}.`)

@@ -10,7 +10,7 @@ export type BuiltCodeArtifact = BuildResourceEntry & {
 
 const esmMinifyOptions: MinifyOptions = {
   compress: true,
-  mangle: { reserved: [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$_'] },
+  mangle: { reserved: [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$_'] }
 }
 
 export function hasRuntimeCode(artifact: BuiltCodeArtifact): boolean {
@@ -36,7 +36,7 @@ export async function buildCodeArtifacts(options: {
     minify = true,
     pathMapper = toSourcePath,
     plugins,
-    rootDir,
+    rootDir
   } = options
   const outputMinify = format === 'es' && minify === true ? esmMinifyOptions : minify
   const artifacts: BuiltCodeArtifact[] = []
@@ -56,8 +56,8 @@ export async function buildCodeArtifacts(options: {
       transform: {
         // 运行时没有构建期替换，统一注入生产开关以剔除开发分支代码（如 React 的开发告警）。
         define: {
-          'process.env.NODE_ENV': JSON.stringify('production'),
-        },
+          'process.env.NODE_ENV': JSON.stringify('production')
+        }
       },
       output: {
         format,
@@ -70,8 +70,8 @@ export async function buildCodeArtifacts(options: {
         // 运行时按 ResourceId 单独加载模块，没有 chunk 图的概念，每个入口必须产出自包含单文件。
         codeSplitting: false,
         // 把 ResourceId 写进 sourceURL，DevTools 里能显示资源身份而不是匿名 blob。
-        postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`,
-      },
+        postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`
+      }
     })
 
     for (const output of result.output ?? []) {
@@ -80,7 +80,7 @@ export async function buildCodeArtifacts(options: {
         fileName: output.fileName,
         path: pathMapper(output.fileName),
         type: 'application/javascript',
-        data: output.code,
+        data: output.code
       })
     }
   }

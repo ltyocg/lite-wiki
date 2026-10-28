@@ -43,7 +43,7 @@ export class HtmlResourceStorePersistence {
       () => {
         if (document.visibilityState === 'hidden') this.flush()
       },
-      { signal: this.#controller.signal },
+      { signal: this.#controller.signal }
     )
   }
 
@@ -156,7 +156,7 @@ export function pruneHtmlRuntimeNodes(root: ParentNode): void {
 }
 
 export function saveApplicationHtml(
-  options: ApplicationHtmlExportOptions & { resourceStore: ResourceSnapshotStore },
+  options: ApplicationHtmlExportOptions & { resourceStore: ResourceSnapshotStore }
 ): void {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const serializedHtml = createApplicationHtmlDocument(options.resourceStore, title)

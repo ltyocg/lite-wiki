@@ -4,7 +4,7 @@ const wikiDomainPlugin = {
   id: '@lite-wiki/wiki-domain',
   shell: false,
   version: '1.0.0',
-  register() {},
+  register() {}
 } satisfies Plugin
 
 export { wikiDomainServices, type WikiDomainServices } from './services.ts'

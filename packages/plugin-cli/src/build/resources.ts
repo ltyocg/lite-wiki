@@ -25,7 +25,7 @@ export type BuildResourceEntry = {
 export async function buildSourceModuleResources(
   entries: readonly ModuleEntry[],
   srcDir: string,
-  pathMapper: (relativePath: string) => string = toSourcePath,
+  pathMapper: (relativePath: string) => string = toSourcePath
 ): Promise<BuildResourceEntry[]> {
   return Promise.all(
     entries.map(async (entry) => {
@@ -36,9 +36,9 @@ export async function buildSourceModuleResources(
         fields: { resourceType: 'module', sourceLanguage: extension.slice(1) },
         path: resourcePath,
         type: getSourceModuleMimeType(extension),
-        data: await fs.readFile(entry.absolutePath, 'utf8'),
+        data: await fs.readFile(entry.absolutePath, 'utf8')
       } satisfies BuildResourceEntry
-    }),
+    })
   )
 }
 
@@ -57,7 +57,7 @@ export async function buildResourceComponents(
     minify?: boolean
     preserveSource?: boolean
     pathMapper?: (relativePath: string) => string
-  },
+  }
 ): Promise<BuildResourceEntry[]> {
   const components: BuildResourceEntry[] = []
   const cssModuleFiles: Array<{ absolutePath: string; relativePath: string }> = []
@@ -98,15 +98,15 @@ async function bundleCssResource(absolutePath: string, srcDir: string, minify: b
       },
       resolve(specifier, originatingFile) {
         return resolveCssImportPath(specifier, originatingFile, srcDir)
-      },
-    },
+      }
+    }
   })
   return Buffer.from(result.code).toString('utf8')
 }
 
 async function buildCssModuleResources(
   files: Array<{ absolutePath: string; relativePath: string }>,
-  pathMapper: (relativePath: string) => string,
+  pathMapper: (relativePath: string) => string
 ): Promise<BuildResourceEntry[]> {
   const components = await Promise.all(
     files.map(async ({ absolutePath, relativePath }) => {
@@ -118,16 +118,16 @@ async function buildCssModuleResources(
           fields: { resourceType: 'style' },
           path: sourcePath,
           data: source,
-          type: 'text/css',
+          type: 'text/css'
         } satisfies BuildResourceEntry,
         runtime: {
           fields: { resourceType: 'module', cssModuleSource: sourcePath },
           path: `${sourcePath}.js`,
           data: createCssModuleRuntimeModuleSource(sourcePath),
-          type: 'application/javascript',
-        } satisfies BuildResourceEntry,
+          type: 'application/javascript'
+        } satisfies BuildResourceEntry
       }
-    }),
+    })
   )
   return components
     .flatMap(({ runtime, source }) => [source, runtime])
@@ -167,7 +167,7 @@ function resolvePackageCssImport(specifier: string, originatingFile: string): st
   } catch (e) {
     throw new Error(
       `Unable to resolve CSS package import: ${specifier}\n${e instanceof Error ? e.message : String(e)}`,
-      { cause: e },
+      { cause: e }
     )
   }
 }

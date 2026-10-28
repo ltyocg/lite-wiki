@@ -19,7 +19,7 @@ export {
   runtimeGlobalSymbolDescription,
   type RuntimeApi,
   type SharedObjectKey,
-  type SharedObjectRegistry,
+  type SharedObjectRegistry
 } from './global.ts'
 export * from './module-requests.ts'
 export * from './worker.ts'
@@ -56,7 +56,7 @@ const encodedRequestPrefix = 'litewiki-request:'
 
 export function createRuntimeModuleLoader(
   catalog: RuntimeResourceCatalog,
-  options: RuntimeModuleLoaderOptions = {},
+  options: RuntimeModuleLoaderOptions = {}
 ): RuntimeModuleLoader {
   const moduleInstances = new Map<string, RuntimeModuleInstance>()
   const resourceUrls = new Map<string, string>()
@@ -73,7 +73,7 @@ export function createRuntimeModuleLoader(
     async import(id) {
       await ensureRuntimeCompiler()
       return executeModule(id)
-    },
+    }
   }
 
   async function ensureRuntimeCompiler(): Promise<void> {
@@ -118,7 +118,7 @@ export function createRuntimeModuleLoader(
     const record = readTextResource(catalog, id)
     const instance: RuntimeModuleInstance = {
       exports: {},
-      state: 'loading',
+      state: 'loading'
     }
     // 先注册再执行：循环依赖的另一方会拿到这份尚未填充的 exports，与原生 ESM 的部分初始化语义一致。
     moduleInstances.set(id, instance)
@@ -141,14 +141,14 @@ export function createRuntimeModuleLoader(
         '__filename',
         '__dirname',
         '__liteWikiImport',
-        source,
+        source
       ) as (
         module: { exports: Record<string, unknown> },
         exports: Record<string, unknown>,
         require: (specifier: unknown, options?: unknown) => Record<string, unknown>,
         filename: string,
         dirname: string,
-        dynamicImport: (specifier: unknown, options?: unknown) => Promise<Record<string, unknown>>,
+        dynamicImport: (specifier: unknown, options?: unknown) => Promise<Record<string, unknown>>
       ) => void
       execute(module, module.exports, require, id, getResourceDirectory(id), dynamicImport)
       instance.exports = module.exports
@@ -172,7 +172,7 @@ export function createRuntimeModuleLoader(
   async function importModule(
     specifierValue: unknown,
     optionsValue: unknown,
-    originId: string,
+    originId: string
   ): Promise<Record<string, unknown>> {
     const request = decodeModuleRequest(specifierValue, optionsValue)
     if (request.userResourceId === null && isNativeModuleUrl(request.specifier)) {
@@ -236,14 +236,14 @@ export function createRecordCatalog(records: readonly RuntimeResourceRecord[]): 
     },
     resolve(specifier) {
       return recordsBySpecifier.get(specifier) ?? null
-    },
+    }
   }
 }
 
 function setRecordSpecifier(
   recordsBySpecifier: Map<string, RuntimeResourceRecord>,
   specifier: string,
-  record: RuntimeResourceRecord,
+  record: RuntimeResourceRecord
 ): void {
   const existing = recordsBySpecifier.get(specifier)
   if (existing && existing.id !== record.id) {
@@ -285,7 +285,7 @@ function createApplicationModuleSpecifiers(packageName: string, relativePath: st
     `${packagePath}.jsx`,
     `${packagePath}.mjs`,
     `${packagePath}.ts`,
-    `${packagePath}.tsx`,
+    `${packagePath}.tsx`
   ]
 }
 
@@ -302,7 +302,7 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
         attributes,
         specifier: typeof request.specifier === 'string' ? request.specifier : specifier,
         userResourceId:
-          attributes.liteWiki === 'user-resource' && typeof request.specifier === 'string' ? request.specifier : null,
+          attributes.liteWiki === 'user-resource' && typeof request.specifier === 'string' ? request.specifier : null
       }
     } catch {
       throw new Error(`Invalid LiteWiki module request encoding: ${specifier}`)
@@ -313,7 +313,7 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
   return {
     attributes,
     specifier,
-    userResourceId: attributes.liteWiki === 'user-resource' ? specifier : null,
+    userResourceId: attributes.liteWiki === 'user-resource' ? specifier : null
   }
 }
 
@@ -325,12 +325,12 @@ function prepareRuntimeModuleSource(source: string, originId: string, compiler: 
   const normalizedAttributes = rewriteModuleRequests(
     dynamicSource,
     (request) => (request.attributeEntries.length === 0 ? null : encodeModuleRequest(request)),
-    { removeAllAttributes: true },
+    { removeAllAttributes: true }
   )
   try {
     const options: RuntimeCompilerTransformOptions = {
       filePath: originId,
-      transforms: ['typescript', 'jsx', 'imports'],
+      transforms: ['typescript', 'jsx', 'imports']
     }
     return compiler.transform(normalizedAttributes, options)
   } catch (error) {
@@ -342,8 +342,8 @@ function encodeModuleRequest(request: ModuleRequest): string {
   return `${encodedRequestPrefix}${encodeURIComponent(
     JSON.stringify({
       attributes: Object.fromEntries(request.attributeEntries.map((entry) => [entry.key, entry.value])),
-      specifier: request.specifier,
-    }),
+      specifier: request.specifier
+    })
   )}`
 }
 
@@ -380,7 +380,7 @@ function parseImportedResource(record: RuntimeResourceRecord, attributes: Readon
 function resolveRelativeResourceId(
   catalog: RuntimeResourceCatalog,
   originId: string,
-  specifier: string,
+  specifier: string
 ): string | null {
   const explicitExtension = specifier.match(/\.(?:js|jsx|mjs|ts|tsx)$/)?.[0]
   const normalizedSpecifier = specifier.replace(/\.(?:js|jsx|mjs|ts|tsx)$/, '')
@@ -408,7 +408,7 @@ function resolveRelativeResourceId(
     `${baseId}.tsx`,
     `${baseId}.json`,
     `${baseId}.css`,
-    `${baseId}.txt`,
+    `${baseId}.txt`
   ]
   return candidates.find((candidate) => catalog.read(candidate) !== null) ?? null
 }

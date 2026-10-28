@@ -11,8 +11,8 @@ export default function StoryLink({ children, path }: { children?: ReactNode; pa
       onClick={() => {
         window.dispatchEvent(
           new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
-            detail: { path },
-          }),
+            detail: { path }
+          })
         )
       }}
     >
