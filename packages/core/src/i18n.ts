@@ -1,7 +1,7 @@
 import { isTextMimeType } from '@lite-wiki/runtime'
 import i18n, { type Resource, type ResourceLanguage } from 'i18next'
-import type { ResourceStore } from './resources.ts'
-import { getApplicationRuntimeContext } from './runtime.ts'
+import type { ResourceReader } from './resources.ts'
+import { applicationRuntimeContext } from './runtime.ts'
 
 /** Locale 消息树；Core 不限制具体消息结构。 */
 export type LocaleMessages = Readonly<Record<string, unknown>>
@@ -205,7 +205,7 @@ export function registerLocaleBundle(bundle: LocaleBundle, options?: { signal?: 
 export function initializeLocalization(): typeof localization {
   if (localizationInitialized) return localization
 
-  const { resourceStore } = getApplicationRuntimeContext()
+  const { resourceStore } = applicationRuntimeContext
   const resources = readLocaleResources(resourceStore)
   refreshLocalizationState()
   const initialLocale =
@@ -285,11 +285,11 @@ function refreshLocalizationState(): void {
   if (nextLanguage !== currentLanguage) void localization.changeLanguage(nextLanguage)
 }
 
-function readLocaleResources(resourceStore: ResourceStore): Resource {
+function readLocaleResources(resourceStore: ResourceReader): Resource {
   const resources: Resource = {}
   const bundles: LocaleBundle[] = []
   const bundleKeys = new Set<string>()
-  for (const record of resourceStore.readRecords({ prefix: '$:/plugins/' })) {
+  for (const record of resourceStore.listRecords({ prefix: '$:/plugins/' })) {
     const localeResource = parseLocaleResourceId(record.id)
     if (!localeResource || !isTextMimeType(record.content.mimeType)) continue
     const messages = parseLocaleMessages(record.id, record.content.data)

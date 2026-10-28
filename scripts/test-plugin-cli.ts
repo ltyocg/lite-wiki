@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { buildSourceModuleResources } from '../packages/plugin-cli/src/build/resources.ts'
 import { buildPluginPackage } from '../packages/plugin-cli/src/plugin-build.ts'
 import { createPluginPackage, getPluginName, inspectPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
 
 const projectRoot = process.cwd()
 const packageDirectory = path.join(projectRoot, 'plugins', '.plugin-cli-fixture')
 const outputDirectory = path.join(projectRoot, 'dist', '.plugin-cli-fixture')
+const sourceOutputDirectory = path.join(projectRoot, 'dist', '.plugin-cli-fixture-source')
 
 assert.equal(getPluginName('react'), 'react')
 assert.equal(getPluginName('@acme/react'), 'react')
 
 await fs.rm(packageDirectory, { recursive: true, force: true })
 await fs.rm(outputDirectory, { recursive: true, force: true })
+await fs.rm(sourceOutputDirectory, { recursive: true, force: true })
 
 try {
   const created = await createPluginPackage({
@@ -22,6 +25,8 @@ try {
   })
   assert.equal(created.plugin.id, '@acme/plugin-cli-fixture')
   assert.equal(created.sourceDirectory, 'plugins/.plugin-cli-fixture/src')
+  const jsxSource = 'export const fixtureElement = <span>source</span>\n'
+  await fs.writeFile(path.join(packageDirectory, 'src', 'fixture.jsx'), jsxSource, 'utf8')
   const packageJson = JSON.parse(await fs.readFile(path.join(packageDirectory, 'package.json'), 'utf8')) as {
     devDependencies?: Record<string, string>
     liteWiki?: { kind?: unknown }
@@ -46,13 +51,67 @@ try {
   const manifest = JSON.parse(await fs.readFile(build.manifestFile, 'utf8')) as {
     entry: string
     files: readonly { path: string }[]
+    resourcePackages: string
   }
   assert.equal(manifest.entry, '$:/plugins/@acme/plugin-cli-fixture/index.js')
+  assert.equal(manifest.resourcePackages, 'resource-packages.json')
   assert.ok(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js')))
   await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
+  const resourcePackages = JSON.parse(await fs.readFile(build.resourcePackageFile, 'utf8')) as readonly {
+    id: string
+    package: { title?: string }
+    entries: readonly { id: string }[]
+  }[]
+  assert.equal(resourcePackages.length, 1)
+  assert.equal(resourcePackages[0]?.id, '$:/plugins/@acme/plugin-cli-fixture')
+  assert.equal(resourcePackages[0]?.package.title, '@acme/plugin-cli-fixture')
+  assert.ok(resourcePackages[0]?.entries.some(({ id }) => id.endsWith('/index.js')))
+
+  const sourceBuild = await buildPluginPackage({
+    outputDirectory: sourceOutputDirectory,
+    packageDirectory,
+    source: true,
+  })
+  const sourceManifest = JSON.parse(await fs.readFile(sourceBuild.manifestFile, 'utf8')) as {
+    entry: string
+    files: readonly { path: string }[]
+  }
+  assert.equal(sourceManifest.entry, '$:/plugins/@acme/plugin-cli-fixture/index.ts')
+  assert.ok(sourceManifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/layout.ts')))
+  const sourcePackageSnapshot = JSON.parse(await fs.readFile(sourceBuild.resourcePackageFile, 'utf8')) as readonly {
+    id: string
+    entries: readonly {
+      id: string
+      content: { data: string; mimeType: string }
+      fields: Readonly<Record<string, unknown>>
+    }[]
+  }[]
+  const sourcePackage = sourcePackageSnapshot.find(({ id }) => id === '$:/plugins/@acme/plugin-cli-fixture')
+  assert.ok(sourcePackage)
+  const sourceLayout = sourcePackage.entries.find(({ id }) => id.endsWith('/layout.ts'))
+  assert.equal(sourceLayout?.content.mimeType, 'text/typescript')
+  const layoutSource = await fs.readFile(path.join(packageDirectory, 'src', 'layout.ts'), 'utf8')
+  assert.equal(sourceLayout?.content.data, layoutSource)
+  const sourceJsx = sourcePackage.entries.find(({ id }) => id.endsWith('/fixture.jsx'))
+  assert.equal(sourceJsx?.content.mimeType, 'text/jsx')
+  assert.equal(sourceJsx?.content.data, jsxSource)
+  assert.equal(sourceJsx?.fields.sourceLanguage, 'jsx')
+
+  const tsxPath = path.join(packageDirectory, 'src', 'fixture-component.tsx')
+  const tsxSource = 'export const fixtureComponent = () => <span>tsx</span>\n'
+  await fs.writeFile(tsxPath, tsxSource, 'utf8')
+  const [sourceTsx] = await buildSourceModuleResources(
+    [{ absolutePath: tsxPath, name: 'plugins/.plugin-cli-fixture/src/fixture-component' }],
+    packageDirectory,
+    (relativePath) => `$:/plugins/@acme/plugin-cli-fixture/${relativePath.replace(/^src\//, '')}`,
+  )
+  assert.equal(sourceTsx?.path, '$:/plugins/@acme/plugin-cli-fixture/fixture-component.tsx')
+  assert.equal(sourceTsx?.type, 'text/tsx')
+  assert.equal(sourceTsx?.data, tsxSource)
 
   console.log('插件脚手架测试通过。')
 } finally {
   await fs.rm(packageDirectory, { recursive: true, force: true })
   await fs.rm(outputDirectory, { recursive: true, force: true })
+  await fs.rm(sourceOutputDirectory, { recursive: true, force: true })
 }

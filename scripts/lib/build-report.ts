@@ -1,4 +1,10 @@
-import { createPluginResourcePath, isTextMimeType, type ResourceBundle, type ResourceRecord } from '@lite-wiki/core'
+import {
+  createPluginResourcePath,
+  flattenResourcePackageSnapshot,
+  isTextMimeType,
+  type ResourceRecord,
+  type ResourceSnapshot,
+} from '@lite-wiki/core'
 import previewPlugin from '@lite-wiki/preview'
 
 export type LiteWikiBuildReport = {
@@ -15,7 +21,7 @@ export type LiteWikiBuildReport = {
   previewCompilerVendorBytes: number
   previewRuntimeBytes: number
   previewWorkerBytes: number
-  resourceBundleBytes: number
+  resourcePackageSnapshotBytes: number
   totalResourceCount: number
   userComponentCount: number
   userDocumentCount: number
@@ -26,10 +32,10 @@ export type LiteWikiBuildReport = {
 
 export function createLiteWikiBuildReport(options: {
   bootScript: string
-  resourceBundle: ResourceBundle
+  resourceSnapshot: ResourceSnapshot
   html: string
 }): LiteWikiBuildReport {
-  const records = [...options.resourceBundle.records]
+  const records = flattenResourcePackageSnapshot(options.resourceSnapshot)
   const contentBundleRecords = records.filter(isContentBundle)
   const largestModule = records.reduce(
     (largest, record) => {
@@ -58,7 +64,7 @@ export function createLiteWikiBuildReport(options: {
     previewCompilerVendorBytes,
     previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
     previewWorkerBytes,
-    resourceBundleBytes: byteLength(serializeJson(options.resourceBundle)),
+    resourcePackageSnapshotBytes: byteLength(serializeJson(options.resourceSnapshot)),
     totalResourceCount: records.length,
     userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
     userDocumentCount: countDocumentBundles(records),
@@ -88,8 +94,12 @@ function getBase64ByteLength(data: string): number {
 function isApplicationModule(record: ResourceRecord): boolean {
   return (
     (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) &&
-    (record.content.mimeType === 'application/javascript' || record.content.mimeType === 'text/javascript')
+    isExecutableModuleMimeType(record.content.mimeType)
   )
+}
+
+function isExecutableModuleMimeType(mimeType: string): boolean {
+  return ['application/javascript', 'text/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(mimeType)
 }
 
 function isBuiltInResource(record: ResourceRecord): boolean {

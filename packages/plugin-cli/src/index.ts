@@ -14,3 +14,8 @@ export {
   type LoadedPluginPackage,
   type PluginCheckResult,
 } from './plugin-package.ts'
+export {
+  buildResourcePackageSnapshot,
+  toResourceRecords,
+  type ResourcePackageBuildOptions,
+} from './build/resource-packages.ts'

@@ -1,4 +1,4 @@
-import { createTextResourceRecord, MemoryResourceStore } from '@lite-wiki/core'
+import { createTextResourceRecord, ResourceStore } from '@lite-wiki/core'
 import {
   buildDocumentCanonicalPathMap,
   type LiteWikiDocument,
@@ -101,33 +101,33 @@ const savedWorkspace = workspaceReducer(committedWorkspace, {
 assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
 
 const resourceEvents: string[] = []
-const resourceStore = new MemoryResourceStore([
+const resourceStore = new ResourceStore([
   createTextResourceRecord('$:/platform/readonly.js', 'system', 'application/javascript', {
-    origin: { kind: 'core', id: '@lite-wiki/core' },
-    layer: 'bundled',
+    variant: 'original',
+    editable: false,
   }),
   createTextResourceRecord('Button.tsx', '旧组件', 'text/tsx', {
     fields: { resourceType: 'component' },
-    origin: { kind: 'user' },
-    layer: 'document',
+    variant: 'original',
+    editable: true,
   }),
 ])
 resourceStore.subscribe({ prefix: 'Button' }, (event) => {
   resourceEvents.push(String(event.changes.length))
 })
 
-assert.equal(resourceStore.read('Button.tsx')?.content.mimeType, 'text/tsx')
+assert.equal(resourceStore.getRecord('Button.tsx')?.content.mimeType, 'text/tsx')
 resourceStore.write('Button.tsx', {
   content: { mimeType: 'text/tsx', data: '新组件' },
   fields: { resourceType: 'component' },
 })
-assert.equal(resourceStore.read('Button.tsx')?.content.mimeType, 'text/tsx')
-assert.equal(resourceStore.stat('Button.tsx')?.overridden, false)
+assert.equal(resourceStore.getRecord('Button.tsx')?.content.mimeType, 'text/tsx')
+assert.equal(resourceStore.getMetadata('Button.tsx')?.hasShadow, false)
 assert.ok(resourceEvents.length > 0)
 
 resourceStore.delete('Button.tsx')
-assert.equal(resourceStore.read('Button.tsx'), null)
-assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /Bundled resources cannot be deleted directly/)
+assert.equal(resourceStore.getRecord('Button.tsx'), null)
+assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /Original resource cannot be deleted directly/)
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'

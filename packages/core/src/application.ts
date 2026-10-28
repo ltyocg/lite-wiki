@@ -2,8 +2,6 @@ import type { PluginHostAccess } from './plugins.ts'
 
 /** Shell 挂载时收到的最小宿主上下文。 */
 export interface ApplicationShellContext {
-  /** Shell 自行解释的挂载容器，例如 DOM 元素。 */
-  container: unknown
   /** 当前应用的插件宿主。 */
   host: PluginHostAccess
 }

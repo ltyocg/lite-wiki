@@ -222,6 +222,9 @@ export function createRecordCatalog(records: readonly RuntimeResourceRecord[]): 
     setRecordSpecifier(recordsBySpecifier, record.id, record)
     const moduleAlias = typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : null
     if (moduleAlias) setRecordSpecifier(recordsBySpecifier, moduleAlias, record)
+    for (const moduleSpecifier of inferApplicationModuleSpecifiers(record.id)) {
+      setRecordSpecifier(recordsBySpecifier, moduleSpecifier, record)
+    }
   }
 
   return {
@@ -247,6 +250,43 @@ function setRecordSpecifier(
     throw new Error(`Runtime module specifier conflict: ${specifier} points to both ${existing.id} and ${record.id}`)
   }
   recordsBySpecifier.set(specifier, record)
+}
+
+/**
+ * 源码模式下，插件资源仍保留 `@lite-wiki/...` 形式的 TypeScript import。
+ * 应用资源的 ResourceId 已经携带了同样的包身份，因此可以在 Runtime 侧推导这些别名，
+ * 不必为了运行时寻址改写插件源码。
+ */
+function inferApplicationModuleSpecifiers(resourceId: string): string[] {
+  if (resourceId.startsWith('$:/core/')) {
+    return createApplicationModuleSpecifiers('@lite-wiki/core', resourceId.slice('$:/core/'.length))
+  }
+
+  if (!resourceId.startsWith('$:/plugins/')) return []
+  const relativePath = resourceId.slice('$:/plugins/'.length)
+  const segments = relativePath.split('/')
+  const pluginId = relativePath.startsWith('@')
+    ? segments.length >= 2
+      ? `${segments[0]}/${segments[1]}`
+      : null
+    : (segments[0] ?? null)
+  if (!pluginId) return []
+  const packagePath = relativePath.slice(pluginId.length).replace(/^\/+/, '')
+  return createApplicationModuleSpecifiers(pluginId, packagePath)
+}
+
+function createApplicationModuleSpecifiers(packageName: string, relativePath: string): string[] {
+  if (!/\.(?:js|jsx|mjs|ts|tsx)$/.test(relativePath)) return []
+  const modulePath = relativePath.replace(/\.(?:js|jsx|mjs|ts|tsx)$/, '')
+  const packagePath = modulePath === 'index' ? packageName : `${packageName}/${modulePath}`
+  return [
+    packagePath,
+    `${packagePath}.js`,
+    `${packagePath}.jsx`,
+    `${packagePath}.mjs`,
+    `${packagePath}.ts`,
+    `${packagePath}.tsx`,
+  ]
 }
 
 function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): DecodedModuleRequest {
@@ -342,21 +382,34 @@ function resolveRelativeResourceId(
   originId: string,
   specifier: string,
 ): string | null {
-  const originSegments = originId.split('/').filter(Boolean)
-  originSegments.pop()
-  for (const segment of specifier.split('/')) {
+  const explicitExtension = specifier.match(/\.(?:js|jsx|mjs|ts|tsx)$/)?.[0]
+  const normalizedSpecifier = specifier.replace(/\.(?:js|jsx|mjs|ts|tsx)$/, '')
+  const normalizedSegments = normalizedSpecifier.split('/').filter(Boolean)
+  const baseSegments = originId.split('/').filter(Boolean)
+  baseSegments.pop()
+  for (const segment of normalizedSegments) {
     if (segment === '' || segment === '.') continue
     if (segment === '..') {
-      if (originSegments.length === 0) return null
-      originSegments.pop()
+      if (baseSegments.length === 0) return null
+      baseSegments.pop()
       continue
     }
-    originSegments.push(segment)
+    baseSegments.push(segment)
   }
 
-  const baseId = originSegments.join('/')
+  const baseId = baseSegments.join('/')
   // 相对导入通常省略扩展名，而 ResourceId 是精确字符串，只能按约定顺序枚举补全。
-  const candidates = [baseId, `${baseId}.js`, `${baseId}.json`, `${baseId}.css`, `${baseId}.txt`]
+  const candidates = [
+    ...(explicitExtension ? [`${baseId}${explicitExtension}`] : [baseId]),
+    `${baseId}.js`,
+    `${baseId}.jsx`,
+    `${baseId}.mjs`,
+    `${baseId}.ts`,
+    `${baseId}.tsx`,
+    `${baseId}.json`,
+    `${baseId}.css`,
+    `${baseId}.txt`,
+  ]
   return candidates.find((candidate) => catalog.read(candidate) !== null) ?? null
 }
 
@@ -375,7 +428,13 @@ function isNativeModuleUrl(specifier: string): boolean {
 }
 
 function isJavaScriptModule(mimeType: string): boolean {
-  return mimeType === 'application/javascript' || mimeType === 'text/javascript'
+  return (
+    mimeType === 'application/javascript' ||
+    mimeType === 'text/javascript' ||
+    mimeType === 'text/typescript' ||
+    mimeType === 'text/tsx' ||
+    mimeType === 'text/jsx'
+  )
 }
 
 function createBlobUrl(source: string, mimeType: string): string {

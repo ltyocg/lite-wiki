@@ -1,4 +1,4 @@
-import { isTextMimeType, type ResourceRecord, type ResourceStore } from '@lite-wiki/core'
+import { isTextMimeType, type ResourceEntry, type ResourceRecord, type ResourceWorkspaceStore } from '@lite-wiki/core'
 import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
 import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
 import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
@@ -7,9 +7,9 @@ import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 
 const managedResourceTypes = new Set(['document', 'component', 'style', 'variable'])
 
-export function readWorkspaceResources(resourceStore: ResourceStore): ResourceRecord[] {
+export function readWorkspaceResources(resourceStore: ResourceWorkspaceStore): ResourceRecord[] {
   return resourceStore
-    .readRecords()
+    .listRecords()
     .filter(
       (record) =>
         typeof record.fields.resourceType === 'string' && managedResourceTypes.has(record.fields.resourceType),
@@ -19,7 +19,7 @@ export function readWorkspaceResources(resourceStore: ResourceStore): ResourceRe
 }
 
 export function syncWorkspaceResources(
-  resourceStore: ResourceStore,
+  resourceStore: ResourceWorkspaceStore,
   options: {
     documents: readonly OrganizedDocument[]
     userComponents: readonly LiteWikiUserComponentEntity[]
@@ -33,25 +33,31 @@ export function syncWorkspaceResources(
     ...options.userStyles.map(createStyleResourceRecord),
     ...options.varFiles.map(createVariableResourceRecord),
   ]
-  const nextIds = new Set(nextRecords.map((record) => record.id))
+  const currentWorkspaceIds = new Set(readWorkspaceResources(resourceStore).map((record) => record.id))
+  const nextEntries = nextRecords.map(toResourceEntry)
+  const unchangedIds = new Set(
+    nextRecords
+      .filter((record) => sameResourceRecord(resourceStore.getRecord(record.id), record))
+      .map((record) => record.id),
+  )
+  const entriesToWrite = nextEntries.filter((entry) => !unchangedIds.has(entry.id))
+  const entriesToKeep = [...currentWorkspaceIds]
+    .filter((id) => unchangedIds.has(id))
+    .map((id) => resourceStore.getRecord(id))
+    .filter((record): record is ResourceRecord => record !== null)
+    .map(toResourceEntry)
 
-  resourceStore.transaction((store) => {
-    for (const record of readWorkspaceResources(store)) {
-      if (!nextIds.has(record.id)) store.delete(record.id)
-    }
+  resourceStore.setLooseEntries([...entriesToKeep, ...entriesToWrite])
+}
 
-    for (const record of nextRecords) {
-      const current = store.read(record.id)
-      if (sameResourceRecord(current, record)) continue
-      store.write(record.id, {
-        content: record.content,
-        fields: record.fields,
-        layer: 'document',
-        createdAt: record.createdAt,
-        updatedAt: record.updatedAt,
-      })
-    }
-  })
+function toResourceEntry(record: ResourceRecord): ResourceEntry {
+  return {
+    id: record.id,
+    content: record.content,
+    fields: record.fields,
+    ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
+    ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {}),
+  }
 }
 
 function createDocumentResourceRecord(document: OrganizedDocument): ResourceRecord {
@@ -67,8 +73,8 @@ function createDocumentResourceRecord(document: OrganizedDocument): ResourceReco
       ...(document.system ? { system: true } : {}),
       title: document.title,
     },
-    origin: { kind: 'user' },
-    layer: 'document',
+    variant: 'original',
+    editable: true,
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   }
@@ -84,8 +90,8 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
       ...(component.system ? { system: true } : {}),
       title: component.title,
     },
-    origin: { kind: 'user' },
-    layer: 'document',
+    variant: 'original',
+    editable: true,
     createdAt: component.createdAt,
     updatedAt: component.updatedAt,
   }
@@ -100,8 +106,8 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): ResourceReco
       ...(style.system ? { system: true } : {}),
       title: style.title,
     },
-    origin: { kind: 'user' },
-    layer: 'document',
+    variant: 'original',
+    editable: true,
     createdAt: style.createdAt,
     updatedAt: style.updatedAt,
   }
@@ -112,8 +118,8 @@ function createVariableResourceRecord(record: ResourceRecord): ResourceRecord {
   return {
     ...structuredClone(record),
     fields: { ...record.fields, resourceType: 'variable' },
-    origin: { kind: 'user' },
-    layer: 'document',
+    variant: 'original',
+    editable: true,
   }
 }
 

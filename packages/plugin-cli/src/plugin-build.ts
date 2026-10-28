@@ -2,7 +2,7 @@ import { createPluginResourcePath, type Plugin, type PluginAsset } from '@lite-w
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { buildCodeArtifacts, type BuiltCodeArtifact, hasRuntimeCode } from './build/code-artifacts.ts'
-import { collectModuleEntries, collectSourceFiles } from './build/collect.ts'
+import { collectModuleEntries, collectSourceFiles, sourceModuleExtensions } from './build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
@@ -11,7 +11,8 @@ import {
 } from './build/dependencies.ts'
 import { type BuildPluginDefinition, createPluginSourcePathMapper, toDependencyPath } from './build/paths.ts'
 import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
-import { buildResourceComponents, type BuildResourceEntry } from './build/resources.ts'
+import { buildResourcePackageSnapshot } from './build/resource-packages.ts'
+import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
 import {
   inspectPluginPackage,
@@ -25,6 +26,7 @@ const resourceTypes = new Map<string, string>([
   ['.css', 'text/css'],
   ['.txt', 'text/plain'],
 ])
+const resourcePackageFileName = 'resource-packages.json'
 
 export type PluginBuildFile = {
   fields?: Readonly<Record<string, unknown>>
@@ -39,6 +41,7 @@ export type PluginBuildManifest = {
   files: readonly PluginBuildFile[]
   id: string
   requires?: readonly string[]
+  resourcePackages: string
   version: string
 }
 
@@ -47,12 +50,14 @@ export type PluginBuildResult = {
   manifestFile: string
   outputDirectory: string
   pluginId: string
+  resourcePackageFile: string
 }
 
 export async function buildPluginPackage(options: {
   outputDirectory?: string
   packageDirectory: string
   projectRoot?: string
+  source?: boolean
 }): Promise<PluginBuildResult> {
   const initialProjectRoot = options.projectRoot ?? process.cwd()
   const packageDirectory = resolvePluginDirectory(options.packageDirectory, initialProjectRoot)
@@ -69,7 +74,11 @@ export async function buildPluginPackage(options: {
   )
   const buildDefinition = createBuildDefinition(pluginPackage, projectRoot)
   const sourceRootDirectory = projectRoot
-  const moduleEntries = await collectModuleEntries(pluginPackage.sourceRoot, undefined, sourceRootDirectory)
+  const moduleEntries = await collectModuleEntries(
+    pluginPackage.sourceRoot,
+    options.source ? { extensions: sourceModuleExtensions } : undefined,
+    sourceRootDirectory,
+  )
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
   const hasReact = Boolean(buildDefinition.dependencies?.react)
   await assertDependencyDeclarations(moduleEntries, projectRoot, dependencyDeclarations)
@@ -79,18 +88,25 @@ export async function buildPluginPackage(options: {
     dependencyDeclarations,
     jsxImportSourceByPlugin: hasReact ? { [buildDefinition.id]: 'react' } : {},
   })
-  const sourcePathMapper = createPluginSourcePathMapper([buildDefinition])
-  const moduleArtifacts = await buildCodeArtifacts({
-    distDir: outputDirectory,
-    entries: moduleEntries,
-    external: dependencyBuildPlan.specifiers,
-    pathMapper: sourcePathMapper,
-    plugins: [
-      ...(hasReact ? [createReactCompilerPlugin(sourceRootDirectory, [buildDefinition.sourceDirectory])] : []),
-      createLiteWikiBuildPlugin(sourceRootDirectory, sourcePathMapper),
-    ],
-    rootDir: projectRoot,
+  const sourcePathMapper = createPluginSourcePathMapper([buildDefinition], {
+    preserveExtensionsForPluginIds: options.source ? new Set([buildDefinition.id]) : undefined,
   })
+  const sourceModuleResources = options.source
+    ? await buildSourceModuleResources(moduleEntries, sourceRootDirectory, sourcePathMapper)
+    : []
+  const moduleArtifacts: BuiltCodeArtifact[] = options.source
+    ? []
+    : await buildCodeArtifacts({
+        distDir: outputDirectory,
+        entries: moduleEntries,
+        external: dependencyBuildPlan.specifiers,
+        pathMapper: sourcePathMapper,
+        plugins: [
+          ...(hasReact ? [createReactCompilerPlugin(sourceRootDirectory, [buildDefinition.sourceDirectory])] : []),
+          createLiteWikiBuildPlugin(sourceRootDirectory, sourcePathMapper),
+        ],
+        rootDir: projectRoot,
+      })
   const dependencyArtifacts =
     dependencyBuildPlan.entries.length === 0
       ? []
@@ -109,19 +125,47 @@ export async function buildPluginPackage(options: {
         })
   const resourceFiles = await collectSourceFiles(pluginPackage.sourceRoot, new Set(resourceTypes.keys()))
   const resourceEntries = await buildResourceComponents(resourceFiles, sourceRootDirectory, resourceTypes, {
-    minify: true,
+    minify: !options.source,
+    preserveSource: options.source,
     pathMapper: sourcePathMapper,
   })
+  const dependencyEntries = dependencyArtifacts.map(({ fileName: _, ...entry }) => {
+    const moduleAlias = findDependencyAlias(entry.path, dependencyBuildPlan.imports)
+    return {
+      ...entry,
+      fields: {
+        ...(entry.fields ?? {}),
+        ...(moduleAlias ? { moduleAlias } : {}),
+        resourceType: 'module',
+      },
+    }
+  })
   // 过滤掉只剩 sourceURL 注释的空 chunk：无运行时代码的文件不进入 Resource Bundle。
-  const artifacts = [...moduleArtifacts.filter(hasRuntimeCode), ...dependencyArtifacts, ...resourceEntries]
-  const manifest = createPluginBuildManifest(pluginPackage.plugin, buildDefinition.dependencies, artifacts)
+  const artifacts = [
+    ...(options.source ? sourceModuleResources : moduleArtifacts.filter(hasRuntimeCode)),
+    ...dependencyEntries,
+    ...resourceEntries,
+  ]
+  const resourcePackages = buildResourcePackageSnapshot(artifacts, {
+    pluginDefinitions: [buildDefinition],
+    sourcePluginIds: options.source ? new Set([buildDefinition.id]) : undefined,
+  })
+  const manifest = createPluginBuildManifest(
+    pluginPackage.plugin,
+    buildDefinition.dependencies,
+    artifacts,
+    options.source,
+  )
   await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
+  const resourcePackageFile = path.join(outputDirectory, resourcePackageFileName)
+  await fs.writeFile(resourcePackageFile, `${JSON.stringify(resourcePackages, null, 2)}\n`, 'utf8')
 
   return {
     fileCount: artifacts.length,
     manifestFile: path.join(outputDirectory, 'manifest.json'),
     outputDirectory,
     pluginId: pluginPackage.plugin.id,
+    resourcePackageFile,
   }
 }
 
@@ -138,11 +182,12 @@ function createPluginBuildManifest(
   plugin: Plugin,
   dependencies: Readonly<Record<string, string>>,
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
+  sourceMode = false,
 ): PluginBuildManifest {
   return {
     assets: (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
     ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
-    entry: createPluginResourcePath(plugin.id, 'index.js'),
+    entry: createPluginResourcePath(plugin.id, sourceMode ? 'index.ts' : 'index.js'),
     files: artifacts.map(({ fields, path: artifactPath, type }) => ({
       ...(fields ? { fields } : {}),
       path: artifactPath,
@@ -150,6 +195,7 @@ function createPluginBuildManifest(
     })),
     id: plugin.id,
     ...(plugin.requires ? { requires: plugin.requires } : {}),
+    resourcePackages: resourcePackageFileName,
     version: plugin.version,
   }
 }
@@ -178,4 +224,8 @@ function toOutputPath(resourcePath: string, pluginId: string): string {
   if (resourcePath.startsWith('$:/dependencies/'))
     return `dependencies/${resourcePath.slice('$:/dependencies/'.length)}`
   throw new Error(`Plugin build artifact uses an unsupported resource path: ${resourcePath}`)
+}
+
+function findDependencyAlias(pathName: string, imports: Readonly<Record<string, string>>): string | null {
+  return Object.entries(imports).find(([, modulePath]) => modulePath === pathName)?.[0] ?? null
 }

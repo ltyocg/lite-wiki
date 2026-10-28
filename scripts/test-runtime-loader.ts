@@ -45,77 +45,70 @@ try {
     createModuleRecord(
       '$:/core/entry.js',
       `import value from '$:/core/value.js'\nimport user from 'user-value' with { liteWiki: 'user-resource' }\nexport default value + user`,
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
-    createModuleRecord('$:/core/value.js', 'export default 2', { kind: 'core', id: '@lite-wiki/core' }),
-    createModuleRecord('user-value', 'export default 3', { kind: 'user' }, 'document'),
+    createModuleRecord('$:/core/value.js', 'export default 2'),
+    createModuleRecord('user-value', 'export default 3', 'original', {}, 'application/javascript', true),
     createModuleRecord(
       '$:/core/json-consumer.js',
       `import value from '$:/data.json' with { type: 'json' }\nexport default value.value`,
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
     {
       id: '$:/data.json',
       content: { mimeType: 'application/json', data: '{"value": 1}' },
       fields: {},
-      origin: { kind: 'bundled', id: 'test' },
-      layer: 'bundled',
+      variant: 'original',
+      editable: false,
     },
-    createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`, {
-      kind: 'core',
-      id: '@lite-wiki/core',
-    }),
-    createModuleRecord(
-      '$:/dependencies/dep.js',
-      'export default 4',
-      { kind: 'dependency', specifier: 'dep' },
-      'bundled',
-      { moduleAlias: 'dep' },
-    ),
+    createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`),
+    createModuleRecord('$:/dependencies/dep.js', 'export default 4', 'original', { moduleAlias: 'dep' }),
     createModuleRecord(
       '$:/core/cycle-a.js',
       `import { valueB } from '$:/core/cycle-b.js'\nexport const valueA = 'A'\nexport const fromB = valueB`,
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
     createModuleRecord(
       '$:/core/cycle-b.js',
       `import { valueA } from '$:/core/cycle-a.js'\nexport const valueB = 'B'\nexport const fromA = valueA`,
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
     createModuleRecord(
       '$:/core/dynamic-expression.js',
       `export default (resourceName) => import(resourceName, { with: { liteWiki: 'user-resource' } })`,
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
     createModuleRecord(
       '$:/core/template-expression.js',
       'export default (resourceName) => import(`./${resourceName}.js`)',
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
-    createModuleRecord('$:/core/lazy.js', 'export default 7', { kind: 'core', id: '@lite-wiki/core' }),
+    createModuleRecord('$:/core/lazy.js', 'export default 7'),
     createModuleRecord(
       '$:/core/minified-expression.js',
       'export default function () { return[1].find((value) => value) ?? null }',
-      { kind: 'core', id: '@lite-wiki/core' },
     ),
-    createModuleRecord('$:/core/import-method.js', 'export default (object) => object.import()', {
-      kind: 'core',
-      id: '@lite-wiki/core',
-    }),
-    createModuleRecord('$:/core/native-url-import.js', 'export default (url) => import(url)', {
-      kind: 'core',
-      id: '@lite-wiki/core',
-    }),
+    createModuleRecord('$:/core/import-method.js', 'export default (object) => object.import()'),
+    createModuleRecord('$:/core/native-url-import.js', 'export default (url) => import(url)'),
+    createModuleRecord(
+      '$:/plugins/@lite-wiki/raw-shell/index.ts',
+      `import { coreValue } from '@lite-wiki/core'\nimport { helperValue } from './helper.ts'\nexport default coreValue + helperValue`,
+      'original',
+      {},
+      'text/typescript',
+    ),
+    createModuleRecord(
+      '$:/plugins/@lite-wiki/raw-shell/helper.ts',
+      'export const helperValue = 3',
+      'original',
+      {},
+      'text/typescript',
+    ),
+    createModuleRecord('$:/core/index.js', 'export const coreValue = 2'),
   ]
   const loader = createRuntimeModuleLoader(createRecordCatalog(records), {
     runtimeCompiler: runtimeApi.readRuntimeCompiler(),
   })
 
   const effectiveRecords = selectEffectiveRecords([
-    createModuleRecord('$:/core/effective.js', 'bundled', { kind: 'core', id: '@lite-wiki/core' }),
-    createModuleRecord('$:/core/effective.js', 'document', { kind: 'user' }, 'document'),
+    createModuleRecord('$:/core/effective.js', 'base'),
+    createModuleRecord('$:/core/effective.js', 'workspace', 'shadow', {}, 'application/javascript', true),
   ])
-  assert.equal(effectiveRecords[0]?.content.data, 'document')
+  assert.equal(effectiveRecords[0]?.content.data, 'workspace')
 
   const entry = await loader.import('$:/core/entry.js')
   assert.equal(entry.default, 5)
@@ -157,6 +150,9 @@ try {
   )
   assert.equal(nativeUrlResult.default, 9)
 
+  const rawSourcePlugin = await loader.import('$:/plugins/@lite-wiki/raw-shell/index.ts')
+  assert.equal(rawSourcePlugin.default, 5)
+
   assert.equal(await readResourceUrl(loader.createResourceUrl('$:/data.json')), '{"value": 1}')
   loader.dispose()
 } finally {
@@ -170,16 +166,17 @@ console.log('LiteWiki Module Runtime 的编译、缓存、循环引用、动态�
 function createModuleRecord(
   id: string,
   text: string,
-  origin: RuntimeResourceRecord['origin'],
-  layer: RuntimeResourceRecord['layer'] = 'bundled',
+  variant: RuntimeResourceRecord['variant'] = 'original',
   fields: RuntimeResourceRecord['fields'] = {},
+  mimeType: string = 'application/javascript',
+  editable = variant === 'shadow',
 ): RuntimeResourceRecord {
   return {
     id,
-    content: { mimeType: 'application/javascript', data: text },
+    content: { mimeType, data: text },
     fields,
-    origin,
-    layer,
+    variant,
+    editable,
   }
 }
 

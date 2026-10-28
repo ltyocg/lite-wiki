@@ -1,14 +1,18 @@
-import { isTextMimeType } from '@lite-wiki/runtime'
+/**
+ * 资源层：公共契约、ResourceStore 实现和 ResourceSnapshot 工具。
+ *
+ * 内容顺序：类型契约 → 能力接口 → ResourceStore（唯一有状态的实现）→ 快照工具 → 校验与克隆工具。
+ */
 import { assertPluginId } from './plugins.ts'
 
-/** 资源的规范化身份；它是一个不透明字符串，`/` 不自动表示目录。 */
+/** 资源的规范化身份；保留前缀表达命名空间，普通路径部分仍按不透明字符串处理。 */
 export type ResourceId = string
 
 /** 资源内容的统一表示；mimeType 同时决定 data 的编码方式。 */
 export type ResourceContent = {
-  /** 内容的 MIME 类型；文本格式（isTextMimeType）的 data 是原文，其余是 base64 编码。 */
+  /** 内容的 MIME 类型；文本格式（isTextMimeType）的 data 是原文，其余为 base64 编码。 */
   mimeType: string
-  /** 文本格式为原文，其余为 base64 编码的字节。 */
+  /** 文本格式为原文，其余为 base64 编码。 */
   data: string
 }
 
@@ -16,35 +20,118 @@ export type ResourceContent = {
 export interface ResourceFields {
   readonly [key: string]: unknown
 }
-/** 资源的来源；来源不决定 Store 层级或是否可覆盖。 */
-export type ResourceOrigin =
-  | { kind: 'core'; id: string }
-  | { kind: 'plugin'; id: string; version: string }
-  | { kind: 'dependency'; specifier: string; version?: string }
-  | { kind: 'bundled'; id: string }
-  | { kind: 'user' }
-  | { kind: 'runtime'; id: string }
 
-/** 资源所在的覆盖层，同时决定 bundled/document/ephemeral effective view 的优先级。 */
-export type ResourceLayer = 'bundled' | 'document' | 'ephemeral'
+/** 资源的两个物理来源；shadow 是对原始资源的可编辑覆盖。 */
+export type ResourceVariant = 'original' | 'shadow'
 
-/** Resource Store 中保存的完整资源记录。 */
-export interface ResourceRecord {
-  /** 资源的规范化身份。 */
+/** 资源包的身份和展示元数据。 */
+export interface ResourcePackageDescriptor {
+  title?: string
+  description?: string
+  version?: string
+  requires?: readonly string[]
+  entry?: ResourceId
+  visible?: boolean
+}
+
+/** 资源本体；不含 variant/editable 物理来源字段，资源包条目和扁平 ResourceRecord 共享这一组字段。 */
+export interface ResourceEntry {
   id: ResourceId
-  /** 资源的实际内容。 */
   content: ResourceContent
-  /** 资源的领域字段。 */
   fields: ResourceFields
-  /** 资源的来源。 */
-  origin: ResourceOrigin
-  /** 资源所在的覆盖层。 */
-  layer: ResourceLayer
-  /** 资源首次创建时间。 */
   createdAt?: string
-  /** 资源最近一次更新的时间。 */
   updatedAt?: string
 }
+
+/** 快照顶层记录的公共身份；资源记录和资源包记录共享同一个 ResourceId 命名空间。 */
+export interface ResourceSnapshotRoot {
+  /** 该记录在 store 的 ResourceId 命名空间中的唯一标识；对资源记录就是资源 ID，对包记录就是包 id。 */
+  id: ResourceId
+  /** 记录来自原始内容，还是对原始内容的可编辑 shadow。 */
+  variant: ResourceVariant
+  /** original 是否可以直接修改；shadow 始终是可编辑覆盖。 */
+  editable: boolean
+}
+
+/** 一个物理资源包记录；同一个 package 可以分别保存 original 和 shadow 变体。 */
+export interface ResourcePackageRecord extends ResourceSnapshotRoot {
+  package: ResourcePackageDescriptor
+  entries: readonly ResourceEntry[]
+}
+
+/** HTML 和导入导出的权威物理资源快照；顶层资源可以散落存在，也可以归入包。 */
+export type ResourceSnapshot = (ResourceRecord | ResourcePackageRecord)[]
+
+/** 运行时 Resource Store 中的扁平逻辑资源记录。 */
+export interface ResourceRecord extends ResourceEntry, ResourceSnapshotRoot {}
+
+/** 写入资源时可提供的内容和元数据；时间戳由系统生成，写入目标由 Resource Store 根据 original/shadow 自动决定。 */
+export interface ResourceWrite {
+  content: ResourceContent
+  fields?: ResourceFields
+}
+
+/** Resource Store 对外暴露的有效资源索引信息。 */
+export interface ResourceMetadata {
+  id: ResourceId
+  /** effective 记录所在资源包的 id；loose 记录为 undefined。 */
+  packageId?: ResourceId
+  fields: ResourceFields
+  createdAt?: string
+  mimeType: string
+  /** 是否存在可以被删除以恢复 original 的 shadow。 */
+  hasShadow: boolean
+  /** 当前 effective 记录来自 original 还是 shadow。 */
+  variant: ResourceVariant
+  /** 当前 effective 记录是否可以直接修改。 */
+  editable: boolean
+  updatedAt?: string
+}
+
+/** 资源查询条件；未提供的字段不参与过滤。 */
+export interface ResourceQuery {
+  ids?: readonly ResourceId[]
+  packageId?: ResourceId
+  mimeType?: string
+  prefix?: string
+  resourceType?: string
+  variant?: ResourceVariant
+}
+
+/** 一项资源变化；变化只描述 effective view。 */
+export interface ResourceChange {
+  id: ResourceId
+  next?: ResourceMetadata
+  previous?: ResourceMetadata
+  type: 'create' | 'delete' | 'update' | 'reveal'
+}
+
+/** 一批资源变化的实时通知。 */
+export interface ResourceEvent {
+  changes: readonly ResourceChange[]
+}
+
+export type ResourceListener = (event: ResourceEvent) => void
+
+export interface ResourceSubscriptionOptions {
+  signal?: AbortSignal
+}
+
+/** 某个资源身份下的物理来源记录。 */
+export interface ResourceSource {
+  package?: ResourcePackageSummary
+  record: ResourceRecord
+  effective: boolean
+}
+
+/** Resource Store 对外暴露的资源包摘要；id 是 ResourcePackageRecord.id。 */
+export interface ResourcePackageSummary {
+  id: ResourceId
+  package: ResourcePackageDescriptor
+}
+
+/** 资源包选择结果；与 ResourcePackageSummary 共享相同的包身份结构。 */
+export type ResourcePackageSelection = ResourcePackageSummary
 
 /** 生成插件框架资源的保留 ResourceId。 */
 export function createPluginResourcePath(pluginId: string, relativePath: string): string {
@@ -70,185 +157,334 @@ export function createPluginResourcePath(pluginId: string, relativePath: string)
   return `$:/plugins/${pluginId}/${segments.join('/')}`
 }
 
-/** 写入资源时可提供的内容和元数据。 */
-export interface ResourceWrite {
-  content: ResourceContent
-  fields?: ResourceFields
-  layer?: Exclude<ResourceLayer, 'bundled'>
-  createdAt?: string
-  updatedAt?: string
+/** 只读取 effective view 的资源能力；get 按 id 定位，list 按 query 枚举。 */
+export interface ResourceReader {
+  getRecord(id: ResourceId): ResourceRecord | null
+  getMetadata(id: ResourceId): ResourceMetadata | null
+  listRecords(query?: ResourceQuery): readonly ResourceRecord[]
+  listMetadata(query?: ResourceQuery): readonly ResourceMetadata[]
 }
 
-/** Resource Store 对外暴露的有效资源索引信息。 */
-export interface ResourceMetadata {
-  id: ResourceId
-  fields: ResourceFields
-  byteLength: number
-  createdAt?: string
-  mimeType: string
-  overridden: boolean
-  origin: ResourceOrigin
-  layer: ResourceLayer
-  updatedAt?: string
+/** 订阅 effective view 变化的能力。 */
+export interface ResourceObserver {
+  subscribe(query: ResourceQuery, listener: ResourceListener, options?: ResourceSubscriptionOptions): void
 }
 
-/** 资源查询条件；未提供的字段不参与过滤。 */
-export interface ResourceQuery {
-  ids?: readonly ResourceId[]
-  mimeType?: string
-  prefix?: string
-  resourceType?: string
-  originKind?: ResourceOrigin['kind']
-  layer?: ResourceLayer
+/** 面向工作区资源的业务读写能力。 */
+export interface ResourceWorkspaceStore extends ResourceReader, ResourceObserver {
+  delete(id: ResourceId): readonly ResourceChange[]
+  write(id: ResourceId, write: ResourceWrite): readonly ResourceChange[]
+  setLooseEntries(entries: readonly ResourceEntry[]): readonly ResourceChange[]
 }
 
-/** 一项资源变化；变化只描述 effective view。 */
-export interface ResourceChange {
-  id: ResourceId
-  next?: ResourceMetadata
-  previous?: ResourceMetadata
-  type: 'create' | 'delete' | 'update' | 'reveal'
+/** 面向物理资源包读取的 Core 能力。 */
+export interface ResourcePackageReader {
+  listPackageSummaries(): readonly ResourcePackageSummary[]
+  listPackageRecords(id?: ResourceId): readonly ResourcePackageRecord[]
+  getSources(id: ResourceId): readonly ResourceSource[]
 }
 
-/** 一批资源变化的实时通知。 */
-export interface ResourceEvent {
-  changes: readonly ResourceChange[]
+/** 面向物理资源包变更的 Core 能力。 */
+export interface ResourcePackageStore extends ResourcePackageReader {
+  setPackageEntries(id: ResourceId, entries: readonly ResourceEntry[]): readonly ResourceChange[]
 }
 
-export type ResourceListener = (event: ResourceEvent) => void
+/** 面向 HTML/导入导出的持久化快照能力。 */
+export interface ResourceSnapshotStore {
+  exportPersistentSnapshot(): ResourceSnapshot
+}
 
-/** 某个资源身份下的 bundled、document 和 ephemeral 来源记录。 */
-export interface ResourceSource {
+/** slot 中一份物理记录：完整内容加物理位置。 */
+type StoredRecord = {
+  /** 完整逻辑记录；variant 与所在 slot 位置一致。 */
   record: ResourceRecord
-  effective: boolean
+  /** 所属资源包的 id；undefined 表示 loose 记录。 */
+  packageId: ResourceId | undefined
 }
 
-/** 一次事务执行的返回值和 effective view 变化。 */
-export interface TransactionResult<T> {
-  value: T
-  changes: readonly ResourceChange[]
+/** 每个 ResourceId 最多一份 original 和一份 shadow。 */
+type ResourceSlot = {
+  original?: StoredRecord
+  shadow?: StoredRecord
 }
 
-/** Resource Store 的查询、写入、事务和订阅契约。 */
-export interface ResourceStore {
-  delete(id: ResourceId): ResourceChange[]
-  list(query?: ResourceQuery): ResourceMetadata[]
-  readRecords(query?: ResourceQuery): ResourceRecord[]
-  read(id: ResourceId): ResourceRecord | null
-  stat(id: ResourceId): ResourceMetadata | null
-  write(id: ResourceId, write: ResourceWrite): ResourceChange[]
-  subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void
-  readSources(id: ResourceId): ResourceSource[]
-  hasOverride(id: ResourceId): boolean
-  exportRecords(): ResourceRecord[]
-  transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T>
+type StoredPackageVariant = {
+  editable: boolean
+  /** 成员 ResourceId；Set 保留插入顺序，即快照或调用方给出的条目顺序。 */
+  entryIds: Set<ResourceId>
 }
+
+type StoredPackage = {
+  /** 同一包 id 下所有变体共享的包描述；构造时校验一致。 */
+  descriptor: ResourcePackageDescriptor
+  variants: {
+    original?: StoredPackageVariant
+    shadow?: StoredPackageVariant
+  }
+}
+
+const resourceVariants = ['original', 'shadow'] as const
 
 const resourceChangeEventType = 'resource-change'
-// 数组顺序即覆盖优先级：运行时临时状态 > 用户文档层 > 随应用发布的 bundled 层。
-const layerPriority: ResourceLayer[] = ['ephemeral', 'document', 'bundled']
 
-type StoredRecordMap = Map<ResourceLayer, ResourceRecord>
-
-type PendingChange = {
-  id: ResourceId
-  previous?: ResourceMetadata
-  next?: ResourceMetadata
-}
-
-/** Resource Store 的内存实现；资源模型、覆盖层和变更通知在此保持同一抽象内。 */
-export class MemoryResourceStore implements ResourceStore {
-  #records = new Map<ResourceId, StoredRecordMap>()
-  #metadata = new Map<ResourceId, ResourceMetadata>()
+/**
+ * 物理资源包驱动的 Resource Store。
+ *
+ * 内部只有三份可变状态：
+ *
+ * - `#slots`：每个 ResourceId 的 original/shadow 物理记录，是资源内容的唯一存储。
+ * - `#packages`：资源包描述与各变体的成员关系（entryIds）；包本身不保存条目内容。
+ * - `#events`：变更事件派发器。
+ *
+ * 读取时从 slot 现算 effective 记录（`shadow ?? original`）和元数据，不维护派生缓存；
+ * 写入按「校验 → 原地修改 slot 与包成员 → 通知」执行，不克隆整体状态。
+ * (id, variant) 的全局唯一性由 slot 直接保证；一个 ResourceId 不会既索引资源又索引资源包。
+ */
+export class ResourceStore implements ResourceWorkspaceStore, ResourcePackageStore, ResourceSnapshotStore {
+  #slots = new Map<ResourceId, ResourceSlot>()
+  #packages = new Map<ResourceId, StoredPackage>()
   #events = new EventTarget()
-  #transactionDepth = 0
-  #transactionChanges = new Map<ResourceId, PendingChange>()
 
-  constructor(records: readonly ResourceRecord[] = []) {
-    for (const record of records) this.#storeInitialRecord(record)
-    // 构造期校验：导入的记录里不允许出现「没有 bundled 可回退」的保留资源，防止损坏的 HTML 把框架资源置于不可恢复状态。
-    for (const [id, variants] of this.#records) {
-      if (id.startsWith('$:/') && variants.has('document') && !variants.has('bundled')) {
-        throw new Error(`User record for a framework-reserved resource is missing an overridable bundled record: ${id}`)
+  constructor(snapshot: ResourceSnapshot) {
+    assertResourceSnapshot(snapshot)
+    for (const root of snapshot) {
+      if (isResourcePackageRecord(root)) this.#loadPackageRecord(root)
+      else this.#loadLooseRecord(root)
+    }
+
+    // shadow 必须有对应 original；它是覆盖关系，不是独立资源来源。
+    for (const [id, slot] of this.#slots) {
+      if (slot.shadow && !slot.original) {
+        throw new Error(`Shadow resource is missing its original record: ${id}`)
       }
+    }
+
+    // ResourceId 唯一索引：一个 id 不能既索引资源又索引资源包。
+    for (const id of this.#packages.keys()) {
+      if (this.#slots.has(id)) throw new Error(`Resource id is occupied by a package: ${id}`)
     }
   }
 
   delete(id: ResourceId): ResourceChange[] {
     assertResourceId(id)
-    const variants = this.#records.get(id)
-    if (!variants) return []
+    const slot = this.#slots.get(id)
+    if (!slot) return []
 
-    // 删除只作用于用户可写层；优先删 ephemeral，因为它当前遮住了 document 层。
-    const layer = variants.has('ephemeral') ? 'ephemeral' : 'document'
-    if (!variants.has(layer)) {
-      if (variants.has('bundled')) throw new Error(`Bundled resources cannot be deleted directly: ${id}`)
-      return []
-    }
+    // shadow 优先删除；删除后 original 会重新成为 effective 内容。
+    const variant: ResourceVariant | null = slot.shadow ? 'shadow' : slot.original?.record.editable ? 'original' : null
+    if (!variant) throw new Error(`Original resource cannot be deleted directly: ${id}`)
 
     const previous = this.#readMetadata(id)
-    variants.delete(layer)
-    if (variants.size === 0) this.#records.delete(id)
-    this.#refreshMetadata(id)
-    const next = this.#readMetadata(id)
-    const change = this.#commitEffectiveChange(id, previous, next)
+    this.#removeRecord(id, variant)
+    const change = this.#commitEffectiveChange(id, previous)
     return change ? [change] : []
-  }
-
-  list(query?: ResourceQuery): ResourceMetadata[] {
-    return [...this.#metadata.values()]
-      .filter((metadata) => matchesResourceQuery(metadata, query))
-      .toSorted((left, right) => left.id.localeCompare(right.id))
-      .map(cloneResourceMetadata)
-  }
-
-  readRecords(query?: ResourceQuery): ResourceRecord[] {
-    return [...this.#metadata.values()]
-      .filter((metadata) => matchesResourceQuery(metadata, query))
-      .toSorted((left, right) => left.id.localeCompare(right.id))
-      .flatMap((metadata) => {
-        const record = this.#readEffectiveRecord(metadata.id)
-        return record ? [cloneResourceRecord(record)] : []
-      })
-  }
-
-  read(id: ResourceId): ResourceRecord | null {
-    assertResourceId(id)
-    const record = this.#readEffectiveRecord(id)
-    return record ? cloneResourceRecord(record) : null
-  }
-
-  stat(id: ResourceId): ResourceMetadata | null {
-    assertResourceId(id)
-    return this.#readMetadata(id)
   }
 
   write(id: ResourceId, write: ResourceWrite): ResourceChange[] {
     assertResourceId(id)
-    const layer = write.layer ?? 'document'
-    const variants = this.#records.get(id)
-    // $:/ 前缀是框架保留地址，用户只能在已有 bundled 记录之上覆盖，防止伪造框架资源。
-    if (id.startsWith('$:/') && layer === 'document' && !variants?.has('bundled')) {
+    const slot = this.#slots.get(id)
+    const variant = selectWritableVariant(slot)
+
+    // 一个 id 不能既索引资源又索引资源包。
+    if (!slot && this.#packages.has(id)) {
+      throw new Error(`Resource id is occupied by a package: ${id}`)
+    }
+
+    // 框架保留 id 必须先有 original；普通写入不能伪造系统资源。
+    if (id.startsWith('$:/') && !slot?.original) {
       throw new Error(`Regular users cannot create framework-reserved resources: ${id}`)
     }
 
-    const previous = this.#readMetadata(id)
+    const targetVariant: ResourceVariant = variant ?? 'original'
+    const stored = slot?.[targetVariant]
+    const effective = slot?.shadow ?? slot?.original
+    // 时间戳由系统生成：createdAt 跟随资源身份继承，updatedAt 记录本次写入时间。
+    const now = new Date().toISOString()
     const record: ResourceRecord = {
       id,
       content: structuredClone(write.content),
       fields: structuredClone(write.fields ?? {}),
-      origin: layer === 'ephemeral' ? { kind: 'runtime', id: 'resource-store' } : { kind: 'user' },
-      layer,
-      createdAt: write.createdAt ?? this.#readEffectiveRecord(id)?.createdAt,
-      updatedAt: write.updatedAt,
+      variant: targetVariant,
+      editable: true,
+      createdAt: stored?.record.createdAt ?? effective?.record.createdAt ?? now,
+      updatedAt: now,
     }
-    this.#storeRecord(record)
-    const next = this.#readMetadata(id)
-    const change = this.#commitEffectiveChange(id, previous, next)
+
+    // 包内记录原地替换条目，成员关系不变；包变体必须可编辑。
+    const packageId = stored?.packageId
+    if (packageId !== undefined) {
+      const packageVariant = this.#packages.get(packageId)?.variants[targetVariant]
+      if (!packageVariant?.editable) {
+        throw new Error(`Cannot directly write packaged resource: ${id} (${targetVariant})`)
+      }
+    }
+
+    const previous = this.#readMetadata(id)
+    this.#putRecord(id, targetVariant, record, packageId)
+    const change = this.#commitEffectiveChange(id, previous)
     return change ? [change] : []
   }
 
-  subscribe(query: ResourceQuery, listener: ResourceListener, options?: { signal?: AbortSignal }): void {
+  setPackageEntries(id: ResourceId, entries: readonly ResourceEntry[]): readonly ResourceChange[] {
+    assertResourceId(id)
+    const nextEntries = entries.map((entry) => {
+      assertResourceEntry(entry)
+      return cloneResourceEntry(entry)
+    })
+    assertUniqueEntryIds(nextEntries, 'resource package entry')
+
+    const pkg = this.#packages.get(id)
+    if (!pkg) throw new Error(`Resource package not found: ${id}`)
+    const targetVariant = selectWritablePackageVariant(pkg)
+
+    // (id, variant) 全局唯一由 slot 登记；只允许覆盖本包本变体的既有条目。
+    // 一个 id 不能既索引资源又索引资源包。
+    for (const entry of nextEntries) {
+      const stored = this.#slots.get(entry.id)?.[targetVariant]
+      if (stored && stored.packageId !== id) {
+        throw new Error(`Duplicate resource record: ${entry.id} (${targetVariant})`)
+      }
+      if (this.#packages.has(entry.id)) {
+        throw new Error(`Resource id is occupied by a package: ${entry.id}`)
+      }
+    }
+
+    const currentVariant = pkg.variants[targetVariant]
+    const nextIds = new Set(nextEntries.map((entry) => entry.id))
+    const affectedIds = new Set<ResourceId>([...(currentVariant?.entryIds ?? []), ...nextIds])
+    const previous = new Map<ResourceId, ResourceMetadata | null>()
+    for (const affectedId of affectedIds) previous.set(affectedId, this.#readMetadata(affectedId))
+
+    for (const entryId of currentVariant?.entryIds ?? []) {
+      if (!nextIds.has(entryId)) this.#removeRecord(entryId, targetVariant)
+    }
+    for (const entry of nextEntries) {
+      this.#putRecord(entry.id, targetVariant, { ...entry, variant: targetVariant, editable: true }, id)
+    }
+    if (nextIds.size === 0) delete pkg.variants[targetVariant]
+    else pkg.variants[targetVariant] = { editable: true, entryIds: nextIds }
+    if (pkg.variants.original || pkg.variants.shadow) this.#packages.set(id, pkg)
+    else this.#packages.delete(id)
+
+    return this.#commitBatchChanges(affectedIds, previous)
+  }
+
+  setLooseEntries(entries: readonly ResourceEntry[]): readonly ResourceChange[] {
+    const nextEntries = entries.map((entry) => {
+      assertResourceEntry(entry)
+      return cloneResourceEntry(entry)
+    })
+    assertUniqueEntryIds(nextEntries, 'loose resource entry')
+
+    // 包内 original 占用的 id 不能转为 loose；一个 id 也不能既索引资源又索引资源包。
+    for (const entry of nextEntries) {
+      if (this.#slots.get(entry.id)?.original?.packageId !== undefined) {
+        throw new Error(`Duplicate resource record: ${entry.id} (original)`)
+      }
+      if (this.#packages.has(entry.id)) {
+        throw new Error(`Resource id is occupied by a package: ${entry.id}`)
+      }
+    }
+
+    const affectedIds = new Set<ResourceId>()
+    const previous = new Map<ResourceId, ResourceMetadata | null>()
+    const capture = (id: ResourceId) => {
+      affectedIds.add(id)
+      if (!previous.has(id)) previous.set(id, this.#readMetadata(id))
+    }
+
+    // 现有可编辑 loose original 会被整批替换；只读 loose original 保留，可被同 id 新条目覆盖。
+    for (const [id, slot] of this.#slots) {
+      const stored = slot.original
+      if (stored && stored.packageId === undefined && stored.record.editable) {
+        capture(id)
+        delete slot.original
+        if (!slot.shadow) this.#slots.delete(id)
+      }
+    }
+    for (const entry of nextEntries) {
+      capture(entry.id)
+      this.#putRecord(entry.id, 'original', { ...entry, variant: 'original', editable: true }, undefined)
+    }
+
+    return this.#commitBatchChanges(affectedIds, previous)
+  }
+
+  getRecord(id: ResourceId): ResourceRecord | null {
+    assertResourceId(id)
+    const slot = this.#slots.get(id)
+    const effective = slot?.shadow ?? slot?.original
+    return effective ? cloneResourceRecord(effective.record) : null
+  }
+
+  getMetadata(id: ResourceId): ResourceMetadata | null {
+    assertResourceId(id)
+    const slot = this.#slots.get(id)
+    return slot ? createSlotMetadata(slot) : null
+  }
+
+  listRecords(query?: ResourceQuery): ResourceRecord[] {
+    const selected: { id: ResourceId; record: ResourceRecord }[] = []
+    for (const [id, slot] of this.#slots) {
+      const effective = slot.shadow ?? slot.original
+      if (!effective) continue
+      const metadata = createMetadata(effective.record, effective.packageId, Boolean(slot.shadow))
+      if (!matchesResourceQuery(metadata, query)) continue
+      selected.push({ id, record: cloneResourceRecord(effective.record) })
+    }
+    return selected.toSorted((left, right) => left.id.localeCompare(right.id)).map((entry) => entry.record)
+  }
+
+  listMetadata(query?: ResourceQuery): ResourceMetadata[] {
+    const metadataList: ResourceMetadata[] = []
+    for (const slot of this.#slots.values()) {
+      const metadata = createSlotMetadata(slot)
+      if (metadata && matchesResourceQuery(metadata, query)) metadataList.push(metadata)
+    }
+    return metadataList.toSorted((left, right) => left.id.localeCompare(right.id))
+  }
+
+  listPackageSummaries(): ResourcePackageSummary[] {
+    return [...this.#packages.entries()]
+      .map(([id, pkg]) => ({ id, package: structuredClone(pkg.descriptor) }))
+      .toSorted((left, right) => left.id.localeCompare(right.id))
+  }
+
+  listPackageRecords(id?: ResourceId): ResourcePackageRecord[] {
+    const records: ResourcePackageRecord[] = []
+    for (const [packageId, pkg] of this.#packages) {
+      if (id && packageId !== id) continue
+      for (const variant of resourceVariants) {
+        const variantState = pkg.variants[variant]
+        if (!variantState) continue
+        records.push({
+          id: packageId,
+          package: structuredClone(pkg.descriptor),
+          variant,
+          editable: variantState.editable,
+          entries: this.#readPackageEntries(packageId, variant),
+        })
+      }
+    }
+    return records.toSorted(
+      (left, right) =>
+        left.id.localeCompare(right.id) || variantSortIndex(left.variant) - variantSortIndex(right.variant),
+    )
+  }
+
+  getSources(id: ResourceId): ResourceSource[] {
+    assertResourceId(id)
+    const slot = this.#slots.get(id)
+    if (!slot) return []
+    const effectiveVariant = (slot.shadow ?? slot.original)?.record.variant
+    return storedVariantValues(slot).map((stored) => ({
+      package: this.#readPackageSummary(stored.packageId),
+      effective: stored.record.variant === effectiveVariant,
+      record: cloneResourceRecord(stored.record),
+    }))
+  }
+
+  subscribe(query: ResourceQuery, listener: ResourceListener, options?: ResourceSubscriptionOptions): void {
     this.#events.addEventListener(
       resourceChangeEventType,
       (event) => {
@@ -266,171 +502,243 @@ export class MemoryResourceStore implements ResourceStore {
     )
   }
 
-  readSources(id: ResourceId): ResourceSource[] {
-    assertResourceId(id)
-    const variants = this.#records.get(id)
-    if (!variants) return []
-    const effectiveLayer = this.#readEffectiveRecord(id)?.layer
-    return [...variants.entries()]
-      .toSorted(([left], [right]) => layerPriority.indexOf(left) - layerPriority.indexOf(right))
-      .map(([layer, record]) => ({
-        effective: layer === effectiveLayer,
-        record: cloneResourceRecord(record),
-      }))
+  exportPersistentSnapshot(): ResourceSnapshot {
+    const looseRecords = [...this.#slots.values()]
+      .flatMap(storedVariantValues)
+      .filter((stored) => stored.packageId === undefined)
+      .toSorted(
+        (left, right) =>
+          left.record.id.localeCompare(right.record.id) ||
+          variantSortIndex(left.record.variant) - variantSortIndex(right.record.variant),
+      )
+      .map((stored) => cloneResourceRecord(stored.record))
+    return [...looseRecords, ...this.listPackageRecords()]
   }
 
-  hasOverride(id: ResourceId): boolean {
-    assertResourceId(id)
-    const variants = this.#records.get(id)
-    return Boolean(variants?.has('document') && variants.has('bundled'))
-  }
-
-  exportRecords(): ResourceRecord[] {
-    // ephemeral 层是运行时临时状态，导出（生成 HTML）时必须丢弃，否则会把内存态固化成文档。
-    return [...this.#records.values()]
-      .flatMap((variants) => [...variants.values()])
-      .filter((record) => record.layer !== 'ephemeral')
-      .toSorted((left, right) => left.id.localeCompare(right.id) || left.layer.localeCompare(right.layer))
-      .map(cloneResourceRecord)
-  }
-
-  transaction<T>(callback: (store: ResourceStore) => T): TransactionResult<T> {
-    // 只有根事务做快照和回滚：嵌套事务的成败由根事务统一决定，避免内层失败触发部分回滚。
-    const isRootTransaction = this.#transactionDepth === 0
-    const snapshot = isRootTransaction ? cloneRecordMap(this.#records) : null
-    if (isRootTransaction) this.#transactionChanges.clear()
-    this.#transactionDepth += 1
-
-    try {
-      const value = callback(this)
-      this.#transactionDepth -= 1
-      const changes = isRootTransaction ? this.#flushTransactionChanges() : []
-      return { changes, value }
-    } catch (error) {
-      this.#transactionDepth -= 1
-      if (isRootTransaction && snapshot) {
-        this.#records = snapshot
-        this.#rebuildMetadata()
-        this.#transactionChanges.clear()
+  #loadPackageRecord(record: ResourcePackageRecord): void {
+    const pkg = this.#packages.get(record.id)
+    if (pkg) {
+      if (pkg.variants[record.variant]) {
+        throw new Error(`Duplicate resource package: ${record.id} (${record.variant})`)
       }
-      throw error
+      if (packageDescriptorKey(pkg.descriptor) !== packageDescriptorKey(record.package)) {
+        throw new Error(`Resource package identity conflict: ${record.id}`)
+      }
     }
+
+    const entryIds = new Set<ResourceId>()
+    for (const entry of record.entries) {
+      const slot = this.#slots.get(entry.id) ?? {}
+      if (slot[record.variant]) {
+        throw new Error(`Duplicate resource record: ${entry.id} (${record.variant})`)
+      }
+      slot[record.variant] = {
+        record: { ...cloneResourceEntry(entry), variant: record.variant, editable: record.editable },
+        packageId: record.id,
+      }
+      this.#slots.set(entry.id, slot)
+      entryIds.add(entry.id)
+    }
+
+    const target = pkg ?? { descriptor: structuredClone(record.package), variants: {} }
+    target.variants[record.variant] = { editable: record.editable, entryIds }
+    this.#packages.set(record.id, target)
   }
 
-  #storeInitialRecord(record: ResourceRecord): void {
-    assertResourceId(record.id)
-    const variants = this.#records.get(record.id) ?? new Map<ResourceLayer, ResourceRecord>()
-    if (variants.has(record.layer)) {
-      throw new Error(`Duplicate resource record: ${record.id} (${record.layer})`)
+  #loadLooseRecord(record: ResourceRecord): void {
+    const slot = this.#slots.get(record.id) ?? {}
+    if (slot[record.variant]) {
+      throw new Error(`Duplicate resource record: ${record.id} (${record.variant})`)
     }
-    variants.set(record.layer, cloneResourceRecord(record))
-    this.#records.set(record.id, variants)
-    this.#refreshMetadata(record.id)
+    slot[record.variant] = { record: cloneResourceRecord(record), packageId: undefined }
+    this.#slots.set(record.id, slot)
   }
 
-  #storeRecord(record: ResourceRecord): void {
-    // 入库前深拷贝，切断调用方持有的引用，外部修改写入对象不会影响 Store 内部状态。
-    const variants = this.#records.get(record.id) ?? new Map<ResourceLayer, ResourceRecord>()
-    variants.set(record.layer, cloneResourceRecord(record))
-    this.#records.set(record.id, variants)
-    this.#refreshMetadata(record.id)
+  /** 写入一份物理记录；record 必须是调用方新建的对象，store 直接持有。 */
+  #putRecord(
+    id: ResourceId,
+    variant: ResourceVariant,
+    record: ResourceRecord,
+    packageId: ResourceId | undefined,
+  ): void {
+    const slot = this.#slots.get(id) ?? {}
+    slot[variant] = { record, packageId }
+    this.#slots.set(id, slot)
   }
 
-  #readEffectiveRecord(id: ResourceId): ResourceRecord | null {
-    const variants = this.#records.get(id)
-    if (!variants) return null
-    for (const layer of layerPriority) {
-      const record = variants.get(layer)
-      if (record) return record
+  /** 删除一份物理记录，并同步收缩其所在的包成员关系。 */
+  #removeRecord(id: ResourceId, variant: ResourceVariant): void {
+    const slot = this.#slots.get(id)
+    const stored = slot?.[variant]
+    if (!slot || !stored) throw new Error(`Resource source not found: ${id} (${variant})`)
+
+    if (stored.packageId !== undefined) {
+      this.#removePackageMembership(stored.packageId, variant, id)
     }
-    return null
+    delete slot[variant]
+    if (!slot.original && !slot.shadow) this.#slots.delete(id)
+  }
+
+  #removePackageMembership(packageId: ResourceId, variant: ResourceVariant, id: ResourceId): void {
+    const pkg = this.#packages.get(packageId)
+    const variantState = pkg?.variants[variant]
+    if (!pkg || !variantState) {
+      throw new Error(`Resource package source not found: ${packageId} (${variant})`)
+    }
+    variantState.entryIds.delete(id)
+    if (variantState.entryIds.size === 0) delete pkg.variants[variant]
+    if (!pkg.variants.original && !pkg.variants.shadow) this.#packages.delete(packageId)
+  }
+
+  #readPackageEntries(packageId: ResourceId, variant: ResourceVariant): ResourceEntry[] {
+    const variantState = this.#packages.get(packageId)?.variants[variant]
+    if (!variantState) return []
+    const entries: ResourceEntry[] = []
+    for (const entryId of variantState.entryIds) {
+      const stored = this.#slots.get(entryId)?.[variant]
+      // 成员关系与 slot 同步维护；走到这里说明内部状态被破坏，直接暴露比静默跳过更安全。
+      if (!stored) throw new Error(`Resource package entry not found: ${entryId} (${variant})`)
+      entries.push(toResourceEntry(stored.record))
+    }
+    return entries
+  }
+
+  #readPackageSummary(packageId: ResourceId | undefined): ResourcePackageSummary | undefined {
+    if (packageId === undefined) return undefined
+    const pkg = this.#packages.get(packageId)
+    return pkg ? { id: packageId, package: structuredClone(pkg.descriptor) } : undefined
   }
 
   #readMetadata(id: ResourceId): ResourceMetadata | null {
-    const metadata = this.#metadata.get(id)
-    return metadata ? cloneResourceMetadata(metadata) : null
+    const slot = this.#slots.get(id)
+    return slot ? createSlotMetadata(slot) : null
   }
 
-  #refreshMetadata(id: ResourceId): void {
-    const record = this.#readEffectiveRecord(id)
-    if (!record) {
-      this.#metadata.delete(id)
-      return
-    }
-    this.#metadata.set(id, createMetadata(record, this.hasOverride(id)))
-  }
-
-  #rebuildMetadata(): void {
-    this.#metadata.clear()
-    for (const id of this.#records.keys()) this.#refreshMetadata(id)
-  }
-
-  #commitEffectiveChange(id: ResourceId, previous?: ResourceMetadata | null, next?: ResourceMetadata | null) {
-    const change = createEffectiveChange(id, previous ?? undefined, next ?? undefined)
-    // 事务内不立即通知，同 id 的连续变化合并成首尾两个状态；回滚或提交时订阅者都不会看到中间态。
-    if (this.#transactionDepth > 0) {
-      const pending = this.#transactionChanges.get(id)
-      if (pending) {
-        pending.next = next ?? undefined
-      } else {
-        this.#transactionChanges.set(id, {
-          id,
-          next: next ?? undefined,
-          previous: previous ?? undefined,
-        })
-      }
-      return change
-    }
+  #commitEffectiveChange(id: ResourceId, previous?: ResourceMetadata | null) {
+    const change = createEffectiveChange(id, previous ?? undefined, this.#readMetadata(id) ?? undefined)
     if (change) this.#emit({ changes: [change] })
     return change
   }
 
-  #flushTransactionChanges(): ResourceChange[] {
-    const changes = [...this.#transactionChanges.values()]
-      .map((pending) => createEffectiveChange(pending.id, pending.previous, pending.next))
+  #commitBatchChanges(
+    affectedIds: Set<ResourceId>,
+    previous: Map<ResourceId, ResourceMetadata | null>,
+  ): readonly ResourceChange[] {
+    const changes = [...affectedIds]
+      .toSorted((left, right) => left.localeCompare(right))
+      .map((id) => createEffectiveChange(id, previous.get(id) ?? undefined, this.#readMetadata(id) ?? undefined))
       .filter((change): change is ResourceChange => change !== null)
-    this.#transactionChanges.clear()
     if (changes.length > 0) this.#emit({ changes })
     return changes
   }
 
   #emit(event: ResourceEvent): void {
-    this.#events.dispatchEvent(new CustomEvent(resourceChangeEventType, { detail: event }))
+    this.#events.dispatchEvent(new CustomEvent<ResourceEvent>(resourceChangeEventType, { detail: event }))
   }
 }
 
-export function createTextResourceRecord(
-  id: ResourceId,
-  text: string,
-  mimeType: string,
-  options: Partial<Omit<ResourceRecord, 'id' | 'content'>> = {},
-): ResourceRecord {
-  return {
-    id,
-    content: { mimeType, data: text },
-    fields: {},
-    origin: { kind: 'user' },
-    layer: 'document',
-    ...options,
+/** 根据资源记录选择物理资源包；返回 null 时资源作为 loose record 保留。 */
+export type ResourcePackageResolver = (record: ResourceRecord) => ResourcePackageSelection | null
+
+/** 将逻辑资源打包成物理集合；资源包归属由调用方 resolver 决定，通常在构建期完成。 */
+export function createResourcePackageSnapshot(
+  records: readonly ResourceRecord[],
+  resolvePackage: ResourcePackageResolver,
+): ResourceSnapshot {
+  const packages = new Map<string, ResourcePackageRecord>()
+  const resources: ResourceRecord[] = []
+  for (const record of records) {
+    assertResourceRecord(record)
+    const selection = resolvePackage(record)
+    if (!selection) {
+      resources.push(cloneResourceRecord(record))
+      continue
+    }
+    const key = `${selection.id}\u0000${record.variant}`
+    const existing = packages.get(key)
+    if (
+      existing &&
+      (existing.id !== selection.id ||
+        packageDescriptorKey(existing.package) !== packageDescriptorKey(selection.package) ||
+        existing.editable !== record.editable)
+    ) {
+      throw new Error(`Resource package identity conflict: ${selection.id} (${record.variant})`)
+    }
+    const pkg = existing ?? {
+      id: selection.id,
+      package: structuredClone(selection.package),
+      variant: record.variant,
+      editable: record.editable,
+      entries: [],
+    }
+    if (pkg.entries.some((entry) => entry.id === record.id)) {
+      throw new Error(`Duplicate resource record: ${record.id} (${record.variant})`)
+    }
+    pkg.entries = [...pkg.entries, toResourceEntry(record)]
+    packages.set(key, pkg)
   }
+  return [
+    ...resources,
+    ...[...packages.values()].toSorted(
+      (left, right) =>
+        left.id.localeCompare(right.id) || variantSortIndex(left.variant) - variantSortIndex(right.variant),
+    ),
+  ]
 }
 
-function assertResourceId(id: ResourceId): void {
-  if (typeof id !== 'string' || id.length === 0 || /[\r\n]/.test(id)) {
-    throw new Error(`Invalid resource ID: ${String(id)}`)
-  }
+/** 将物理资源包快照展开为包含 original/shadow 变体的扁平记录；不执行 effective 选择。 */
+export function flattenResourcePackageSnapshot(snapshot: ResourceSnapshot): ResourceRecord[] {
+  assertResourceSnapshot(snapshot)
+  return snapshot.flatMap((root) => {
+    if (!isResourcePackageRecord(root)) return [cloneResourceRecord(root)]
+    return root.entries.map((entry) => ({
+      ...cloneResourceEntry(entry),
+      variant: root.variant,
+      editable: root.editable,
+    }))
+  })
 }
 
-function createMetadata(record: ResourceRecord, overridden: boolean): ResourceMetadata {
+function storedVariantValues(slot: ResourceSlot): StoredRecord[] {
+  return [slot.original, slot.shadow].filter((stored): stored is StoredRecord => Boolean(stored))
+}
+
+/** 从 slot 现算 effective 元数据。 */
+function createSlotMetadata(slot: ResourceSlot): ResourceMetadata | null {
+  const effective = slot.shadow ?? slot.original
+  if (!effective) return null
+  return createMetadata(effective.record, effective.packageId, Boolean(slot.shadow))
+}
+
+/** 选择普通写入的目标变体：已有 shadow 更新 shadow，可编辑 original 更新 original，只读 original 生成 shadow。 */
+function selectWritableVariant(slot: ResourceSlot | undefined): ResourceVariant | null {
+  if (slot?.shadow) return 'shadow'
+  if (slot?.original?.record.editable) return 'original'
+  if (slot?.original) return 'shadow'
+  return null
+}
+
+/** 选择资源包写入的目标变体；包内记录整体替换时沿用与普通写入相同的规则。 */
+function selectWritablePackageVariant(pkg: StoredPackage): ResourceVariant {
+  if (pkg.variants.shadow) return 'shadow'
+  if (pkg.variants.original?.editable) return 'original'
+  return 'shadow'
+}
+
+function createMetadata(
+  record: ResourceRecord,
+  packageId: ResourceId | undefined,
+  hasShadow: boolean,
+): ResourceMetadata {
   return {
     id: record.id,
+    packageId,
     fields: structuredClone(record.fields),
-    byteLength: getByteLength(record.content),
     createdAt: record.createdAt,
     mimeType: record.content.mimeType,
-    overridden,
-    origin: structuredClone(record.origin),
-    layer: record.layer,
+    hasShadow,
+    variant: record.variant,
+    editable: record.editable,
     updatedAt: record.updatedAt,
   }
 }
@@ -448,48 +756,146 @@ function createEffectiveChange(
       id,
       next,
       previous,
-      // 删除 document 覆盖后 effective 记录回落到 bundled：资源并未消失，而是「露出」底层版本，所以单独用 reveal 类型。
-      type: previous.layer === 'document' && next.layer === 'bundled' ? 'reveal' : 'update',
+      // 删除 shadow 后 effective 记录重新显示 original，资源并未消失，所以单独用 reveal 类型。
+      type: previous.variant === 'shadow' && next.variant === 'original' ? 'reveal' : 'update',
     }
   }
   return null
+}
+
+function matchesResourceQuery(metadata: ResourceMetadata, query?: ResourceQuery): boolean {
+  if (!query) return true
+  if (query.ids && !query.ids.includes(metadata.id)) return false
+  if (query.packageId && query.packageId !== metadata.packageId) return false
+  if (query.mimeType && metadata.mimeType !== query.mimeType) return false
+  if (query.prefix && !metadata.id.startsWith(query.prefix)) return false
+  if (query.resourceType && metadata.fields.resourceType !== query.resourceType) return false
+  if (query.variant && metadata.variant !== query.variant) return false
+  return true
+}
+
+function assertResourceSnapshot(snapshot: ResourceSnapshot): void {
+  if (!Array.isArray(snapshot)) throw new Error('Invalid Resource Snapshot.')
+  for (const root of snapshot) {
+    if (isResourcePackageRecord(root)) assertResourcePackageRecord(root)
+    else assertResourceRecord(root)
+  }
+}
+
+function isResourcePackageRecord(root: ResourceRecord | ResourcePackageRecord): root is ResourcePackageRecord {
+  return Boolean(root && typeof root === 'object' && 'package' in root && 'entries' in root)
+}
+
+function assertResourceRecord(record: ResourceRecord): void {
+  if (
+    !record ||
+    typeof record.id !== 'string' ||
+    !record.content ||
+    typeof record.content.mimeType !== 'string' ||
+    typeof record.content.data !== 'string' ||
+    !record.fields ||
+    Array.isArray(record.fields) ||
+    !hasValidVariantFields(record)
+  ) {
+    throw new Error(`Invalid loose resource: ${String(record?.id ?? '')}`)
+  }
+  assertResourceId(record.id)
+}
+
+function assertResourcePackageRecord(record: ResourcePackageRecord): void {
+  if (
+    !record ||
+    typeof record.id !== 'string' ||
+    !record.package ||
+    !hasValidVariantFields(record) ||
+    !Array.isArray(record.entries)
+  ) {
+    throw new Error(`Invalid resource package: ${String(record?.id ?? '')}`)
+  }
+  assertResourceId(record.id)
+  for (const entry of record.entries) assertResourceEntry(entry)
+}
+
+function assertResourceEntry(entry: ResourceEntry): void {
+  if (
+    !entry ||
+    typeof entry.id !== 'string' ||
+    !entry.content ||
+    typeof entry.content.mimeType !== 'string' ||
+    typeof entry.content.data !== 'string' ||
+    !entry.fields ||
+    Array.isArray(entry.fields)
+  ) {
+    throw new Error(`Invalid resource package entry: ${String(entry?.id ?? '')}`)
+  }
+  assertResourceId(entry.id)
+}
+
+function isResourceVariant(value: unknown): value is ResourceVariant {
+  return value === 'original' || value === 'shadow'
+}
+
+/** 快照顶层记录共享的 variant/editable 不变量：变体合法、editable 是布尔，且 shadow 必须是可编辑覆盖。 */
+function hasValidVariantFields(record: { variant: ResourceVariant; editable: boolean }): boolean {
+  return (
+    isResourceVariant(record.variant) &&
+    typeof record.editable === 'boolean' &&
+    !(record.variant === 'shadow' && !record.editable)
+  )
+}
+
+function packageDescriptorKey(descriptor: ResourcePackageDescriptor): string {
+  return JSON.stringify(descriptor)
+}
+
+function toResourceEntry(record: ResourceRecord): ResourceEntry {
+  return {
+    id: record.id,
+    content: structuredClone(record.content),
+    fields: structuredClone(record.fields),
+    ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
+    ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {}),
+  }
+}
+
+function cloneResourceEntry(entry: ResourceEntry): ResourceEntry {
+  return structuredClone(entry)
 }
 
 function cloneResourceRecord(record: ResourceRecord): ResourceRecord {
   return structuredClone(record)
 }
 
-function cloneResourceMetadata(metadata: ResourceMetadata): ResourceMetadata {
-  return structuredClone(metadata)
+function variantSortIndex(variant: ResourceVariant): number {
+  return variant === 'original' ? 0 : 1
 }
 
-function cloneRecordMap(source: Map<ResourceId, StoredRecordMap>): Map<ResourceId, StoredRecordMap> {
-  const cloned = new Map<ResourceId, StoredRecordMap>()
-  for (const [id, variants] of source) {
-    cloned.set(id, new Map([...variants.entries()].map(([layer, record]) => [layer, cloneResourceRecord(record)])))
+function assertUniqueEntryIds(entries: readonly ResourceEntry[], label: string): void {
+  const ids = new Set<string>()
+  for (const entry of entries) {
+    if (ids.has(entry.id)) throw new Error(`Duplicate ${label}: ${entry.id}`)
+    ids.add(entry.id)
   }
-  return cloned
 }
 
-function getByteLength(content: ResourceContent): number {
-  return isTextMimeType(content.mimeType)
-    ? new TextEncoder().encode(content.data).byteLength
-    : getBase64ByteLength(content.data)
+function assertResourceId(id: string): void {
+  if (typeof id !== 'string' || id.length === 0 || /[\r\n]/.test(id)) {
+    throw new Error(`Invalid resource ID: ${String(id)}`)
+  }
 }
 
-/** base64 字符串的解码后字节数；按编码长度推算，避免为了统计而完整解码。 */
-function getBase64ByteLength(data: string): number {
-  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0
-  return Math.floor((data.length * 3) / 4) - padding
-}
-
-function matchesResourceQuery(metadata: ResourceMetadata, query?: ResourceQuery): boolean {
-  if (!query) return true
-  if (query.ids && !query.ids.includes(metadata.id)) return false
-  if (query.mimeType && metadata.mimeType !== query.mimeType) return false
-  if (query.prefix && !metadata.id.startsWith(query.prefix)) return false
-  if (query.resourceType && metadata.fields.resourceType !== query.resourceType) return false
-  if (query.originKind && metadata.origin.kind !== query.originKind) return false
-  if (query.layer && metadata.layer !== query.layer) return false
-  return true
+export function createTextResourceRecord(
+  id: string,
+  text: string,
+  mimeType: string,
+  options: Partial<Omit<ResourceRecord, 'id' | 'content'>> = {},
+): ResourceRecord {
+  return {
+    id,
+    content: { mimeType, data: text },
+    fields: {},
+    variant: 'original',
+    editable: true,
+    ...options,
+  }
 }

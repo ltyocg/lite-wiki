@@ -1,4 +1,9 @@
-import type { RuntimeBridgeSnapshot, RuntimeCompiler } from './bridge.ts'
+import {
+  materializeRuntimeResourceSnapshot,
+  type RuntimeBridgeSnapshot,
+  type RuntimeCompiler,
+  type RuntimeResourceRecord,
+} from './bridge.ts'
 import type { RuntimeModuleLoader } from './index.ts'
 
 declare const sharedObjectValue: unique symbol
@@ -23,6 +28,7 @@ export const runtimeGlobalSymbolDescription = 'lite-wiki.runtime'
 /** Runtime 在当前 realm 中暴露的统一全局协议 API。 */
 export type RuntimeApi = {
   readRuntimeBridge(): RuntimeBridgeSnapshot
+  readRuntimeRecords(): readonly RuntimeResourceRecord[]
   publishRuntimeCompiler(compiler: RuntimeCompiler): void
   readRuntimeCompiler(): RuntimeCompiler
   readRuntimeLoader(): RuntimeModuleLoader
@@ -38,6 +44,7 @@ export type RuntimeInitializationApi = {
 
 type RuntimeGlobalState = {
   bridge?: RuntimeBridgeSnapshot
+  records?: readonly RuntimeResourceRecord[]
   compiler?: RuntimeCompiler
   loader?: RuntimeModuleLoader
   sharedObjectRegistry?: SharedObjectRegistry
@@ -93,8 +100,13 @@ function initializeRuntimeApis(): {
 function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
   return {
     readRuntimeBridge() {
-      const records = state.bridge
-      if (!Array.isArray(records)) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
+      const bridge = state.bridge
+      if (!bridge) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
+      return bridge
+    },
+    readRuntimeRecords() {
+      const records = state.records
+      if (!records) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
       return records
     },
     publishRuntimeCompiler(compiler) {
@@ -156,6 +168,7 @@ function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeIniti
     setRuntimeBridge(records, loader) {
       if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
       state.bridge = records
+      state.records = materializeRuntimeResourceSnapshot(records)
       state.loader = loader
     },
   }
@@ -178,6 +191,7 @@ function isRuntimeApi(value: unknown): value is RuntimeApi {
   const candidate = value as Partial<RuntimeApi>
   return (
     typeof candidate.readRuntimeBridge === 'function' &&
+    typeof candidate.readRuntimeRecords === 'function' &&
     typeof candidate.publishRuntimeCompiler === 'function' &&
     typeof candidate.readRuntimeCompiler === 'function' &&
     typeof candidate.readRuntimeLoader === 'function' &&

@@ -5,6 +5,7 @@ import { bundleAsync } from 'lightningcss'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toSourcePath } from './paths.ts'
 
 export type BuildResourceEntry = {
@@ -17,18 +18,51 @@ export type BuildResourceEntry = {
   updatedAt?: string
 }
 
+/**
+ * 直接把 JavaScript/TypeScript/JSX 模块源码放入资源集合；浏览器端 Runtime 会在首次加载时完成类型擦除和 import 转换。
+ * 源码模式的 ResourceId 保留原始扩展名，content.data 保持文件原文。
+ */
+export async function buildSourceModuleResources(
+  entries: readonly ModuleEntry[],
+  srcDir: string,
+  pathMapper: (relativePath: string) => string = toSourcePath,
+): Promise<BuildResourceEntry[]> {
+  return Promise.all(
+    entries.map(async (entry) => {
+      const relativePath = normalizePath(path.relative(srcDir, entry.absolutePath))
+      const extension = path.extname(relativePath)
+      const resourcePath = pathMapper(relativePath)
+      return {
+        fields: { resourceType: 'module', sourceLanguage: extension.slice(1) },
+        path: resourcePath,
+        type: getSourceModuleMimeType(extension),
+        data: await fs.readFile(entry.absolutePath, 'utf8'),
+      } satisfies BuildResourceEntry
+    }),
+  )
+}
+
+function getSourceModuleMimeType(extension: string): string {
+  if (extension === '.tsx') return 'text/tsx'
+  if (extension === '.jsx') return 'text/jsx'
+  if (extension === '.ts') return 'text/typescript'
+  return 'application/javascript'
+}
+
 export async function buildResourceComponents(
   absolutePaths: string[],
   srcDir: string,
   resourceTypes: ReadonlyMap<string, string>,
   options?: {
     minify?: boolean
+    preserveSource?: boolean
     pathMapper?: (relativePath: string) => string
   },
 ): Promise<BuildResourceEntry[]> {
   const components: BuildResourceEntry[] = []
   const cssModuleFiles: Array<{ absolutePath: string; relativePath: string }> = []
   const minify = options?.minify ?? true
+  const preserveSource = options?.preserveSource ?? false
   const pathMapper = options?.pathMapper ?? toSourcePath
   for (const absolutePath of absolutePaths) {
     const relativePath = normalizePath(path.relative(srcDir, absolutePath))
@@ -41,7 +75,7 @@ export async function buildResourceComponents(
       continue
     }
     const text =
-      extension === '.css'
+      extension === '.css' && !preserveSource
         ? await bundleCssResource(absolutePath, srcDir, minify)
         : await fs.readFile(absolutePath, 'utf8')
     components.push({ path: pathMapper(relativePath), type, data: text })
@@ -102,14 +136,13 @@ async function buildCssModuleResources(
 
 function createCssModuleRuntimeModuleSource(sourcePath: string): string {
   // 生成的模块会被 new Function 执行，不能依赖 import 或打包器辅助函数，
-  // 所以资源查找和层级选择逻辑只能内联，Runtime 也只能通过 Symbol.for 全局入口访问。
+  // 所以资源查找和 original/shadow 选择逻辑只能内联，Runtime 也只能通过 Symbol.for 全局入口访问。
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
 if (!runtime) throw new Error('LiteWiki Runtime API not found.')
-const records = runtime.readRuntimeBridge()
+const records = runtime.readRuntimeRecords()
 const candidates = records.filter((record) => record?.id === ${JSON.stringify(sourcePath)})
-const record = candidates.find((candidate) => candidate.layer === 'ephemeral') ??
-  candidates.find((candidate) => candidate.layer === 'document') ??
-  candidates.find((candidate) => candidate.layer === 'bundled')
+const record = candidates.find((candidate) => candidate.variant === 'shadow') ??
+  candidates.find((candidate) => candidate.variant === 'original')
 if (!record || record.content?.mimeType !== 'text/css') throw new Error('CSS Module resource not found: ${sourcePath}')
 const sharedObjects = runtime.getGlobalSharedObjectRegistry()
 const cssRuntime = sharedObjects.get('lite-wiki.css-modules.runtime')

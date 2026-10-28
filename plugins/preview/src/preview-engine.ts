@@ -1,4 +1,4 @@
-import { createPluginResourcePath, type ResourceStore } from '@lite-wiki/core'
+import { createPluginResourcePath, type ResourceReader } from '@lite-wiki/core'
 import { createRuntimeWorker, isTextMimeType, type RuntimeResourceRecord, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
@@ -32,7 +32,7 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine {
+export function createPreviewEngine(resourceStore: ResourceReader): PreviewEngine {
   const workerState = createPreviewWorkerState(resourceStore)
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
@@ -100,7 +100,7 @@ export function createPreviewEngine(resourceStore: ResourceStore): PreviewEngine
   }
 }
 
-function createPreviewWorkerState(resourceStore: ResourceStore): RuntimeWorker {
+function createPreviewWorkerState(resourceStore: ResourceReader): RuntimeWorker {
   const workerContent = requireTextResource(resourceStore, previewWorkerPath)
   const shimContent = requireTextResource(resourceStore, previewWorkerShimPath)
   const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerPath)
@@ -136,7 +136,7 @@ function createPreviewWorkerState(resourceStore: ResourceStore): RuntimeWorker {
   }
 }
 
-function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResourceRecord[] {
+function collectPreviewWorkerRecords(resourceStore: ResourceReader): RuntimeResourceRecord[] {
   const prefixes = [
     '$:/core/',
     '$:/plugins/@lite-wiki/css-modules/',
@@ -149,11 +149,11 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
     previewCompilerVendorPath,
     runtimeCompilerPath,
   ])
-  return resourceStore.readRecords().flatMap((record) => {
+  return resourceStore.listRecords().flatMap((record) => {
     if (
       bootstrapPaths.has(record.id) ||
       !isTextMimeType(record.content.mimeType) ||
-      (record.origin.kind !== 'dependency' && !prefixes.some((prefix) => record.id.startsWith(prefix)))
+      (!record.id.startsWith('$:/dependencies/') && !prefixes.some((prefix) => record.id.startsWith(prefix)))
     ) {
       return []
     }
@@ -163,15 +163,15 @@ function collectPreviewWorkerRecords(resourceStore: ResourceStore): RuntimeResou
         id: record.id,
         content: record.content,
         fields: record.fields,
-        origin: record.origin,
-        layer: record.layer,
+        variant: record.variant,
+        editable: record.editable,
       },
     ]
   })
 }
 
-function requireTextResource(resourceStore: ResourceStore, id: string): string {
-  const resource = resourceStore.read(id)
+function requireTextResource(resourceStore: ResourceReader, id: string): string {
+  const resource = resourceStore.getRecord(id)
   if (!resource || !isTextMimeType(resource.content.mimeType)) throw new Error(`未找到 Preview Worker 资源：${id}`)
   return resource.content.data
 }

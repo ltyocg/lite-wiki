@@ -1,12 +1,16 @@
-import type { ResourceRecord, ResourceStore } from './resources.ts'
+import type { ResourceObserver, ResourceSnapshot, ResourceSnapshotStore } from './resources.ts'
 
-/** 单一 HTML Resource Bundle 数据包；records 可以包含同一 id 的 bundled 和 document 记录。 */
-export interface ResourceBundle {
-  records: readonly ResourceRecord[]
-}
+/** HTML 运行时节点使用的统一标记属性。 */
+export const liteWikiDataAttribute = 'data-lite-wiki'
 
-/** 单一 HTML Resource Bundle 数据包的固定名称。 */
-export const resourceBundleStoreName = 'resource-bundle'
+/** HTML Resource Snapshot 节点的标记值。 */
+export const resourceSnapshotStoreName = 'store'
+
+/** HTML bootstrap 节点的标记值。 */
+export const bootstrapMarkerName = 'bootstrap'
+
+/** HTML ResourceId 列表降级节点的标记值。 */
+export const resourceListNoscriptName = 'noscript'
 
 /** 导出当前应用 HTML 时使用的文档标题。 */
 export interface ApplicationHtmlExportOptions {
@@ -18,9 +22,9 @@ export class HtmlResourceStorePersistence {
   #scheduled = false
   #started = false
   #controller = new AbortController()
-  #resourceStore: ResourceStore
+  #resourceStore: ResourceObserver & ResourceSnapshotStore
 
-  constructor(resourceStore: ResourceStore) {
+  constructor(resourceStore: ResourceObserver & ResourceSnapshotStore) {
     this.#resourceStore = resourceStore
   }
 
@@ -29,7 +33,7 @@ export class HtmlResourceStorePersistence {
     if (this.#controller.signal.aborted) this.#controller = new AbortController()
     this.#started = true
     const schedule = () => this.#schedule()
-    this.#resourceStore.subscribe({ layer: 'document' }, schedule, { signal: this.#controller.signal })
+    this.#resourceStore.subscribe({}, schedule, { signal: this.#controller.signal })
     this.#sync()
 
     // 移动浏览器可能不触发 unload；pagehide 和 visibilitychange(hidden) 是最后两个可靠的落盘点。
@@ -69,63 +73,91 @@ export class HtmlResourceStorePersistence {
   }
 
   #sync(): void {
-    const resourceBundleScript = findHtmlStoreScript(document, resourceBundleStoreName)
-    if (!resourceBundleScript) {
-      throw new Error('LiteWiki Resource Bundle script not found; cannot sync the current page.')
-    }
-    resourceBundleScript.textContent = serializeResourceBundle(this.#resourceStore.exportRecords())
+    const snapshot = this.#resourceStore.exportPersistentSnapshot()
+    const resourceSnapshotScript = ensureHtmlStoreScript(document, resourceSnapshotStoreName)
+    resourceSnapshotScript.textContent = serializeResourceSnapshot(snapshot)
+    ensureResourceListNoscript(document).replaceChildren(createResourceIdList(snapshot))
   }
 }
 
 /** 根据 Core 当前的 Resource Store 创建可恢复的应用 HTML。 */
-export function createApplicationHtmlDocument(resourceStore: ResourceStore, title: string): string {
+export function createApplicationHtmlDocument(resourceStore: ResourceSnapshotStore, title: string): string {
   const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
   pruneHtmlRuntimeNodes(nextDocumentElement)
 
   const titleElement = nextDocumentElement.querySelector('head > title')
   if (titleElement) titleElement.textContent = title
 
-  const resourceBundleScript = findHtmlStoreScript(nextDocumentElement, resourceBundleStoreName)
-  if (!resourceBundleScript) {
-    throw new Error('LiteWiki Resource Bundle script not found; cannot export the current page.')
-  }
-  resourceBundleScript.textContent = serializeResourceBundle(resourceStore.exportRecords())
+  const snapshot = resourceStore.exportPersistentSnapshot()
+  const resourceSnapshotScript = ensureHtmlStoreScript(nextDocumentElement, resourceSnapshotStoreName)
+  resourceSnapshotScript.textContent = serializeResourceSnapshot(snapshot)
+  ensureResourceListNoscript(nextDocumentElement).replaceChildren(createResourceIdList(snapshot))
   return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
 }
 
-export function serializeResourceBundle(records: readonly ResourceRecord[]): string {
-  const resourceBundle: ResourceBundle = {
-    records,
-  }
-  // JSON 里的 </script> 会让浏览器提前闭合标签；把 < 转义成等价的 Unicode 转义序列后 JSON 语义不变，HTML 也安全。
-  return JSON.stringify(resourceBundle).replace(/</g, '\\u003C')
+export function serializeResourceSnapshot(snapshot: ResourceSnapshot): string {
+  return JSON.stringify(snapshot)
+}
+
+/** 生成给无脚本环境使用的 ResourceId 列表；完整资源内容仍只保存在 store 中。 */
+export function createResourceIdList(snapshot: ResourceSnapshot) {
+  const list = document.createElement('ul')
+  for (const root of snapshot) list.appendChild(document.createElement('li')).textContent = root.id
+  return list
 }
 
 export function findHtmlStoreScript(root: ParentNode, storeName: string): HTMLScriptElement | null {
-  return (
-    [...root.querySelectorAll<HTMLScriptElement>('script')].find(
-      (candidate) => candidate.type === 'application/json' && candidate.dataset.liteWikiStore === storeName,
-    ) ?? null
-  )
+  for (const candidate of root.querySelectorAll<HTMLScriptElement>('script'))
+    if (candidate.type === 'application/json' && candidate.getAttribute(liteWikiDataAttribute) === storeName)
+      return candidate
+  return null
+}
+
+/** 确保 HTML Resource Store 节点存在；插件可以重建 body 内容而不破坏持久化入口。 */
+export function ensureHtmlStoreScript(root: Document | HTMLHtmlElement, storeName: string): HTMLScriptElement {
+  const existing = findHtmlStoreScript(root, storeName)
+  if (existing) return existing
+
+  const ownerDocument = root instanceof Document ? root : root.ownerDocument
+  const body = root instanceof Document ? root.body : root.querySelector('body')
+  if (!ownerDocument || !body) throw new Error(`HTML body not found; cannot create store: ${storeName}`)
+
+  const script = ownerDocument.createElement('script')
+  script.setAttribute(liteWikiDataAttribute, storeName)
+  script.type = 'application/json'
+  body.prepend(script)
+  return script
+}
+
+export function ensureResourceListNoscript(root: Document | HTMLHtmlElement): HTMLElement {
+  const existing = root.querySelector<HTMLElement>(`noscript[${liteWikiDataAttribute}="${resourceListNoscriptName}"]`)
+  if (existing) return existing
+
+  const ownerDocument = root instanceof Document ? root : root.ownerDocument
+  const body = root instanceof Document ? root.body : root.querySelector('body')
+  if (!ownerDocument || !body) throw new Error('HTML body not found; cannot create ResourceId noscript list.')
+
+  const noscript = ownerDocument.createElement('noscript')
+  noscript.setAttribute(liteWikiDataAttribute, resourceListNoscriptName)
+  const bootstrap = body.querySelector<HTMLElement>(`script[${liteWikiDataAttribute}="${bootstrapMarkerName}"]`)
+  if (bootstrap?.parentElement === body) bootstrap.after(noscript)
+  else body.append(noscript)
+  return noscript
 }
 
 export function pruneHtmlRuntimeNodes(root: ParentNode): void {
-  // 导出的 HTML 必须回到可启动状态：title 和内联 bootstrap 之后的节点都是运行时注入的，裁掉后由下次启动重新生成。
-  const titleElement = root.querySelector('head > title')
-  if (titleElement) removeFollowingSiblings(titleElement)
+  const body = root.querySelector('body')
+  if (!body) return
 
-  const bootstrapScriptElement = root.querySelector('script[data-lite-wiki-bootstrap][type="module"]')
-  // 只有内联 bootstrap 之后的内容能确定是运行时注入的；外链脚本场景保守不裁剪。
-  if (bootstrapScriptElement instanceof HTMLScriptElement && bootstrapScriptElement.src === '') {
-    removeFollowingSiblings(bootstrapScriptElement)
-  }
+  // 只处理 body 的直接子节点：未标记节点属于运行时内容，深层节点不递归处理。
+  // childNodes 是 live NodeList，边遍历边删除会跳过节点，必须先复制成静态数组。
+  for (const child of [...body.childNodes])
+    if (!(child instanceof Element) || !child.hasAttribute(liteWikiDataAttribute)) child.remove()
 }
 
-function removeFollowingSiblings(node: Node): void {
-  while (node.nextSibling) node.nextSibling.remove()
-}
-
-export function saveApplicationHtml(options: ApplicationHtmlExportOptions & { resourceStore: ResourceStore }): void {
+export function saveApplicationHtml(
+  options: ApplicationHtmlExportOptions & { resourceStore: ResourceSnapshotStore },
+): void {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const serializedHtml = createApplicationHtmlDocument(options.resourceStore, title)
   const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))

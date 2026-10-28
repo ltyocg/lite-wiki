@@ -65,4 +65,19 @@ assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
 assert.equal(sourcePathMapper('packages/core/src/application.ts'), '$:/core/application.js')
 
+const rawSourcePathMapper = createPluginSourcePathMapper(
+  resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
+  {
+    preserveExtensionsForPluginIds: new Set(['@lite-wiki/preview']),
+    entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
+    systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }],
+  },
+)
+assert.equal(rawSourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.ts')
+assert.equal(
+  rawSourcePathMapper('plugins/preview/src/preview-worker.ts'),
+  '$:/plugins/@lite-wiki/preview/preview-worker.ts',
+)
+assert.equal(rawSourcePathMapper('packages/core/src/application.ts'), '$:/core/application.js')
+
 console.log('插件 ID、资源入口地址、运行时插件定义和源码目录边界测试通过。')

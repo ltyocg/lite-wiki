@@ -1,10 +1,4 @@
-import {
-  type Plugin,
-  type PluginWorker,
-  type ResourceBundle,
-  type ResourceOrigin,
-  type ResourceRecord,
-} from '@lite-wiki/core'
+import { type Plugin, type PluginWorker } from '@lite-wiki/core'
 import { systemMainPath } from '@lite-wiki/runtime'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -13,7 +7,11 @@ import {
   type BuiltCodeArtifact,
   hasRuntimeCode,
 } from '../../packages/plugin-cli/src/build/code-artifacts.ts'
-import { collectModuleEntries, collectSourceFiles } from '../../packages/plugin-cli/src/build/collect.ts'
+import {
+  collectModuleEntries,
+  collectSourceFiles,
+  sourceModuleExtensions,
+} from '../../packages/plugin-cli/src/build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
@@ -26,7 +24,15 @@ import {
   toDependencyPath,
 } from '../../packages/plugin-cli/src/build/paths.ts'
 import { createReactCompilerPlugin } from '../../packages/plugin-cli/src/build/react-compiler-plugin.ts'
-import { buildResourceComponents, type BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
+import {
+  buildResourcePackageSnapshot,
+  toResourceRecords,
+} from '../../packages/plugin-cli/src/build/resource-packages.ts'
+import {
+  buildResourceComponents,
+  type BuildResourceEntry,
+  buildSourceModuleResources,
+} from '../../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildPlugin } from '../../packages/plugin-cli/src/build/rolldown-plugin.ts'
 import { loadApplicationContent } from './application-content.ts'
 import { createLiteWikiBuildReport, type LiteWikiBuildReport } from './build-report.ts'
@@ -56,6 +62,7 @@ export type LiteWikiBuildOptions = {
   pluginDefinitions?: readonly Plugin[]
   pluginReferences?: readonly ApplicationPluginReference[]
   rootDir?: string
+  sourcePlugins?: readonly string[]
 }
 
 const appIgnoredDirectories = new Set([
@@ -85,12 +92,18 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
   const outputFileName = normalizeOutputFileName(options?.outputFileName)
   const pluginReferences = options?.pluginReferences ?? firstPartyPluginReferences
   const pluginDefinitions = options?.pluginDefinitions ?? pluginReferences.map(({ definition }) => definition)
+  const sourcePluginIds = new Set(options?.sourcePlugins ?? [])
+  const selectedPluginIds = new Set(pluginDefinitions.map((plugin) => plugin.id))
+  for (const pluginId of sourcePluginIds) {
+    if (!selectedPluginIds.has(pluginId)) throw new Error(`源码模式指定了未选择的插件：${pluginId}`)
+  }
   const sourceRootDir = rootDir
   const coreSourceDirectory = 'packages/core/src'
   const coreSourceDir = path.join(rootDir, 'packages', 'core', 'src')
   const buildPluginDefinitions = resolveBuildPluginDefinitions(pluginReferences, rootDir)
   const sourcePathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
     entryMappings: [{ sourcePath: `${coreSourceDirectory}/main.ts`, targetPath: systemMainPath }],
+    preserveExtensionsForPluginIds: sourcePluginIds,
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }],
   })
   const runBuild = async (): Promise<LiteWikiBuildResult> => {
@@ -109,6 +122,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const includesWikiDomain = selectedPluginIds.has('@lite-wiki/wiki-domain')
     const moduleEntries = (
       await collectModuleEntries(sourceRootDir, {
+        ...(sourcePluginIds.size > 0 ? { extensions: sourceModuleExtensions } : {}),
         ignoredDirectories: appIgnoredDirectories,
       })
     ).filter(
@@ -144,6 +158,12 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       dependencyDeclarations,
       jsxImportSourceByPlugin,
     })
+    const sourceModuleEntries = moduleEntries.filter((entry) =>
+      isSourcePluginEntry(entry, buildPluginDefinitions, sourcePluginIds, rootDir),
+    )
+    const sourceModuleEntrySet = new Set(sourceModuleEntries)
+    const compiledModuleEntries = moduleEntries.filter((entry) => !sourceModuleEntrySet.has(entry))
+    const sourceModuleResources = await buildSourceModuleResources(sourceModuleEntries, sourceRootDir, sourcePathMapper)
     const bootArtifacts = await buildCodeArtifacts({
       distDir,
       entries: [{ absolutePath: bootFile, name: 'index' }],
@@ -171,7 +191,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     })
     const moduleArtifacts = await buildCodeArtifacts({
       distDir,
-      entries: moduleEntries.filter((entry) => entry.absolutePath !== path.join(coreSourceDir, 'main.ts')),
+      entries: compiledModuleEntries.filter((entry) => entry.absolutePath !== path.join(coreSourceDir, 'main.ts')),
       external: dependencyBuildPlan.specifiers,
       pathMapper: sourcePathMapper,
       plugins: [
@@ -226,64 +246,77 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       ],
       rootDir,
     })
-    const [resourceComponents, localComponents] = await Promise.all([
-      buildResourceComponents(
-        (
-          await collectSourceFiles(sourceRootDir, new Set(resourceTypes.keys()), {
-            ignoredDirectories: appIgnoredResourceDirectories,
-          })
-        ).filter((absolutePath) =>
-          isSelectedModuleEntry(
-            normalizePath(path.relative(sourceRootDir, absolutePath)),
-            selectedPluginSourceDirectories,
-            coreSourceDirectory,
-          ),
-        ),
-        sourceRootDir,
-        resourceTypes,
-        { minify: true, pathMapper: sourcePathMapper },
+    const resourceFiles = (
+      await collectSourceFiles(sourceRootDir, new Set(resourceTypes.keys()), {
+        ignoredDirectories: appIgnoredResourceDirectories,
+      })
+    ).filter((absolutePath) =>
+      isSelectedModuleEntry(
+        normalizePath(path.relative(sourceRootDir, absolutePath)),
+        selectedPluginSourceDirectories,
+        coreSourceDirectory,
       ),
+    )
+    const sourceResourceFiles = resourceFiles.filter((absolutePath) =>
+      isSourcePluginEntry(
+        {
+          absolutePath,
+          name: normalizePath(path.relative(sourceRootDir, absolutePath)),
+        },
+        buildPluginDefinitions,
+        sourcePluginIds,
+        rootDir,
+      ),
+    )
+    const sourceResourceFileSet = new Set(sourceResourceFiles)
+    const compiledResourceFiles = resourceFiles.filter((absolutePath) => !sourceResourceFileSet.has(absolutePath))
+    const [resourceComponents, sourceResourceComponents, localComponents] = await Promise.all([
+      buildResourceComponents(compiledResourceFiles, sourceRootDir, resourceTypes, {
+        minify: true,
+        pathMapper: sourcePathMapper,
+      }),
+      buildResourceComponents(sourceResourceFiles, sourceRootDir, resourceTypes, {
+        minify: false,
+        pathMapper: sourcePathMapper,
+        preserveSource: true,
+      }),
       includesWikiDomain ? loadApplicationContent(rootDir) : [],
     ])
     const allApplicationResourceEntries = mergeResourcesByPath([
       ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
+      ...sourceModuleResources,
       ...toResourceEntries(coreMainArtifacts),
       ...toResourceEntries(runtimeCompilerArtifacts),
       ...toResourceEntries(workerArtifacts),
       ...resourceComponents,
+      ...sourceResourceComponents,
       ...localComponents,
     ]).toSorted((a, b) => a.path.localeCompare(b.path))
-    const dependencyEntries = toResourceEntries(dependencyArtifacts)
-    const resourceBundle: ResourceBundle = {
-      records: [
-        ...allApplicationResourceEntries.map((entry) =>
-          toBundledResourceRecord(entry, 'bundled', getBuildResourceOrigin(entry.path, pluginDefinitions)),
-        ),
-        ...dependencyEntries.map((module) => {
-          const moduleAlias = findDependencyAlias(module.path, dependencyBuildPlan.imports)
-          return toBundledResourceRecord(
-            module,
-            'bundled',
-            { kind: 'dependency', specifier: moduleAlias ?? module.path },
-            {
-              ...(moduleAlias ? { moduleAlias } : {}),
-              resourceType: 'module',
-            },
-          )
-        }),
-      ],
-    }
+    const dependencyEntries = toResourceEntries(dependencyArtifacts).map((module) => {
+      const moduleAlias = findDependencyAlias(module.path, dependencyBuildPlan.imports)
+      return {
+        ...module,
+        fields: {
+          ...(module.fields ?? {}),
+          ...(moduleAlias ? { moduleAlias } : {}),
+          resourceType: 'module',
+        },
+      }
+    })
+    const bundledEntries = [...allApplicationResourceEntries, ...dependencyEntries]
+    const bundledRecords = toResourceRecords(bundledEntries)
+    const resourceSnapshot = buildResourcePackageSnapshot(bundledEntries, { pluginDefinitions, sourcePluginIds })
     assertNoDuplicateVirtualPaths([
       ...allApplicationResourceEntries.map((entry) => entry.path),
       ...dependencyEntries.map((module) => module.path),
     ])
-    assertRuntimeResourceReferences(resourceBundle.records)
+    assertRuntimeResourceReferences(bundledRecords)
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(resourceBundle, bootScript)
+    const html = buildHtml(resourceSnapshot, bootScript)
     const report = createLiteWikiBuildReport({
       bootScript,
-      resourceBundle,
+      resourceSnapshot,
       html,
     })
     const performanceBudgetViolations = checkPerformanceBudget(report, defaultPerformanceBudget)
@@ -311,7 +344,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       performanceBudgetViolations,
       report,
       reportFile,
-      resourceCount: resourceBundle.records.length,
+      resourceCount: bundledRecords.length,
       outputFile,
     }
   }
@@ -368,10 +401,27 @@ function isSelectedModuleEntry(
 ): boolean {
   const normalizedName = normalizePath(entryName)
   if (isUnderSourceDirectory(normalizedName, coreSourceDirectory)) return true
-  const pluginSourceDirectory = [...selectedPluginSourceDirectories].find(
-    (directory) => normalizedName === directory || normalizedName.startsWith(`${directory}/`),
-  )
-  return Boolean(pluginSourceDirectory)
+  for (const directory of selectedPluginSourceDirectories) {
+    if (normalizedName === directory || normalizedName.startsWith(`${directory}/`)) return true
+  }
+  return false
+}
+
+function isSourcePluginEntry(
+  entry: { absolutePath: string; name: string },
+  pluginDefinitions: readonly (Plugin & { sourceDirectory: string })[],
+  sourcePluginIds: ReadonlySet<string>,
+  rootDir: string,
+): boolean {
+  if (sourcePluginIds.size === 0) return false
+  const entryName = normalizePath(path.relative(rootDir, entry.absolutePath))
+  return pluginDefinitions
+    .filter((plugin) => sourcePluginIds.has(plugin.id))
+    .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
+    .some(
+      (plugin) =>
+        entryName === plugin.sourceDirectory || entryName.startsWith(`${normalizePath(plugin.sourceDirectory)}/`),
+    )
 }
 
 function isUnderSourceDirectory(filePath: string, sourceDirectory: string): boolean {
@@ -380,32 +430,6 @@ function isUnderSourceDirectory(filePath: string, sourceDirectory: string): bool
 
 function toResourceEntries(artifacts: BuiltCodeArtifact[]): BuildResourceEntry[] {
   return artifacts.map(({ fileName: _, ...component }) => component)
-}
-
-function toBundledResourceRecord(
-  entry: BuildResourceEntry,
-  layer: 'bundled' | 'document',
-  origin: ResourceOrigin,
-  extraFields: Record<string, unknown> = {},
-): ResourceRecord {
-  return {
-    id: entry.path,
-    content: { mimeType: entry.type, data: entry.data },
-    fields: { ...(entry.fields ?? {}), ...extraFields },
-    origin: layer === 'document' ? { kind: 'user' } : origin,
-    layer,
-    createdAt: entry.createdAt,
-    updatedAt: entry.updatedAt,
-  }
-}
-
-function getBuildResourceOrigin(resourceId: string, pluginDefinitions: readonly Plugin[]): ResourceOrigin {
-  if (resourceId.startsWith('$:/core/')) return { kind: 'core', id: '@lite-wiki/core' }
-
-  const plugin = pluginDefinitions.find((candidate) => resourceId.startsWith(`$:/plugins/${candidate.id}/`))
-  if (plugin) return { kind: 'plugin', id: plugin.id, version: plugin.version }
-
-  return { kind: 'bundled', id: 'build' }
 }
 
 function findDependencyAlias(pathName: string, imports: Readonly<Record<string, string>>): string | null {

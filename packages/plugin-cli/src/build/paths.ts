@@ -15,7 +15,7 @@ export function normalizePath(filePath: string): string {
 }
 
 export function toSourcePath(relativePath: string): string {
-  return `${sourcePrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
+  return `${sourcePrefix}${normalizePath(relativePath).replace(/\.(?:tsx?|jsx?)$/, '.js')}`
 }
 
 export function createPluginSourcePathMapper(
@@ -25,6 +25,7 @@ export function createPluginSourcePathMapper(
       sourcePath: string
       targetPath: string
     }[]
+    preserveExtensionsForPluginIds?: ReadonlySet<string>
     systemMappings?: readonly {
       outputDirectory: string
       sourceDirectory: string
@@ -39,13 +40,13 @@ export function createPluginSourcePathMapper(
     }))
     .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
   const entryMappings = (options?.entryMappings ?? []).map((mapping) => ({
-    sourcePath: normalizePath(mapping.sourcePath).replace(/\.tsx?$/, '.js'),
+    sourcePath: normalizePath(mapping.sourcePath).replace(/\.(?:tsx?|jsx?)$/, '.js'),
     targetPath: mapping.targetPath,
   }))
 
   return (relativePath) => {
     const normalizedPath = normalizePath(relativePath)
-    const normalizedOutputPath = normalizedPath.replace(/\.tsx?$/, '.js')
+    const normalizedOutputPath = normalizedPath.replace(/\.(?:tsx?|jsx?)$/, '.js')
     const entryMapping = entryMappings.find(
       ({ sourcePath }) => sourcePath === normalizedPath || sourcePath === normalizedOutputPath,
     )
@@ -75,18 +76,22 @@ export function createPluginSourcePathMapper(
 
     const pluginRelativePath = normalizedPath.slice(mapping.sourceDirectory.length).replace(/^\/+/, '')
     if (!pluginRelativePath) throw new Error(`Plugin resource path cannot be empty: ${relativePath}`)
-    return createPluginResourcePath(mapping.pluginId, pluginRelativePath.replace(/\.tsx?$/, '.js'))
+    const preserveExtension = options?.preserveExtensionsForPluginIds?.has(mapping.pluginId) ?? false
+    return createPluginResourcePath(
+      mapping.pluginId,
+      preserveExtension ? pluginRelativePath : pluginRelativePath.replace(/\.(?:tsx?|jsx?)$/, '.js'),
+    )
   }
 }
 
 export function toBootPath(relativePath: string): string {
-  const normalizedPath = normalizePath(relativePath).replace(/\.tsx?$/, '.js')
+  const normalizedPath = normalizePath(relativePath).replace(/\.(?:tsx?|jsx?)$/, '.js')
   const bootRelativePath = normalizedPath === 'boot.js' || normalizedPath === 'index.js' ? 'index.js' : normalizedPath
   return `${bootPrefix}${bootRelativePath}`
 }
 
 export function toDependencyPath(relativePath: string): string {
-  return `${dependencyPrefix}${normalizePath(relativePath).replace(/\.tsx?$/, '.js')}`
+  return `${dependencyPrefix}${normalizePath(relativePath).replace(/\.(?:tsx?|jsx?)$/, '.js')}`
 }
 
 export function toCssModuleRuntimePath(resourcePath: string): string {

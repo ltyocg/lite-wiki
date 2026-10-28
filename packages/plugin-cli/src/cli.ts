@@ -58,11 +58,13 @@ async function runCheck(args: string[]): Promise<void> {
 async function runBuild(args: string[]): Promise<void> {
   const directory = takePositional(args, '.')
   const outputDirectory = takeOption(args, '--output')
+  const source = takeBooleanOption(args, '--source')
   assertNoArguments(args)
-  const result = await buildPluginPackage({ packageDirectory: directory, outputDirectory })
+  const result = await buildPluginPackage({ packageDirectory: directory, outputDirectory, source })
   console.log(`Plugin build completed: ${result.pluginId}`)
   console.log(`Output directory: ${result.outputDirectory}`)
   console.log(`Build manifest: ${result.manifestFile}`)
+  console.log(`Resource packages: ${result.resourcePackageFile}`)
   console.log(`Resource file count: ${result.fileCount}`)
 }
 
@@ -95,6 +97,6 @@ function assertNoArguments(args: readonly string[]): void {
 
 function printHelp(): void {
   console.log(
-    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n`,
+    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`,
   )
 }

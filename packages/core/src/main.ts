@@ -1,10 +1,10 @@
 import { isTextMimeType, type RuntimeModuleLoader } from '@lite-wiki/runtime'
 import type { ApplicationShellContribution } from './application.ts'
-import { HtmlResourceStorePersistence } from './html.ts'
+import { HtmlResourceStorePersistence, pruneHtmlRuntimeNodes } from './html.ts'
 import { initializeLocalization } from './i18n.ts'
 import { assertPluginId, type Plugin, PluginHost } from './plugins.ts'
-import { createPluginResourcePath, type ResourceStore } from './resources.ts'
-import { getApplicationRuntimeContext } from './runtime.ts'
+import { createPluginResourcePath, type ResourcePackageReader, type ResourceReader } from './resources.ts'
+import { applicationRuntimeContext } from './runtime.ts'
 
 /** 应用启动后可供 Shell 和宿主使用的运行时实例。 */
 export type ApplicationRuntime = {
@@ -17,10 +17,10 @@ type PluginModule = {
 }
 
 /** 读取应用插件、加载静态资源、启动插件宿主并挂载 Shell。 */
-export default async function (container: unknown = document.body): Promise<ApplicationRuntime> {
+export default async function (): Promise<ApplicationRuntime> {
   // i18n 必须先于插件注册就绪：插件的 register 阶段就可能读取翻译。
   initializeLocalization()
-  const { resourceStore, runtimeModuleLoader } = getApplicationRuntimeContext()
+  const { resourceStore, runtimeModuleLoader } = applicationRuntimeContext
   const plugins = await loadApplicationPlugins(resourceStore, runtimeModuleLoader)
   const htmlPersistence = new HtmlResourceStorePersistence(resourceStore)
   // 持久化要在任何写入方启动前就位，之后的 document 层变化才会被同步进 HTML。
@@ -33,20 +33,23 @@ export default async function (container: unknown = document.body): Promise<Appl
   await host.start()
 
   const shellPlugin = resolveShellPlugin(plugins)
-  const shellEntry = createPluginResourcePath(shellPlugin.id, 'layout.js')
+  const shellEntry = resolvePluginModulePath(resourceStore, shellPlugin.id, 'layout')
+  pruneHtmlRuntimeNodes(document)
   const shellModule = (await runtimeModuleLoader.import(shellEntry)) as {
     default?: ApplicationShellContribution['mount']
   }
   if (typeof shellModule.default !== 'function') {
     throw new Error(`Application Shell must provide a default export: ${shellEntry}`)
   }
-  await shellModule.default({ container, host })
+  await shellModule.default({ host })
+  // Shell 挂载完成后做一次懒同步，确保 Snapshot 节点存在。
+  htmlPersistence.flush()
 
   return { host, plugins }
 }
 
 async function loadApplicationPlugins(
-  resourceStore: ResourceStore,
+  resourceStore: ResourceReader & ResourcePackageReader,
   runtimeModuleLoader: RuntimeModuleLoader,
 ): Promise<readonly Plugin[]> {
   const plugins: Plugin[] = []
@@ -62,22 +65,45 @@ async function loadApplicationPlugins(
   return plugins
 }
 
-function discoverPluginEntries(resourceStore: ResourceStore): readonly { path: string; pluginId: string }[] {
-  const suffix = '/index.js'
+function discoverPluginEntries(
+  resourceStore: ResourceReader & ResourcePackageReader,
+): readonly { path: string; pluginId: string }[] {
   const entries: { path: string; pluginId: string }[] = []
-  for (const record of resourceStore.readRecords({ prefix: '$:/plugins/' })) {
-    if (!record.id.endsWith(suffix)) continue
-    const pluginId = record.id.slice('$:/plugins/'.length, -suffix.length)
+  for (const packageSummary of resourceStore.listPackageSummaries()) {
+    if (!packageSummary.id.startsWith('$:/plugins/')) continue
+    const pluginId = packageSummary.id.slice('$:/plugins/'.length)
     assertPluginId(pluginId)
-    entries.push({ path: record.id, pluginId })
+    const entryPath = packageSummary.package.entry
+    if (!entryPath) throw new Error(`Plugin package has no entry: ${packageSummary.id}`)
+    if (!entryPath.startsWith(`${packageSummary.id}/`)) {
+      throw new Error(`Plugin package entry is outside its package: ${packageSummary.id} -> ${entryPath}`)
+    }
+    if (!resourceStore.getRecord(entryPath)) throw new Error(`Plugin package entry not found: ${entryPath}`)
+    entries.push({ path: entryPath, pluginId })
   }
   // 按插件 ID 排序让入口发现顺序确定，无依赖关系时插件加载顺序稳定可复现。
   return entries.toSorted((left, right) => left.pluginId.localeCompare(right.pluginId))
 }
 
+function resolvePluginModulePath(
+  resourceStore: ResourceReader & ResourcePackageReader,
+  pluginId: string,
+  moduleName: string,
+): string {
+  const packageId = `$:/plugins/${pluginId}`
+  const packageEntry = resourceStore.listPackageSummaries().find((summary) => summary.id === packageId)?.package.entry
+  const preferredExtension = packageEntry?.match(/\.(?:js|jsx|mjs|ts|tsx)$/)?.[0] ?? '.js'
+  const extensions = [...new Set([preferredExtension, '.js', '.jsx', '.mjs', '.ts', '.tsx'])]
+  for (const extension of extensions) {
+    const resourcePath = createPluginResourcePath(pluginId, `${moduleName}${extension}`)
+    if (resourceStore.getRecord(resourcePath)) return resourcePath
+  }
+  throw new Error(`Application Shell module not found: ${packageId}/${moduleName}`)
+}
+
 async function loadApplicationAssets(
   plugins: readonly Plugin[],
-  resourceStore: ResourceStore,
+  resourceStore: ResourceReader,
   runtimeModuleLoader: RuntimeModuleLoader,
 ): Promise<void> {
   for (const plugin of plugins) {
@@ -86,7 +112,7 @@ async function loadApplicationAssets(
       if (!asset.path.startsWith(pluginPrefix)) {
         throw new Error(`Asset does not belong to plugin ${plugin.id}: ${asset.path}`)
       }
-      const record = resourceStore.read(asset.path)
+      const record = resourceStore.getRecord(asset.path)
       if (!record || !isTextMimeType(record.content.mimeType))
         throw new Error(`Application resource not found: ${asset.path}`)
       const url = runtimeModuleLoader.createResourceUrl(asset.path)

@@ -1,10 +1,8 @@
 import type { ApplicationShellContext } from '@lite-wiki/core'
 
-export default function mountMinimalShell({ container, host }: ApplicationShellContext): void {
-  if (!(container instanceof HTMLElement)) {
-    throw new Error('Minimal Shell 需要挂载到 HTMLElement。')
-  }
-
+export default function mountMinimalShell({ host }: ApplicationShellContext): void {
+  const container = document.createElement('div')
+  document.body.append(container)
   const main = document.createElement('main')
   main.attributeStyleMap.set('box-sizing', 'border-box')
   main.attributeStyleMap.set('min-height', '100vh')

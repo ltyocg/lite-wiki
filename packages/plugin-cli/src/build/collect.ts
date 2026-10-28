@@ -8,24 +8,32 @@ export type ModuleEntry = {
   name: string
 }
 
+export const sourceModuleExtensions: ReadonlySet<string> = new Set(['.js', '.jsx', '.ts', '.tsx'])
+
 export async function collectModuleEntries(
   srcDir: string,
   options?: {
+    extensions?: ReadonlySet<string>
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>
   },
   rootDirectory = srcDir,
 ): Promise<ModuleEntry[]> {
-  const absolutePaths = await collectSourceFiles(srcDir, new Set(['.ts', '.tsx']), options, rootDirectory)
+  const absolutePaths = await collectSourceFiles(
+    srcDir,
+    options?.extensions ?? new Set(['.ts', '.tsx']),
+    options,
+    rootDirectory,
+  )
   return absolutePaths.map((absolutePath) => ({
     absolutePath,
-    name: normalizePath(path.relative(rootDirectory, absolutePath)).replace(/\.tsx?$/, ''),
+    name: normalizePath(path.relative(rootDirectory, absolutePath)).replace(/\.(?:tsx?|jsx?)$/, ''),
   }))
 }
 
 export async function collectSourceFiles(
   directory: string,
-  allowedExtensions: Set<string>,
+  allowedExtensions: ReadonlySet<string>,
   options?: {
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>
@@ -40,7 +48,7 @@ export async function collectSourceFiles(
 
 async function* walkSourceFiles(
   directory: string,
-  allowedExtensions: Set<string>,
+  allowedExtensions: ReadonlySet<string>,
   options?: {
     ignoredDirectories?: Set<string>
     ignoredRelativeDirectories?: Set<string>

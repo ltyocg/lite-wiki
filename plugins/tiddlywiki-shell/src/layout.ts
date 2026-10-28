@@ -1,9 +1,9 @@
 import {
+  applicationRuntimeContext,
   type ApplicationShellContext,
-  getApplicationRuntimeContext,
   isTextMimeType,
   localization,
-  type ResourceStore,
+  type ResourceReader,
 } from '@lite-wiki/core'
 import type { OrganizedDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
@@ -49,12 +49,10 @@ type SidebarView = {
   update(visibleTiddlers: readonly Tiddler[], allTiddlers: readonly Tiddler[]): void
 }
 
-export default function mountTiddlyWikiShell({ container, host }: ApplicationShellContext): void {
-  if (!(container instanceof HTMLElement)) {
-    throw new Error('TiddlyWiki Shell 需要挂载到 HTMLElement。')
-  }
-
-  const { resourceStore } = getApplicationRuntimeContext()
+export default function mountTiddlyWikiShell({ host }: ApplicationShellContext): void {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const { resourceStore } = applicationRuntimeContext
   const resources = readWorkspaceResources(resourceStore)
   const documents = createInitialWorkspace(resources).documents
   const state: ShellState = {
@@ -130,10 +128,12 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   const openTiddler = (path: string) => {
     if (!state.openPaths.includes(path)) state.openPaths = [...state.openPaths, path]
     renderContent()
-    const card = [...content.querySelectorAll<HTMLElement>('[data-tiddler-path]')].find(
-      (element) => element.dataset.tiddlerPath === path,
-    )
-    card?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    for (const element of content.querySelectorAll<HTMLElement>('[data-tiddler-path]')) {
+      if (element.dataset.tiddlerPath === path) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        break
+      }
+    }
     dispatchOpenDocument(host, path)
   }
 
@@ -152,14 +152,12 @@ export default function mountTiddlyWikiShell({ container, host }: ApplicationShe
   renderContent()
 
   resourceStore.subscribe({}, renderContent)
-  const languageChanged = localization.on?.('languageChanged', () => {
+  // Shell 生命周期由宿主管理；这里的订阅只依赖页面存在期间的根节点。
+  localization.on?.('languageChanged', () => {
     Object.assign(labels, createLabels(localization))
     renderHeader()
     renderContent()
   })
-
-  // Shell 生命周期由宿主管理；这里的订阅只依赖页面存在期间的根节点。
-  void languageChanged
 }
 
 function createSidebarView(
@@ -476,10 +474,10 @@ function appendInlineMarkdown(
   appendText(container, source.slice(lastIndex))
 }
 
-function readTiddlers(resourceStore: ResourceStore, documents: readonly OrganizedDocument[]): Tiddler[] {
+function readTiddlers(resourceStore: ResourceReader, documents: readonly OrganizedDocument[]): Tiddler[] {
   return documents
     .map((document) => {
-      const resource = resourceStore.read(document.id)
+      const resource = resourceStore.getRecord(document.id)
       const text = resource && isTextMimeType(resource.content.mimeType) ? resource.content.data : document.source
       return {
         contentType: document.contentType,

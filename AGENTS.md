@@ -40,8 +40,8 @@
 - 插件 `id` 是全局唯一身份，也是 `$:/plugins/<plugin-id>/...` 的资源前缀；不再维护额外的 `resourceNamespace`。
 - 插件 ID 使用 npm 包名格式：`name` 或 `@scope/name`，只能包含小写 ASCII 字母、数字、点号、下划线和连字符，最长 214 个字符；构建期和运行时都必须拒绝非法或重复 ID。
 - `@lite-wiki/core` 是唯一 Core 包，不能根据 npm scope 判断插件身份。
-- `$:/` 是 Core、插件和运行时资源的保留 ResourceId 前缀。ResourceId 是不透明字符串，`/` 不表示目录，也不会自动创建父资源。
-- 资源覆盖优先级为 `ephemeral > document > bundled`；来源、覆盖关系和资源层级由 `ResourceRecord` 字段表达。
+- `$:/core/`、`$:/plugins/<plugin-id>/` 和 `$:/dependencies/` 是 ResourceId 的保留命名空间前缀；普通 ResourceId 的路径部分仍按不透明字符串处理。
+- 资源没有通用 layer 概念；每个 ResourceId 最多有一个 `original` 和一个 `shadow`，effective 资源固定为 `shadow ?? original`。`editable` 只表达 original 是否可以直接修改，不表达资源来源。资源命名空间由 ResourceId 前缀表达，业务元数据放在 fields 中。
 
 ## 开发与验证
 

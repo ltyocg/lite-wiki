@@ -1,4 +1,4 @@
-import type { ResourceId, ResourceStore } from '@lite-wiki/core'
+import type { ResourceId, ResourceReader } from '@lite-wiki/core'
 import { isTextMimeType } from '@lite-wiki/runtime'
 import { createEntityPreviewCompiler } from './document-module-runtime.tsx'
 
@@ -8,11 +8,11 @@ export type PreviewProvider = {
   createResourceSrc: (id: ResourceId) => string | null
 }
 
-export function createPreviewProvider(resourceStore: ResourceStore): PreviewProvider {
+export function createPreviewProvider(resourceStore: ResourceReader): PreviewProvider {
   return {
     compileEntityForPreview: createEntityPreviewCompiler(resourceStore),
     createResourceSrc(id) {
-      const record = resourceStore.read(id)
+      const record = resourceStore.getRecord(id)
       if (!record) return null
       // 统一产出不可变的 data URL：渲染期可以同步解析，无需创建/撤销 Blob URL，首帧即是最终地址。
       return isTextMimeType(record.content.mimeType)

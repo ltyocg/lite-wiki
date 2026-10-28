@@ -1,10 +1,15 @@
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
 import { resolveFirstPartyPluginReferences } from './lib/plugin-selection.ts'
 
-const { outputFileName, pluginNames } = parseBuildOptions(process.argv.slice(2))
+const { outputFileName, pluginNames, source } = parseBuildOptions(process.argv.slice(2))
 const pluginReferences = resolveFirstPartyPluginReferences(pluginNames)
 const pluginDefinitions = pluginReferences.map(({ definition }) => definition)
-const result = await buildLiteWiki({ outputFileName, pluginDefinitions, pluginReferences })
+const result = await buildLiteWiki({
+  outputFileName,
+  pluginDefinitions,
+  pluginReferences,
+  ...(source ? { sourcePlugins: pluginDefinitions.map((plugin) => plugin.id) } : {}),
+})
 
 console.log(`生成完成: ${result.outputFile}`)
 console.log(`插件组合: ${pluginDefinitions.map((plugin) => plugin.id).join(', ')}`)
@@ -18,6 +23,7 @@ console.log(`预览运行时总和: ${result.report.previewRuntimeBytes} bytes`)
 function parseBuildOptions(args: readonly string[]): {
   outputFileName?: string
   pluginNames?: string[]
+  source?: boolean
 } {
   const normalizedArgs = args[0] === '--' ? args.slice(1) : args
   if (normalizedArgs.length === 0) return {}
@@ -25,6 +31,7 @@ function parseBuildOptions(args: readonly string[]): {
   const names: string[] = []
   let pluginsSpecified = false
   let outputFileName: string | undefined
+  let source = false
   for (let index = 0; index < normalizedArgs.length; index += 1) {
     const argument = normalizedArgs[index]
     if (argument === '--plugins') {
@@ -65,7 +72,13 @@ function parseBuildOptions(args: readonly string[]): {
       if (outputFileName.trim() === '') throw new Error('--output 后面必须提供 HTML 文件名。')
       continue
     }
-    throw new Error(`未知构建选项：${argument}。当前支持：--plugins <plugin-a,plugin-b>、--output <file.html>`)
+    if (argument === '--source') {
+      source = true
+      continue
+    }
+    throw new Error(
+      `未知构建选项：${argument}。当前支持：--plugins <plugin-a,plugin-b>、--output <file.html>、--source`,
+    )
   }
 
   if (pluginsSpecified && names.length === 0) throw new Error('--plugins 后面必须至少提供一个插件名称。')
@@ -73,5 +86,6 @@ function parseBuildOptions(args: readonly string[]): {
   return {
     ...(names.length > 0 ? { pluginNames: names } : {}),
     ...(outputFileName !== undefined ? { outputFileName } : {}),
+    ...(source ? { source: true } : {}),
   }
 }

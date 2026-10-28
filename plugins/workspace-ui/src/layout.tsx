@@ -1,10 +1,11 @@
 import {
+  applicationRuntimeContext,
   type ApplicationShellContext,
-  getApplicationRuntimeContext,
   isTextMimeType,
   localization,
   type ResourceId,
   type ResourceQuery,
+  type ResourceReader,
   type ResourceRecord,
   type ResourceStore,
   saveApplicationHtml,
@@ -80,12 +81,11 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   if (!workspaceUi) throw new Error('未找到 Workspace UI 插件服务。')
   const previewProvider = context.host.contributions.get<PreviewProvider>(previewProviderContributionKey)
   if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
-  const { resourceStore } = getApplicationRuntimeContext()
+  const { resourceStore } = applicationRuntimeContext
 
   const resources = documentOrganizationServices.readWorkspaceResources(resourceStore)
   initReactI18next.init(localization)
   const components = listTextResources(resourceStore, { prefix: '$:/plugins/' })
-  const container = context.container as HTMLElement
 
   const updateDocumentTitle = () => {
     document.title = localization.t('appTitle', { ns: '@lite-wiki/workspace-ui' })
@@ -111,7 +111,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
           domain={domain}
           workspaceUi={workspaceUi}
         />,
-        container,
+        document.body,
       )}
     </StrictMode>,
   )
@@ -177,7 +177,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   const savedPageSignature = workspace.persistence.savedPageSignature
   const { varFilesVersion } = workspace.persistence
   const varFiles = useMemo(
-    () => listTextResources(resourceStore, { resourceType: 'variable' }, varFilesVersion),
+    () => listTextResources(resourceStore, { resourceType: 'variable' }),
     [resourceStore, varFilesVersion],
   )
   const entityMap = useMemo(() => {
@@ -366,13 +366,9 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
 
   useEffect(() => {
     const controller = new AbortController()
-    resourceStore.subscribe(
-      { originKind: 'user', resourceType: 'variable' },
-      () => {
-        dispatch({ type: 'runtime/variables-changed' })
-      },
-      { signal: controller.signal },
-    )
+    resourceStore.subscribe({ resourceType: 'variable' }, () => dispatch({ type: 'runtime/variables-changed' }), {
+      signal: controller.signal,
+    })
     return () => controller.abort()
   }, [resourceStore])
 
@@ -828,9 +824,8 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   )
 }
 
-function listTextResources(resourceStore: ResourceStore, query: ResourceQuery = {}, cacheVersion?: number) {
-  void cacheVersion
-  return resourceStore.readRecords(query).filter((record) => isTextMimeType(record.content.mimeType))
+function listTextResources(resourceStore: ResourceReader, query: ResourceQuery = {}) {
+  return resourceStore.listRecords(query).filter((record) => isTextMimeType(record.content.mimeType))
 }
 
 function getComponentCreateDirectory(node: SidebarTreeNode): string {

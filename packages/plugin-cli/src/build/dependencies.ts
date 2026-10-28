@@ -9,7 +9,6 @@ import ts from 'typescript'
 import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toDependencyPath } from './paths.ts'
 
-const dependencyPackageDirectory = 'packages'
 export const virtualDependencyPrefix = 'virtual:dependency:'
 
 type LiteWikiImportAliases = Record<string, string>
@@ -137,7 +136,7 @@ export async function collectDependencyBuildPlan(
     usagesBySpecifier.keys().filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir)),
   )
   // react-dom 的 CJS 源码在运行时 require scheduler，静态 import 分析看不到，需要手动补进构建计划。
-  if ([...resolvedSpecifierSet].some((specifier) => specifier === 'react-dom' || specifier === 'react-dom/client')) {
+  if (resolvedSpecifierSet.has('react-dom') || resolvedSpecifierSet.has('react-dom/client')) {
     try {
       const importer = importerBySpecifier.get('react-dom') ?? importerBySpecifier.get('react-dom/client')
       const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
@@ -174,7 +173,7 @@ export async function collectDependencyBuildPlan(
 
     if (!modulePath) {
       const exportMode = inspectDependencyExportMode(resolveFromRoot, resolvedPath)
-      const outputName = `${dependencyPackageDirectory}/${createVendorBundleSlug(specifier, resolvedPath)}`
+      const outputName = createVendorBundleSlug(specifier, resolvedPath)
       modulePath = toDependencyPath(`${outputName}.js`)
       bundlesByKey.set(bundleKey, modulePath)
       entries.push({
@@ -261,7 +260,7 @@ export function parseVirtualDependencyId(id: string): VirtualDependencyRequest |
 }
 
 function collectBareModuleUsages(sourceText: string, fileName: string): Map<string, DependencyUsage> {
-  const scriptKind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const scriptKind = fileName.endsWith('.tsx') || fileName.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true, scriptKind)
   const usages = new Map<string, DependencyUsage>()
   const namespaceBindings = new Map<string, string>()
@@ -528,7 +527,7 @@ function getOwnerDependencies(
   return declarations.plugins[ownerId] ?? {}
 }
 
-function getBarePackageName(specifier: string): string | null {
+export function getBarePackageName(specifier: string): string | null {
   if (!isBareModuleSpecifier(specifier)) {
     return null
   }
@@ -648,7 +647,7 @@ function mergeDependencyUsages(target: Map<string, DependencyUsage>, source: Map
 
 function isUnsafeNamespaceReference(node: ts.Identifier): boolean {
   // namespace 标识符被当成整个值使用（传参、比较等）时无法静态枚举成员，只能退化为全量导出。
-  const parent = node.parent
+  const { parent } = node
   if (!parent) {
     return false
   }
