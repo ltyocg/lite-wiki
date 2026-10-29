@@ -1,4 +1,3 @@
-import type { ResourceId } from '@lite-wiki/core'
 import {
   collectModuleRequests,
   isRelativeImportSpecifier,
@@ -26,7 +25,7 @@ export function isPreviewVariableFileSpecifier(request: ModuleRequest): boolean 
 
 export function collectPreviewRuntimeDependencies(
   source: string,
-  originPath: ResourceId | undefined,
+  originPath: string | undefined,
   isRuntimeModule: PreviewRuntimeModuleResolver
 ): ModuleRequest[] {
   return collectModuleRequests(source).filter((request) => {

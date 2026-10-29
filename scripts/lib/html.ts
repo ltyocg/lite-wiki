@@ -2,13 +2,13 @@ import {
   bootstrapMarkerName,
   liteWikiDataAttribute,
   resourceListNoscriptName,
-  type ResourceSnapshot,
   resourceSnapshotStoreName,
+  type StoreItem,
 } from '@lite-wiki/core'
 
-export function buildHtml(snapshot: ResourceSnapshot, bootScript: string, title = 'LiteWiki MVP'): string {
-  const serializedSnapshot = serializeResourceSnapshot(snapshot)
-  const resourceIdList = serializeResourceIdList(snapshot)
+export function buildHtml(items: readonly StoreItem[], bootScript: string, title = 'LiteWiki MVP'): string {
+  const serializedItems = serializeStoreItems(items)
+  const resourceIdList = serializeResourceIdList(items)
   const inlinedBootScript = bootScript.trim()
 
   return `<!DOCTYPE html>
@@ -19,7 +19,7 @@ export function buildHtml(snapshot: ResourceSnapshot, bootScript: string, title 
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <script ${liteWikiDataAttribute}="${resourceSnapshotStoreName}" type="application/json">${serializedSnapshot}</script>
+  <script ${liteWikiDataAttribute}="${resourceSnapshotStoreName}" type="application/json">${serializedItems}</script>
   <script ${liteWikiDataAttribute}="${bootstrapMarkerName}" type="module">${inlinedBootScript}</script>
   <noscript ${liteWikiDataAttribute}="${resourceListNoscriptName}">${resourceIdList}</noscript>
 </body>
@@ -27,15 +27,15 @@ export function buildHtml(snapshot: ResourceSnapshot, bootScript: string, title 
 `
 }
 
-function serializeResourceSnapshot(snapshot: ResourceSnapshot): string {
+function serializeStoreItems(items: readonly StoreItem[]): string {
   // Build Host 直接把 JSON 放进 script 文本节点，必须避免资源内容中的 </script> 提前闭合节点。
-  return JSON.stringify(snapshot).replace(/</g, '\\u003C')
+  return JSON.stringify(items).replace(/</g, '\\u003C')
 }
 
 // 构建脚本运行在 Node 中，没有 document；运行时侧的同名结构由 core 的 createResourceIdList 用 DOM API 生成。
-function serializeResourceIdList(snapshot: ResourceSnapshot): string {
-  const items = snapshot.map((root) => `  <li>${escapeHtml(root.id)}</li>`).join('\n')
-  return `<ul>\n${items}\n</ul>`
+function serializeResourceIdList(items: readonly StoreItem[]): string {
+  const listItems = items.map((item) => `  <li>${escapeHtml(item.id)}</li>`).join('\n')
+  return `<ul>\n${listItems}\n</ul>`
 }
 
 function escapeHtml(value: string): string {

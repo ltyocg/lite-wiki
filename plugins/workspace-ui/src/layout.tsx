@@ -3,12 +3,11 @@ import {
   type ApplicationShellContext,
   isTextMimeType,
   localization,
-  type ResourceId,
+  type Resource,
   type ResourceQuery,
-  type ResourceReader,
-  type ResourceRecord,
   type ResourceStore,
   saveApplicationHtml,
+  type StoreReader,
 } from '@lite-wiki/core'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
@@ -70,7 +69,7 @@ type RootLayoutProps = {
   host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
   resourceStore: ResourceStore
-  resources: readonly ResourceRecord[]
+  resources: readonly Resource[]
   domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
 }
@@ -176,10 +175,11 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
   const { varFilesVersion } = workspace.persistence
-  const varFiles = useMemo(
-    () => listTextResources(resourceStore, { resourceType: 'variable' }),
-    [resourceStore, varFilesVersion]
-  )
+  const varFiles = useMemo(() => {
+    // varFilesVersion 是资源 Store 变量变更后的缓存失效标记；读取它确保 memo 在变量变化时重新计算。
+    void varFilesVersion
+    return listTextResources(resourceStore, { resourceType: 'variable' })
+  }, [resourceStore, varFilesVersion])
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
   }, [workspace])
@@ -231,7 +231,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
         .map((document) => ({ id: document.id, label: document.canonicalPath }))
     ]
   }, [documents, editorState.id, editorState.kind, t, domain])
-  const sidebarComponentTreePaths = useMemo<Set<ResourceId>>(
+  const sidebarComponentTreePaths = useMemo<Set<string>>(
     () => new Set([...sidebarUserComponents, ...sidebarUserStyles].map((entity) => entity.path)),
     [sidebarUserComponents, sidebarUserStyles]
   )
@@ -323,7 +323,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       : noTreeFocusValue
   )
   const previousActiveDocumentPathRef = useRef<string | null>(null)
-  const previousActiveComponentPathRef = useRef<ResourceId | null>(null)
+  const previousActiveComponentPathRef = useRef<string | null>(null)
   const CurrentEntityIcon =
     editorState.kind === 'component' ? Component : editorState.kind === 'style' ? FileCode2 : FileText
   const workspaceStatusLabel = hasPageChanges ? t('workspaceDirty') : t('workspaceReady')
@@ -612,8 +612,8 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   const activeDocumentPath =
     activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as string) ? (activeEntityPath as string) : null
   const activeComponentTreePath =
-    activeEntityPath && sidebarComponentTreePaths.has(activeEntityPath as ResourceId)
-      ? (activeEntityPath as ResourceId)
+    activeEntityPath && sidebarComponentTreePaths.has(activeEntityPath)
+      ? activeEntityPath
       : null
 
   useEffect(() => {
@@ -709,7 +709,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       onExpandedChange: ({ expandedValue }) => setExpandedComponentPaths(expandedValue),
       onFocusChange: ({ focusedValue }) => setComponentTreeFocusedValue(focusedValue ?? noTreeFocusValue),
       onSelectionChange: ({ selectedValue }) => {
-        const nextPath = selectedValue[0] as ResourceId | undefined
+        const nextPath = selectedValue[0] as string | undefined
         if (!nextPath || nextPath === activeEntityPath) {
           return
         }
@@ -824,8 +824,8 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   )
 }
 
-function listTextResources(resourceStore: ResourceReader, query: ResourceQuery = {}) {
-  return resourceStore.listRecords(query).filter((record) => isTextMimeType(record.content.mimeType))
+function listTextResources(resourceStore: StoreReader, query: ResourceQuery = {}) {
+  return resourceStore.listResources(query).filter((record) => isTextMimeType(record.content.mimeType))
 }
 
 function getComponentCreateDirectory(node: SidebarTreeNode): string {

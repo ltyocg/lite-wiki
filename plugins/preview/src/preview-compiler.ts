@@ -1,4 +1,3 @@
-import type { ResourceId } from '@lite-wiki/core'
 import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/api'
 import { iterateModuleRequests } from '@lite-wiki/runtime'
 import {
@@ -60,7 +59,7 @@ export async function compilePreviewRequest(
 ): Promise<PreviewCompileResult> {
   const cache = options.cache ?? createPreviewCompilerCache()
   const stats = { hits: 0, misses: 0 }
-  const componentMap = new Map<ResourceId, PreviewCompileEntity>()
+  const componentMap = new Map<string, PreviewCompileEntity>()
   const styleMap = new Map<string, PreviewCompileResource>()
   const variableMap = new Map<string, PreviewCompileResource>()
   const moduleIds = new Set(request.modules.map((module) => module.path))
@@ -72,11 +71,11 @@ export async function compilePreviewRequest(
   for (const style of request.styles) styleMap.set(style.path, style)
   for (const variable of request.variables) variableMap.set(variable.path, variable)
 
-  const compiledComponents = new Map<ResourceId, CompiledPreviewModule>()
+  const compiledComponents = new Map<string, CompiledPreviewModule>()
   const compiledStyles = new Map<string, CompiledPreviewResource>()
   const compiledVariables = new Map<string, CompiledPreviewResource>()
   const current = await compileEntity(request.currentEntity)
-  const componentStack: ResourceId[] = []
+  const componentStack: string[] = []
 
   if (request.currentEntity.kind === 'component') {
     compiledComponents.set(request.currentEntity.path, current)
@@ -111,7 +110,7 @@ export async function compilePreviewRequest(
       ? [{ originPath: request.currentEntity.path, source: previewSource }]
       : [])
   ]
-  const runtimeDependencies = new Map<string, { originPath: ResourceId | undefined; request: ModuleRequest }>()
+  const runtimeDependencies = new Map<string, { originPath: string | undefined; request: ModuleRequest }>()
   for (const { originPath, source } of runtimeSources) {
     for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
       isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases)
@@ -258,7 +257,7 @@ export async function compilePreviewRequest(
     await Promise.all(module.dependencies.map((dependency) => ensureCompiledComponent(dependency)))
   }
 
-  async function ensureCompiledComponent(path: ResourceId) {
+  async function ensureCompiledComponent(path: string) {
     assertNotCancelled()
     if (componentStack.includes(path)) {
       throw createPreviewCompileError(
@@ -419,7 +418,7 @@ function compileComponentPreviewSource(
   return source
 }
 
-function collectComponentDependencies(source: string, originPath: ResourceId | undefined): ResourceId[] {
+function collectComponentDependencies(source: string, originPath: string | undefined): string[] {
   return collectModuleRequests(source)
     .map((request) => {
       const userResourceId = parseLiteWikiUserResourceSpecifier(request.specifier)
@@ -430,13 +429,13 @@ function collectComponentDependencies(source: string, originPath: ResourceId | u
         ? resolveComponentDependencyPath(request.specifier, originPath)
         : null
     })
-    .filter((path): path is ResourceId => Boolean(path))
+    .filter((path): path is string => Boolean(path))
 }
 
 function validateSupportedImports(
   source: string,
   origin: string,
-  originPath: ResourceId | undefined,
+  originPath: string | undefined,
   moduleIds: ReadonlySet<string>,
   moduleAliases: ReadonlySet<string>
 ) {
@@ -457,7 +456,7 @@ function validateSupportedImports(
 
 function isSupportedSpecifier(
   request: ModuleRequest,
-  originPath: ResourceId | undefined,
+  originPath: string | undefined,
   moduleIds: ReadonlySet<string>,
   moduleAliases: ReadonlySet<string>
 ): boolean {

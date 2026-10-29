@@ -1,4 +1,4 @@
-import type { ResourceId, ResourceReader } from '@lite-wiki/core'
+import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
 import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/local-store.ts'
 import {
   defineSharedObjectKey,
@@ -107,7 +107,7 @@ export type CompileEntityForPreviewOptions = {
   userStyles: PreviewStyle[]
 }
 
-export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
+export function createEntityPreviewCompiler(resourceStore: StoreReader) {
   const previewEngine = createPreviewEngine(resourceStore)
 
   return async function compileEntityForPreview(
@@ -127,7 +127,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
       },
       { signal: options.signal }
     )
-    const compiledModuleCache = new Map<ResourceId, { dependencies: ResourceId[]; source: string }>(
+    const compiledModuleCache = new Map<string, { dependencies: string[]; source: string }>(
       Object.entries(compileResult.components).map(([path, module]) => [
         path,
         {
@@ -136,9 +136,9 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
         }
       ])
     )
-    const moduleUrls = new Map<ResourceId, string>()
-    const runtimeModuleUrls = new Map<ResourceId, string>()
-    const resolvingRuntimeModules = new Set<ResourceId>()
+    const moduleUrls = new Map<string, string>()
+    const runtimeModuleUrls = new Map<string, string>()
+    const resolvingRuntimeModules = new Set<string>()
     const auxiliaryModuleUrls = new Map<string, string>()
     const scopeId = registerPreviewScope()
     let reactModuleUrl: string | null = null
@@ -218,9 +218,9 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
     }
 
     async function ensureCompiledComponent(
-      path: ResourceId,
-      stack: ResourceId[]
-    ): Promise<{ dependencies: ResourceId[]; source: string }> {
+      path: string,
+      stack: string[]
+    ): Promise<{ dependencies: string[]; source: string }> {
       if (stack.includes(path)) {
         throw createDocumentModuleError(
           `暂不支持循环组件导入：${[...stack, path].join(' -> ')}`,
@@ -234,7 +234,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
       throw createDocumentModuleError(`未找到可导入的组件“${path}”。`, 'lite-wiki:component-import')
     }
 
-    async function createComponentModuleUrl(path: ResourceId): Promise<string> {
+    async function createComponentModuleUrl(path: string): Promise<string> {
       const existingUrl = moduleUrls.get(path)
       if (existingUrl) return existingUrl
 
@@ -244,7 +244,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
       return nextUrl
     }
 
-    async function createRuntimeModuleUrl(source: string, originPath?: ResourceId): Promise<string> {
+    async function createRuntimeModuleUrl(source: string, originPath?: string): Promise<string> {
       const dependencyUrls = new Map<string, string>()
       for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
         isRuntimeModuleSpecifier(runtimeRequest, resourceStore)
@@ -274,7 +274,7 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
       )
     }
 
-    async function resolveDependencyModuleUrl(request: ModuleRequest, originPath?: ResourceId): Promise<string> {
+    async function resolveDependencyModuleUrl(request: ModuleRequest, originPath?: string): Promise<string> {
       const specifier = request.specifier
       const userResourceId = parseLiteWikiUserResourceSpecifier(specifier)
       if (userResourceId !== null) {
@@ -348,11 +348,11 @@ export function createEntityPreviewCompiler(resourceStore: ResourceReader) {
 }
 
 function mergePreviewComponents(
-  resourceStore: ResourceReader,
+  resourceStore: StoreReader,
   currentComponents: readonly PreviewComponent[]
 ): PreviewComponent[] {
   const components = new Map<string, PreviewComponent>()
-  for (const record of resourceStore.listRecords({ resourceType: 'component' })) {
+  for (const record of resourceStore.listResources({ resourceType: 'component' })) {
     const component = readComponentResourceRecord(record)
     if (!component) continue
     components.set(component.path, {
@@ -366,9 +366,9 @@ function mergePreviewComponents(
   return [...components.values()]
 }
 
-function mergePreviewStyles(resourceStore: ResourceReader, currentStyles: readonly PreviewStyle[]): PreviewStyle[] {
+function mergePreviewStyles(resourceStore: StoreReader, currentStyles: readonly PreviewStyle[]): PreviewStyle[] {
   const styles = new Map<string, PreviewStyle>()
-  for (const record of resourceStore.listRecords({ resourceType: 'style' })) {
+  for (const record of resourceStore.listResources({ resourceType: 'style' })) {
     const style = readStyleResourceRecord(record)
     if (!style) continue
     styles.set(style.path, {
@@ -380,8 +380,8 @@ function mergePreviewStyles(resourceStore: ResourceReader, currentStyles: readon
   return [...styles.values()]
 }
 
-function listVariableResources(resourceStore: ResourceReader) {
-  return resourceStore.listRecords({ resourceType: 'variable' }).flatMap((record) => {
+function listVariableResources(resourceStore: StoreReader) {
+  return resourceStore.listResources({ resourceType: 'variable' }).flatMap((record) => {
     if (!isTextMimeType(record.content.mimeType)) return []
     return [
       {
@@ -393,15 +393,16 @@ function listVariableResources(resourceStore: ResourceReader) {
   })
 }
 
-function listRuntimeModuleResources(resourceStore: ResourceReader) {
-  return resourceStore.listRecords().flatMap((record) => {
-    if ((record.variant === 'shadow' && !record.id.startsWith('$:/')) || !isTextMimeType(record.content.mimeType))
-      return []
+function listRuntimeModuleResources(resourceStore: StoreReader) {
+  const moduleAliases = getDependencyModuleAliases(resourceStore)
+  return resourceStore.listResources().flatMap((record) => {
+    if (!isTextMimeType(record.content.mimeType)) return []
     if (record.content.mimeType !== 'application/javascript') return []
-    if (!record.id.startsWith('$:/') && typeof record.fields.moduleAlias !== 'string') return []
+    const moduleAlias = moduleAliases.get(record.id)
+    if (!record.id.startsWith('$:/') && !moduleAlias) return []
     return [
       {
-        moduleAlias: typeof record.fields.moduleAlias === 'string' ? record.fields.moduleAlias : undefined,
+        ...(moduleAlias ? { moduleAlias } : {}),
         path: record.id,
         text: record.content.data,
         type: record.content.mimeType
@@ -410,27 +411,36 @@ function listRuntimeModuleResources(resourceStore: ResourceReader) {
   })
 }
 
-function findRuntimeModuleRecord(resourceStore: ResourceReader, specifier: string) {
+function findRuntimeModuleRecord(resourceStore: StoreReader, specifier: string) {
+  const moduleAliases = getDependencyModuleAliases(resourceStore)
   const publicRuntimeModuleId = resolvePublicRuntimeModuleId(specifier)
-  if (publicRuntimeModuleId) return resourceStore.getRecord(publicRuntimeModuleId)
+  if (publicRuntimeModuleId) return resourceStore.getResource(publicRuntimeModuleId)
   if (specifier.startsWith('$:/')) {
-    return resourceStore.getRecord(specifier)
+    return resourceStore.getResource(specifier)
   }
-  const record = resourceStore
-    .listRecords()
-    .find((candidate) => candidate.fields.moduleAlias === specifier && candidate.id.startsWith('$:/'))
-  return record ?? null
+  const resourceId = moduleAliases.get(specifier)
+  return resourceId ? resourceStore.getResource(resourceId) : null
 }
 
-function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: ResourceReader): boolean {
+function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: StoreReader): boolean {
   if (request.attributes.liteWiki === 'user-resource') return false
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return false
   if (request.specifier.startsWith('$:/')) {
-    return resourceStore.getMetadata(request.specifier)?.mimeType === 'application/javascript'
+    return resourceStore.getResource(request.specifier)?.content.mimeType === 'application/javascript'
   }
-  return resourceStore
-    .listRecords()
-    .some((metadata) => metadata.fields.moduleAlias === request.specifier && metadata.id.startsWith('$:/'))
+  return getDependencyModuleAliases(resourceStore).has(request.specifier)
+}
+
+function getDependencyModuleAliases(resourceStore: StoreReader): Map<string, string> {
+  const aliases = new Map<string, string>()
+  for (const bundle of resourceStore.listBundles()) {
+    if (bundle.bundleType !== 'dependency') continue
+    const dependencyBundle = bundle as DependencyResourceBundle
+    for (const [resourceId, moduleAlias] of Object.entries(dependencyBundle.moduleAliases)) {
+      aliases.set(moduleAlias, resourceId)
+    }
+  }
+  return aliases
 }
 
 function createImportableModuleUrl(source: string): string {
@@ -496,10 +506,10 @@ function createDocumentModuleError(message: string, origin: string): LiteWikiPre
 
 async function resolveComponentPreview(options: {
   compiledPreviewSource: string | null
-  createRuntimeModuleUrl: (source: string, originPath?: ResourceId) => Promise<string>
+  createRuntimeModuleUrl: (source: string, originPath?: string) => Promise<string>
   defaultExport: unknown
   hasParameters: boolean
-  originPath: ResourceId
+  originPath: string
   previewSource: string
 }): Promise<ResolvedComponentPreview> {
   const { compiledPreviewSource, createRuntimeModuleUrl, defaultExport, hasParameters, originPath, previewSource } =

@@ -64,7 +64,7 @@ async function runBuild(args: string[]): Promise<void> {
   console.log(`Plugin build completed: ${result.pluginId}`)
   console.log(`Output directory: ${result.outputDirectory}`)
   console.log(`Build manifest: ${result.manifestFile}`)
-  console.log(`Resource packages: ${result.resourcePackageFile}`)
+  console.log(`Resource bundles: ${result.resourceBundleFile}`)
   console.log(`Resource file count: ${result.fileCount}`)
 }
 

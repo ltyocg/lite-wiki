@@ -1,34 +1,32 @@
-import type { ResourceId } from '@lite-wiki/core'
-
 const localStyleSuffix = '.module.css'
 
 /** 创建组件资源 ID；ResourceId 中的斜杠只是名称的一部分，不产生目录资源。 */
-export function createComponentPath(resourceId: string): ResourceId {
+export function createComponentPath(resourceId: string): string {
   const value = resourceId.trim()
   assertComponentResourceId(value)
   return value
 }
 
-export function createLocalComponentFilePath(resourceId: ResourceId): ResourceId {
+export function createLocalComponentFilePath(resourceId: string): string {
   return getComponentRelativePath(resourceId)
 }
 
 /** 创建 CSS Module 资源 ID；ResourceId 中的斜杠只是名称的一部分。 */
-export function createLocalStylePath(resourceId: string): ResourceId {
+export function createLocalStylePath(resourceId: string): string {
   const value = resourceId.trim()
   assertStyleResourceId(value)
   return value
 }
 
-export function parseLocalComponentFilePath(value: string): { path: ResourceId; relativePath: string } | null {
+export function parseLocalComponentFilePath(value: string): { path: string; relativePath: string } | null {
   return parseComponentReference(value)
 }
 
-export function parseLocalStyleFilePath(value: string): { path: ResourceId; relativePath: string } | null {
+export function parseLocalStyleFilePath(value: string): { path: string; relativePath: string } | null {
   return parseStyleReference(value)
 }
 
-export function parseComponentReference(value: string): { path: ResourceId; relativePath: string } | null {
+export function parseComponentReference(value: string): { path: string; relativePath: string } | null {
   try {
     const path = createComponentPath(value)
     return { path, relativePath: path }
@@ -37,7 +35,7 @@ export function parseComponentReference(value: string): { path: ResourceId; rela
   }
 }
 
-export function parseStyleReference(value: string): { path: ResourceId; relativePath: string } | null {
+export function parseStyleReference(value: string): { path: string; relativePath: string } | null {
   try {
     const path = createLocalStylePath(value)
     return { path, relativePath: path }
@@ -46,15 +44,15 @@ export function parseStyleReference(value: string): { path: ResourceId; relative
   }
 }
 
-export function getComponentFileName(resourceId: ResourceId): string {
+export function getComponentFileName(resourceId: string): string {
   return getComponentRelativePath(resourceId).split('/').at(-1) ?? 'Component.tsx'
 }
 
 export function createUniqueComponentPath(
-  knownPaths: Iterable<ResourceId>,
+  knownPaths: Iterable<string>,
   preferredTitle: string,
   extension: '.jsx' | '.tsx' = '.tsx'
-): ResourceId {
+): string {
   const existingPaths = new Set(knownPaths)
   const baseName = sanitizeComponentFileStem(preferredTitle) || 'Component'
   let candidate = `${baseName}${extension}`
@@ -66,7 +64,7 @@ export function createUniqueComponentPath(
   return createComponentPath(candidate)
 }
 
-export function getComponentRelativePath(resourceId: ResourceId): string {
+export function getComponentRelativePath(resourceId: string): string {
   assertComponentResourceId(resourceId)
   return resourceId
 }

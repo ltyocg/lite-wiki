@@ -1,4 +1,4 @@
-import type { ResourceObserver, ResourceSnapshot, ResourceSnapshotStore } from './resources.ts'
+import type { StoreItem, StorePersistence, StoreReader } from './resources.ts'
 
 /** HTML 运行时节点使用的统一标记属性。 */
 export const liteWikiDataAttribute = 'data-lite-wiki'
@@ -22,9 +22,9 @@ export class HtmlResourceStorePersistence {
   #scheduled = false
   #started = false
   #controller = new AbortController()
-  #resourceStore: ResourceObserver & ResourceSnapshotStore
+  readonly #resourceStore: StoreReader & StorePersistence
 
-  constructor(resourceStore: ResourceObserver & ResourceSnapshotStore) {
+  constructor(resourceStore: StoreReader & StorePersistence) {
     this.#resourceStore = resourceStore
   }
 
@@ -73,36 +73,36 @@ export class HtmlResourceStorePersistence {
   }
 
   #sync(): void {
-    const snapshot = this.#resourceStore.exportPersistentSnapshot()
+    const items = this.#resourceStore.exportItems()
     const resourceSnapshotScript = ensureHtmlStoreScript(document, resourceSnapshotStoreName)
-    resourceSnapshotScript.textContent = serializeResourceSnapshot(snapshot)
-    ensureResourceListNoscript(document).replaceChildren(createResourceIdList(snapshot))
+    resourceSnapshotScript.textContent = serializeStoreItems(items)
+    ensureResourceListNoscript(document).replaceChildren(createResourceIdList(items))
   }
 }
 
 /** 根据 Core 当前的 Resource Store 创建可恢复的应用 HTML。 */
-export function createApplicationHtmlDocument(resourceStore: ResourceSnapshotStore, title: string): string {
+export function createApplicationHtmlDocument(resourceStore: StorePersistence, title: string): string {
   const nextDocumentElement = document.documentElement.cloneNode(true) as HTMLHtmlElement
   pruneHtmlRuntimeNodes(nextDocumentElement)
 
   const titleElement = nextDocumentElement.querySelector('head > title')
   if (titleElement) titleElement.textContent = title
 
-  const snapshot = resourceStore.exportPersistentSnapshot()
+  const items = resourceStore.exportItems()
   const resourceSnapshotScript = ensureHtmlStoreScript(nextDocumentElement, resourceSnapshotStoreName)
-  resourceSnapshotScript.textContent = serializeResourceSnapshot(snapshot)
-  ensureResourceListNoscript(nextDocumentElement).replaceChildren(createResourceIdList(snapshot))
+  resourceSnapshotScript.textContent = serializeStoreItems(items)
+  ensureResourceListNoscript(nextDocumentElement).replaceChildren(createResourceIdList(items))
   return `<!DOCTYPE html>\n${nextDocumentElement.outerHTML}`
 }
 
-export function serializeResourceSnapshot(snapshot: ResourceSnapshot): string {
-  return JSON.stringify(snapshot)
+export function serializeStoreItems(items: readonly StoreItem[]): string {
+  return JSON.stringify(items)
 }
 
 /** 生成给无脚本环境使用的 ResourceId 列表；完整资源内容仍只保存在 store 中。 */
-export function createResourceIdList(snapshot: ResourceSnapshot) {
+export function createResourceIdList(items: readonly StoreItem[]) {
   const list = document.createElement('ul')
-  for (const root of snapshot) list.appendChild(document.createElement('li')).textContent = root.id
+  for (const item of items) list.appendChild(document.createElement('li')).textContent = item.id
   return list
 }
 
@@ -156,7 +156,7 @@ export function pruneHtmlRuntimeNodes(root: ParentNode): void {
 }
 
 export function saveApplicationHtml(
-  options: ApplicationHtmlExportOptions & { resourceStore: ResourceSnapshotStore }
+  options: ApplicationHtmlExportOptions & { resourceStore: StorePersistence }
 ): void {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const serializedHtml = createApplicationHtmlDocument(options.resourceStore, title)

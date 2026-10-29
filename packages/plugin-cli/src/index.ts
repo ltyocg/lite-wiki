@@ -15,7 +15,7 @@ export {
   type PluginCheckResult
 } from './plugin-package.ts'
 export {
-  buildResourcePackageSnapshot,
-  toResourceRecords,
-  type ResourcePackageBuildOptions
-} from './build/resource-packages.ts'
+  buildResourceBundleItems,
+  toResources,
+  type ResourceBundleBuildOptions
+} from './build/resource-bundles.ts'

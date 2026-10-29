@@ -1,8 +1,8 @@
 import {
-  materializeRuntimeResourceSnapshot,
-  type RuntimeBridgeSnapshot,
+  type RuntimeBridgeItems,
   type RuntimeCompiler,
-  type RuntimeResourceRecord,
+  type RuntimeResource,
+  selectEffectiveResources,
 } from './bridge.ts'
 import type { RuntimeModuleLoader } from './index.ts'
 
@@ -27,8 +27,8 @@ export const runtimeGlobalSymbolDescription = 'lite-wiki.runtime'
 
 /** Runtime 在当前 realm 中暴露的统一全局协议 API。 */
 export type RuntimeApi = {
-  readRuntimeBridge(): RuntimeBridgeSnapshot
-  readRuntimeRecords(): readonly RuntimeResourceRecord[]
+  readRuntimeBridge(): RuntimeBridgeItems
+  readRuntimeRecords(): readonly RuntimeResource[]
   publishRuntimeCompiler(compiler: RuntimeCompiler): void
   readRuntimeCompiler(): RuntimeCompiler
   readRuntimeLoader(): RuntimeModuleLoader
@@ -39,12 +39,12 @@ export type RuntimeApi = {
 
 /** Runtime 在 Boot、Compiler 等初始化阶段使用的内部写入 API。 */
 export type RuntimeInitializationApi = {
-  setRuntimeBridge(records: RuntimeBridgeSnapshot, loader: RuntimeModuleLoader): void
+  setRuntimeBridge(items: RuntimeBridgeItems, loader: RuntimeModuleLoader): void
 }
 
 type RuntimeGlobalState = {
-  bridge?: RuntimeBridgeSnapshot
-  records?: readonly RuntimeResourceRecord[]
+  bridge?: RuntimeBridgeItems
+  records?: readonly RuntimeResource[]
   compiler?: RuntimeCompiler
   loader?: RuntimeModuleLoader
   sharedObjectRegistry?: SharedObjectRegistry
@@ -165,10 +165,10 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
 function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeInitializationApi {
   return {
     // 记录和 loader 成对发布：分开写入会留下半初始化窗口，让读取方拿到记录却拿不到 loader。
-    setRuntimeBridge(records, loader) {
+    setRuntimeBridge(items, loader) {
       if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
-      state.bridge = records
-      state.records = materializeRuntimeResourceSnapshot(records)
+      state.bridge = items
+      state.records = selectEffectiveResources(items)
       state.loader = loader
     }
   }

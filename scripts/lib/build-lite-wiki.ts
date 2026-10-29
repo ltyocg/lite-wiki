@@ -1,4 +1,4 @@
-import { type Plugin, type PluginWorker } from '@lite-wiki/core'
+import { flattenStoreItems, type Plugin, type PluginWorker } from '@lite-wiki/core'
 import { systemMainPath } from '@lite-wiki/runtime'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -24,10 +24,7 @@ import {
   toDependencyPath,
 } from '../../packages/plugin-cli/src/build/paths.ts'
 import { createReactCompilerPlugin } from '../../packages/plugin-cli/src/build/react-compiler-plugin.ts'
-import {
-  buildResourcePackageSnapshot,
-  toResourceRecords,
-} from '../../packages/plugin-cli/src/build/resource-packages.ts'
+import { buildResourceBundleItems, toResources } from '../../packages/plugin-cli/src/build/resource-bundles.ts'
 import {
   buildResourceComponents,
   type BuildResourceEntry,
@@ -296,27 +293,31 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       const moduleAlias = findDependencyAlias(module.path, dependencyBuildPlan.imports)
       return {
         ...module,
+        ...(moduleAlias ? { moduleAlias } : {}),
         fields: {
           ...(module.fields ?? {}),
-          ...(moduleAlias ? { moduleAlias } : {}),
           resourceType: 'module'
         }
       }
     })
     const bundledEntries = [...allApplicationResourceEntries, ...dependencyEntries]
-    const bundledRecords = toResourceRecords(bundledEntries)
-    const resourceSnapshot = buildResourcePackageSnapshot(bundledEntries, { pluginDefinitions, sourcePluginIds })
+    const bundledRecords = toResources(bundledEntries)
+    const resourceItems = buildResourceBundleItems(bundledEntries, {
+      dependencyVersions: dependencyBuildPlan.versions,
+      pluginDefinitions
+    })
     assertNoDuplicateVirtualPaths([
       ...allApplicationResourceEntries.map((entry) => entry.path),
       ...dependencyEntries.map((module) => module.path)
     ])
-    assertRuntimeResourceReferences(bundledRecords)
+    // 校验最终进入 Bundle 的资源，而不是尚未经过 Bundle 归属处理的中间条目。
+    assertRuntimeResourceReferences(flattenStoreItems(resourceItems))
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(resourceSnapshot, bootScript)
+    const html = buildHtml(resourceItems, bootScript)
     const report = createLiteWikiBuildReport({
       bootScript,
-      resourceSnapshot,
+      resourceItems,
       html
     })
     const performanceBudgetViolations = checkPerformanceBudget(report, defaultPerformanceBudget)

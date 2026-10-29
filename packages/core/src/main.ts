@@ -3,7 +3,7 @@ import type { ApplicationShellContribution } from './application.ts'
 import { HtmlResourceStorePersistence, pruneHtmlRuntimeNodes } from './html.ts'
 import { initializeLocalization } from './i18n.ts'
 import { assertPluginId, type Plugin, PluginHost } from './plugins.ts'
-import { createPluginResourcePath, type ResourcePackageReader, type ResourceReader } from './resources.ts'
+import { createPluginResourcePath, isPluginResourceBundle, type StoreReader } from './resources.ts'
 import { applicationRuntimeContext } from './runtime.ts'
 
 /** 应用启动后可供 Shell 和宿主使用的运行时实例。 */
@@ -49,7 +49,7 @@ export default async function (): Promise<ApplicationRuntime> {
 }
 
 async function loadApplicationPlugins(
-  resourceStore: ResourceReader & ResourcePackageReader,
+  resourceStore: StoreReader,
   runtimeModuleLoader: RuntimeModuleLoader
 ): Promise<readonly Plugin[]> {
   const plugins: Plugin[] = []
@@ -66,19 +66,26 @@ async function loadApplicationPlugins(
 }
 
 function discoverPluginEntries(
-  resourceStore: ResourceReader & ResourcePackageReader
+  resourceStore: StoreReader
 ): readonly { path: string; pluginId: string }[] {
   const entries: { path: string; pluginId: string }[] = []
-  for (const packageSummary of resourceStore.listPackageSummaries()) {
-    if (!packageSummary.id.startsWith('$:/plugins/')) continue
-    const pluginId = packageSummary.id.slice('$:/plugins/'.length)
+  for (const bundle of resourceStore.listBundles()) {
+    if (!isPluginResourceBundle(bundle)) continue
+    const pluginId = bundle.title
     assertPluginId(pluginId)
-    const entryPath = packageSummary.package.entry
-    if (!entryPath) throw new Error(`Plugin package has no entry: ${packageSummary.id}`)
-    if (!entryPath.startsWith(`${packageSummary.id}/`)) {
-      throw new Error(`Plugin package entry is outside its package: ${packageSummary.id} -> ${entryPath}`)
+    const entryPaths = bundle.entries
+      .map((entry) => entry.id)
+      .filter(
+        (id) =>
+          id === `$:/plugins/${pluginId}/index.js` ||
+          id === `$:/plugins/${pluginId}/index.ts` ||
+          id === `$:/plugins/${pluginId}/index.tsx`
+      )
+    if (entryPaths.length !== 1) {
+      throw new Error(`Plugin bundle must contain exactly one index.js, index.ts or index.tsx entry: ${bundle.id}`)
     }
-    if (!resourceStore.getRecord(entryPath)) throw new Error(`Plugin package entry not found: ${entryPath}`)
+    const entryPath = entryPaths[0]
+    if (!resourceStore.getResource(entryPath)) throw new Error(`Plugin bundle entry not found: ${entryPath}`)
     entries.push({ path: entryPath, pluginId })
   }
   // 按插件 ID 排序让入口发现顺序确定，无依赖关系时插件加载顺序稳定可复现。
@@ -86,24 +93,22 @@ function discoverPluginEntries(
 }
 
 function resolvePluginModulePath(
-  resourceStore: ResourceReader & ResourcePackageReader,
+  resourceStore: StoreReader,
   pluginId: string,
   moduleName: string
 ): string {
-  const packageId = `$:/plugins/${pluginId}`
-  const packageEntry = resourceStore.listPackageSummaries().find((summary) => summary.id === packageId)?.package.entry
-  const preferredExtension = packageEntry?.match(/\.(?:js|jsx|mjs|ts|tsx)$/)?.[0] ?? '.js'
-  const extensions = [...new Set([preferredExtension, '.js', '.jsx', '.mjs', '.ts', '.tsx'])]
+  const bundleId = `$:/plugins/${pluginId}`
+  const extensions = ['.tsx', '.ts', '.js', '.jsx', '.mjs']
   for (const extension of extensions) {
     const resourcePath = createPluginResourcePath(pluginId, `${moduleName}${extension}`)
-    if (resourceStore.getRecord(resourcePath)) return resourcePath
+    if (resourceStore.getResource(resourcePath)) return resourcePath
   }
-  throw new Error(`Application Shell module not found: ${packageId}/${moduleName}`)
+  throw new Error(`Application Shell module not found: ${bundleId}/${moduleName}`)
 }
 
 async function loadApplicationAssets(
   plugins: readonly Plugin[],
-  resourceStore: ResourceReader,
+  resourceStore: StoreReader,
   runtimeModuleLoader: RuntimeModuleLoader
 ): Promise<void> {
   for (const plugin of plugins) {
@@ -112,7 +117,7 @@ async function loadApplicationAssets(
       if (!asset.path.startsWith(pluginPrefix)) {
         throw new Error(`Asset does not belong to plugin ${plugin.id}: ${asset.path}`)
       }
-      const record = resourceStore.getRecord(asset.path)
+      const record = resourceStore.getResource(asset.path)
       if (!record || !isTextMimeType(record.content.mimeType))
         throw new Error(`Application resource not found: ${asset.path}`)
       const url = runtimeModuleLoader.createResourceUrl(asset.path)

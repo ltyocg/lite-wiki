@@ -10,6 +10,7 @@ import { normalizePath, toSourcePath } from './paths.ts'
 
 export type BuildResourceEntry = {
   fields?: ResourceFields
+  moduleAlias?: string
   createdAt?: string
   path: string
   type: string
@@ -136,13 +137,11 @@ async function buildCssModuleResources(
 
 function createCssModuleRuntimeModuleSource(sourcePath: string): string {
   // 生成的模块会被 new Function 执行，不能依赖 import 或打包器辅助函数，
-  // 所以资源查找和 original/shadow 选择逻辑只能内联，Runtime 也只能通过 Symbol.for 全局入口访问。
+  // 所以资源查找逻辑只能内联，Runtime 也只能通过 Symbol.for 全局入口访问。
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
 if (!runtime) throw new Error('LiteWiki Runtime API not found.')
 const records = runtime.readRuntimeRecords()
-const candidates = records.filter((record) => record?.id === ${JSON.stringify(sourcePath)})
-const record = candidates.find((candidate) => candidate.variant === 'shadow') ??
-  candidates.find((candidate) => candidate.variant === 'original')
+ const record = records.find((candidate) => candidate?.id === ${JSON.stringify(sourcePath)})
 if (!record || record.content?.mimeType !== 'text/css') throw new Error('CSS Module resource not found: ${sourcePath}')
 const sharedObjects = runtime.getGlobalSharedObjectRegistry()
 const cssRuntime = sharedObjects.get('lite-wiki.css-modules.runtime')

@@ -1,4 +1,4 @@
-import type { ResourceId, ResourceRecord } from '@lite-wiki/core'
+import type { Resource } from '@lite-wiki/core'
 import {
   buildDocumentCanonicalPathMap,
   type LiteWikiDocument,
@@ -36,7 +36,7 @@ export function createPageSnapshotSignature(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
-  varFiles: ResourceRecord[]
+  varFiles: Resource[]
 }): string {
   return JSON.stringify({
     documents: options.documents.map((document) => ({
@@ -186,7 +186,7 @@ export function getEditorDisplayTitle(
 export function getDraftComponentPath(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'path' | 'title'>,
   t: TFunction
-): ResourceId {
+): string {
   try {
     return createDraftComponentPath(editorState, t)
   } catch {

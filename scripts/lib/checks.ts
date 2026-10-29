@@ -1,4 +1,4 @@
-import { isTextMimeType, type ResourceRecord } from '@lite-wiki/core'
+import { isTextMimeType, type Resource } from '@lite-wiki/core'
 import { iterateModuleRequests } from '@lite-wiki/runtime'
 
 export function assertNoDuplicateVirtualPaths(paths: string[]): void {
@@ -10,7 +10,7 @@ export function assertNoDuplicateVirtualPaths(paths: string[]): void {
 }
 
 /** 构建阶段检查 JavaScript 资源的静态运行时模块引用是否都能被 Resource Bundle 解析。 */
-export function assertRuntimeResourceReferences(records: readonly ResourceRecord[]): void {
+export function assertRuntimeResourceReferences(records: readonly Resource[]): void {
   const recordsById = new Set(records.map((record) => record.id))
 
   for (const record of records) {

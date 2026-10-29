@@ -1,4 +1,3 @@
-import type { ResourceId } from '@lite-wiki/core'
 import {
   collectModuleSpecifiers,
   isRelativeImportSpecifier,
@@ -13,8 +12,8 @@ import type { OrganizedDocument } from './document-model.ts'
 
 export function renameComponentReferencesInWorkspace(options: {
   documents: OrganizedDocument[]
-  newPath: ResourceId
-  oldPath: ResourceId
+  newPath: string
+  oldPath: string
   userComponents: LiteWikiUserComponentEntity[]
 }): {
   documents: OrganizedDocument[]
@@ -64,10 +63,10 @@ export function renameComponentReferencesInWorkspace(options: {
 }
 
 function rewriteSourceForComponentRename(options: {
-  newPath: ResourceId
-  oldPath: ResourceId
-  originPathAfterRename?: ResourceId
-  originPathBeforeRename?: ResourceId
+  newPath: string
+  oldPath: string
+  originPathAfterRename?: string
+  originPathBeforeRename?: string
   source: string
 }): string {
   const replacements: Record<string, string> = {}
@@ -89,10 +88,10 @@ function rewriteSourceForComponentRename(options: {
 }
 
 function rewriteSpecifierForComponentRename(options: {
-  newPath: ResourceId
-  oldPath: ResourceId
-  originPathAfterRename?: ResourceId
-  originPathBeforeRename?: ResourceId
+  newPath: string
+  oldPath: string
+  originPathAfterRename?: string
+  originPathBeforeRename?: string
   specifier: string
 }): string | null {
   const componentTarget = resolveComponentDependencyPath(options.specifier, options.originPathBeforeRename)

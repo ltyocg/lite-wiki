@@ -1,4 +1,3 @@
-import type { ResourceId } from '@lite-wiki/core'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
@@ -107,7 +106,7 @@ export function parseLiteWikiUserResourceSpecifier(specifier: string): string | 
   }
 }
 
-export function resolveComponentDependencyPath(specifier: string, originPath?: ResourceId): ResourceId | null {
+export function resolveComponentDependencyPath(specifier: string, originPath?: string): string | null {
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
   if (relativePath)
     try {
@@ -118,7 +117,7 @@ export function resolveComponentDependencyPath(specifier: string, originPath?: R
   return parseComponentReference(specifier)?.path ?? null
 }
 
-export function resolveLocalCssModuleFilePath(specifier: string, originPath?: ResourceId): ResourceId | null {
+export function resolveLocalCssModuleFilePath(specifier: string, originPath?: string): string | null {
   if (isAbsoluteStyleSpecifier(specifier)) return parseStyleReference(specifier)?.path ?? null
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
   if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) return null
@@ -134,8 +133,8 @@ export function isRelativeImportSpecifier(specifier: string): boolean {
 }
 
 export function rewriteComponentImportSpecifier(options: {
-  nextPath: ResourceId
-  originPath: ResourceId | undefined
+  nextPath: string
+  originPath: string | undefined
   specifier: string
 }): string {
   if (isRelativeImportSpecifier(options.specifier)) {
@@ -146,8 +145,8 @@ export function rewriteComponentImportSpecifier(options: {
 }
 
 export function rewriteLocalStyleImportSpecifier(options: {
-  nextPath: ResourceId
-  originPath: ResourceId | undefined
+  nextPath: string
+  originPath: string | undefined
   specifier: string
 }): string {
   if (isRelativeImportSpecifier(options.specifier)) {
@@ -179,7 +178,7 @@ function splitPathSegments(value: string): string[] {
   return value.split('/').filter(Boolean)
 }
 
-function resolveRelativeLocalComponentPath(specifier: string, originPath?: ResourceId): string | null {
+function resolveRelativeLocalComponentPath(specifier: string, originPath?: string): string | null {
   if (!originPath || !isRelativeImportSpecifier(specifier)) return null
   return resolveLocalComponentRelativePath(getComponentRelativePath(originPath), specifier)
 }

@@ -1,4 +1,4 @@
-import { createResourcePackageSnapshot, type ResourceSnapshot } from '@lite-wiki/core'
+import { createResourceBundleSnapshot, type StoreItem } from '@lite-wiki/core'
 import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
 import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import {
@@ -24,7 +24,7 @@ import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
-import { resolveFixtureResourcePackage } from './lib/resource-packages.ts'
+import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
 
 testImportMatrix()
 testResourceIdMatrix()
@@ -113,19 +113,19 @@ function testRuntimeResolutionMatrix() {
     {
       id: '$:/dependencies/react.js',
       content: { mimeType: 'application/javascript', data: 'export default 2' },
-      fields: { moduleAlias: 'react' },
-      variant: 'original' as const,
-      editable: false
+      fields: {},
+      readonly: true
     },
     {
       id: '$:/core/data/example.txt',
       content: { mimeType: 'text/plain', data: 'plain text' },
       fields: {},
-      variant: 'original' as const,
-      editable: false
+      readonly: true
     }
   ]
-  const catalog = createRecordCatalog(records)
+  const catalog = createRecordCatalog(records, {
+    moduleAliases: { '$:/dependencies/react.js': 'react' }
+  })
   assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
   assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.data, 'export default 2')
   assert.throws(
@@ -135,67 +135,67 @@ function testRuntimeResolutionMatrix() {
         {
           id: '$:/dependencies/other.js',
           content: { mimeType: 'application/javascript', data: 'export default 3' },
-          fields: { moduleAlias: 'react' },
-          variant: 'original',
-          editable: false
+          fields: {},
+          readonly: true
         }
-      ]),
+      ], {
+        moduleAliases: {
+          '$:/dependencies/react.js': 'react',
+          '$:/dependencies/other.js': 'react'
+        }
+      }),
     /Runtime module specifier conflict/
   )
 }
 
 function testResourceIdMatrix() {
-  const dependencySnapshot = createResourcePackageSnapshot(
+  const dependencySnapshot = createResourceBundleSnapshot(
     [
       {
         id: '$:/dependencies/react.js',
         content: { mimeType: 'application/javascript', data: 'export default 1' },
-        fields: { moduleAlias: 'react' },
-        variant: 'original',
-        editable: false
+        fields: {},
+        readonly: true
       },
       {
         id: '$:/dependencies/react-jsx-runtime.js',
         content: { mimeType: 'application/javascript', data: 'export default 2' },
-        fields: { moduleAlias: 'react/jsx-runtime' },
-        variant: 'original',
-        editable: false
+        fields: {},
+        readonly: true
       }
     ],
-    resolveFixtureResourcePackage
+    resolveFixtureResourceBundle
   )
-  const dependencyPackage = dependencySnapshot.find((root) => 'package' in root)
-  if (!dependencyPackage || !('package' in dependencyPackage)) throw new Error('未生成 React 依赖资源包。')
-  assert.equal(dependencyPackage.id, '$:/dependencies/react')
-  assert.equal(dependencyPackage.entries.length, 2)
-  assert.ok(dependencyPackage.entries.every((entry) => entry.id.startsWith('$:/dependencies/')))
+  const dependencyBundle = dependencySnapshot.find((root) => 'bundleType' in root)
+  if (!dependencyBundle || !('bundleType' in dependencyBundle)) throw new Error('未生成 React 依赖 Resource Bundle。')
+  assert.equal(dependencyBundle.id, '$:/dependencies/react')
+  assert.equal(dependencyBundle.entries.length, 2)
+  assert.ok(dependencyBundle.entries.every((entry) => entry.id.startsWith('$:/dependencies/')))
 }
 
 function testHtmlExportMatrix() {
-  const resourcePackageSnapshot: ResourceSnapshot = createResourcePackageSnapshot(
+  const resourceBundleSnapshot: StoreItem[] = createResourceBundleSnapshot(
     [
       {
         id: '特殊内容',
         content: { mimeType: 'text/markdown', data: '<script>const value = "<script>"</script> & 内容' },
         fields: {},
-        variant: 'original',
-        editable: false
+        readonly: true
       },
       {
         id: '$:/core/runtime/test.js',
         content: { mimeType: 'application/javascript', data: 'export default 1' },
         fields: { resourceType: 'module' },
-        variant: 'original',
-        editable: false
+        readonly: true
       }
     ],
-    resolveFixtureResourcePackage
+    resolveFixtureResourceBundle
   )
-  const html = buildHtml(resourcePackageSnapshot, 'console.log("boot")', '标题 <测试> & "引号"')
+  const html = buildHtml(resourceBundleSnapshot, 'console.log("boot")', '标题 <测试> & "引号"')
   assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
   assert.match(html, /\\u003Cscript>const value/)
   const store = html.match(/data-lite-wiki="store"[^>]*>([\s\S]*?)<\/script>/)?.[1]
-  assert.deepEqual(JSON.parse(store ?? ''), resourcePackageSnapshot)
+  assert.deepEqual(JSON.parse(store ?? ''), resourceBundleSnapshot)
   const resourceList = html.match(/<noscript data-lite-wiki="noscript">([\s\S]*?)<\/noscript>/)?.[1]
   assert.match(resourceList ?? '', /<ul>[\s\S]*<li>特殊内容<\/li>/)
   assert.match(resourceList ?? '', /<li>\$:\/core<\/li>/)
@@ -212,8 +212,7 @@ function testRuntimeResourceReferenceMatrix() {
       data: 'import value from "$:/core/value.js"'
     },
     fields: {},
-    variant: 'original' as const,
-    editable: false
+    readonly: true
   }
   const valueRecord = {
     ...validRecord,
@@ -404,42 +403,38 @@ async function testPreviewMatrix() {
 }
 
 function testPerformanceBudgetMatrix() {
-  const resourcePackageSnapshot: ResourceSnapshot = createResourcePackageSnapshot(
+  const resourceBundleSnapshot: StoreItem[] = createResourceBundleSnapshot(
     [
       {
         id: '$:/core/main.js',
         content: { mimeType: 'application/javascript', data: 'x'.repeat(100) },
         fields: {},
-        variant: 'original',
-        editable: false
+        readonly: true
       },
       {
         id: 'doc_test',
         content: { mimeType: 'text/markdown', data: 'x'.repeat(50) },
         fields: { resourceType: 'document' },
-        variant: 'original',
-        editable: false
+        readonly: true
       },
       {
         id: 'Button.tsx',
         content: { mimeType: 'text/tsx', data: 'x'.repeat(20) },
         fields: { resourceType: 'component' },
-        variant: 'original',
-        editable: false
+        readonly: true
       },
       {
         id: '$:/dependencies/react.js',
         content: { mimeType: 'application/javascript', data: 'x'.repeat(80) },
-        fields: { resourceType: 'module', moduleAlias: 'react' },
-        variant: 'original',
-        editable: false
+        fields: { resourceType: 'module' },
+        readonly: true
       }
     ],
-    resolveFixtureResourcePackage
+    resolveFixtureResourceBundle
   )
   const report = createLiteWikiBuildReport({
     bootScript: 'x'.repeat(10),
-    resourceSnapshot: resourcePackageSnapshot,
+    resourceItems: resourceBundleSnapshot,
     html: '<!doctype html>'
   })
   assert.equal(report.totalResourceCount, 4)

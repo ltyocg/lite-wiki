@@ -51,21 +51,25 @@ try {
   const manifest = JSON.parse(await fs.readFile(build.manifestFile, 'utf8')) as {
     entry: string
     files: readonly { path: string }[]
-    resourcePackages: string
+    resourceBundles: string
   }
   assert.equal(manifest.entry, '$:/plugins/@acme/plugin-cli-fixture/index.js')
-  assert.equal(manifest.resourcePackages, 'resource-packages.json')
+  assert.equal(manifest.resourceBundles, 'resource-bundles.json')
   assert.ok(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js')))
   await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
-  const resourcePackages = JSON.parse(await fs.readFile(build.resourcePackageFile, 'utf8')) as readonly {
+  const resourceBundles = JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')) as readonly {
     id: string
-    package: { title?: string }
+    bundleType: string
+    title?: string
+    version?: string
     entries: readonly { id: string }[]
   }[]
-  assert.equal(resourcePackages.length, 1)
-  assert.equal(resourcePackages[0]?.id, '$:/plugins/@acme/plugin-cli-fixture')
-  assert.equal(resourcePackages[0]?.package.title, '@acme/plugin-cli-fixture')
-  assert.ok(resourcePackages[0]?.entries.some(({ id }) => id.endsWith('/index.js')))
+  assert.equal(resourceBundles.length, 1)
+  assert.equal(resourceBundles[0]?.id, '$:/plugins/@acme/plugin-cli-fixture')
+  assert.equal(resourceBundles[0]?.bundleType, 'plugin')
+  assert.equal(resourceBundles[0]?.title, '@acme/plugin-cli-fixture')
+  assert.equal(resourceBundles[0]?.version, '0.1.0')
+  assert.ok(resourceBundles[0]?.entries.some(({ id }) => id.endsWith('/index.js')))
 
   const sourceBuild = await buildPluginPackage({
     outputDirectory: sourceOutputDirectory,
@@ -78,7 +82,7 @@ try {
   }
   assert.equal(sourceManifest.entry, '$:/plugins/@acme/plugin-cli-fixture/index.ts')
   assert.ok(sourceManifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/layout.ts')))
-  const sourcePackageSnapshot = JSON.parse(await fs.readFile(sourceBuild.resourcePackageFile, 'utf8')) as readonly {
+  const sourceBundleSnapshot = JSON.parse(await fs.readFile(sourceBuild.resourceBundleFile, 'utf8')) as readonly {
     id: string
     entries: readonly {
       id: string
@@ -86,13 +90,13 @@ try {
       fields: Readonly<Record<string, unknown>>
     }[]
   }[]
-  const sourcePackage = sourcePackageSnapshot.find(({ id }) => id === '$:/plugins/@acme/plugin-cli-fixture')
-  assert.ok(sourcePackage)
-  const sourceLayout = sourcePackage.entries.find(({ id }) => id.endsWith('/layout.ts'))
+  const sourceBundle = sourceBundleSnapshot.find(({ id }) => id === '$:/plugins/@acme/plugin-cli-fixture')
+  assert.ok(sourceBundle)
+  const sourceLayout = sourceBundle.entries.find(({ id }) => id.endsWith('/layout.ts'))
   assert.equal(sourceLayout?.content.mimeType, 'text/typescript')
   const layoutSource = await fs.readFile(path.join(packageDirectory, 'src', 'layout.ts'), 'utf8')
   assert.equal(sourceLayout?.content.data, layoutSource)
-  const sourceJsx = sourcePackage.entries.find(({ id }) => id.endsWith('/fixture.jsx'))
+  const sourceJsx = sourceBundle.entries.find(({ id }) => id.endsWith('/fixture.jsx'))
   assert.equal(sourceJsx?.content.mimeType, 'text/jsx')
   assert.equal(sourceJsx?.content.data, jsxSource)
   assert.equal(sourceJsx?.fields.sourceLanguage, 'jsx')

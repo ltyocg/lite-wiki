@@ -1,9 +1,9 @@
 import {
   createPluginResourcePath,
-  flattenResourcePackageSnapshot,
+  flattenStoreItems,
   isTextMimeType,
-  type ResourceRecord,
-  type ResourceSnapshot,
+  type Resource,
+  type StoreItem,
 } from '@lite-wiki/core'
 import previewPlugin from '@lite-wiki/preview'
 
@@ -21,7 +21,7 @@ export type LiteWikiBuildReport = {
   previewCompilerVendorBytes: number
   previewRuntimeBytes: number
   previewWorkerBytes: number
-  resourcePackageSnapshotBytes: number
+  resourceBundleSnapshotBytes: number
   totalResourceCount: number
   userComponentCount: number
   userDocumentCount: number
@@ -32,10 +32,10 @@ export type LiteWikiBuildReport = {
 
 export function createLiteWikiBuildReport(options: {
   bootScript: string
-  resourceSnapshot: ResourceSnapshot
+  resourceItems: readonly StoreItem[]
   html: string
 }): LiteWikiBuildReport {
-  const records = flattenResourcePackageSnapshot(options.resourceSnapshot)
+  const records = flattenStoreItems(options.resourceItems)
   const contentBundleRecords = records.filter(isContentBundle)
   const largestModule = records.reduce(
     (largest, record) => {
@@ -64,7 +64,7 @@ export function createLiteWikiBuildReport(options: {
     previewCompilerVendorBytes,
     previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
     previewWorkerBytes,
-    resourcePackageSnapshotBytes: byteLength(serializeJson(options.resourceSnapshot)),
+  resourceBundleSnapshotBytes: byteLength(serializeJson(options.resourceItems)),
     totalResourceCount: records.length,
     userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
     userDocumentCount: countDocumentBundles(records),
@@ -74,12 +74,12 @@ export function createLiteWikiBuildReport(options: {
   }
 }
 
-function getRecordBytesById(records: readonly ResourceRecord[], id: string): number {
+function getRecordBytesById(records: readonly Resource[], id: string): number {
   const record = records.find((candidate) => candidate.id === id)
   return record ? getRecordBytes(record) : 0
 }
 
-function getRecordBytes(record: ResourceRecord): number {
+function getRecordBytes(record: Resource): number {
   return isTextMimeType(record.content.mimeType)
     ? byteLength(record.content.data)
     : getBase64ByteLength(record.content.data)
@@ -91,7 +91,7 @@ function getBase64ByteLength(data: string): number {
   return Math.floor((data.length * 3) / 4) - padding
 }
 
-function isApplicationModule(record: ResourceRecord): boolean {
+function isApplicationModule(record: Resource): boolean {
   return (
     (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) &&
     isExecutableModuleMimeType(record.content.mimeType)
@@ -102,19 +102,19 @@ function isExecutableModuleMimeType(mimeType: string): boolean {
   return ['application/javascript', 'text/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(mimeType)
 }
 
-function isBuiltInResource(record: ResourceRecord): boolean {
+function isBuiltInResource(record: Resource): boolean {
   return (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) && !isApplicationModule(record)
 }
 
-function isContentBundle(record: ResourceRecord): boolean {
+function isContentBundle(record: Resource): boolean {
   return ['component', 'document', 'style', 'variable'].includes(String(record.fields.resourceType ?? ''))
 }
 
-function countDocumentBundles(records: readonly ResourceRecord[]): number {
+function countDocumentBundles(records: readonly Resource[]): number {
   return records.filter((record) => record.fields.resourceType === 'document').length
 }
 
-function sumBytes(records: readonly ResourceRecord[]): number {
+function sumBytes(records: readonly Resource[]): number {
   return records.reduce((total, record) => total + getRecordBytes(record), 0)
 }
 

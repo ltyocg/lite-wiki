@@ -2,8 +2,9 @@ import {
   createRecordCatalog,
   createRuntimeModuleLoader,
   runtimeApi,
-  type RuntimeResourceRecord,
-  selectEffectiveRecords,
+  type RuntimeResource,
+  type RuntimeResourceBundle,
+  selectEffectiveResources,
 } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 import '../packages/core/src/compiler.ts'
@@ -41,13 +42,13 @@ Object.defineProperty(URL, 'revokeObjectURL', {
 })
 
 try {
-  const records: RuntimeResourceRecord[] = [
+  const records: RuntimeResource[] = [
     createModuleRecord(
       '$:/core/entry.js',
       `import value from '$:/core/value.js'\nimport user from 'user-value' with { liteWiki: 'user-resource' }\nexport default value + user`
     ),
     createModuleRecord('$:/core/value.js', 'export default 2'),
-    createModuleRecord('user-value', 'export default 3', 'original', {}, 'application/javascript', true),
+    createModuleRecord('user-value', 'export default 3', {}, 'application/javascript', false),
     createModuleRecord(
       '$:/core/json-consumer.js',
       `import value from '$:/data.json' with { type: 'json' }\nexport default value.value`
@@ -56,11 +57,10 @@ try {
       id: '$:/data.json',
       content: { mimeType: 'application/json', data: '{"value": 1}' },
       fields: {},
-      variant: 'original',
-      editable: false
+      readonly: true
     },
     createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`),
-    createModuleRecord('$:/dependencies/dep.js', 'export default 4', 'original', { moduleAlias: 'dep' }),
+    createModuleRecord('$:/dependencies/dep.js', 'export default 4'),
     createModuleRecord(
       '$:/core/cycle-a.js',
       `import { valueB } from '$:/core/cycle-b.js'\nexport const valueA = 'A'\nexport const fromB = valueB`
@@ -87,26 +87,40 @@ try {
     createModuleRecord(
       '$:/plugins/@lite-wiki/raw-shell/index.ts',
       `import { coreValue } from '@lite-wiki/core'\nimport { helperValue } from './helper.ts'\nexport default coreValue + helperValue`,
-      'original',
       {},
-      'text/typescript'
+      'text/typescript',
+      true
     ),
     createModuleRecord(
       '$:/plugins/@lite-wiki/raw-shell/helper.ts',
       'export const helperValue = 3',
-      'original',
       {},
-      'text/typescript'
+      'text/typescript',
+      true
     ),
     createModuleRecord('$:/core/index.js', 'export const coreValue = 2')
   ]
-  const loader = createRuntimeModuleLoader(createRecordCatalog(records), {
+  const loader = createRuntimeModuleLoader(createRecordCatalog(records, {
+    moduleAliases: { '$:/dependencies/dep.js': 'dep' }
+  }), {
     runtimeCompiler: runtimeApi.readRuntimeCompiler()
   })
 
-  const effectiveRecords = selectEffectiveRecords([
+  const bundledCatalog = createRecordCatalog([
+    {
+      id: '$:/dependencies/runtime',
+      bundleType: 'dependency',
+      title: '@lite-wiki/runtime',
+      version: '0.1.0',
+      moduleAliases: { '$:/dependencies/runtime.js': '@lite-wiki/runtime' },
+      entries: [createModuleRecord('$:/dependencies/runtime.js', 'export default 6')]
+    } satisfies RuntimeResourceBundle
+  ])
+  assert.equal(bundledCatalog.resolve('@lite-wiki/runtime')?.id, '$:/dependencies/runtime.js')
+
+  const effectiveRecords = selectEffectiveResources([
     createModuleRecord('$:/core/effective.js', 'base'),
-    createModuleRecord('$:/core/effective.js', 'workspace', 'shadow', {}, 'application/javascript', true)
+    createModuleRecord('$:/core/effective.js', 'workspace', {}, 'application/javascript', false)
   ])
   assert.equal(effectiveRecords[0]?.content.data, 'workspace')
 
@@ -166,17 +180,15 @@ console.log('LiteWiki Module Runtime 的编译、缓存、循环引用、动态�
 function createModuleRecord(
   id: string,
   text: string,
-  variant: RuntimeResourceRecord['variant'] = 'original',
-  fields: RuntimeResourceRecord['fields'] = {},
-  mimeType: string = 'application/javascript',
-  editable = variant === 'shadow'
-): RuntimeResourceRecord {
+  fields: RuntimeResource['fields'] = {},
+  mimeType = 'application/javascript',
+  readonly = true
+): RuntimeResource {
   return {
     id,
     content: { mimeType, data: text },
     fields,
-    variant,
-    editable
+    readonly
   }
 }
 

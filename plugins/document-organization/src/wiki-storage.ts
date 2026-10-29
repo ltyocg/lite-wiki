@@ -1,4 +1,4 @@
-import type { ResourceRecord } from '@lite-wiki/core'
+import type { Resource } from '@lite-wiki/core'
 import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserComponentResourceData,
@@ -28,7 +28,7 @@ type OrganizationWorkspaceState = {
   userStyles: LiteWikiUserStyleEntity[]
 }
 
-export function createInitialWorkspace(resources: readonly ResourceRecord[]): OrganizationWorkspaceState {
+export function createInitialWorkspace(resources: readonly Resource[]): OrganizationWorkspaceState {
   const workspace = buildResourceWorkspace(resources)
   const initialActiveEntityPath =
     workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
@@ -55,7 +55,7 @@ export function suggestUntitledComponentTitle(): string {
   return 'UserComponent'
 }
 
-function buildResourceWorkspace(resources: readonly ResourceRecord[]): {
+function buildResourceWorkspace(resources: readonly Resource[]): {
   documents: OrganizedDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]

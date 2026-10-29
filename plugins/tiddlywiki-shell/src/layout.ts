@@ -3,7 +3,7 @@ import {
   type ApplicationShellContext,
   isTextMimeType,
   localization,
-  type ResourceReader,
+  type StoreReader,
 } from '@lite-wiki/core'
 import type { OrganizedDocument } from '@lite-wiki/document-organization/document-model.ts'
 import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
@@ -474,10 +474,10 @@ function appendInlineMarkdown(
   appendText(container, source.slice(lastIndex))
 }
 
-function readTiddlers(resourceStore: ResourceReader, documents: readonly OrganizedDocument[]): Tiddler[] {
+function readTiddlers(resourceStore: StoreReader, documents: readonly OrganizedDocument[]): Tiddler[] {
   return documents
     .map((document) => {
-      const resource = resourceStore.getRecord(document.id)
+      const resource = resourceStore.getResource(document.id)
       const text = resource && isTextMimeType(resource.content.mimeType) ? resource.content.data : document.source
       return {
         contentType: document.contentType,

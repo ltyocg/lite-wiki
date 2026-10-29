@@ -17,6 +17,7 @@ export type DependencyBuildPlan = {
   entries: ModuleEntry[]
   imports: LiteWikiImportAliases
   specifiers: string[]
+  versions: Readonly<Record<string, string>>
 }
 
 export type DependencyDeclarations = {
@@ -153,12 +154,14 @@ export async function collectDependencyBuildPlan(
     return {
       entries: [],
       imports: {},
-      specifiers: []
+      specifiers: [],
+      versions: {}
     }
   }
 
   const entries: ModuleEntry[] = []
   const imports: LiteWikiImportAliases = {}
+  const versions: Record<string, string> = {}
   const bundlesByKey = new Map<string, string>()
 
   for (const specifier of resolvedSpecifiers) {
@@ -167,6 +170,19 @@ export async function collectDependencyBuildPlan(
     const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
     const resolveParent = importer ? pathToFileURL(importer).href : importResolveParent
     const resolvedPath = normalizePath(await resolveDependency(resolveFromImporter, specifier, resolveParent))
+    const packageName = getBarePackageName(specifier)
+    if (packageName && !versions[packageName]) {
+      const packageJsonPath =
+        tryResolvePackageJson(resolveFromImporter, packageName) ??
+        tryResolvePackageJson(resolveFromRoot, packageName) ??
+        findNearestPackageJson(path.dirname(resolvedPath))
+      if (!packageJsonPath) throw new Error('Dependency package.json cannot be resolved: ' + packageName)
+      const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as { version?: unknown }
+      if (typeof packageJson.version !== 'string' || packageJson.version.trim() === '') {
+        throw new Error('Dependency package version is missing: ' + packageName)
+      }
+      versions[packageName] = packageJson.version
+    }
     // 同一 specifier+解析路径只打包一份，多个引用方共享同一 vendor 资源。
     const bundleKey = `${specifier}\0${resolvedPath}`
     let modulePath = bundlesByKey.get(bundleKey)
@@ -196,7 +212,8 @@ export async function collectDependencyBuildPlan(
   return {
     entries,
     imports,
-    specifiers: resolvedSpecifiers
+    specifiers: resolvedSpecifiers,
+    versions
   }
 }
 
@@ -505,6 +522,17 @@ function tryResolvePackageJson(resolveFromRoot: NodeJS.Require, packageName: str
     } catch {
       return null
     }
+  }
+}
+
+function findNearestPackageJson(startDirectory: string): string | null {
+  let currentDirectory = path.resolve(startDirectory)
+  while (true) {
+    const packageJsonPath = path.join(currentDirectory, 'package.json')
+    if (existsSync(packageJsonPath)) return packageJsonPath
+    const parentDirectory = path.dirname(currentDirectory)
+    if (parentDirectory === currentDirectory) return null
+    currentDirectory = parentDirectory
   }
 }
 

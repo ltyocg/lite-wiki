@@ -1,4 +1,4 @@
-import { createTextResourceRecord, ResourceStore } from '@lite-wiki/core'
+import { type Resource, ResourceStore } from '@lite-wiki/core'
 import {
   buildDocumentCanonicalPathMap,
   type LiteWikiDocument,
@@ -102,32 +102,25 @@ assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
 
 const resourceEvents: string[] = []
 const resourceStore = new ResourceStore([
-  createTextResourceRecord('$:/platform/readonly.js', 'system', 'application/javascript', {
-    variant: 'original',
-    editable: false
-  }),
-  createTextResourceRecord('Button.tsx', '旧组件', 'text/tsx', {
-    fields: { resourceType: 'component' },
-    variant: 'original',
-    editable: true
-  })
+  createResource('$:/platform/readonly.js', 'system', 'application/javascript', true),
+  createResource('Button.tsx', '旧组件', 'text/tsx', false, { resourceType: 'component' })
 ])
 resourceStore.subscribe({ prefix: 'Button' }, (event) => {
   resourceEvents.push(String(event.changes.length))
 })
 
-assert.equal(resourceStore.getRecord('Button.tsx')?.content.mimeType, 'text/tsx')
-resourceStore.write('Button.tsx', {
+assert.equal(resourceStore.getResource('Button.tsx')?.content.mimeType, 'text/tsx')
+resourceStore.writeResource('Button.tsx', {
   content: { mimeType: 'text/tsx', data: '新组件' },
   fields: { resourceType: 'component' }
 })
-assert.equal(resourceStore.getRecord('Button.tsx')?.content.mimeType, 'text/tsx')
-assert.equal(resourceStore.getMetadata('Button.tsx')?.hasShadow, false)
+assert.equal(resourceStore.getResource('Button.tsx')?.content.mimeType, 'text/tsx')
+assert.equal(resourceStore.getResourceVersions('Button.tsx').length, 1)
 assert.ok(resourceEvents.length > 0)
 
-resourceStore.delete('Button.tsx')
-assert.equal(resourceStore.getRecord('Button.tsx'), null)
-assert.throws(() => resourceStore.delete('$:/platform/readonly.js'), /Original resource cannot be deleted directly/)
+resourceStore.deleteResource('Button.tsx')
+assert.equal(resourceStore.getResource('Button.tsx'), null)
+assert.throws(() => resourceStore.deleteResource('$:/platform/readonly.js'), /Readonly Resource cannot be deleted directly/)
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'
@@ -258,5 +251,20 @@ function createComponent(source: string, previewSource = ''): LiteWikiUserCompon
     source,
     title: 'Button',
     updatedAt: '2026-10-12T00:00:00.000Z'
+  }
+}
+
+function createResource(
+  id: string,
+  data: string,
+  mimeType: string,
+  readonly: boolean,
+  fields: Resource['fields'] = {}
+): Resource {
+  return {
+    id,
+    readonly,
+    content: { data, mimeType },
+    fields
   }
 }

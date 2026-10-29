@@ -1,4 +1,3 @@
-import type { ResourceId } from '@lite-wiki/core'
 import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
 import { createDocumentPath, createUniqueDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
 import { suggestUntitledComponentTitle, suggestUntitledTitle } from '@lite-wiki/document-organization/wiki-storage.ts'
@@ -38,7 +37,7 @@ export function buildEditorState(entity: LiteWikiEntity): EditorState {
 export function createNewEditorState(options: {
   id: string
   kind: LiteWikiEntity['kind']
-  parent?: ResourceId | null
+  parent?: string | null
   path?: string
   t: TFunction
   title?: string
@@ -81,7 +80,7 @@ export function normalizeComponentEditorTitle(title: string): string {
 export function createDraftComponentPath(
   editorState: Pick<EditorState, 'contentType' | 'kind' | 'path' | 'title'>,
   t: TFunction
-): ResourceId {
+): string {
   if (editorState.kind !== 'component') {
     throw new Error('仅组件支持文件名路径推导。')
   }
@@ -152,7 +151,7 @@ export function prependUniquePath(paths: string[], path: string): string[] {
   return [path, ...paths.filter((currentPath) => currentPath !== path)]
 }
 
-function getComponentDirectory(path: ResourceId): string {
+function getComponentDirectory(path: string): string {
   const relativePath = path
   const lastSlash = relativePath.lastIndexOf('/')
   return lastSlash >= 0 ? relativePath.slice(0, lastSlash) : ''

@@ -1,5 +1,5 @@
-import { createPluginResourcePath, type ResourceReader } from '@lite-wiki/core'
-import { createRuntimeWorker, isTextMimeType, type RuntimeResourceRecord, type RuntimeWorker } from '@lite-wiki/runtime'
+import { createPluginResourcePath, type DependencyResourceBundle, type StoreReader } from '@lite-wiki/core'
+import { createRuntimeWorker, isTextMimeType, type RuntimeResource, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
@@ -32,7 +32,7 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(resourceStore: ResourceReader): PreviewEngine {
+export function createPreviewEngine(resourceStore: StoreReader): PreviewEngine {
   const workerState = createPreviewWorkerState(resourceStore)
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
@@ -100,7 +100,7 @@ export function createPreviewEngine(resourceStore: ResourceReader): PreviewEngin
   }
 }
 
-function createPreviewWorkerState(resourceStore: ResourceReader): RuntimeWorker {
+function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
   const workerContent = requireTextResource(resourceStore, previewWorkerPath)
   const shimContent = requireTextResource(resourceStore, previewWorkerShimPath)
   const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerPath)
@@ -125,8 +125,10 @@ function createPreviewWorkerState(resourceStore: ResourceReader): RuntimeWorker 
       name: 'lite-wiki-preview',
       workerSource: workerContent
     })
+    const workerResources = collectPreviewWorkerRecords(resourceStore)
     runtimeWorker.worker.postMessage({
-      records: collectPreviewWorkerRecords(resourceStore),
+      moduleAliases: workerResources.moduleAliases,
+      records: workerResources.records,
       type: 'initialize'
     } satisfies PreviewWorkerRequest)
     return runtimeWorker
@@ -136,7 +138,10 @@ function createPreviewWorkerState(resourceStore: ResourceReader): RuntimeWorker 
   }
 }
 
-function collectPreviewWorkerRecords(resourceStore: ResourceReader): RuntimeResourceRecord[] {
+function collectPreviewWorkerRecords(resourceStore: StoreReader): {
+  moduleAliases: Readonly<Record<string, string>>
+  records: RuntimeResource[]
+} {
   const prefixes = [
     '$:/core/',
     '$:/plugins/@lite-wiki/css-modules/',
@@ -149,7 +154,14 @@ function collectPreviewWorkerRecords(resourceStore: ResourceReader): RuntimeReso
     previewCompilerVendorPath,
     runtimeCompilerPath
   ])
-  return resourceStore.listRecords().flatMap((record) => {
+  const moduleAliases: Record<string, string> = {}
+  for (const bundle of resourceStore.listBundles()) {
+    if (bundle.bundleType !== 'dependency') continue
+    const dependencyBundle = bundle as DependencyResourceBundle
+    Object.assign(moduleAliases, dependencyBundle.moduleAliases)
+  }
+
+  const records = resourceStore.listResources().flatMap((record) => {
     if (
       bootstrapPaths.has(record.id) ||
       !isTextMimeType(record.content.mimeType) ||
@@ -163,15 +175,15 @@ function collectPreviewWorkerRecords(resourceStore: ResourceReader): RuntimeReso
         id: record.id,
         content: record.content,
         fields: record.fields,
-        variant: record.variant,
-        editable: record.editable
+        readonly: record.readonly
       }
     ]
   })
+  return { moduleAliases, records }
 }
 
-function requireTextResource(resourceStore: ResourceReader, id: string): string {
-  const resource = resourceStore.getRecord(id)
+function requireTextResource(resourceStore: StoreReader, id: string): string {
+  const resource = resourceStore.getResource(id)
   if (!resource || !isTextMimeType(resource.content.mimeType)) throw new Error(`未找到 Preview Worker 资源：${id}`)
   return resource.content.data
 }

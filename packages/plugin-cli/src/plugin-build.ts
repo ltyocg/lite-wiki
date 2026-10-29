@@ -11,7 +11,7 @@ import {
 } from './build/dependencies.ts'
 import { type BuildPluginDefinition, createPluginSourcePathMapper, toDependencyPath } from './build/paths.ts'
 import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
-import { buildResourcePackageSnapshot } from './build/resource-packages.ts'
+import { buildResourceBundleItems } from './build/resource-bundles.ts'
 import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
 import {
@@ -26,7 +26,7 @@ const resourceTypes = new Map<string, string>([
   ['.css', 'text/css'],
   ['.txt', 'text/plain']
 ])
-const resourcePackageFileName = 'resource-packages.json'
+const resourceBundleFileName = 'resource-bundles.json'
 
 export type PluginBuildFile = {
   fields?: Readonly<Record<string, unknown>>
@@ -41,7 +41,7 @@ export type PluginBuildManifest = {
   files: readonly PluginBuildFile[]
   id: string
   requires?: readonly string[]
-  resourcePackages: string
+  resourceBundles: string
   version: string
 }
 
@@ -50,7 +50,7 @@ export type PluginBuildResult = {
   manifestFile: string
   outputDirectory: string
   pluginId: string
-  resourcePackageFile: string
+  resourceBundleFile: string
 }
 
 export async function buildPluginPackage(options: {
@@ -133,9 +133,9 @@ export async function buildPluginPackage(options: {
     const moduleAlias = findDependencyAlias(entry.path, dependencyBuildPlan.imports)
     return {
       ...entry,
+      ...(moduleAlias ? { moduleAlias } : {}),
       fields: {
         ...(entry.fields ?? {}),
-        ...(moduleAlias ? { moduleAlias } : {}),
         resourceType: 'module'
       }
     }
@@ -146,9 +146,9 @@ export async function buildPluginPackage(options: {
     ...dependencyEntries,
     ...resourceEntries
   ]
-  const resourcePackages = buildResourcePackageSnapshot(artifacts, {
-    pluginDefinitions: [buildDefinition],
-    sourcePluginIds: options.source ? new Set([buildDefinition.id]) : undefined
+  const resourceBundles = buildResourceBundleItems(artifacts, {
+    dependencyVersions: dependencyBuildPlan.versions,
+    pluginDefinitions: [buildDefinition]
   })
   const manifest = createPluginBuildManifest(
     pluginPackage.plugin,
@@ -157,15 +157,15 @@ export async function buildPluginPackage(options: {
     options.source
   )
   await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
-  const resourcePackageFile = path.join(outputDirectory, resourcePackageFileName)
-  await fs.writeFile(resourcePackageFile, `${JSON.stringify(resourcePackages, null, 2)}\n`, 'utf8')
+  const resourceBundleFile = path.join(outputDirectory, resourceBundleFileName)
+  await fs.writeFile(resourceBundleFile, `${JSON.stringify(resourceBundles, null, 2)}\n`, 'utf8')
 
   return {
     fileCount: artifacts.length,
     manifestFile: path.join(outputDirectory, 'manifest.json'),
     outputDirectory,
     pluginId: pluginPackage.plugin.id,
-    resourcePackageFile
+    resourceBundleFile
   }
 }
 
@@ -195,7 +195,7 @@ function createPluginBuildManifest(
     })),
     id: plugin.id,
     ...(plugin.requires ? { requires: plugin.requires } : {}),
-    resourcePackages: resourcePackageFileName,
+    resourceBundles: resourceBundleFileName,
     version: plugin.version
   }
 }

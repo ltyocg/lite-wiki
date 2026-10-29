@@ -1,92 +1,66 @@
 /**
  * Boot、Core 和共享 Runtime 之间的浏览器启动协议。
  *
- * 全局状态由 Runtime 统一管理；Boot、Core 通过 Runtime 导出的 API 访问，
- * 动态生成模块通过 Runtime 约定的 Symbol.for 入口访问同一个 API。
+ * Runtime 只接收 StoreItem[]，并把其中所有 Resource 展开为 effective 资源列表。
+ * ResourceBundle 不存在 shadow；资源的 readonly: false 版本按全局 id 覆盖 readonly: true 版本。
  */
-export const runtimeCompilerResourceId = '$:/core/compiler.js'
 
-/** Boot、Core 和构建流程共用的应用系统入口 ResourceId。 */
+export const runtimeCompilerResourceId = '$:/core/compiler.js'
 export const systemMainPath = '$:/core/main.js'
 
-export type RuntimeResourceVariant = 'original' | 'shadow'
-
-/** 资源内容的统一表示；mimeType 同时决定 data 的编码方式。 */
 export type RuntimeResourceContent = {
-  /** 内容的 MIME 类型；文本格式（isTextMimeType）的 data 是原文，其余为 base64 编码。 */
   mimeType: string
-  /** 文本格式为原文，其余为 base64 编码的字节。 */
   data: string
 }
 
-/** Boot、Core Platform 和 Preview Worker 共用的资源记录形状。 */
-export type RuntimeResourceRecord = {
+export type RuntimeResource = {
   id: string
+  readonly?: boolean
   content: RuntimeResourceContent
   fields: Readonly<Record<string, unknown>>
-  variant: RuntimeResourceVariant
-  editable: boolean
   createdAt?: string
   updatedAt?: string
 }
 
-export type RuntimeResourcePackageDescriptor = {
+export type RuntimeResourceBundle = {
   id: string
+  readonly?: boolean
+  bundleType: string
+  entries: readonly RuntimeResource[]
   title?: string
   description?: string
   version?: string
   requires?: readonly string[]
-  entry?: string
-  visible?: boolean
+  moduleAliases?: Readonly<Record<string, string>>
 }
 
-export type RuntimeResourcePackageEntry = {
-  id: string
-  content: RuntimeResourceContent
-  fields: Readonly<Record<string, unknown>>
-  createdAt?: string
-  updatedAt?: string
+export type RuntimeStoreItem = RuntimeResource | RuntimeResourceBundle
+export type RuntimeStoreItems = readonly RuntimeStoreItem[]
+
+export function isRuntimeResourceBundle(item: RuntimeStoreItem): item is RuntimeResourceBundle {
+  return Boolean(item && typeof item === 'object' && 'bundleType' in item)
 }
 
-export type RuntimeResourcePackageRecord = {
-  id: string
-  package: RuntimeResourcePackageDescriptor
-  variant: RuntimeResourceVariant
-  editable: boolean
-  entries: readonly RuntimeResourcePackageEntry[]
-}
-
-export type RuntimeResourceSnapshot = (RuntimeResourceRecord | RuntimeResourcePackageRecord)[]
-
-/** 文本格式的 mimeType 白名单；不在白名单内的一律按 base64 存储，保证任意字节不丢失。 */
-const textualMimeTypes = new Set(['application/javascript', 'application/json', 'application/xml', 'image/svg+xml'])
-
-/** 判断资源内容是否为文本格式；文本格式在 data 中保留原文，其余 mimeType 的 data 是 base64。 */
 export function isTextMimeType(mimeType: string): boolean {
-  return mimeType.startsWith('text/') || textualMimeTypes.has(mimeType)
+  return mimeType.startsWith('text/') ||
+    mimeType === 'application/javascript' ||
+    mimeType === 'application/json' ||
+    mimeType === 'application/xml' ||
+    mimeType === 'image/svg+xml'
 }
 
-type EffectiveRecord = {
-  id: string
-  variant: RuntimeResourceVariant
-}
-
-/** 选择每个 ResourceId 的 effective 记录；shadow 覆盖 original。 */
-export function selectEffectiveRecords<T extends EffectiveRecord>(records: readonly T[]): T[] {
-  const variants = new Map<string, { original?: T; shadow?: T }>()
-  for (const record of records) {
-    const byVariant = variants.get(record.id) ?? {}
-    if (byVariant[record.variant]) {
-      throw new Error(`Duplicate resource record: ${record.id} (${record.variant})`)
+export function selectEffectiveResources(items: RuntimeStoreItems): RuntimeResource[] {
+  const resources = new Map<string, RuntimeResource>()
+  for (const item of items) {
+    const entries = isRuntimeResourceBundle(item) ? item.entries : [item]
+    for (const resource of entries) {
+      const existing = resources.get(resource.id)
+      if (!existing || (existing.readonly === true && resource.readonly !== true)) {
+        resources.set(resource.id, resource)
+      }
     }
-    byVariant[record.variant] = record
-    variants.set(record.id, byVariant)
   }
-
-  return [...variants.values()].flatMap((byVariant) => {
-    const record = byVariant.shadow ?? byVariant.original
-    return record ? [record] : []
-  })
+  return [...resources.values()]
 }
 
 export type RuntimeCompilerTransformOptions = {
@@ -100,23 +74,4 @@ export type RuntimeCompiler = {
   transform(source: string, options: RuntimeCompilerTransformOptions): string
 }
 
-/** Boot 发布到 Runtime 的物理资源集合快照；结构由 Boot 在发布前完整校验，类型即契约。 */
-export type RuntimeBridgeSnapshot = RuntimeResourceSnapshot
-
-/** 将物理集合展开为 Runtime Module Loader 使用的扁平资源记录。 */
-export function materializeRuntimeResourceSnapshot(snapshot: RuntimeResourceSnapshot): RuntimeResourceRecord[] {
-  return snapshot.flatMap((root) => {
-    if (!isRuntimeResourcePackageRecord(root)) return [root]
-    return root.entries.map((entry) => ({
-      ...entry,
-      variant: root.variant,
-      editable: root.editable
-    }))
-  })
-}
-
-function isRuntimeResourcePackageRecord(
-  root: RuntimeResourceRecord | RuntimeResourcePackageRecord
-): root is RuntimeResourcePackageRecord {
-  return Boolean(root && typeof root === 'object' && 'package' in root && 'entries' in root)
-}
+export type RuntimeBridgeItems = RuntimeStoreItems
