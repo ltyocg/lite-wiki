@@ -57,6 +57,7 @@ export class HtmlResourceStorePersistence {
   }
 
   stop(): void {
+    this.#scheduled = false
     this.#controller.abort()
     this.#started = false
   }

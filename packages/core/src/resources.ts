@@ -111,7 +111,7 @@ export interface ResourceChange {
   type: ResourceChangeType
 }
 
-export type ResourceListener = (event: { changes: readonly ResourceChange[] }) => void
+export type ResourceListener = (event: { changes: readonly ResourceChange[]; bundleIds: readonly string[] }) => void
 
 export interface ResourceSubscriptionOptions {
   signal?: AbortSignal
@@ -412,12 +412,21 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   #commit(nextItems: StoreItem[]): void {
     assertStoreItems(nextItems)
     const previous = new Map(this.listResources().map((resource) => [resource.id, resource]))
+    const previousBundles = new Map(this.listBundles().map((bundle) => [bundle.id, JSON.stringify(bundle)]))
     this.#items = nextItems
     const next = new Map(this.listResources().map((resource) => [resource.id, resource]))
-    this.#emitEffectiveChanges(previous, next)
+    const nextBundles = new Map(this.listBundles().map((bundle) => [bundle.id, JSON.stringify(bundle)]))
+    const bundleIds = [...new Set([...previousBundles.keys(), ...nextBundles.keys()])].filter(
+      (id) => previousBundles.get(id) !== nextBundles.get(id),
+    )
+    this.#emitEffectiveChanges(previous, next, bundleIds)
   }
 
-  #emitEffectiveChanges(previous: Map<string, Resource>, next: Map<string, Resource>): void {
+  #emitEffectiveChanges(
+    previous: Map<string, Resource>,
+    next: Map<string, Resource>,
+    bundleIds: readonly string[],
+  ): void {
     const ids = new Set([...previous.keys(), ...next.keys()])
     const changes: ResourceChange[] = []
     for (const id of ids) {
@@ -434,7 +443,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
         })
       }
     }
-    if (changes.length === 0) return
+    if (changes.length === 0 && bundleIds.length === 0) return
 
     for (const subscription of this.#listeners) {
       const matched = changes.filter((change) => {
@@ -443,7 +452,9 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
           (change.next ? matchesResourceQuery(change.next, subscription.query) : false)
         )
       })
-      if (matched.length > 0) subscription.listener({ changes: matched })
+      if (matched.length > 0 || (bundleIds.length > 0 && Object.keys(subscription.query).length === 0)) {
+        subscription.listener({ changes: matched, bundleIds })
+      }
     }
   }
 }

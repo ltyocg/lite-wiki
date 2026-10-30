@@ -28,6 +28,7 @@ try {
   const jsxSource = 'export const fixtureElement = <span>source</span>\n'
   await fs.writeFile(path.join(packageDirectory, 'src', 'fixture.jsx'), jsxSource, 'utf8')
   const packageJson = JSON.parse(await fs.readFile(path.join(packageDirectory, 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
     liteWiki?: { kind?: unknown }
     scripts?: Record<string, string>
@@ -36,6 +37,20 @@ try {
   assert.equal(packageJson.devDependencies?.['@lite-wiki/plugin-cli'], '^0.1.0')
   assert.equal(packageJson.scripts?.check, 'lite-wiki-plugin check .')
   assert.equal(packageJson.scripts?.build, 'lite-wiki-plugin build .')
+  packageJson.dependencies = {
+    ...packageJson.dependencies,
+    '@lite-wiki/react-refresh-transform': 'workspace:*',
+    react: '^19.3.1',
+  }
+  await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
+  await fs.writeFile(
+    path.join(packageDirectory, 'src', 'refresh.ts'),
+    `
+    export {getReactRefresh} from '@lite-wiki/react-refresh-transform/api'
+    export default function Counter() { return null }
+  `,
+    'utf8',
+  )
 
   const inspection = await inspectPluginPackage(packageDirectory)
   assert.deepEqual(inspection.errors, [])
@@ -57,6 +72,15 @@ try {
   assert.equal(manifest.resourceBundles, 'resource-bundles.json')
   assert.ok(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js')))
   await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
+  const refreshArtifact = await fs.readFile(
+    path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'refresh.js'),
+    'utf8',
+  )
+  assert.ok(
+    refreshArtifact.includes('$:/plugins/@lite-wiki/react-refresh-transform/api.js'),
+    '独立构建保留依赖插件 API 的资源身份',
+  )
+  assert.ok(refreshArtifact.includes('$RefreshReg$'), '独立构建从项目声明的插件加载刷新转换')
   const resourceBundles = JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')) as readonly {
     id: string
     bundleType: string

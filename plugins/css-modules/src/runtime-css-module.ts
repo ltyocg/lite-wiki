@@ -24,6 +24,7 @@ export type CompiledLocalCssModule = {
 
 export type CssModuleRuntime = {
   createModule(cssText: string, modulePath: string): Record<string, string>
+  removeModule(modulePath: string): void
 }
 
 export function createLocalCssModuleSource(cssText: string, modulePath: string): string {
@@ -49,7 +50,20 @@ export function createLocalCssModule(cssText: string, modulePath: string): Recor
 }
 
 export const cssModuleRuntime: CssModuleRuntime = {
-  createModule: createLocalCssModule
+  createModule: createLocalCssModule,
+  removeModule(modulePath) {
+    const sharedObjects = getGlobalSharedObjectRegistry()
+    sharedObjects.get(localCssModuleRegistryKey)?.delete(modulePath)
+    const sheets = sharedObjects.get(localCssModuleSheetMapKey)
+    const sheet = sheets?.get(modulePath)
+    if (sheet) {
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((candidate) => candidate !== sheet)
+      sheets?.delete(modulePath)
+    }
+    for (const element of document.querySelectorAll<HTMLElement>(`style[${localCssModuleStyleAttribute}]`)) {
+      if (element.dataset.liteWikiLocalCssModule === modulePath) element.remove()
+    }
+  },
 }
 
 export function installCssModuleRuntime(): void {

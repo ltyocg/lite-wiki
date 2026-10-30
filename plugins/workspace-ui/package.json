@@ -15,6 +15,7 @@
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/document-organization": "workspace:*",
     "@lite-wiki/preview": "workspace:*",
+    "@lite-wiki/react-refresh-transform": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",
     "@zag-js/editable": "^1.46.0",

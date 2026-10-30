@@ -1,4 +1,5 @@
 import { flattenStoreItems, type Plugin, type PluginWorker } from '@lite-wiki/core'
+import { instrumentReactRefresh } from '@lite-wiki/react-refresh-transform/transform'
 import { systemMainPath } from '@lite-wiki/runtime'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -150,6 +151,9 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const reactPluginDirectories = buildPluginDefinitions
       .filter((plugin) => plugin.dependencies?.react)
       .map((plugin) => normalizePath(plugin.sourceDirectory))
+    const reactInstrumentation = selectedPluginIds.has('@lite-wiki/react-refresh-transform')
+      ? instrumentReactRefresh
+      : undefined
     const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, rootDir, {
       compilerRuntimeByPlugin,
       dependencyDeclarations,
@@ -192,7 +196,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       external: dependencyBuildPlan.specifiers,
       pathMapper: sourcePathMapper,
       plugins: [
-        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories),
+        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories, reactInstrumentation),
         createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
           externalSpecifiers: new Set(dependencyBuildPlan.specifiers)
         })
@@ -206,7 +210,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       format: 'es',
       pathMapper: sourcePathMapper,
       plugins: [
-        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories),
+        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories, reactInstrumentation),
         createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
           externalizeInternalModules: true,
           externalSpecifiers: new Set(dependencyBuildPlan.specifiers)

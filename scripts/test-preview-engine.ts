@@ -67,6 +67,7 @@ await assert.rejects(
 )
 
 testWorkerResourceCatalog()
+await testWorkerHotUpdate()
 console.log('预览 Worker 资源目录、编译、缓存和诊断测试通过。')
 
 function testWorkerResourceCatalog(): void {
@@ -124,6 +125,90 @@ function testWorkerResourceCatalog(): void {
     }
     assert.equal(terminated, true)
   } finally {
+    if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
+    else Reflect.deleteProperty(globalThis, 'Worker')
+    if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation)
+    else Reflect.deleteProperty(globalThis, 'location')
+  }
+}
+
+async function testWorkerHotUpdate(): Promise<void> {
+  class TestWorker extends EventTarget {
+    static instances: TestWorker[] = []
+    messages: PreviewWorkerRequest[] = []
+    terminated = false
+
+    constructor() {
+      super()
+      TestWorker.instances.push(this)
+    }
+
+    postMessage(message: PreviewWorkerRequest) {
+      this.messages.push(message)
+    }
+
+    terminate() {
+      this.terminated = true
+    }
+  }
+
+  const originalWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { protocol: 'file:' } })
+  const resource = (id: string, data = ''): Resource => ({
+    id,
+    content: { mimeType: 'application/javascript', data },
+    fields: {},
+  })
+  const depId = '$:/dependencies/dep.js'
+  const store = new ResourceStore([
+    resource('$:/plugins/@lite-wiki/preview/preview-worker.js'),
+    resource('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js'),
+    resource('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js'),
+    resource('$:/core/compiler.js'),
+    resource(depId, 'original'),
+  ])
+  const controller = new AbortController()
+  const engine = createPreviewEngine(store, { signal: controller.signal })
+  try {
+    const oldWorker = TestWorker.instances[0]!
+    const pending = engine.compile(request)
+    const rejected = assert.rejects(pending, /预览编译已取消/)
+    store.writeResource(depId, { content: { mimeType: 'application/javascript', data: 'updated' }, fields: {} })
+    await rejected
+    const next = engine.compile(request)
+    const worker = TestWorker.instances[1]!
+    assert.equal(oldWorker.terminated, true)
+    const initialize = worker.messages[0]
+    assert.equal(initialize.type, 'initialize')
+    if (initialize.type === 'initialize')
+      assert.equal(initialize.records.find(({ id }) => id === depId)?.content.data, 'updated')
+    const compile = worker.messages[1]
+    if (compile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
+    worker.dispatchEvent(
+      new MessageEvent('message', { data: { type: 'compiled', requestId: compile.requestId, result: firstResult } }),
+    )
+    assert.equal(await next, firstResult)
+    store.writeResource(depId, {
+      content: { mimeType: 'application/javascript', data: 'updated' },
+      fields: { title: 'metadata' },
+    })
+    const metadataRequest = engine.compile(request)
+    assert.equal(TestWorker.instances.length, 2, '元数据变更不会重新创建 Worker')
+    const metadataCompile = worker.messages.at(-1)!
+    if (metadataCompile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
+    worker.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'compiled', requestId: metadataCompile.requestId, result: firstResult },
+      }),
+    )
+    await metadataRequest
+    controller.abort()
+    assert.equal(worker.terminated, true)
+    await assert.rejects(engine.compile(request), /disposed/)
+  } finally {
+    engine.dispose()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
     else Reflect.deleteProperty(globalThis, 'Worker')
     if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation)

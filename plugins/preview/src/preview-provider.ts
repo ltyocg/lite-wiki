@@ -1,6 +1,6 @@
 import type { StoreReader } from '@lite-wiki/core'
 import { isTextMimeType } from '@lite-wiki/runtime'
-import { createEntityPreviewCompiler } from './document-module-runtime.tsx'
+import { createEntityPreviewCompiler } from './document-module-runtime.ts'
 
 export type PreviewProvider = {
   compileEntityForPreview: ReturnType<typeof createEntityPreviewCompiler>
@@ -8,9 +8,9 @@ export type PreviewProvider = {
   createResourceSrc: (id: string) => string | null
 }
 
-export function createPreviewProvider(resourceStore: StoreReader): PreviewProvider {
+export function createPreviewProvider(resourceStore: StoreReader, options?: { signal?: AbortSignal }): PreviewProvider {
   return {
-    compileEntityForPreview: createEntityPreviewCompiler(resourceStore),
+    compileEntityForPreview: createEntityPreviewCompiler(resourceStore, options),
     createResourceSrc(id) {
       const record = resourceStore.getResource(id)
       if (!record) return null

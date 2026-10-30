@@ -138,15 +138,14 @@ async function buildCssModuleResources(
 function createCssModuleRuntimeModuleSource(sourcePath: string): string {
   // 生成的模块会被 new Function 执行，不能依赖 import 或打包器辅助函数，
   // 所以资源查找逻辑只能内联，Runtime 也只能通过 Symbol.for 全局入口访问。
-  return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
+  return `import cssText from ${JSON.stringify(sourcePath)} with { type: 'text' }
+const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
 if (!runtime) throw new Error('LiteWiki Runtime API not found.')
-const records = runtime.readRuntimeRecords()
- const record = records.find((candidate) => candidate?.id === ${JSON.stringify(sourcePath)})
-if (!record || record.content?.mimeType !== 'text/css') throw new Error('CSS Module resource not found: ${sourcePath}')
 const sharedObjects = runtime.getGlobalSharedObjectRegistry()
 const cssRuntime = sharedObjects.get('lite-wiki.css-modules.runtime')
 if (!cssRuntime) throw new Error('LiteWiki CSS Module runtime not found.')
-export default cssRuntime.createModule(record.content.data, ${JSON.stringify(sourcePath)})`
+import.meta.hot?.dispose(() => cssRuntime.removeModule(${JSON.stringify(sourcePath)}))
+export default cssRuntime.createModule(cssText, ${JSON.stringify(sourcePath)})`
 }
 
 function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {

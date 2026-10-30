@@ -4,6 +4,7 @@ import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
 import noscriptPlugin from '@lite-wiki/noscript'
 import previewPlugin from '@lite-wiki/preview'
+import reactRefreshTransformPlugin from '@lite-wiki/react-refresh-transform'
 import tiddlyWikiShellPlugin from '@lite-wiki/tiddlywiki-shell'
 import wikiDomainPlugin from '@lite-wiki/wiki-domain'
 import workspaceUiPlugin from '@lite-wiki/workspace-ui'
@@ -29,6 +30,10 @@ export const firstPartyPluginReferences: readonly ApplicationPluginReference[] =
   {
     definition: documentOrganizationPlugin,
     sourceUrl: new URL('../../plugins/document-organization/src/index.ts', import.meta.url).href
+  },
+  {
+    definition: reactRefreshTransformPlugin,
+    sourceUrl: new URL('../../plugins/react-refresh-transform/src/index.ts', import.meta.url).href,
   },
   {
     definition: previewPlugin,

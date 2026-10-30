@@ -51,7 +51,7 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) =>
       specifier.startsWith('@lite-wiki/') &&
       specifier !== '@lite-wiki/runtime' &&
-      !specifier.startsWith('@lite-wiki/runtime/'),
+      !specifier.startsWith('@lite-wiki/runtime/')
   },
   {
     name: 'Core 不得依赖 Boot、插件或构建脚本',
@@ -61,6 +61,13 @@ const boundaryRules: readonly BoundaryRule[] = [
       specifier === '@lite-wiki/boot' ||
       specifier.startsWith('@lite-wiki/boot/'),
     forbiddenTargets: ['packages/boot/src/', 'plugins/', 'scripts/']
+  },
+  {
+    name: 'Core 与 Runtime 不得依赖 React 或其刷新插桩',
+    sourcePrefixes: ['packages/core/src/', 'packages/runtime/src/'],
+    forbiddenTargets: ['plugins/react-refresh-transform/'],
+    forbiddenExternal: (specifier) =>
+      /^(?:react(?:-[^/]+)?|@lite-wiki\/react-refresh-transform)(?:\/|$)/.test(specifier),
   },
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',

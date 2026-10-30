@@ -11,7 +11,12 @@ const workspaceUiPlugin = {
     }
   ],
   id: '@lite-wiki/workspace-ui',
-  requires: ['@lite-wiki/document-organization', '@lite-wiki/preview', '@lite-wiki/wiki-domain'],
+  requires: [
+    '@lite-wiki/document-organization',
+    '@lite-wiki/preview',
+    '@lite-wiki/react-refresh-transform',
+    '@lite-wiki/wiki-domain',
+  ],
   shell: true,
   version: '1.0.0',
   register(context) {

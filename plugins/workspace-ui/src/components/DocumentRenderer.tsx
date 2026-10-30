@@ -1,5 +1,5 @@
 import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
-import type { ComponentPreviewNotice } from '@lite-wiki/preview/document-module-runtime.tsx'
+import type { ComponentPreviewNotice } from '@lite-wiki/preview/api'
 import {
   formatMdxError,
   formatMdxRuntimeError,

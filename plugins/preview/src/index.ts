@@ -4,7 +4,7 @@ const previewPluginId = '@lite-wiki/preview'
 
 const previewPlugin = {
   id: previewPluginId,
-  requires: ['@lite-wiki/css-modules', '@lite-wiki/document-organization'],
+  requires: ['@lite-wiki/css-modules', '@lite-wiki/document-organization', '@lite-wiki/react-refresh-transform'],
   shell: false,
   version: '1.0.0',
   workers: [
@@ -20,7 +20,10 @@ const previewPlugin = {
     context.registerContribution('preview.runtime', {
       compilerVersion: 'preview-compiler-v1'
     })
-    context.registerContribution(previewProviderContributionKey, createPreviewProvider(resourceStore))
+    context.registerContribution(
+      previewProviderContributionKey,
+      createPreviewProvider(resourceStore, { signal: context.signal }),
+    )
   }
 } satisfies Plugin
 

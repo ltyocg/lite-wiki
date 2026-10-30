@@ -296,7 +296,7 @@ function createIndexSource(pluginId: string, shell: boolean): string {
 }
 
 function createLayoutSource(pluginId: string): string {
-  return `import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell(_context: ApplicationShellContext): void {\n  const container = document.createElement('div')\n  document.body.append(container)\n  const main = document.createElement('main')\n  main.textContent = ${JSON.stringify(`${pluginId} Shell`)}\n  container.replaceChildren(main)\n}\n`
+  return `import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell({ signal }: ApplicationShellContext): void {\n  const container = document.createElement('div')\n  document.body.append(container)\n  signal.addEventListener('abort', () => container.remove(), { once: true })\n  const main = document.createElement('main')\n  main.textContent = ${JSON.stringify(`${pluginId} Shell`)}\n  container.replaceChildren(main)\n}\n`
 }
 
 function formatError(error: unknown): string {

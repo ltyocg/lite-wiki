@@ -91,7 +91,7 @@ try {
     }),
     {
       runtimeCompiler: runtimeApi.readRuntimeCompiler(),
-    },
+    }
   )
 
   const bridgeItems = [
@@ -105,7 +105,7 @@ try {
         ),
         createModuleRecord('$:/core/value.js', 'export default 2'),
         { ...createModuleRecord('$:/core/metadata.js', 'export default 3'), fields: { resourceType: 'module' } },
-      ],
+      ]
     },
     {
       id: '$:/dependencies/dep',
@@ -173,7 +173,7 @@ try {
   assert.equal(rawSourcePlugin.default, 5)
 
   assert.equal(await readResourceUrl(loader.createResourceUrl('$:/data.json')), '{"value": 1}')
-  loader.dispose()
+  await loader.dispose()
 } finally {
   Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectUrl })

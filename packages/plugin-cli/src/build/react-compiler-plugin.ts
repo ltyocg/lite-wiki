@@ -1,13 +1,21 @@
 // 插件 CLI 与应用构建共用的 React Compiler 插件。
 import { transformSync } from '@babel/core'
+import type { RuntimeParsedSource } from '@lite-wiki/runtime'
 import reactCompiler from 'babel-plugin-react-compiler'
 import path from 'node:path'
 import { type Plugin } from 'rolldown'
+import { parse } from 'sucrase/dist/parser/index.js'
 import { normalizePath } from './paths.ts'
 
 const supportedExtensions = new Set(['.js', '.jsx', '.ts', '.tsx'])
 
-export function createReactCompilerPlugin(srcDir: string, sourceDirectories: readonly string[]): Plugin {
+export type ReactCompilerInstrumentation = (source: string, parsed: RuntimeParsedSource) => string
+
+export function createReactCompilerPlugin(
+  srcDir: string,
+  sourceDirectories: readonly string[],
+  instrument?: ReactCompilerInstrumentation,
+): Plugin {
   return {
     name: 'react-compiler',
     resolveId(source) {
@@ -32,7 +40,7 @@ export function createReactCompilerPlugin(srcDir: string, sourceDirectories: rea
       })
       if (!result?.code) return null
       return {
-        code: result.code,
+        code: instrument ? instrument(result.code, parse(result.code, true, true, false)) : result.code,
         map: null
       }
     }

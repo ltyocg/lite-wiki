@@ -19,7 +19,7 @@ export function toSourcePath(relativePath: string): string {
 }
 
 export function createPluginSourcePathMapper(
-  pluginDefinitions: readonly BuildPluginDefinition[],
+  pluginDefinitions: readonly Pick<BuildPluginDefinition, 'id' | 'sourceDirectory'>[],
   options?: {
     entryMappings?: readonly {
       sourcePath: string

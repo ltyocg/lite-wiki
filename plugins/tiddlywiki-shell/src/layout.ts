@@ -49,16 +49,18 @@ type SidebarView = {
   update(visibleTiddlers: readonly Tiddler[], allTiddlers: readonly Tiddler[]): void
 }
 
-export default function mountTiddlyWikiShell({ host }: ApplicationShellContext): void {
+export default function mountTiddlyWikiShell({ host, signal, state: session }: ApplicationShellContext): void {
   const container = document.createElement('div')
   document.body.append(container)
+  signal.addEventListener('abort', () => container.remove(), { once: true })
   const { resourceStore } = applicationRuntimeContext
   const resources = readWorkspaceResources(resourceStore)
   const documents = createInitialWorkspace(resources).documents
-  const state: ShellState = {
+  const state: ShellState = (session.tiddlyWiki as ShellState | undefined) ?? {
     filter: '',
     openPaths: []
   }
+  session.tiddlyWiki = state
   const labels = createLabels(localization)
   const root = document.createElement('div')
   root.className = 'lw-tiddly-shell'
@@ -151,13 +153,14 @@ export default function mountTiddlyWikiShell({ host }: ApplicationShellContext):
   renderHeader()
   renderContent()
 
-  resourceStore.subscribe({}, renderContent)
-  // Shell 生命周期由宿主管理；这里的订阅只依赖页面存在期间的根节点。
-  localization.on?.('languageChanged', () => {
+  resourceStore.subscribe({}, renderContent, { signal })
+  const languageChanged = () => {
     Object.assign(labels, createLabels(localization))
     renderHeader()
     renderContent()
-  })
+  }
+  localization.on('languageChanged', languageChanged)
+  signal.addEventListener('abort', () => localization.off('languageChanged', languageChanged), { once: true })
 }
 
 function createSidebarView(

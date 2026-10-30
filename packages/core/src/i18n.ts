@@ -224,13 +224,14 @@ export function initializeLocalization(): typeof localization {
     supportedLngs: [...SUPPORTED_LOCALES]
   })
 
-  localization.on('languageChanged', (language) => {
+  documentLanguageListener = (language) => {
     // 回写 <html lang> 让 DOM 与 i18next 状态一致；observeDocumentLanguage 也以它为输入。
     const resolvedLocale = resolveActiveLocale(language)
     if (document.documentElement.lang !== resolvedLocale) {
       document.documentElement.lang = resolvedLocale
     }
-  })
+  }
+  localization.on('languageChanged', documentLanguageListener)
 
   document.documentElement.lang = initialLocale
   observeDocumentLanguage()
@@ -239,11 +240,22 @@ export function initializeLocalization(): typeof localization {
   return localization
 }
 
+let documentLanguageObserver: MutationObserver | undefined
+let documentLanguageListener: ((language: string) => void) | undefined
+
+export function disposeLocalization(): void {
+  documentLanguageObserver?.disconnect()
+  documentLanguageObserver = undefined
+  if (documentLanguageListener) localization.off('languageChanged', documentLanguageListener)
+  documentLanguageListener = undefined
+  localizationInitialized = false
+}
+
 function observeDocumentLanguage(): void {
   // 允许通过修改 <html lang> 驱动语言切换。回写规范化值会再次触发本 observer，
   // 但此时值已一致会自然终止；比较用解析后的 Locale，避免原始字符串的大小写差异造成循环。
   const documentElement = document.documentElement
-  new MutationObserver(() => {
+  documentLanguageObserver = new MutationObserver(() => {
     const requestedLocale =
       resolveSupportedLocale(documentElement.lang, activeLocaleOrder, activeLocaleOrder) ??
       resolveSupportedLocale(navigator.language, activeLocaleOrder, activeLocaleOrder) ??
@@ -254,7 +266,8 @@ function observeDocumentLanguage(): void {
       documentElement.lang = requestedLocale
     }
     if (requestedLocale !== currentLocale) void localization.changeLanguage(requestedLocale)
-  }).observe(documentElement, { attributeFilter: ['lang'], attributes: true })
+  })
+  documentLanguageObserver.observe(documentElement, { attributeFilter: ['lang'], attributes: true })
 }
 
 function resolveActiveLocale(language: string | null | undefined): string {

@@ -281,12 +281,11 @@ function createKnownCommonJsResourceModule(
   },
   dependencyResourceIds: Readonly<Record<string, string>>
 ): string | null {
-  // React 的 CJS 生产构建无法被 ESM 改写正确处理：它的 require 是运行时调用。
-  // 这里把已知的生产源码整体内联成自包含模块，静态可见的 require 改写成对其他 Resource 的 import。
-  const productionPath = resolveKnownProductionPath(request.specifier, request.resolvedPath)
-  if (!productionPath || !fs.existsSync(productionPath)) return null
+  // 保留支持组件刷新的 React CJS 构建，并把 require 指向共享的 Resource。
+  const runtimePath = resolveKnownRuntimePath(request.specifier, request.resolvedPath)
+  if (!runtimePath || !fs.existsSync(runtimePath)) return null
 
-  const source = fs.readFileSync(productionPath, 'utf8')
+  const source = fs.readFileSync(runtimePath, 'utf8')
   const requiredSpecifiers = [...source.matchAll(/require\(["']([^"']+)["']\)/g)].map((match) => match[1])
   const uniqueRequiredSpecifiers = [...new Set(requiredSpecifiers)]
   const imports: string[] = []
@@ -324,16 +323,18 @@ ${exports}
 export default exportsObject`
 }
 
-function resolveKnownProductionPath(specifier: string, resolvedPath: string): string | null {
-  // 解析到的入口通常带开发告警，必须换成同包内的生产构建文件。
+function resolveKnownRuntimePath(specifier: string, resolvedPath: string): string | null {
   const packageDirectory = path.dirname(resolvedPath)
-  if (specifier === 'react') return path.join(packageDirectory, 'cjs', 'react.production.js')
+  if (specifier === 'react') return path.join(packageDirectory, 'cjs', 'react.development.js')
   if (specifier === 'react/compiler-runtime') {
-    return path.join(packageDirectory, 'cjs', 'react-compiler-runtime.production.js')
+    return path.join(packageDirectory, 'cjs', 'react-compiler-runtime.development.js')
   }
-  if (specifier === 'react/jsx-runtime') return path.join(packageDirectory, 'cjs', 'react-jsx-runtime.production.js')
-  if (specifier === 'react-dom') return path.join(packageDirectory, 'cjs', 'react-dom.production.js')
-  if (specifier === 'react-dom/client') return path.join(packageDirectory, 'cjs', 'react-dom-client.production.js')
+  if (specifier === 'react/jsx-runtime') return path.join(packageDirectory, 'cjs', 'react-jsx-runtime.development.js')
+  if (specifier === 'react-dom') return path.join(packageDirectory, 'cjs', 'react-dom.development.js')
+  if (specifier === 'react-dom/client') return path.join(packageDirectory, 'cjs', 'react-dom-client.development.js')
+  if (specifier === 'react-refresh/runtime')
+    return path.join(packageDirectory, 'cjs', 'react-refresh-runtime.development.js')
+  if (specifier === 'scheduler') return path.join(packageDirectory, 'cjs', 'scheduler.development.js')
   return null
 }
 

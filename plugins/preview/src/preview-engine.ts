@@ -32,12 +32,18 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(resourceStore: StoreReader): PreviewEngine {
-  const workerState = createPreviewWorkerState(resourceStore)
+export function createPreviewEngine(resourceStore: StoreReader, options?: { signal?: AbortSignal }): PreviewEngine {
+  options?.signal?.throwIfAborted()
+  let workerState = createPreviewWorkerState(resourceStore)
+  const controller = new AbortController()
+  let disposed = false
+  let needsRestart = false
+  const readAliases = () => JSON.stringify(collectPreviewWorkerRecords(resourceStore).moduleAliases)
+  let aliases = readAliases()
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
 
-  workerState.worker.addEventListener('message', (event: MessageEvent<PreviewWorkerResponse>) => {
+  const onMessage = (event: MessageEvent<PreviewWorkerResponse>) => {
     const message = event.data
     if (message.type === 'compiled') {
       pendingRequests.get(message.requestId)?.resolve(message.result)
@@ -45,15 +51,61 @@ export function createPreviewEngine(resourceStore: StoreReader): PreviewEngine {
       pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
     }
     pendingRequests.delete(message.requestId)
-  })
-  workerState.worker.addEventListener('error', (event) => {
+  }
+  const onError = (event: ErrorEvent) => {
     const error = event.error ?? new Error(event.message || '预览 Worker 发生未知错误。')
     for (const pending of pendingRequests.values()) pending.reject(error)
     pendingRequests.clear()
-  })
+  }
+  const bindWorker = () => {
+    workerState.worker.addEventListener('message', onMessage)
+    workerState.worker.addEventListener('error', onError)
+  }
+  bindWorker()
+  resourceStore.subscribe(
+    {},
+    ({ changes, bundleIds }) => {
+      const nextAliases = bundleIds.length > 0 ? readAliases() : aliases
+      if (
+        nextAliases !== aliases ||
+        changes.some(
+          ({ id, previous, next }) =>
+            (id.startsWith('$:/dependencies/') ||
+              id.startsWith('$:/core/') ||
+              id.startsWith('$:/plugins/@lite-wiki/preview/') ||
+              id.startsWith('$:/plugins/@lite-wiki/css-modules/') ||
+              id.startsWith('$:/plugins/@lite-wiki/wiki-domain/')) &&
+            [previous?.content.mimeType, next?.content.mimeType].some(
+              (mimeType) => mimeType === 'application/javascript' || mimeType === 'text/javascript',
+            ) &&
+            (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType),
+        )
+      ) {
+        needsRestart = true
+        for (const pending of pendingRequests.values()) pending.reject(new PreviewCompileCancelledError())
+        pendingRequests.clear()
+      }
+      aliases = nextAliases
+    },
+    { signal: controller.signal },
+  )
 
-  return {
+  const engine: PreviewEngine = {
     compile(request, options) {
+      if (disposed) return Promise.reject(new Error('Preview Engine has been disposed.'))
+      if (needsRestart) {
+        try {
+          const nextWorker = createPreviewWorkerState(resourceStore)
+          workerState.worker.removeEventListener('message', onMessage)
+          workerState.worker.removeEventListener('error', onError)
+          workerState.dispose()
+          workerState = nextWorker
+          bindWorker()
+          needsRestart = false
+        } catch (error) {
+          return Promise.reject(error)
+        }
+      }
       const signal = options?.signal
       if (signal?.aborted) return Promise.reject(new PreviewCompileCancelledError())
 
@@ -90,14 +142,20 @@ export function createPreviewEngine(resourceStore: StoreReader): PreviewEngine {
       })
     },
     dispose() {
+      if (disposed) return
+      disposed = true
+      controller.abort()
       for (const pending of pendingRequests.values()) pending.reject(new PreviewCompileCancelledError())
       pendingRequests.clear()
       workerState.dispose()
     },
     invalidate(paths) {
+      if (disposed) return
       workerState.worker.postMessage({ paths: [...paths], type: 'invalidate' })
     }
   }
+  options?.signal?.addEventListener('abort', () => engine.dispose(), { once: true })
+  return engine
 }
 
 function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {

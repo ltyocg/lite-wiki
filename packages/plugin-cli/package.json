@@ -15,6 +15,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "lightningcss": "^1.33.0",
     "rolldown": "^1.2.14",
+    "sucrase": "^3.35.1",
     "typescript": "^6.0.3"
   }
 }

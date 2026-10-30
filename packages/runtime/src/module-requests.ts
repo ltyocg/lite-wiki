@@ -139,10 +139,60 @@ export function rewriteDynamicImportExpressions(
   return rewrittenSource
 }
 
+/** 与 import 请求使用同一词法扫描，避免改写字符串和注释中的 import.meta。 */
+export function rewriteImportMetaExpressions(source: string, replacement: string): string {
+  const edits: Array<{ start: number; end: number }> = []
+  const scan = (start: number, end: number) => {
+    let cursor = start
+    while (cursor < end) {
+      if (source[cursor] === '`') {
+        cursor++
+        while (cursor < end && source[cursor] !== '`') {
+          if (source[cursor] === '\\') {
+            cursor += 2
+            continue
+          }
+          if (source[cursor] === '$' && source[cursor + 1] === '{') {
+            const expressionEnd = skipTemplateExpression(source, cursor + 2)
+            scan(cursor + 2, expressionEnd - 1)
+            cursor = expressionEnd
+          } else cursor++
+        }
+        cursor++
+        continue
+      }
+      const next = skipNonCodeSegment(source, cursor)
+      if (next !== cursor) {
+        cursor = next
+        continue
+      }
+      if (hasTokenBoundary(source, cursor, 'import')) {
+        const dot = skipStatementSpacing(source, cursor + 6)
+        const meta = skipStatementSpacing(source, dot + 1)
+        if (source[dot] === '.' && source.startsWith('meta', meta) && !isIdentifierCharacter(source[meta + 4])) {
+          edits.push({ start: cursor, end: meta + 4 })
+          cursor = meta + 4
+          continue
+        }
+      }
+      cursor++
+    }
+  }
+  scan(0, source.length)
+  let result = source
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    result = result.slice(0, edit.start) + replacement + result.slice(edit.end)
+  }
+  return result
+}
+
 export function rewriteModuleRequests(
   source: string,
   resolve: (request: ModuleRequest) => string | null,
-  options?: { removeAllAttributes?: boolean; removeAttribute?: string }
+  options?: {
+    removeAllAttributes?: boolean
+    removeAttribute?: string | ((request: ModuleRequest) => string | undefined)
+  },
 ): string {
   const edits: Array<{ end: number; replacement: string; start: number }> = []
 
@@ -153,7 +203,8 @@ export function rewriteModuleRequests(
     }
 
     // liteWiki attribute 只有 user-resource 值属于运行时协议需要剥离；其余自定义值保留给调用方。
-    const attributeKey = options?.removeAttribute
+    const attributeKey =
+      typeof options?.removeAttribute === 'function' ? options.removeAttribute(request) : options?.removeAttribute
     const removeAllAttributes = options?.removeAllAttributes === true && request.attributeEntries.length > 0
     const shouldRemoveAttribute =
       removeAllAttributes ||
@@ -536,7 +587,39 @@ function skipNonCodeSegment(source: string, index: number): number {
   if (source[index] === '`') return skipTemplateString(source, index)
   if (isLineCommentStart(source, index)) return skipLineComment(source, index)
   if (isBlockCommentStart(source, index)) return skipBlockComment(source, index)
+  if (source[index] === '/' && isRegexLiteralStart(source, index)) return skipRegexLiteral(source, index)
   return index
+}
+
+function isRegexLiteralStart(source: string, index: number): boolean {
+  let previous = index - 1
+  while (previous >= 0 && /\s/.test(source[previous]!)) previous--
+  if (previous < 0 || /[([{,:;=!?&|+*%^~<>-]/.test(source[previous]!)) return true
+  const end = previous + 1
+  while (previous >= 0 && isIdentifierCharacter(source[previous])) previous--
+  return /^(?:return|throw|case|void|typeof|delete|yield|await)$/.test(source.slice(previous + 1, end))
+}
+
+function skipRegexLiteral(source: string, start: number): number {
+  let cursor = start + 1
+  let characterClass = false
+  while (cursor < source.length) {
+    const character = source[cursor]
+    if (character === '\\') {
+      cursor += 2
+      continue
+    }
+    if (character === '[') characterClass = true
+    if (character === ']') characterClass = false
+    if (character === '/' && !characterClass) {
+      cursor++
+      while (/[a-z]/i.test(source[cursor] ?? '')) cursor++
+      return cursor
+    }
+    if (character === '\n' || character === '\r') return start
+    cursor++
+  }
+  return start
 }
 
 function skipQuotedString(source: string, quoteIndex: number): number {

@@ -14,6 +14,10 @@ const previewPlugin: Plugin = {
   register() {}
 }
 host.register(previewPlugin)
+host.register({
+  id: '@lite-wiki/react-refresh-transform', version: '0.1.0', register() {
+  },
+})
 await host.start()
 
 const actions = host.contributions.get<WorkspaceUiActions>(workspaceUiActionsContributionKey)

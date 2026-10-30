@@ -1,8 +1,9 @@
 import type { ApplicationShellContext } from '@lite-wiki/core'
 
-export default function mountMinimalShell({ host }: ApplicationShellContext): void {
+export default function mountMinimalShell({ host, signal }: ApplicationShellContext): void {
   const container = document.createElement('div')
   document.body.append(container)
+  signal.addEventListener('abort', () => container.remove(), { once: true })
   const main = document.createElement('main')
   main.attributeStyleMap.set('box-sizing', 'border-box')
   main.attributeStyleMap.set('min-height', '100vh')

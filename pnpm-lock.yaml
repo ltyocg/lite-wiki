@@ -29,6 +29,9 @@ importers:
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:plugins/preview
+      '@lite-wiki/react-refresh-transform':
+        specifier: workspace:*
+        version: link:plugins/react-refresh-transform
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:packages/runtime
@@ -113,6 +116,9 @@ importers:
       rolldown:
         specifier: ^1.2.14
         version: 1.2.14
+      sucrase:
+        specifier: ^3.35.1
+        version: 3.35.1
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -179,6 +185,9 @@ importers:
       '@lite-wiki/document-organization':
         specifier: workspace:*
         version: link:../document-organization
+      '@lite-wiki/react-refresh-transform':
+        specifier: workspace:*
+        version: link:../react-refresh-transform
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -204,6 +213,25 @@ importers:
       '@lite-wiki/plugin-cli':
         specifier: workspace:*
         version: link:../../packages/plugin-cli
+
+  plugins/react-refresh-transform:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      react-refresh:
+        specifier: ^0.19.0
+        version: 0.19.0
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../packages/plugin-cli
+      '@types/react-refresh':
+        specifier: ^0.14.7
+        version: 0.14.7
 
   plugins/tiddlywiki-shell:
     dependencies:
@@ -251,6 +279,9 @@ importers:
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:../preview
+      '@lite-wiki/react-refresh-transform':
+        specifier: workspace:*
+        version: link:../react-refresh-transform
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -817,6 +848,18 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
+  '@types/babel__core@7.20.5':
+    resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
+
+  '@types/babel__generator@7.27.0':
+    resolution: {integrity: sha512-ufFd2Xi92OAVPYsy+P4n7/U7e68fex0+Ee8gSG9KX7eo084CWiQ4sdxktvdl0bOPupXtVJPY19zk6EwWqUQ8lg==}
+
+  '@types/babel__template@7.4.4':
+    resolution: {integrity: sha512-h/NUaSyG5EyxBIp8YRxo4RMe2/qQgvyowRwVMzhYhBCONbW8PUsg4lkFMrhgZhUe5z3L3MiLDuvyJ/CaPa2A8A==}
+
+  '@types/babel__traverse@7.28.0':
+    resolution: {integrity: sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q==}
+
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
 
@@ -860,6 +903,9 @@ packages:
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
     peerDependencies:
       '@types/react': ^19.3.0
+
+  '@types/react-refresh@0.14.7':
+    resolution: {integrity: sha512-XIdFxBMm9VdO49M+Nn4Ud3eVwRub6vhJjCzd7g09kUF5NKsITGoCEwCXE1YupIRPo7A6JGc5fUV2Y5l31OYxcA==}
 
   '@types/react@19.3.0':
     resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
@@ -1786,6 +1832,10 @@ packages:
       typescript:
         optional: true
 
+  react-refresh@0.19.0:
+    resolution: {integrity: sha512-5HdstYgoJBbBofjapO5qCPcovECJCBfvjLb+iTcsmqDFVMRdqy0qs7iiInBJTUXmIFc2bjoc5b2HVLp2zRtYhQ==}
+    engines: {node: '>=0.10.0'}
+
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
@@ -2515,6 +2565,27 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
+  '@types/babel__core@7.20.5':
+    dependencies:
+      '@babel/parser': 7.29.9
+      '@babel/types': 7.29.8
+      '@types/babel__generator': 7.27.0
+      '@types/babel__template': 7.4.4
+      '@types/babel__traverse': 7.28.0
+
+  '@types/babel__generator@7.27.0':
+    dependencies:
+      '@babel/types': 7.29.8
+
+  '@types/babel__template@7.4.4':
+    dependencies:
+      '@babel/parser': 7.29.9
+      '@babel/types': 7.29.8
+
+  '@types/babel__traverse@7.28.0':
+    dependencies:
+      '@babel/types': 7.29.8
+
   '@types/debug@4.1.13':
     dependencies:
       '@types/ms': 2.1.0
@@ -2559,6 +2630,11 @@ snapshots:
   '@types/react-dom@19.3.0(@types/react@19.3.0)':
     dependencies:
       '@types/react': 19.3.0
+
+  '@types/react-refresh@0.14.7':
+    dependencies:
+      '@types/babel__core': 7.20.5
+      csstype: 3.2.3
 
   '@types/react@19.3.0':
     dependencies:
@@ -3816,6 +3892,8 @@ snapshots:
     optionalDependencies:
       react-dom: 19.3.1(react@19.3.1)
       typescript: 6.0.3
+
+  react-refresh@0.19.0: {}
 
   react@19.3.1: {}
 

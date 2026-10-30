@@ -572,8 +572,12 @@ export function getBarePackageName(specifier: string): string | null {
 function satisfiesVersion(actualVersion: string, versionRange: string): boolean {
   // 只实现 npm 最常用的三种范围写法；其余（||、>= 等）按不满足处理并报错——宁可误报也不放过声明漂移。
   const actual = parseVersion(actualVersion)
-  const range = versionRange.trim()
+  const declaredRange = versionRange.trim()
+  const workspace = declaredRange.startsWith('workspace:')
+  const range = workspace ? declaredRange.slice('workspace:'.length) : declaredRange
   if (!actual) return false
+  // 普通 workspace 包也可作为 vendor 依赖；* / ^ / ~ 简写以已安装的本地版本为准。
+  if (workspace && ['*', '^', '~'].includes(range)) return true
   if (range === '' || range === '*') return true
   if (range.startsWith('^')) {
     const expected = parseVersion(range.slice(1))

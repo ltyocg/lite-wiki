@@ -13,6 +13,7 @@ import { documentOrganizationServices } from '@lite-wiki/document-organization/a
 import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
 import { type PreviewProvider, previewProviderContributionKey } from '@lite-wiki/preview/api'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
+import { getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
 import { type OpenDocumentEvent, openDocumentEventName, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/types.ts'
 import {
@@ -28,8 +29,8 @@ import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
 import { Component, FileCode2, FileText, Folder, HardDrive, Type } from 'lucide-react'
 import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { createRoot } from 'react-dom/client'
+import { createPortal, flushSync } from 'react-dom'
+import { createRoot, type Root } from 'react-dom/client'
 import { initReactI18next, useTranslation } from 'react-i18next'
 import LayoutSidebar, { type SidebarTreeModeOption } from './components/LayoutSidebar.tsx'
 import LayoutWorkspace, {
@@ -61,7 +62,7 @@ import classes from './layout.module.css'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
 import { type WorkspaceAction, workspaceReducer } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
-import { createWorkspaceState, type WorkspaceSidebarMode } from './workspace-state.ts'
+import { createWorkspaceState, type WorkspaceSidebarMode, type WorkspaceState } from './workspace-state.ts'
 
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
@@ -72,6 +73,7 @@ type RootLayoutProps = {
   resources: readonly Resource[]
   domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
+  session: { read(): WorkspaceState | undefined; save(workspace: WorkspaceState): void }
 }
 
 export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
@@ -92,27 +94,54 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
 
   updateDocumentTitle()
   localization.on('languageChanged', updateDocumentTitle)
+  context.signal.addEventListener('abort', () => localization.off('languageChanged', updateDocumentTitle), {
+    once: true,
+  })
   ensureDocumentStyles()
 
-  createRoot(document.createElement('div'), {
-    onCaughtError(error, errorInfo) {
-      if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) return
-      console.error(error)
+  let rootState = context.state.reactRoot as { root: Root; createRoot: typeof createRoot } | undefined
+  if (rootState && rootState.createRoot !== createRoot) {
+    rootState.root.unmount()
+    rootState = undefined
+  }
+  const root =
+    rootState?.root ??
+    createRoot(document.createElement('div'), {
+      onCaughtError(error, errorInfo) {
+        if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) return
+        console.error(error)
+      },
+    })
+  context.state.reactRoot = { root, createRoot }
+  context.lifecycle.onDispose(() => {
+    if ((context.state.reactRoot as { root: Root } | undefined)?.root === root) {
+      root.unmount()
+      delete context.state.reactRoot
     }
-  }).render(
-    <StrictMode>
-      {createPortal(
-        <RootLayout
-          host={context.host}
-          previewProvider={previewProvider}
-          resourceStore={resourceStore}
-          resources={resources}
-          domain={domain}
-          workspaceUi={workspaceUi}
-        />,
-        document.body
-      )}
-    </StrictMode>
+  })
+  getReactRefresh().perform()
+  flushSync(() =>
+    root.render(
+      <StrictMode>
+        {createPortal(
+          <RootLayout
+            host={context.host}
+            previewProvider={previewProvider}
+            resourceStore={resourceStore}
+            resources={resources}
+            domain={domain}
+            workspaceUi={workspaceUi}
+            session={{
+              read: () => context.state.workspace as WorkspaceState | undefined,
+              save: (workspace) => {
+                context.state.workspace = workspace
+              },
+            }}
+          />,
+          document.body,
+        )}
+      </StrictMode>,
+    ),
   )
 
   console.info(
@@ -124,9 +153,19 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
   )
 }
 
-function RootLayout({ host, previewProvider, resourceStore, resources, domain, workspaceUi }: RootLayoutProps) {
+function RootLayout({
+                      host,
+                      previewProvider,
+                      resourceStore,
+                      resources,
+                      domain,
+                      workspaceUi,
+                      session,
+                    }: RootLayoutProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
+    const savedWorkspace = session.read()
+    if (savedWorkspace) return savedWorkspace
     const initialWorkspace = domain.createInitialWorkspace(resources)
     const initialEntity =
       findEntityByPath(
@@ -168,6 +207,10 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       userStyles: initialWorkspace.userStyles
     })
   })
+  // React 每次提交之后保存完整草稿和导航状态，Shell 重挂载时按原状态恢复。
+  useEffect(() => {
+    session.save(workspace)
+  }, [session, workspace])
   const { documents, userComponents, userStyles } = workspace.domain
   const { activeEntityPath } = workspace.session
   const editorState = getActiveDraft(workspace)

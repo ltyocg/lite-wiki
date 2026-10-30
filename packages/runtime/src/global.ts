@@ -36,6 +36,7 @@ export type RuntimeApi = {
 /** Runtime 在 Boot、Compiler 等初始化阶段使用的内部写入 API。 */
 export type RuntimeInitializationApi = {
   setRuntimeBridge(snapshot: unknown, catalog: RuntimeResourceCatalog, loader: RuntimeModuleLoader): void
+  clearRuntimeCompiler(): void
 }
 
 type RuntimeGlobalState = {
@@ -101,9 +102,8 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
       return bridge
     },
     readRuntimeRecords() {
-      const records = state.records
-      if (!records) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
-      return records
+      if (!state.loader) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
+      return state.loader.catalog.list()
     },
     publishRuntimeCompiler(compiler) {
       if (state.compiler !== undefined) throw new Error('LiteWiki Runtime Compiler is already initialized.')
@@ -160,6 +160,9 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
 
 function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeInitializationApi {
   return {
+    clearRuntimeCompiler() {
+      state.compiler = undefined
+    },
     // 原始快照、已整理的资源目录和 loader 一起发布；Runtime 不解释快照结构。
     setRuntimeBridge(snapshot, catalog, loader) {
       if (state.records !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
@@ -201,11 +204,16 @@ function isRuntimeApi(value: unknown): value is RuntimeApi {
 function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializationApi {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<RuntimeInitializationApi>
-  return typeof candidate.setRuntimeBridge === 'function'
+  return typeof candidate.setRuntimeBridge === 'function' && typeof candidate.clearRuntimeCompiler === 'function'
 }
 
 function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
-  return Boolean(value) && typeof value === 'object' && typeof (value as RuntimeCompiler).transform === 'function'
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as RuntimeCompiler).parse === 'function' &&
+    typeof (value as RuntimeCompiler).transform === 'function'
+  )
 }
 
 function isRuntimeLoader(value: unknown): value is RuntimeModuleLoader {
