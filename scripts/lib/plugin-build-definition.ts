@@ -1,47 +1,56 @@
-import fs from 'node:fs'
+import { assertPluginHtmlContributions, type PluginHtmlDefinition } from '@lite-wiki/core'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
 import { type BuildPluginDefinition, normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
+import { loadPluginPackageSync } from '../../packages/plugin-cli/src/plugin-package.ts'
 import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
 
 export function resolveBuildPluginDefinitions(
   pluginReferences: readonly ApplicationPluginReference[],
-  repositoryRoot: string
+  root: string,
 ): readonly BuildPluginDefinition[] {
-  return pluginReferences.map(({ definition, sourceUrl }) => {
-    const sourceFile = fileURLToPath(sourceUrl)
+  const ids = new Set<string>()
+  return pluginReferences.map((reference) => {
+    const sourceFile = fileURLToPath(reference.sourceUrl)
+    const pkg = loadPluginPackageSync(path.dirname(path.dirname(sourceFile)), root)
+    if (ids.has(pkg.manifest.id)) throw new Error('Duplicate Plugin ID: ' + pkg.manifest.id)
+    ids.add(pkg.manifest.id)
     return {
-      ...definition,
-      dependencies: readThirdPartyDependencies(sourceFile, repositoryRoot),
-      sourceDirectory: getPluginSourceDirectory(sourceUrl, repositoryRoot)
+      ...pkg.manifest,
+      dependencies: getThirdPartyDependencies(pkg.packageJson.dependencies, root),
+      sourceDirectory: getPluginSourceDirectory(reference.sourceUrl, root),
+      workerSources: pkg.workerSources,
+      packageDirectory: pkg.directory,
+      browserEntries: pkg.browserEntries,
+      ...(pkg.buildEntry ? { buildEntry: pkg.buildEntry } : {}),
+      ...(pkg.htmlEntry ? { htmlEntry: pkg.htmlEntry } : {}),
     }
   })
 }
 
-export function getPluginSourceDirectory(sourceUrl: string, repositoryRoot: string): string {
-  const sourceFile = fileURLToPath(sourceUrl)
-  if (path.basename(sourceFile) !== 'index.ts') {
-    throw new Error(`插件源码入口必须命名为 index.ts：${sourceFile}`)
-  }
-  const sourceDirectory = normalizePath(path.relative(repositoryRoot, path.dirname(sourceFile)))
-  if (!/^plugins\/[^/]+\/src$/.test(sourceDirectory)) {
-    throw new Error(`插件源码入口必须位于 plugins/<plugin>/src：${sourceFile}`)
-  }
-  return sourceDirectory
+export function getPluginSourceDirectory(sourceUrl: string, root: string): string {
+  const file = fileURLToPath(sourceUrl)
+  if (path.basename(file) !== 'index.ts') throw new Error('插件源码入口必须命名为 index.ts：' + file)
+  const directory = normalizePath(path.relative(root, path.dirname(file)))
+  if (!/^plugins\/[^/]+\/src$/.test(directory)) throw new Error('插件源码必须位于 plugins/<plugin>/src：' + file)
+  return directory
 }
 
 export function getPluginDirectoryName(sourceUrl: string): string {
-  const sourceFile = fileURLToPath(sourceUrl)
-  const directoryName = path.basename(path.dirname(path.dirname(sourceFile)))
-  if (!directoryName) throw new Error(`插件源码入口目录不能为空：${sourceFile}`)
-  return directoryName
+  return path.basename(path.dirname(path.dirname(fileURLToPath(sourceUrl))))
 }
 
-function readThirdPartyDependencies(sourceFile: string, repositoryRoot: string): Readonly<Record<string, string>> {
-  const packageJsonPath = path.join(path.dirname(path.dirname(sourceFile)), 'package.json')
-  const packageJson = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as {
-    dependencies?: Record<string, string>
+export async function loadBuildHtmlDefinitions(
+  references: readonly ApplicationPluginReference[],
+): Promise<readonly PluginHtmlDefinition[]> {
+  const definitions: PluginHtmlDefinition[] = []
+  for (const reference of references) {
+    if (!reference.package.htmlEntry) continue
+    const module = await import(pathToFileURL(reference.package.htmlEntry).href + '?html=' + Date.now())
+    const definition = { id: reference.definition.id, html: module.default }
+    assertPluginHtmlContributions(definition)
+    definitions.push(definition)
   }
-  return getThirdPartyDependencies(packageJson.dependencies, repositoryRoot)
+  return definitions
 }

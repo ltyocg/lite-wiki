@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts",
-    "./*": "./src/*"
+    "./api": "./src/api.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",
@@ -13,6 +12,7 @@
   },
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/css-modules": "workspace:*",
     "@lite-wiki/document-organization": "workspace:*",
     "@lite-wiki/preview": "workspace:*",
     "@lite-wiki/react-refresh-transform": "workspace:*",
@@ -36,6 +36,12 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin"
+    "kind": "plugin",
+    "assets": [
+      {
+        "kind": "stylesheet",
+        "path": "./src/main.css"
+      }
+    ]
   }
 }

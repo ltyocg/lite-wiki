@@ -16,6 +16,7 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin"
+    "kind": "plugin",
+    "html": "./src/html.ts"
   }
 }

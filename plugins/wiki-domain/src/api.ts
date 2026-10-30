@@ -1,2 +1,2 @@
 export { wikiDomainServices, type WikiDomainServices } from './services.ts'
-export { openDocumentEventName, type OpenDocumentEvent } from './protocol.ts'
+export type { OpenDocumentRequest } from './protocol.ts'

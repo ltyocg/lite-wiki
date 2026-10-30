@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { createRequire } from 'node:module'
+import { ResourceStore } from '@lite-wiki/core'
+import { createRecordCatalog, createRuntimeModuleLoader, runtimeApi } from '@lite-wiki/runtime'
+import '../packages/core/src/compiler.ts'
+import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import { buildSourceModuleResources } from '../packages/plugin-cli/src/build/resources.ts'
 import { buildPluginPackage } from '../packages/plugin-cli/src/plugin-build.ts'
 import { createPluginPackage, getPluginName, inspectPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
@@ -13,6 +19,7 @@ const sourceOutputDirectory = path.join(projectRoot, 'dist', '.plugin-cli-fixtur
 assert.equal(getPluginName('react'), 'react')
 assert.equal(getPluginName('@acme/react'), 'react')
 
+assert.equal(path.resolve(packageDirectory), path.join(path.resolve(projectRoot), 'plugins', '.plugin-cli-fixture'))
 await fs.rm(packageDirectory, { recursive: true, force: true })
 await fs.rm(outputDirectory, { recursive: true, force: true })
 await fs.rm(sourceOutputDirectory, { recursive: true, force: true })
@@ -23,14 +30,15 @@ try {
     pluginId: '@acme/plugin-cli-fixture',
     shell: true
   })
-  assert.equal(created.plugin.id, '@acme/plugin-cli-fixture')
+  assert.equal(created.manifest.id, '@acme/plugin-cli-fixture')
   assert.equal(created.sourceDirectory, 'plugins/.plugin-cli-fixture/src')
   const jsxSource = 'export const fixtureElement = <span>source</span>\n'
   await fs.writeFile(path.join(packageDirectory, 'src', 'fixture.jsx'), jsxSource, 'utf8')
   const packageJson = JSON.parse(await fs.readFile(path.join(packageDirectory, 'package.json'), 'utf8')) as {
     dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
-    liteWiki?: { kind?: unknown }
+    liteWiki?: { kind?: unknown; html?: string }
+    exports?: Record<string, string>
     scripts?: Record<string, string>
   }
   assert.equal(packageJson.liteWiki?.kind, 'plugin')
@@ -42,7 +50,30 @@ try {
     '@lite-wiki/react-refresh-transform': 'workspace:*',
     react: '^19.3.1',
   }
+  packageJson.exports = {
+    ...packageJson.exports,
+    './refresh': './src/refresh.ts',
+    './fixture': './src/fixture.jsx',
+    './consumer': './src/alias-consumer.ts',
+    './provider': './src/nested/preview-provider.ts',
+  }
+  await fs.mkdir(path.join(packageDirectory, 'src', 'nested'), { recursive: true })
+  await fs.writeFile(
+    path.join(packageDirectory, 'src', 'nested', 'preview-provider.ts'),
+    'export const answer = 42\n',
+    'utf8',
+  )
+  await fs.writeFile(
+    path.join(packageDirectory, 'src', 'alias-consumer.ts'),
+    'export async function load(request: string) { return (await import(request)).answer }\n',
+    'utf8',
+  )
   await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
+  const installedReact = path.dirname(
+    createRequire(new URL('../plugins/workspace-ui/package.json', import.meta.url)).resolve('react/package.json'),
+  )
+  await fs.mkdir(path.join(packageDirectory, 'node_modules'), { recursive: true })
+  await fs.symlink(installedReact, path.join(packageDirectory, 'node_modules', 'react'), 'junction')
   await fs.writeFile(
     path.join(packageDirectory, 'src', 'refresh.ts'),
     `
@@ -88,7 +119,11 @@ try {
     version?: string
     entries: readonly { id: string }[]
   }[]
-  assert.equal(resourceBundles.length, 1)
+  assert.equal(resourceBundles.filter((bundle) => bundle.bundleType === 'plugin').length, 1)
+  assert.ok(
+    resourceBundles.some((bundle) => bundle.bundleType === 'dependency' && bundle.title === 'react'),
+    'JSX 运行时以依赖 Bundle 交付',
+  )
   assert.equal(resourceBundles[0]?.id, '$:/plugins/@acme/plugin-cli-fixture')
   assert.equal(resourceBundles[0]?.bundleType, 'plugin')
   assert.equal(resourceBundles[0]?.title, '@acme/plugin-cli-fixture')
@@ -125,6 +160,27 @@ try {
   assert.equal(sourceJsx?.content.data, jsxSource)
   assert.equal(sourceJsx?.fields.sourceLanguage, 'jsx')
 
+  const prepared = prepareRuntimeResources(parseRuntimeStoreItems(sourceBundleSnapshot))
+  const alias = '@acme/plugin-cli-fixture/provider'
+  const providerId = '$:/plugins/@acme/plugin-cli-fixture/nested/preview-provider.ts'
+  assert.equal(prepared.moduleAliases[alias], providerId, 'exports 别名不必与源码路径同名')
+  const sourceStore = ResourceStore.fromSnapshot(sourceBundleSnapshot)
+  const storeCatalog = createStoreRuntimeCatalog(sourceStore)
+  assert.equal(storeCatalog.resolve(alias)?.id, providerId, 'Core 重建资源目录时保留公开别名')
+  assert.equal(storeCatalog.resolve('@acme/plugin-cli-fixture/nested/preview-provider'), null, '内部路径不自动公开')
+  const sourceLoader = createRuntimeModuleLoader(
+    createRecordCatalog(prepared.records, { moduleAliases: prepared.moduleAliases }),
+    {
+      runtimeCompiler: runtimeApi.readRuntimeCompiler(),
+    },
+  )
+  try {
+    const consumer = await sourceLoader.import('$:/plugins/@acme/plugin-cli-fixture/alias-consumer.ts')
+    assert.equal(await (consumer.load as (request: string) => Promise<number>)(alias), 42, '实际执行源码动态导入')
+  } finally {
+    await sourceLoader.dispose()
+  }
+
   const tsxPath = path.join(packageDirectory, 'src', 'fixture-component.tsx')
   const tsxSource = 'export const fixtureComponent = () => <span>tsx</span>\n'
   await fs.writeFile(tsxPath, tsxSource, 'utf8')
@@ -141,15 +197,24 @@ try {
   const entrySource = await fs.readFile(entryFile, 'utf8')
   await fs.writeFile(
     entryFile,
-    entrySource.replace('  id:', '  html: [{ tagName: \'body\', render() {} }],\n  id:'),
+    'if (typeof document === \'undefined\') throw new Error(\'Browser entry was evaluated by CLI\')\n' + entrySource,
     'utf8',
   )
+  assert.deepEqual((await inspectPluginPackage(packageDirectory)).errors, [], 'CLI 检查不得求值浏览器入口')
+  packageJson.liteWiki!.html = './src/html.ts'
+  await fs.writeFile(
+    path.join(packageDirectory, 'src', 'html.ts'),
+    'export default [{ tagName: \'body\', render() {} }]\n',
+    'utf8',
+  )
+  await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
   const invalidHtmlInspection = await inspectPluginPackage(packageDirectory)
   assert.ok(invalidHtmlInspection.errors.some((error) => /HTML contribution has an invalid tag name/.test(error)))
   await assert.rejects(() => buildPluginPackage({ outputDirectory, packageDirectory }), /invalid tag name/)
 
   console.log('插件脚手架和 HTML 输出声明检查测试通过。')
 } finally {
+  assert.equal(path.resolve(packageDirectory), path.join(path.resolve(projectRoot), 'plugins', '.plugin-cli-fixture'))
   await fs.rm(packageDirectory, { recursive: true, force: true })
   await fs.rm(outputDirectory, { recursive: true, force: true })
   await fs.rm(sourceOutputDirectory, { recursive: true, force: true })

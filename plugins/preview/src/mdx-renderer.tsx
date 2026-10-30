@@ -1,5 +1,5 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
 import {
   type ReactNode,
   startTransition,
@@ -12,7 +12,7 @@ import {
 } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
-import { createMdxComponents } from './mdx-components.tsx'
+import { createMdxComponents } from './mdx-components.ts'
 import { formatMdxError, formatMdxRuntimeError, type MdxErrorDetails } from './mdx-controlled-imports.ts'
 import {
   registerMdxPreviewErrorBoundary,

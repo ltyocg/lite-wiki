@@ -1,7 +1,7 @@
 import {
   bootstrapMarkerName,
   liteWikiDataAttribute,
-  type Plugin,
+  type PluginHtmlDefinition,
   serializeApplicationHtmlDocument,
   type StoreItem,
   syncApplicationHtmlDocument,
@@ -11,7 +11,7 @@ import { JSDOM } from 'jsdom'
 export function buildHtml(
   items: readonly StoreItem[],
   bootScript: string,
-  plugins: readonly Plugin[],
+  plugins: readonly PluginHtmlDefinition[],
   title = 'LiteWiki MVP',
 ): string {
   const dom = new JSDOM()

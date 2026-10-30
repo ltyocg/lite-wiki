@@ -1,71 +1,37 @@
-import type { Plugin } from '@lite-wiki/core'
-import cssModulesPlugin from '@lite-wiki/css-modules'
-import documentOrganizationPlugin from '@lite-wiki/document-organization'
-import loadingPlugin from '@lite-wiki/loading'
-import minimalShellPlugin from '@lite-wiki/minimal-shell'
-import noscriptPlugin from '@lite-wiki/noscript'
-import previewPlugin from '@lite-wiki/preview'
-import reactRefreshTransformPlugin from '@lite-wiki/react-refresh-transform'
-import tiddlyWikiShellPlugin from '@lite-wiki/tiddlywiki-shell'
-import wikiDomainPlugin from '@lite-wiki/wiki-domain'
-import workspaceUiPlugin from '@lite-wiki/workspace-ui'
+import type { PluginManifest } from '@lite-wiki/core'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { loadPluginPackageSync, type LoadedPluginPackage } from '../../packages/plugin-cli/src/plugin-package.ts'
 
 export type ApplicationPluginReference = {
-  definition: Plugin
+  definition: PluginManifest
   sourceUrl: string
+  package: LoadedPluginPackage
 }
 
-export const firstPartyPluginReferences: readonly ApplicationPluginReference[] = [
-  {
-    definition: loadingPlugin,
-    sourceUrl: new URL('../../plugins/loading/src/index.ts', import.meta.url).href,
-  },
-  {
-    definition: noscriptPlugin,
-    sourceUrl: new URL('../../plugins/noscript/src/index.ts', import.meta.url).href,
-  },
-  {
-    definition: cssModulesPlugin,
-    sourceUrl: new URL('../../plugins/css-modules/src/index.ts', import.meta.url).href
-  },
-  {
-    definition: wikiDomainPlugin,
-    sourceUrl: new URL('../../plugins/wiki-domain/src/index.ts', import.meta.url).href
-  },
-  {
-    definition: documentOrganizationPlugin,
-    sourceUrl: new URL('../../plugins/document-organization/src/index.ts', import.meta.url).href
-  },
-  {
-    definition: reactRefreshTransformPlugin,
-    sourceUrl: new URL('../../plugins/react-refresh-transform/src/index.ts', import.meta.url).href,
-  },
-  {
-    definition: previewPlugin,
-    sourceUrl: new URL('../../plugins/preview/src/index.ts', import.meta.url).href
-  },
-  {
-    definition: workspaceUiPlugin,
-    sourceUrl: new URL('../../plugins/workspace-ui/src/index.ts', import.meta.url).href
-  }
-]
+const root = fileURLToPath(new URL('../../', import.meta.url))
 
-export const availableFirstPartyPluginReferences: readonly ApplicationPluginReference[] = [
+function reference(directory: string): ApplicationPluginReference {
+  const pkg = loadPluginPackageSync(path.join(root, 'plugins', directory), root)
+  return { definition: pkg.manifest, sourceUrl: pathToFileURL(pkg.entryFile).href, package: pkg }
+}
+
+export const firstPartyPluginReferences = [
+  'loading',
+  'noscript',
+  'css-modules',
+  'wiki-domain',
+  'document-organization',
+  'react-refresh-transform',
+  'preview',
+  'workspace-ui',
+].map(reference)
+
+export const availableFirstPartyPluginReferences = [
   ...firstPartyPluginReferences,
-  {
-    definition: minimalShellPlugin,
-    sourceUrl: new URL('../../plugins/minimal-shell/src/index.ts', import.meta.url).href
-  },
-  {
-    definition: tiddlyWikiShellPlugin,
-    sourceUrl: new URL('../../plugins/tiddlywiki-shell/src/index.ts', import.meta.url).href
-  }
+  reference('minimal-shell'),
+  reference('tiddlywiki-shell'),
 ]
 
-export const firstPartyPluginDefinitions: readonly Plugin[] = [
-  ...firstPartyPluginReferences.map(({ definition }) => definition)
-]
-
-export const availableFirstPartyPluginDefinitions: readonly Plugin[] = [
-  ...availableFirstPartyPluginReferences.map(({ definition }) => definition)
-]
+export const firstPartyPluginDefinitions = firstPartyPluginReferences.map((item) => item.definition)
+export const availableFirstPartyPluginDefinitions = availableFirstPartyPluginReferences.map((item) => item.definition)

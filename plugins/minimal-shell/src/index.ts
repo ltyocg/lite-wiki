@@ -1,10 +1,14 @@
-import type { Plugin } from '@lite-wiki/core'
+import { definePlugin, type ApplicationShellContext } from '@lite-wiki/core'
 
-const minimalShellPlugin = {
-  id: '@lite-wiki/minimal-shell',
-  shell: true,
-  version: '1.0.0',
-  register() {}
-} satisfies Plugin
-
-export default minimalShellPlugin
+export default definePlugin({
+  activate(context) {
+    return {
+      shell: {
+        async mount(shellContext: ApplicationShellContext) {
+          const { default: mount } = await import('./layout.ts')
+          mount(shellContext, context.application.document)
+        },
+      },
+    }
+  },
+})

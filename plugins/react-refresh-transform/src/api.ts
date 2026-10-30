@@ -1,2 +1,2 @@
-export { reactRefreshContributionKey } from './index.ts'
-export { getReactRefresh, type ReactRefreshService } from './runtime.ts'
+export { getReactRefresh, disposeReactRefresh } from './runtime.ts'
+export type { ReactRefreshService } from './runtime.ts'

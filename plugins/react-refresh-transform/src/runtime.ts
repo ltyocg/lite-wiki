@@ -3,6 +3,8 @@ import {
   getOrCreateGlobalSharedObjectRegistry,
   iterateModuleRequests,
   runtimeApi,
+  type RuntimeCompiler,
+  type RuntimeModuleLoader,
   runtimeGlobalSymbolDescription,
   type RuntimeModuleInstrumentation,
 } from '@lite-wiki/runtime'
@@ -30,8 +32,12 @@ export interface ReactRefreshService {
 }
 
 /** 刷新注册表属于整个 Loader 生命周期，插件宿主重建时继续使用同一组件身份。 */
-export function installReactRefresh(signal: AbortSignal): ReactRefreshService {
-  const loader = runtimeApi.readRuntimeLoader()
+export function installReactRefresh(
+  signal: AbortSignal,
+  dependencies: { loader: RuntimeModuleLoader; compiler: RuntimeCompiler },
+): ReactRefreshService {
+  signal.throwIfAborted()
+  const { loader, compiler } = dependencies
   const registry = getOrCreateGlobalSharedObjectRegistry()
   const existing = registry.get(refreshKey)
   if (existing?.runtime !== refresh) refresh.injectIntoGlobalHook(globalThis as unknown as Window)
@@ -46,14 +52,11 @@ export function installReactRefresh(signal: AbortSignal): ReactRefreshService {
             if (key === undefined) return signature()
             return signature(type, key, forceReset, customHooks as (() => Array<() => unknown>) | undefined)
           }
-        },
+        }
       }
     },
     instrument(source, id) {
-      const transformed = instrumentReactRefresh(
-        source,
-        runtimeApi.readRuntimeCompiler().parse(source, { jsx: true, typescript: true }),
-      )
+      const transformed = instrumentReactRefresh(source, compiler.parse(source, { jsx: true, typescript: true }))
       return `const { register: $RefreshReg$, signature: $RefreshSig$ } = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})].getGlobalSharedObjectRegistry().require('lite-wiki.react-refresh').createContext(${JSON.stringify(id)});\n${transformed}`
     },
     register(type, id) {
@@ -61,7 +64,7 @@ export function installReactRefresh(signal: AbortSignal): ReactRefreshService {
     },
     perform() {
       refresh.performReactRefresh()
-    },
+    }
   }
   const instrumentation: RuntimeModuleInstrumentation = {
     transform(source, id) {
@@ -79,7 +82,7 @@ export function installReactRefresh(signal: AbortSignal): ReactRefreshService {
       const reactIds = new Set(
         ['react', 'react/jsx-runtime', 'react/jsx-dev-runtime']
           .map((specifier) => catalog.resolve(specifier)?.id)
-          .filter((id): id is string => id !== undefined),
+          .filter((id): id is string => id !== undefined)
       )
       const usesReact =
         source !== null &&
@@ -99,6 +102,26 @@ export function installReactRefresh(signal: AbortSignal): ReactRefreshService {
   return service
 }
 
+let moduleRuntime: ReactRefreshService | undefined
+let moduleController: AbortController | undefined
+let moduleLoader: RuntimeModuleLoader | undefined
+
 export function getReactRefresh(): ReactRefreshService {
-  return getOrCreateGlobalSharedObjectRegistry().require(activeRefreshKey)
+  const loader = runtimeApi.readRuntimeLoader()
+  if (!moduleRuntime || moduleLoader !== loader) {
+    disposeReactRefresh()
+    moduleController = new AbortController()
+    moduleLoader = loader
+    moduleRuntime = installReactRefresh(moduleController.signal, { loader, compiler: runtimeApi.readRuntimeCompiler() })
+  }
+  return moduleRuntime
 }
+
+export function disposeReactRefresh(): void {
+  moduleController?.abort()
+  moduleController = undefined
+  moduleLoader = undefined
+  moduleRuntime = undefined
+}
+
+import.meta.hot?.dispose(disposeReactRefresh)

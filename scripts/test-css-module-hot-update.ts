@@ -1,8 +1,4 @@
-import {
-  cssModuleRuntime,
-  installCssModuleRuntime,
-  uninstallCssModuleRuntime,
-} from '@lite-wiki/css-modules/runtime-css-module.ts'
+import { cssModuleRuntime, installCssModuleRuntime } from '../plugins/css-modules/src/runtime-css-module.ts'
 import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
@@ -19,7 +15,8 @@ for (const name of ['document', 'CSSStyleSheet', 'HTMLElement', 'HTMLStyleElemen
   descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
   Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
 }
-installCssModuleRuntime()
+const cssController = new AbortController()
+installCssModuleRuntime(cssController.signal)
 try {
   const cssFile = path.join(directory, 'Button.module.css')
   await fs.writeFile(cssFile, '.root { color: red }', 'utf8')
@@ -38,7 +35,7 @@ try {
     content: {
       mimeType: 'text/typescript',
       data: 'import classes from \'./Button.module.css\'; export default classes.root',
-    },
+    }
   }
   records.push(entry)
   const loader = createRuntimeModuleLoader(createRecordCatalog(records), {
@@ -54,7 +51,7 @@ try {
           ...record,
           content: { mimeType: 'text/css', data: '.root { color: blue }' },
         }
-        : record,
+        : record
     )
     const update = await loader.update(createRecordCatalog(next))
     assert.ok(update.invalidated.includes(entry.id), '源码模式 CSS 导入通过生成的 JS 模块连接到原始文本')
@@ -74,7 +71,7 @@ try {
   }
   console.log('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复和资源回收测试通过。')
 } finally {
-  uninstallCssModuleRuntime()
+  cssController.abort()
   dom.window.close()
   for (const [name, descriptor] of descriptors) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor)

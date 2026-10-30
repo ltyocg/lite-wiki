@@ -1,7 +1,12 @@
-import { createPluginResourcePath, type Plugin } from '@lite-wiki/core'
+import { createPluginResourcePath, type PluginManifest, type PluginWorker } from '@lite-wiki/core'
 import path from 'node:path'
 
-export type BuildPluginDefinition = Plugin & {
+export type BuildPluginDefinition = PluginManifest & {
+  workerSources: readonly PluginWorker[]
+  packageDirectory: string
+  buildEntry?: string
+  htmlEntry?: string
+  browserEntries: readonly string[]
   dependencies: Readonly<Record<string, string>>
   sourceDirectory: string
 }

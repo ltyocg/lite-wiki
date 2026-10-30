@@ -1,11 +1,10 @@
 import {
-  applicationReadyEventName,
   assertPluginHtmlContributions,
   createApplicationHtmlDocument,
   ensureHtmlStoreScript,
   findHtmlStoreScript,
   HtmlResourceStorePersistence,
-  type Plugin,
+  type PluginHtmlDefinition,
   PluginHost,
   pruneHtmlRuntimeNodes,
   ResourceStore,
@@ -14,8 +13,13 @@ import {
   syncApplicationHtmlDocument,
   syncPluginHtmlContributions,
 } from '@lite-wiki/core'
-import loadingPlugin from '@lite-wiki/loading'
-import noscriptPlugin from '@lite-wiki/noscript'
+import loadingModule from '@lite-wiki/loading'
+import loadingHtml from '../plugins/loading/src/html.ts'
+import noscriptHtml from '../plugins/noscript/src/html.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
+
+const loadingPlugin: PluginHtmlDefinition = { id: packageManifest('loading').id, html: loadingHtml }
+const noscriptPlugin: PluginHtmlDefinition = { id: packageManifest('noscript').id, html: noscriptHtml }
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
 import { buildHtml } from './lib/html.ts'
@@ -32,13 +36,12 @@ const items: readonly StoreItem[] = Object.freeze([
     id: '$:/core',
     bundleType: 'core',
     entries: [{ id: '$:/core/inner.js', content: { mimeType: 'text/javascript', data: '' }, fields: {} }],
-  },
+  }
 ])
 const title = `标题 <测试> & "双引号" '单引号'`
 const bootstrap = 'console.log("boot")'
-const summaryPlugin: Plugin = {
+const summaryPlugin: PluginHtmlDefinition = {
   id: '@example/summary',
-  version: '1.0.0',
   html: [
     {
       tagName: 'section',
@@ -48,21 +51,15 @@ const summaryPlugin: Plugin = {
         const summary = document.createElement('p')
         summary.textContent = `${items.length} items`
         element.append(summary)
-      },
+      }
     },
     {
       tagName: 'footer',
       render: (_context, element) => {
         element.textContent = '离线副本'
-      },
-    },
-  ],
-  register() {
-    throw new Error('HTML rendering must not register plugins.')
-  },
-  activate() {
-    throw new Error('HTML rendering must not activate plugins.')
-  },
+      }
+    }
+  ]
 }
 
 testDomTextSerialization()
@@ -170,19 +167,16 @@ function testBuildAndReparse() {
   } finally {
     empty.window.close()
   }
-  const image: Plugin = {
+  const image: PluginHtmlDefinition = {
     id: '@example/image',
-    version: '1.0.0',
-    register() {
-    },
     html: [
       {
         tagName: 'img',
         render: (_context, element) => {
           element.setAttribute('alt', specialId)
-        },
-      },
-    ],
+        }
+      }
+    ]
   }
   const imageDom = new JSDOM(buildHtml([], '', [image]))
   try {
@@ -193,39 +187,33 @@ function testBuildAndReparse() {
 }
 
 function testMultiplePluginNodes() {
-  const multiplePlugin: Plugin = {
+  const multiplePlugin: PluginHtmlDefinition = {
     id: '@example/multiple',
-    version: '1.0.0',
-    register() {
-    },
     html: [
       {
         tagName: 'section',
         render: ({ items }, element) => {
           element.textContent = `first: ${items.length}`
-        },
+        }
       },
       {
         tagName: 'section',
         render: ({ items }, element) => {
           element.textContent = `second: ${items.length}`
-        },
-      },
-    ],
+        }
+      }
+    ]
   }
-  const otherPlugin: Plugin = {
+  const otherPlugin: PluginHtmlDefinition = {
     id: '@example/other',
-    version: '1.0.0',
-    register() {
-    },
     html: [
       {
         tagName: 'section',
         render: (_context, element) => {
           element.textContent = 'other plugin'
-        },
-      },
-    ],
+        }
+      }
+    ]
   }
   const dom = new JSDOM(buildHtml(items, bootstrap, [otherPlugin, multiplePlugin]))
   const document = dom.window.document
@@ -286,7 +274,7 @@ function testHtmlLineBreaks() {
 <noscript data-lite-wiki="plugin-html" data-lite-wiki-plugin="@lite-wiki/noscript"><ul></ul></noscript>
 </body>
 </html>
-`,
+`
   )
   const dom = new JSDOM(html)
   try {
@@ -399,29 +387,39 @@ function testDeclarations() {
     { html: {}, error: /must be an array/ },
     { html: [null], error: /invalid tag name/ },
     {
-      html: [{
-        render() {
+      html: [
+        {
+          render() {
+          },
         },
-      }], error: /invalid tag name/,
+      ],
+      error: /invalid tag name/,
     },
     {
-      html: [{
-        tagName: 'div onclick="bad()"', render() {
+      html: [
+        {
+          tagName: 'div onclick="bad()"',
+          render() {
+          },
         },
-      }], error: /invalid tag name/,
+      ],
+      error: /invalid tag name/,
     },
     {
-      html: [{
-        tagName: 'body', render() {
+      html: [
+        {
+          tagName: 'body',
+          render() {
+          },
         },
-      }], error: /invalid tag name/,
+      ],
+      error: /invalid tag name/,
     },
     { html: [{ tagName: 'div', render: 'html' }], error: /must provide a render function/ },
   ]
   for (const { html, error } of invalidDeclarations) {
-    const plugin = { ...summaryPlugin, html } as unknown as Plugin
+    const plugin = { ...summaryPlugin, html } as unknown as PluginHtmlDefinition
     assert.throws(() => assertPluginHtmlContributions(plugin), error)
-    assert.throws(() => new PluginHost().register(plugin), error)
     assert.throws(() => buildHtml(items, '', [plugin]), error)
   }
   assert.throws(() => buildHtml(items, '', [noscriptPlugin, noscriptPlugin]), /Duplicate HTML plugin ID/)
@@ -517,7 +515,7 @@ async function testPersistenceAndExport() {
         title,
         [{ ...noscriptPlugin, html: [{ ...noscriptPlugin.html[0], tagName: 'section' }] }],
         document,
-      ),
+      )
     )
     try {
       assert.equal(changedTag.window.document.querySelector('noscript'), null)
@@ -573,7 +571,29 @@ async function testLoadingLifecycle() {
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
   const store = new ResourceStore(items)
   const persistence = new HtmlResourceStorePersistence(store, plugins, document)
-  const host = new PluginHost()
+  const readyListeners = new Set<() => void>()
+  const host = new PluginHost({
+    application: {
+      document,
+      resourceStore: store,
+      moduleLoader: {} as import('@lite-wiki/runtime').RuntimeModuleLoader,
+      compiler: {} as import('@lite-wiki/runtime').RuntimeCompiler,
+      localization: {} as import('@lite-wiki/core').ApplicationHost['localization'],
+      saveHtml() {
+      },
+      worker() {
+        throw new Error('No Worker')
+      },
+      onReady(listener, options) {
+        readyListeners.add(listener)
+        const stop = () => {
+          readyListeners.delete(listener)
+        }
+        options?.signal?.addEventListener('abort', stop, { once: true })
+        return stop
+      },
+    },
+  })
   const loading = document.getElementById('lite-wiki-loading')!
   const display = () => dom.window.getComputedStyle(loading).display
   try {
@@ -583,12 +603,12 @@ async function testLoadingLifecycle() {
     assert.equal(loading.textContent, 'Loading…')
     assert.equal(display(), 'flex', '静态 HTML 在运行时启动前显示 loading')
     persistence.start()
-    host.register(loadingPlugin)
+    host.register(packageManifest('loading'), loadingModule)
     await host.start()
     assert.equal(display(), 'flex', '插件激活完成时仍需等待 Shell 挂载')
     const shell = document.createElement('main')
     document.body.append(shell)
-    host.events.dispatchEvent(new Event(applicationReadyEventName))
+    for (const listener of readyListeners) listener()
     assert.equal(display(), 'none', '应用就绪后隐藏 loading')
     store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
@@ -614,7 +634,7 @@ async function testLoadingLifecycle() {
 
     await host.stop()
     assert.equal(document.querySelector('body > style:not([data-lite-wiki])'), null)
-    host.events.dispatchEvent(new Event(applicationReadyEventName))
+    for (const listener of readyListeners) listener()
     assert.equal(display(), 'flex', '插件停止后清理隐藏样式和就绪事件订阅')
   } finally {
     await host.stop()

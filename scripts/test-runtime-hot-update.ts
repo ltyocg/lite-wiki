@@ -1,4 +1,5 @@
-import { connectRuntimeResourceStore, ResourceStore } from '@lite-wiki/core'
+import { ResourceStore } from '@lite-wiki/core'
+import { connectRuntimeResourceStore } from '../packages/core/src/hot-reload.ts'
 import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
 import '../packages/core/src/compiler.ts'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
@@ -75,7 +76,7 @@ async function testAcceptBoundaries() {
     import value from './dep.js'
     export let current = value
     import.meta.hot.accept('./dep.js', (module) => { current = module?.default })
-  `,
+  `
   )
   const sibling = resource('$:/core/sibling.js', 'import value from \'./dep.js\'; export default value + 10')
   const loader = makeLoader([dep, entry, sibling])
@@ -120,7 +121,7 @@ async function testModuleInstrumentation() {
     },
     afterUpdate() {
       if (typeof latestView.render === 'function') output = latestView.render()
-    },
+    }
   })
   try {
     const consumer = await loader.import(entry.id)
@@ -206,7 +207,7 @@ async function testScopedInstrumentation() {
     },
     afterUpdate() {
       refreshes++
-    },
+    }
   })
   loader.setModuleInstrumentation(adapter(), { signal: first.signal })
   try {
@@ -304,14 +305,15 @@ async function testCompilerReplacement() {
       constructor(parts: string[]) {
         this.source = parts.join('')
       }
-    },
+    }
   })
   Object.defineProperty(URL, 'createObjectURL', {
     configurable: true,
     value: (blob: { source: string }) => `data:application/javascript,${encodeURIComponent(blob.source)}`,
   })
   Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true, value: () => {
+    configurable: true,
+    value: () => {
     },
   })
   const compilerId = '$:/core/compiler.js'
@@ -354,8 +356,8 @@ async function testFailedExecutionCleanup() {
       `
     import.meta.hot.dispose(async () => { await Promise.resolve(); globalThis.__runtimeFailedCleanup.cleaned = true })
     throw new Error('execution failed')
-  `,
-    ),
+  `
+    )
   ])
   try {
     await assert.rejects(loader.import('$:/core/failed-cleanup.js'), /execution failed/)

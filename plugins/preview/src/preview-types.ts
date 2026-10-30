@@ -1,5 +1,5 @@
 import type { ModuleResource } from '@lite-wiki/runtime'
-import type { LiteWikiEntityContentType } from '@lite-wiki/wiki-domain/types.ts'
+import type { LiteWikiEntityContentType } from '@lite-wiki/wiki-domain/helpers'
 
 export type PreviewCompileEntity = {
   contentType: LiteWikiEntityContentType
@@ -94,3 +94,5 @@ export type PreviewWorkerResponse =
       requestId: number
       type: 'failed'
     }
+
+export const previewCompilerVersion = 'preview-compiler-v1'

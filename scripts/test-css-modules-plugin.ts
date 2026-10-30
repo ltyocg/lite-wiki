@@ -1,24 +1,23 @@
 import { PluginHost } from '@lite-wiki/core'
-import cssModulesPlugin, { cssModuleRuntimeServiceKeyDescription } from '@lite-wiki/css-modules'
-import { cssModuleServices } from '@lite-wiki/css-modules/api'
+import cssModulesPlugin from '@lite-wiki/css-modules'
+import { getCssModuleRuntime, disposeCssModuleRuntime, cssModuleServices } from '@lite-wiki/css-modules/api'
+import { cssModuleRuntimeServiceKeyDescription } from '../plugins/css-modules/src/runtime-css-module.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
 import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 
-const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
+const registry = getOrCreateGlobalSharedObjectRegistry()
+const key = defineSharedObjectKey(cssModuleRuntimeServiceKeyDescription)
 const host = new PluginHost()
-host.register(cssModulesPlugin)
+host.register(packageManifest('css-modules'), cssModulesPlugin)
 await host.start()
-
-const runtimeKey = defineSharedObjectKey<unknown>(cssModuleRuntimeServiceKeyDescription)
-assert.equal(sharedObjects.has(runtimeKey), true)
-
-const runtimeSource = cssModuleServices.createRuntimeModuleSource('.root { color: red; }', 'Button.module.css')
-assert.match(runtimeSource, /lite-wiki\.css-modules\.runtime/)
-assert.match(runtimeSource, /cssModuleRuntime\.createModule/)
-assert.match(runtimeSource, /Symbol\.for\("lite-wiki\.runtime"\)/)
-assert.match(runtimeSource, /\.root { color: red; }/)
-
+assert.equal(registry.has(key), false, '导入和 Core 激活不创建插件自己的服务')
+const runtime = getCssModuleRuntime()
+assert.equal(getCssModuleRuntime(), runtime, '普通插件 API 自己管理单例')
 await host.stop()
-assert.equal(sharedObjects.has(runtimeKey), false)
-
-console.log('CSS Module 插件公开 API、运行时模块生成和生命周期清理测试通过。')
+assert.equal(registry.has(key), true, 'Core 停止不清理插件模块的 API 对象')
+const source = cssModuleServices.createRuntimeModuleSource('.root { color: red; }', 'Button.module.css')
+assert.match(source, /cssModuleRuntime\.createModule/)
+disposeCssModuleRuntime()
+assert.equal(registry.has(key), false)
+console.log('CSS 普通 API、模块自有生命周期和 Core 边界测试通过。')

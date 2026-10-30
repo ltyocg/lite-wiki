@@ -4,17 +4,17 @@ import type {
   LiteWikiUserComponentResourceData,
   LiteWikiUserStyleEntity,
   LiteWikiUserStyleResourceData,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import {
   normalizeComponentContentType,
   normalizeDocumentContentType,
   normalizeStyleContentType,
-} from '@lite-wiki/wiki-domain/wiki-content.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import {
   getComponentRelativePath,
   parseComponentReference,
   parseLocalStyleFilePath,
-} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap, type OrganizedDocument } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'

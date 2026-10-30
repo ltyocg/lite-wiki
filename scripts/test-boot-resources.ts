@@ -82,7 +82,7 @@ const conflictingDependency = {
 }
 assert.throws(
   () => prepareRuntimeResources(parseRuntimeStoreItems([dependency, conflictingDependency])),
-  /Dependency module alias conflict/,
+  /Module alias conflict/,
 )
 const sharedAliasShadow = { ...dependency, id: 'workspace-dep', entries: [shadow] }
 assert.equal(

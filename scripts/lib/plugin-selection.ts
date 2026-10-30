@@ -1,4 +1,5 @@
-import { assertPluginId, type Plugin } from '@lite-wiki/core'
+import type { PluginManifest } from '@lite-wiki/core'
+import { classifyPackage } from '../../packages/plugin-cli/src/build/dependencies.ts'
 import {
   type ApplicationPluginReference,
   availableFirstPartyPluginReferences,
@@ -6,69 +7,63 @@ import {
 } from './first-party-plugin-catalog.ts'
 import { getPluginDirectoryName } from './plugin-build-definition.ts'
 
-export function resolveFirstPartyPluginDefinitions(requestedNames?: readonly string[]): readonly Plugin[] {
-  return resolveFirstPartyPluginReferences(requestedNames).map(({ definition }) => definition)
+/** 应用组合显式列出活动 provider；包的代码依赖闭包另行收集。 */
+const compositions: Readonly<Record<string, readonly string[]>> = {
+  'workspace-ui': [
+    'css-modules',
+    'wiki-domain',
+    'document-organization',
+    'react-refresh-transform',
+    'preview',
+    'workspace-ui',
+  ],
+  'minimal-shell': ['minimal-shell'],
+  'tiddlywiki-shell': ['wiki-domain', 'document-organization', 'tiddlywiki-shell'],
+}
+
+export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]): readonly PluginManifest[] {
+  return resolveFirstPartyPluginReferences(requested).map((item) => item.definition)
 }
 
 export function resolveFirstPartyPluginReferences(
-  requestedNames?: readonly string[]
+  requested?: readonly string[],
 ): readonly ApplicationPluginReference[] {
-  if (!requestedNames || requestedNames.length === 0) return firstPartyPluginReferences
-
-  const referencesByName = new Map<string, ApplicationPluginReference>()
+  if (!requested?.length) return firstPartyPluginReferences
+  const byName = new Map<string, ApplicationPluginReference>()
   for (const reference of availableFirstPartyPluginReferences) {
-    const { definition } = reference
-    assertPluginId(definition.id)
-    referencesByName.set(definition.id, reference)
-    const directoryName = getPluginDirectoryName(reference.sourceUrl)
-    const previousReference = referencesByName.get(directoryName)
-    if (previousReference && previousReference.definition.id !== definition.id) {
-      throw new Error(`插件目录名重复：${directoryName}`)
+    byName.set(reference.definition.id, reference)
+    byName.set(getPluginDirectoryName(reference.sourceUrl), reference)
+  }
+  const selected = new Set<string>()
+  for (const name of requested) {
+    const reference = byName.get(name.trim())
+    if (!reference) throw new Error('未知插件：' + name)
+    const directory = getPluginDirectoryName(reference.sourceUrl)
+    for (const requirement of compositions[directory] ?? [directory])
+      selected.add(byName.get(requirement)!.definition.id)
+  }
+  const references = availableFirstPartyPluginReferences.filter((item) => selected.has(item.definition.id))
+  const shells = references.filter((item) => Object.hasOwn(compositions, getPluginDirectoryName(item.sourceUrl)))
+  if (shells.length !== 1) throw new Error('应用组合必须包含一个 Application Shell，当前数量：' + shells.length)
+  return references
+}
+
+export function collectPluginReferences(
+  enabled: readonly ApplicationPluginReference[],
+  root: string,
+): readonly ApplicationPluginReference[] {
+  const available = new Map(availableFirstPartyPluginReferences.map((item) => [item.definition.id, item]))
+  const selected = new Map<string, ApplicationPluginReference>()
+  const visit = (item: ApplicationPluginReference) => {
+    if (selected.has(item.definition.id)) return
+    selected.set(item.definition.id, item)
+    for (const id of Object.keys(item.package.packageJson.dependencies ?? {})) {
+      if (classifyPackage(id, root) !== 'plugin') continue
+      const dependency = available.get(id)
+      if (!dependency) throw new Error('插件代码依赖未在构建目录中声明：' + id)
+      visit(dependency)
     }
-    referencesByName.set(directoryName, reference)
   }
-
-  const selectedIds = new Set<string>()
-  const visitingIds = new Set<string>()
-  const visit = (name: string, chain: readonly string[]) => {
-    const reference = referencesByName.get(name)
-    if (!reference) {
-      throw new Error(
-        `未知插件：${name}。可选插件：${availableFirstPartyPluginReferences
-          .map((candidate) => getPluginDirectoryName(candidate.sourceUrl))
-          .join(', ')}`
-      )
-    }
-    const definition = reference.definition
-    if (selectedIds.has(definition.id)) return
-    if (visitingIds.has(definition.id)) {
-      throw new Error(`插件依赖存在循环：${[...chain, definition.id].join(' -> ')}`)
-    }
-
-    visitingIds.add(definition.id)
-    for (const dependencyId of definition.requires ?? []) visit(dependencyId, [...chain, definition.id])
-    visitingIds.delete(definition.id)
-    selectedIds.add(definition.id)
-  }
-
-  for (const name of requestedNames) {
-    const normalizedName = name.trim()
-    if (normalizedName === '') throw new Error('插件名称不能为空。')
-    visit(normalizedName, [])
-  }
-
-  const selectedReferences = availableFirstPartyPluginReferences.filter((reference) =>
-    selectedIds.has(reference.definition.id)
-  )
-  const shellDefinitions = selectedReferences.filter(({ definition }) => definition.shell)
-  if (shellDefinitions.length === 0) {
-    throw new Error('当前插件组合没有 Application Shell，无法生成可启动的 LiteWiki HTML。')
-  }
-  if (shellDefinitions.length > 1) {
-    throw new Error(
-      `当前插件组合包含多个 Application Shell：${shellDefinitions.map(({ definition }) => definition.id).join(', ')}`
-    )
-  }
-
-  return selectedReferences
+  for (const item of enabled) visit(item)
+  return [...selected.values()]
 }

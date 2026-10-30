@@ -1,14 +1,7 @@
-import {
-  applicationRuntimeContext,
-  type ApplicationShellContext,
-  isTextMimeType,
-  localization,
-  type StoreReader,
-} from '@lite-wiki/core'
-import type { OrganizedDocument } from '@lite-wiki/document-organization/document-model.ts'
-import { readWorkspaceResources } from '@lite-wiki/document-organization/local-store.ts'
-import { createInitialWorkspace } from '@lite-wiki/document-organization/wiki-storage.ts'
-import { type OpenDocumentEvent, openDocumentEventName } from '@lite-wiki/wiki-domain/api'
+import { type ApplicationShellContext, isTextMimeType, type StoreReader } from '@lite-wiki/core'
+import type { OrganizedDocument } from '@lite-wiki/document-organization/helpers'
+import { readWorkspaceResources } from '@lite-wiki/document-organization/helpers'
+import { createInitialWorkspace } from '@lite-wiki/document-organization/helpers'
 import type { i18n as I18nInstance } from 'i18next'
 
 type Localization = Pick<I18nInstance, 'on' | 't'>
@@ -49,11 +42,17 @@ type SidebarView = {
   update(visibleTiddlers: readonly Tiddler[], allTiddlers: readonly Tiddler[]): void
 }
 
-export default function mountTiddlyWikiShell({ host, signal, state: session }: ApplicationShellContext): void {
+export default function mountTiddlyWikiShell(
+  { signal, state: session }: ApplicationShellContext,
+  dependencies: {
+    resources: StoreReader
+    localization: I18nInstance
+  },
+): void {
+  const { resources: resourceStore, localization } = dependencies
   const container = document.createElement('div')
   document.body.append(container)
   signal.addEventListener('abort', () => container.remove(), { once: true })
-  const { resourceStore } = applicationRuntimeContext
   const resources = readWorkspaceResources(resourceStore)
   const documents = createInitialWorkspace(resources).documents
   const state: ShellState = (session.tiddlyWiki as ShellState | undefined) ?? {
@@ -136,7 +135,6 @@ export default function mountTiddlyWikiShell({ host, signal, state: session }: A
         break
       }
     }
-    dispatchOpenDocument(host, path)
   }
 
   const resetFilter = () => {
@@ -583,14 +581,6 @@ function createEmptyStory(text: string): HTMLElement {
 
 function appendText(container: HTMLElement, text: string): void {
   if (text) container.append(document.createTextNode(text))
-}
-
-function dispatchOpenDocument(host: ApplicationShellContext['host'], path: string): void {
-  host.events.dispatchEvent(
-    new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
-      detail: { path }
-    })
-  )
 }
 
 function compareTiddlers(left: Tiddler, right: Tiddler): number {

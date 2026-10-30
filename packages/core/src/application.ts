@@ -1,22 +1,32 @@
-import type { PluginHostAccess } from './plugins.ts'
+import type { RuntimeCompiler, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import type { i18n } from 'i18next'
+import type { PluginHostAccess, PluginWorker } from './plugins.ts'
+import type { ResourceStore } from './resources.ts'
 
-/** 插件和 Shell 完成启动、HTML 持久化同步后派发的宿主事件。 */
-export const applicationReadyEventName = 'lite-wiki:application-ready'
-
-/** Shell 挂载时收到的最小宿主上下文。 */
 export interface ApplicationShellContext {
-  /** 当前应用的插件宿主。 */
   host: PluginHostAccess
-  /** Shell 的事件、DOM 和异步任务必须跟随该信号释放。 */
+  application: ApplicationHost
   signal: AbortSignal
-  /** 同一个 Shell 在页面内重挂载时复用的会话数据。 */
   state: Record<string, unknown>
-  /** update 保留可复用的界面根，dispose 释放整个界面。 */
   lifecycle: { reason: 'update' | 'dispose'; onDispose(cleanup: () => void): void }
 }
 
-/** 可作为 Shell 贡献注册到宿主的挂载实现。 */
-export interface ApplicationShellContribution {
-  /** 将 Shell 挂载到应用容器。 */
+/** Core 应用宿主实际消费的 Shell 扩展。 */
+export interface IApplicationShell {
   mount(context: ApplicationShellContext): void | Promise<void>
+}
+
+/** 固定的 Core 公开能力，不是插件自定义服务容器。 */
+export interface ApplicationHost {
+  readonly document: Document
+  readonly resourceStore: ResourceStore
+  readonly moduleLoader: RuntimeModuleLoader
+  readonly compiler: RuntimeCompiler
+  readonly localization: i18n
+
+  saveHtml(options?: { title?: string }): void
+
+  worker(pluginId: string, name: string): PluginWorker
+
+  onReady(listener: () => void, options?: { signal?: AbortSignal }): () => void
 }

@@ -1,115 +1,256 @@
-import { type Plugin, PluginHost } from '@lite-wiki/core'
+import { definePlugin, PluginHost, type PluginModule } from '@lite-wiki/core'
+import * as core from '@lite-wiki/core'
 import assert from 'node:assert/strict'
+import { createPluginManifest } from './lib/plugin-fixtures.ts'
 
-const log: string[] = []
-let externalPluginSignal: AbortSignal | undefined
-const host = new PluginHost()
+const add = (host: PluginHost, id: string, module: PluginModule) => host.register(createPluginManifest(id), module)
 
-const firstPartyPlugin: Plugin = {
-  id: '@lite-wiki/first-party-test',
-  version: '1.0.0',
-  register(context) {
-    assert.equal('register' in context.contributions, false)
-    assert.equal('emit' in context.events, false)
-    assert.equal('dispatchEvent' in context.events, false)
-    context.registerContribution('test.extension/first-party', { kind: 'first-party' })
-    log.push('register:first-party')
-  },
-  activate() {
-    log.push('activate:first-party')
-  },
-  deactivate() {
-    log.push('deactivate:first-party')
-  }
+await testLifecycle()
+await testShell()
+await testCancellation()
+await testBoundary()
+console.log('Core 插件身份、Shell 扩展、生命周期、并发和取消测试通过。')
+
+async function testLifecycle() {
+  const log: string[] = []
+  const host = new PluginHost()
+  add(
+    host,
+    'second',
+    definePlugin({
+      activate() {
+        log.push('second')
+        return {
+          dispose() {
+            log.push('stop-second')
+          },
+        }
+      },
+    }),
+  )
+  add(
+    host,
+    'first',
+    definePlugin({
+      activate() {
+        log.push('first')
+        return {
+          dispose() {
+            log.push('stop-first')
+          },
+        }
+      },
+    }),
+  )
+  const first = host.start()
+  assert.equal(first, host.start())
+  await first
+  assert.deepEqual(log, ['first', 'second'])
+  await host.stop()
+  assert.deepEqual(log, ['first', 'second', 'stop-second', 'stop-first'])
+  await assert.rejects(host.start(), /Cannot start/)
+
+  const failed = new PluginHost()
+  let released = false
+  add(
+    failed,
+    'first',
+    definePlugin({
+      activate() {
+        return {
+          dispose() {
+            released = true
+          },
+        }
+      },
+    }),
+  )
+  add(
+    failed,
+    'second',
+    definePlugin({
+      activate(context) {
+        context.signal.addEventListener(
+          'abort',
+          () => {
+            log.push('plugin-handled-abort')
+          },
+          { once: true },
+        )
+        throw new Error('activation failed')
+      },
+    }),
+  )
+  await assert.rejects(failed.start(), /activation failed/)
+  assert.equal(released, true)
+  assert.equal(log.at(-1), 'plugin-handled-abort')
+  assert.equal(failed.state, 'failed')
+
+  const stops = new PluginHost()
+  add(
+    stops,
+    'first',
+    definePlugin({
+      activate() {
+        return {
+          dispose() {
+            log.push('continued-cleanup')
+          },
+        }
+      },
+    }),
+  )
+  add(
+    stops,
+    'second',
+    definePlugin({
+      activate() {
+        return {
+          dispose() {
+            throw new Error('stop error')
+          },
+        }
+      },
+    }),
+  )
+  await stops.start()
+  await assert.rejects(stops.stop(), /stop failed/)
+  assert.equal(log.at(-1), 'continued-cleanup')
+  assert.equal(stops.state, 'stopped')
 }
 
-const externalPlugin: Plugin = {
-  id: '@example/external-test',
-  version: 'dev',
-  requires: ['@lite-wiki/first-party-test'],
-  register(context) {
-    externalPluginSignal = context.signal
-    context.registerEvent('test.event', (payload: string) => log.push(`event:${payload}`))
-    context.registerContribution('test.extension/external', { kind: 'external' })
-    log.push('register:external')
-  },
-  activate() {
-    log.push('activate:external')
-  },
-  deactivate() {
-    log.push('deactivate:external')
-  }
+async function testShell() {
+  const host = new PluginHost({ requireShell: true })
+  let mounted = false
+  add(
+    host,
+    'shell',
+    definePlugin({
+      activate() {
+        return {
+          shell: {
+            mount() {
+              mounted = true
+            },
+          },
+        }
+      },
+    }),
+  )
+  await host.start()
+  const shell = host.requireShell()
+  assert.equal(shell.pluginId, 'shell')
+  await shell.shell.mount({} as Parameters<typeof shell.shell.mount>[0])
+  assert.equal(mounted, true)
+  await host.stop()
+  assert.throws(() => host.requireShell(), /exactly one Shell/)
+
+  const missing = new PluginHost({ requireShell: true })
+  add(missing, 'library', definePlugin({}))
+  await assert.rejects(missing.start(), /exactly one Shell/)
+
+  const duplicate = new PluginHost({ requireShell: true })
+  for (const id of ['one', 'two'])
+    add(
+      duplicate,
+      id,
+      definePlugin({
+        activate() {
+          return {
+            shell: {
+              mount() {
+              },
+            },
+          }
+        },
+      }),
+    )
+  await assert.rejects(duplicate.start(), /exactly one Shell/)
+
+  let invalidDisposed = 0
+  const invalid = new PluginHost()
+  add(
+    invalid,
+    'invalid-shell',
+    definePlugin({
+      activate() {
+        return {
+          shell: {} as import('@lite-wiki/core').IApplicationShell,
+          dispose() {
+            invalidDisposed++
+          },
+        }
+      },
+    }),
+  )
+  await assert.rejects(invalid.start(), /Invalid Application Shell/)
+  await invalid.stop()
+  assert.equal(invalidDisposed, 1, 'Core 扩展校验失败时仍执行插件返回的有效停止入口')
 }
 
-host.register(externalPlugin)
-host.register(firstPartyPlugin)
-await host.start()
+async function testCancellation() {
+  let release!: () => void
+  let started!: () => void
+  let stoppedLate!: () => void
+  let disposed = 0
+  const lateStopped = new Promise<void>((resolve) => {
+    stoppedLate = resolve
+  })
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const entered = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  const host = new PluginHost()
+  add(
+    host,
+    'pending',
+    definePlugin({
+      async activate() {
+        started()
+        await gate
+        return {
+          shell: {
+            mount() {
+            },
+          },
+          dispose() {
+            disposed++
+            stoppedLate()
+          },
+        }
+      },
+    }),
+  )
+  const start = host.start()
+  await entered
+  const stop = host.stop()
+  await assert.rejects(start, (error) => error instanceof Error && error.name === 'AbortError')
+  await stop
+  release()
+  await lateStopped
+  assert.equal(disposed, 1)
+  assert.throws(() => host.requireShell(), /exactly one Shell/)
+}
 
-assert.equal(host.state, 'active')
-assert.deepEqual(log.slice(0, 4), [
-  'register:first-party',
-  'register:external',
-  'activate:first-party',
-  'activate:external'
-])
-host.events.dispatchEvent(new CustomEvent('test.event', { detail: 'payload' }))
-assert.equal(log.at(-1), 'event:payload')
-assert.deepEqual(host.contributions.list(), [
-  { key: 'test.extension/first-party', value: { kind: 'first-party' } },
-  { key: 'test.extension/external', value: { kind: 'external' } }
-])
+async function testBoundary() {
+  for (const field of ['defineService', 'defineCommand', 'defineEvent', 'defineExtensionPoint', 'bindService']) {
+    assert.equal(field in core, false, 'Core 不规定插件 API：' + field)
+  }
+  const host = new PluginHost()
+  assert.throws(() => add(host, 'INVALID', definePlugin({})), /Invalid plugin ID/)
+  add(host, 'valid', definePlugin({}))
+  assert.throws(() => add(host, 'valid', definePlugin({})), /already registered/)
+  assert.throws(
+    () => add(host, 'old-protocol', { consumes: {} } as unknown as PluginModule),
+    /Unsupported plugin specification field/,
+  )
 
-await host.stop()
-assert.deepEqual(log.slice(-2), ['deactivate:external', 'deactivate:first-party'])
-assert.equal(host.contributions.list().length, 0)
-assert.equal(externalPluginSignal?.aborted, true)
-const logLengthAfterStop = log.length
-host.events.dispatchEvent(new CustomEvent('test.event', { detail: 'after-stop' }))
-assert.equal(log.length, logLengthAfterStop)
-
-const missingDependencyHost = new PluginHost()
-missingDependencyHost.register({
-  id: '@example/missing-dependency',
-  version: '1.0.0',
-  requires: ['@example/not-installed'],
-  register() {}
-})
-await assert.rejects(() => missingDependencyHost.start(), /is missing dependency/)
-
-const cycleHost = new PluginHost()
-cycleHost.register({
-  id: '@example/cycle-a',
-  version: '1.0.0',
-  requires: ['@example/cycle-b'],
-  register() {}
-})
-cycleHost.register({
-  id: '@example/cycle-b',
-  version: '1.0.0',
-  requires: ['@example/cycle-a'],
-  register() {}
-})
-await assert.rejects(() => cycleHost.start(), /dependency cycle/)
-
-const duplicateHost = new PluginHost()
-duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} })
-assert.throws(
-  () => duplicateHost.register({ id: '@example/duplicate', version: '1.0.0', register() {} }),
-  /Plugin ID already registered/
-)
-
-const metadataHost = new PluginHost()
-assert.throws(
-  () => metadataHost.register({ id: '-invalid-plugin', version: '1.0.0', register() {} }),
-  /Invalid plugin ID format/
-)
-assert.throws(
-  () =>
-    metadataHost.register(
-      { id: '@example/runtime', version: '1.0.0', register() {} },
-      { id: '@example/manifest', version: '1.0.0' }
-    ),
-  /Manifest and runtime plugin ID mismatch/
-)
-
-console.log('微内核插件契约、生命周期和依赖解析测试通过。')
+  const libraries = new PluginHost()
+  add(libraries, 'library', definePlugin({}))
+  await libraries.start()
+  assert.equal('commands' in libraries.access, false)
+  assert.equal('extensions' in libraries.access, false)
+  await libraries.stop()
+}

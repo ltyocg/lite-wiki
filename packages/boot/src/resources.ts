@@ -23,7 +23,14 @@ export type RuntimeResourceBundle = {
   title?: string
   description?: string
   version?: string
-  requires?: readonly string[]
+  manifest?: {
+    id: string
+    version: string
+    entry: string
+    assets: readonly { kind: string; path: string }[]
+    workers: readonly { name: string; entry: string; bootstrap?: readonly string[] }[]
+    html?: string
+  }
   /** 裸模块说明符到 Bundle 内 ResourceId 的映射。 */
   moduleAliases?: Readonly<Record<string, string>>
 }
@@ -57,7 +64,7 @@ export function prepareRuntimeResources(items: RuntimeStoreItems): {
     if (!isRuntimeResourceBundle(item)) continue
     for (const [moduleAlias, resourceId] of Object.entries(item.moduleAliases ?? {})) {
       if (Object.hasOwn(moduleAliases, moduleAlias) && moduleAliases[moduleAlias] !== resourceId) {
-        throw new Error('Dependency module alias conflict: ' + moduleAlias)
+        throw new Error('Module alias conflict: ' + moduleAlias)
       }
       moduleAliases[moduleAlias] = resourceId
     }
@@ -135,10 +142,7 @@ function assertRuntimeResourceBundle(value: unknown, index: number): RuntimeReso
     return assertRuntimeResource(entry, index * 100000 + entryIndex + 1)
   })
 
-  const result = {
-    ...bundle,
-    entries,
-  } as RuntimeResourceBundle
+  const result = { ...bundle, entries } as RuntimeResourceBundle
 
   if (result.bundleType === 'plugin') {
     if (typeof result.title !== 'string' || result.title.trim() === '') {
@@ -147,19 +151,36 @@ function assertRuntimeResourceBundle(value: unknown, index: number): RuntimeReso
     if (typeof result.version !== 'string' || result.version.trim() === '') {
       throw new Error('Plugin ResourceBundle version is missing: ' + result.id)
     }
-    if (result.requires?.some((dependency) => typeof dependency !== 'string' || dependency.trim() === '')) {
-      throw new Error('Plugin ResourceBundle requires is invalid: ' + result.id)
-    }
+    const manifest = result.manifest
+    if (
+      !manifest ||
+      manifest.id !== result.title ||
+      manifest.version !== result.version ||
+      result.id !== '$:/plugins/' + manifest.id ||
+      typeof manifest.entry !== 'string' ||
+      !Array.isArray(manifest.assets) ||
+      !Array.isArray(manifest.workers)
+    )
+      throw new Error('Plugin ResourceBundle Manifest is invalid: ' + result.id)
     const entryIds = entries.filter(
       (entry) =>
         entry.id === '$:/plugins/' + result.title + '/index.js' ||
         entry.id === '$:/plugins/' + result.title + '/index.ts' ||
         entry.id === '$:/plugins/' + result.title + '/index.tsx'
     )
-    if (entryIds.length !== 1) {
+    if (entryIds.length !== 1 || entryIds[0].id !== manifest.entry) {
       throw new Error(
         'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + result.id,
       )
+    }
+  }
+
+  if (result.moduleAliases) {
+    const entryIds = new Set(entries.map((entry) => entry.id))
+    for (const [moduleAlias, resourceId] of Object.entries(result.moduleAliases)) {
+      if (!moduleAlias.trim() || typeof resourceId !== 'string' || !entryIds.has(resourceId)) {
+        throw new Error('ResourceBundle moduleAliases is invalid: ' + result.id)
+      }
     }
   }
 
@@ -168,12 +189,6 @@ function assertRuntimeResourceBundle(value: unknown, index: number): RuntimeReso
       throw new Error('Dependency ResourceBundle version is missing: ' + result.id)
     }
     if (!result.moduleAliases) throw new Error('Dependency ResourceBundle moduleAliases is missing: ' + result.id)
-    const entryIds = new Set(entries.map((entry) => entry.id))
-    for (const [moduleAlias, resourceId] of Object.entries(result.moduleAliases)) {
-      if (moduleAlias.trim() === '' || typeof resourceId !== 'string' || !entryIds.has(resourceId)) {
-        throw new Error('Dependency ResourceBundle moduleAliases is invalid: ' + result.id)
-      }
-    }
   }
 
   return result

@@ -1,29 +1,34 @@
+import { type DependencyResourceBundle, ResourceStore } from '@lite-wiki/core'
+import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
+import { createEntityPreviewCompiler } from '../plugins/preview/src/document-module-runtime.ts'
+import { compilePreviewRequest, serializePreviewDiagnostic } from '../plugins/preview/src/preview-compiler.ts'
+import type { PreviewWorkerRequest } from '../plugins/preview/src/preview-types.ts'
+import { getReactRefresh, disposeReactRefresh } from '@lite-wiki/react-refresh-transform/api'
+import { packageManifest } from './lib/plugin-fixtures.ts'
+import { instrumentReactRefresh } from '../plugins/react-refresh-transform/src/transform.ts'
 import {
-  applicationRuntimeContext,
-  createStoreRuntimeCatalog,
-  type DependencyResourceBundle,
-  PluginHost,
-  ResourceStore,
-} from '@lite-wiki/core'
-import { createEntityPreviewCompiler } from '@lite-wiki/preview/document-module-runtime.ts'
-import { compilePreviewRequest, serializePreviewDiagnostic } from '@lite-wiki/preview/preview-compiler.ts'
-import type { PreviewWorkerRequest } from '@lite-wiki/preview/preview-types.ts'
-import reactRefreshTransformPlugin from '@lite-wiki/react-refresh-transform'
-import { getReactRefresh, reactRefreshContributionKey } from '@lite-wiki/react-refresh-transform/api'
-import { instrumentReactRefresh } from '@lite-wiki/react-refresh-transform/transform'
-import { createRuntimeModuleLoader, runtimeApi } from '@lite-wiki/runtime'
+  createRuntimeModuleLoader,
+  runtimeApi,
+  defineSharedObjectKey,
+  getOrCreateGlobalSharedObjectRegistry,
+} from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import '../packages/core/src/compiler.ts'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import '@lite-wiki/preview/preview-compiler-vendor.ts'
+import '../plugins/preview/src/preview-compiler-vendor.ts'
 
 const requirePreview = createRequire(new URL('../plugins/preview/package.json', import.meta.url))
 const requireWorkspace = createRequire(new URL('../plugins/workspace-ui/package.json', import.meta.url))
 const React = requirePreview('react') as typeof import('react')
 testCompressedRefreshMarkers()
-assert.throws(() => getReactRefresh(), /not found/, '导入构建纯函数和插件入口不安装 React 刷新服务')
+assert.equal(
+  getOrCreateGlobalSharedObjectRegistry().get(defineSharedObjectKey('lite-wiki.react-refresh-active')),
+  undefined,
+  '导入入口不安装刷新服务',
+)
 const dom = new JSDOM('<!doctype html><html><head></head><body><main></main></body></html>', {
   pretendToBeVisual: true,
 })
@@ -62,7 +67,7 @@ const dependency: DependencyResourceBundle = {
   entries: [
     module('$:/dependencies/react.js', 'module.exports = globalThis.__reactRefreshTest.react'),
     module('$:/dependencies/react-jsx-runtime.js', 'module.exports = globalThis.__reactRefreshTest.jsx'),
-  ],
+  ]
 }
 const id = '$:/core/Counter.tsx'
 const counterSource = (label: string, extra = false) => `
@@ -78,10 +83,8 @@ const loader = createRuntimeModuleLoader(createStoreRuntimeCatalog(store), {
   runtimeCompiler: runtimeApi.readRuntimeCompiler(),
 })
 runtimeInitializationApi.setRuntimeBridge(store.exportItems(), loader.catalog, loader)
-let host = new PluginHost()
-host.register(reactRefreshTransformPlugin)
-await host.start()
-assert.equal(host.contributions.get(reactRefreshContributionKey), getReactRefresh())
+const openedDocuments: string[] = []
+getReactRefresh()
 // Renderer 必须在刷新钩子安装后加载。
 const { createRoot } = requireWorkspace('react-dom/client') as typeof import('react-dom/client')
 const root = createRoot(dom.window.document.querySelector('main')!)
@@ -99,7 +102,7 @@ const render = async (path = id) => {
 }
 const click = async () => {
   await React.act(async () =>
-    dom.window.document.querySelector('button')!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })),
+    dom.window.document.querySelector('button')!.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
   )
 }
 try {
@@ -111,12 +114,8 @@ try {
   assert.equal(dom.window.document.querySelector('button')!.textContent, 'after:2', '组件更新保留内部 useState')
   assert.deepEqual(updates.at(-1), [], '纯组件模块自动形成局部更新边界')
   const service = getReactRefresh()
-  await host.stop()
-  assert.equal(host.contributions.get(reactRefreshContributionKey), undefined, '插件停止时撤销公开贡献')
-  assert.throws(() => getReactRefresh(), /not found/, '插件停止后撤销活动服务')
-  host = new PluginHost()
-  host.register(reactRefreshTransformPlugin)
-  await host.start()
+  disposeReactRefresh()
+  getReactRefresh()
   assert.equal(getReactRefresh().runtime, service.runtime, '宿主重建复用 React 的组件身份注册表')
   await React.act(async () => write(counterSource('restarted')))
   assert.equal(
@@ -176,7 +175,7 @@ try {
       'import value from \'./Boundary.tsx\'; export const inspect = () => typeof value',
       consumerId,
       'text/typescript',
-    ),
+    )
   )
   await loader.import(consumerId)
   await React.act(async () => write('export default 123', componentId))
@@ -185,7 +184,7 @@ try {
   console.log('React Fast Refresh 的 useState 保留、Hook 别名、构建产物编辑和自定义 Hook 更新测试通过。')
 } finally {
   await React.act(async () => root.unmount())
-  await host.stop()
+  disposeReactRefresh()
   applicationRuntimeContext.hotUpdates.dispose()
   await loader.dispose()
   delete globals.__reactRefreshTest
@@ -214,7 +213,7 @@ async function testNativePreviewState(): Promise<void> {
             this.dispatchEvent(
               new dom.window.MessageEvent('message', {
                 data: { type: 'compiled', requestId: message.requestId, result },
-              }),
+              })
             )
         },
         (error) => {
@@ -222,9 +221,9 @@ async function testNativePreviewState(): Promise<void> {
             this.dispatchEvent(
               new dom.window.MessageEvent('message', {
                 data: { type: 'failed', requestId: message.requestId, diagnostic: serializePreviewDiagnostic(error) },
-              }),
+              })
             )
-        },
+        }
       )
     }
 
@@ -242,15 +241,16 @@ async function testNativePreviewState(): Promise<void> {
       constructor(parts: string[]) {
         this.source = parts.join('')
       }
-    },
+    }
   })
   Object.defineProperty(URL, 'createObjectURL', {
     configurable: true,
     value: (blob: { source: string }) =>
-      `data:application/javascript,${encodeURIComponent(blob.source).replaceAll('\'', '%27')}`,
+      `data:application/javascript,${encodeURIComponent(blob.source).replaceAll('\'', '%27')}`
   })
   Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true, value: () => {
+    configurable: true,
+    value: () => {
     },
   })
   const store = new ResourceStore([
@@ -258,10 +258,18 @@ async function testNativePreviewState(): Promise<void> {
     module('$:/plugins/@lite-wiki/preview/preview-worker.js', ''),
     module('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js', ''),
     module('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js', ''),
+    module('$:/plugins/@lite-wiki/preview/user.js', 'export {}'),
     module('$:/core/compiler.js', ''),
   ])
   const controller = new AbortController()
-  const compile = createEntityPreviewCompiler(store, { signal: controller.signal })
+  const compile = createEntityPreviewCompiler(store, {
+    signal: controller.signal,
+    worker: packageManifest('preview').workers[0],
+    openDocument: (path) => {
+      openedDocuments.push(path)
+      return true
+    },
+  })
   const compileSource = (source: string, previewSource = '') =>
     compile({
       currentEntity: {
@@ -306,16 +314,32 @@ async function testNativePreviewState(): Promise<void> {
         return <button onClick={() => setCount(count + 1)}>{label}:{count}</button>
       }`
     const withProps = await React.act(async () =>
-      compileSource(propsSource, 'export default { props: { label: "preview-props" } }'),
+      compileSource(propsSource, 'export default { props: { label: "preview-props" } }')
     )
     await React.act(async () => root.render(React.createElement(withProps.default)))
-    assert.equal(dom.window.document.querySelector('button')!.textContent, 'preview-props:0', '预览配置不能覆盖组件的热更新身份')
+    assert.equal(
+      dom.window.document.querySelector('button')!.textContent,
+      'preview-props:0',
+      '预览配置不能覆盖组件的热更新身份',
+    )
     await click()
     const updatedProps = await React.act(async () =>
-      compileSource(propsSource, 'export default { props: { label: "preview-props-updated" } }'),
+      compileSource(propsSource, 'export default { props: { label: "preview-props-updated" } }')
     )
     await React.act(async () => root.render(React.createElement(updatedProps.default)))
-    assert.equal(dom.window.document.querySelector('button')!.textContent, 'preview-props-updated:1', '更新预览参数保留组件状态')
+    assert.equal(
+      dom.window.document.querySelector('button')!.textContent,
+      'preview-props-updated:1',
+      '更新预览参数保留组件状态',
+    )
+    const navigation = await React.act(async () =>
+      compileSource(
+        'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigate() { const open = useOpenDocument(); return <button onClick={() => open(\'系统首页\')}>navigate</button> }',
+      ),
+    )
+    await React.act(async () => root.render(React.createElement(navigation.default)))
+    await click()
+    assert.equal(openedDocuments.at(-1), '系统首页', '用户 API 的复制模块保持命令上下文身份并解析裸模块名')
   } finally {
     controller.abort()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)

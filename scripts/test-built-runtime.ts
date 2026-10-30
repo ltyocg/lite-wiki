@@ -1,16 +1,18 @@
-import { createStoreRuntimeCatalog, ResourceStore } from '@lite-wiki/core'
-import { createPreviewEngine } from '@lite-wiki/preview/preview-engine.ts'
+import { ResourceStore } from '@lite-wiki/core'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
+import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
 import type {
   PreviewCompileRequest,
   PreviewWorkerRequest,
   PreviewWorkerResponse,
-} from '@lite-wiki/preview/preview-types.ts'
+} from '../plugins/preview/src/preview-types.ts'
 import { createRuntimeModuleLoader, runtimeApi, runtimeCompilerResourceId } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
+import { previewWorker } from './lib/plugin-fixtures.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
 
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
@@ -19,6 +21,11 @@ const dom = new JSDOM(await fs.readFile(build.outputFile, 'utf8'))
 const snapshot = dom.window.document.querySelector('script[data-lite-wiki="store"]')?.textContent
 assert.ok(snapshot)
 const store = ResourceStore.fromSnapshot(JSON.parse(snapshot))
+assert.equal(
+  store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
+  false,
+  'Build Host 入口不进入应用资源目录',
+)
 const compilerRecord = store.getResource(runtimeCompilerResourceId)
 assert.ok(compilerRecord)
 runtimeInitializationApi.clearRuntimeCompiler()
@@ -37,7 +44,7 @@ assert.ok(transformRecord)
 const transformLoader = createRuntimeModuleLoader(catalog, { runtimeCompiler: compiler })
 const { instrumentReactRefresh } = (await transformLoader.import(
   transformRecord.id,
-)) as unknown as typeof import('@lite-wiki/react-refresh-transform/transform')
+)) as unknown as typeof import('../plugins/react-refresh-transform/src/transform.ts')
 const checked: string[] = []
 const loader = createRuntimeModuleLoader(catalog, {
   runtimeCompiler: {
@@ -142,7 +149,7 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
             importedScripts.push(url)
             vm.runInContext(sources.get(url)!, context, { filename: url })
           }
-        },
+        }
       })
       vm.runInContext(sources.get(url)!, context, { filename: url })
     }
@@ -170,7 +177,7 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
   let engine: ReturnType<typeof createPreviewEngine> | undefined
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
-    engine = createPreviewEngine(store)
+    engine = createPreviewEngine(store, { worker: previewWorker(store) })
     const request: PreviewCompileRequest = {
       components: [
         {
@@ -180,8 +187,8 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
           kind: 'component',
           contentType: 'text/tsx',
           source:
-            'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Worker</button> }',
-        },
+            'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Worker</button> }'
+        }
       ],
       currentEntity: {
         path: 'Worker 测试',
@@ -189,7 +196,7 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
         kind: 'document',
         contentType: 'text/mdx',
         source:
-          'import Button from \'Button.tsx\' with { liteWiki: \'user-resource\' }\n\n# Worker 测试\n\n<Button />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |',
+          'import Button from \'Button.tsx\' with { liteWiki: \'user-resource\' }\n\n# Worker 测试\n\n<Button />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |'
       },
       modules: [],
       styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }],
@@ -199,7 +206,7 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
       engine.compile(request),
       new Promise<never>((_resolve, reject) => {
         timeout = setTimeout(() => reject(new Error(`${protocol} Preview Worker 编译超时。`)), 5000)
-      }),
+      })
     ])
     assert.match(result.current.source, /react\/jsx-runtime/)
     assert.match(result.current.source, /table/)

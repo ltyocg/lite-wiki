@@ -5,7 +5,7 @@ import {
   parseLiteWikiUserResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
-} from '@lite-wiki/wiki-domain/component-imports.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 
 export type PreviewRuntimeModuleResolver = (request: ModuleRequest) => boolean
 

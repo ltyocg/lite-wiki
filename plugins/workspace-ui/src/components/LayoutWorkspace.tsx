@@ -1,10 +1,10 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
-import type { PreviewProvider } from '@lite-wiki/preview/preview-provider.ts'
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
+import type { PreviewProvider } from '@lite-wiki/preview/provider'
 import type {
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import * as editable from '@zag-js/editable'
 import * as select from '@zag-js/select'
 import clsx from 'clsx'
@@ -59,7 +59,7 @@ type LayoutWorkspaceProps = {
   onOpenTab: (path: string) => void
   onPreviewSourceChange: (value: string) => void
   onSaveEntry: () => void
-  onSaveWorkspace: () => void
+  toolbarActions: readonly { id: string; title: string; isSave: boolean; execute(): void }[]
   onSetComponentPreviewRequirement: (value: boolean | null) => void
   onSourceChange: (value: string) => void
   onStartEditing: () => void
@@ -99,7 +99,7 @@ export default function LayoutWorkspace({
   onOpenTab,
   onPreviewSourceChange,
   onSaveEntry,
-  onSaveWorkspace,
+                                          toolbarActions,
   onSetComponentPreviewRequirement,
   onSourceChange,
   onStartEditing,
@@ -149,27 +149,32 @@ export default function LayoutWorkspace({
         </div>
 
         <div className={classes.topbarActions}>
-          <Button
-            aria-label={`${t('saveWorkspace')} (${workspaceStatusLabel})`}
-            className={clsx(
-              classes.primaryButton,
-              classes.pageSaveButton,
-              hasPageChanges && classes.pageSaveButtonDirty
-            )}
-            onClick={onSaveWorkspace}
-            title={`${t('saveWorkspace')} (${workspaceStatusLabel})`}
-          >
-            <Download aria-hidden="true" />
-            <span
+          {toolbarActions.map((action) => (
+            <Button
+              key={action.id}
+              aria-label={action.isSave ? action.title + ' (' + workspaceStatusLabel + ')' : action.title}
               className={clsx(
-                classes.pageSaveIndicator,
-                hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean
+                classes.primaryButton,
+                action.isSave && classes.pageSaveButton,
+                action.isSave && hasPageChanges && classes.pageSaveButtonDirty,
               )}
-              aria-hidden="true"
-            />
-            <span>{t('saveWorkspace')}</span>
-            <span className={classes.visuallyHidden}>{workspaceStatusLabel}</span>
-          </Button>
+              onClick={action.execute}
+              title={action.title}
+            >
+              {action.isSave ? <Download aria-hidden="true"/> : null}
+              {action.isSave ? (
+                <span
+                  className={clsx(
+                    classes.pageSaveIndicator,
+                    hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean,
+                  )}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>{action.title}</span>
+              {action.isSave ? <span className={classes.visuallyHidden}>{workspaceStatusLabel}</span> : null}
+            </Button>
+          ))}
         </div>
       </header>
 

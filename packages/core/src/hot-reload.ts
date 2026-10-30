@@ -4,7 +4,7 @@ import {
   type RuntimeResourceCatalog,
   systemMainPath,
 } from '@lite-wiki/runtime'
-import { type DependencyResourceBundle, type StoreReader } from './resources.ts'
+import { type StoreReader } from './resources.ts'
 
 export interface RuntimeResourceConnection {
   /** 等待本轮资源变更及对应模块更新完成；失败会向调用方抛出。 */
@@ -13,14 +13,13 @@ export interface RuntimeResourceConnection {
   dispose(): void
 }
 
-/** 只在 Core 中收集生效资源和 dependency 别名，Runtime 不解释 Store 或 Bundle。 */
+/** Core 收集生效资源和公开模块别名，Runtime 不解释 Store 或 Bundle。 */
 export function createStoreRuntimeCatalog(store: StoreReader): RuntimeResourceCatalog {
   const moduleAliases: Record<string, string> = {}
   for (const bundle of store.listBundles()) {
-    if (bundle.bundleType !== 'dependency') continue
-    for (const [alias, id] of Object.entries((bundle as DependencyResourceBundle).moduleAliases)) {
+    for (const [alias, id] of Object.entries(bundle.moduleAliases ?? {})) {
       if (Object.hasOwn(moduleAliases, alias) && moduleAliases[alias] !== id) {
-        throw new Error(`Dependency module alias conflict: ${alias}`)
+        throw new Error(`Module alias conflict: ${alias}`)
       }
       moduleAliases[alias] = id
     }
@@ -43,7 +42,7 @@ export function connectRuntimeResourceStore(
       store
         .listBundles()
         .filter((bundle) => bundle.bundleType === 'plugin')
-        .map((bundle) => ({ ...bundle, entries: bundle.entries.map((entry) => entry.id) })),
+        .map((bundle) => ({ ...bundle, entries: bundle.entries.map((entry) => entry.id) }))
     )
   let pluginManifest = readPluginManifest()
   store.subscribe(
@@ -79,6 +78,6 @@ export function connectRuntimeResourceStore(
     },
     dispose() {
       controller.abort()
-    },
+    }
   }
 }

@@ -1,28 +1,24 @@
 import {
-  applicationRuntimeContext,
   type ApplicationShellContext,
   isTextMimeType,
-  localization,
   type Resource,
   type ResourceQuery,
   type ResourceStore,
-  saveApplicationHtml,
   type StoreReader,
 } from '@lite-wiki/core'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
-import { parseDocumentReference } from '@lite-wiki/document-organization/document-paths.ts'
-import { type PreviewProvider, previewProviderContributionKey } from '@lite-wiki/preview/api'
-import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/preview-error-boundary-registry.ts'
-import { getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
-import { type OpenDocumentEvent, openDocumentEventName, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
-import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/types.ts'
+import { parseDocumentReference } from '@lite-wiki/document-organization/helpers'
+import type { PreviewProvider } from '@lite-wiki/preview/api'
+import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/view'
+import { type OpenDocumentRequest, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
+import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/helpers'
 import {
   countCharacters,
   getComponentContentTypeExtension,
   getContentTypeLabel,
   getEditorPlaceholder,
-} from '@lite-wiki/wiki-domain/wiki-content.ts'
-import { getComponentRelativePath, parseComponentReference } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+} from '@lite-wiki/wiki-domain/helpers'
+import { getComponentRelativePath, parseComponentReference } from '@lite-wiki/wiki-domain/helpers'
 import * as editable from '@zag-js/editable'
 import { normalizeProps, useMachine } from '@zag-js/react'
 import * as select from '@zag-js/select'
@@ -39,7 +35,7 @@ import LayoutWorkspace, {
   type WorkspaceTab,
 } from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
-import { type WorkspaceUiActions, workspaceUiActionsContributionKey } from './index.ts'
+import { type WorkspaceUiActions, type WorkspaceShellDependencies } from './api.ts'
 import {
   buildEditorState,
   buildPreviewWorkspace,
@@ -67,22 +63,29 @@ import { createWorkspaceState, type WorkspaceSidebarMode, type WorkspaceState } 
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
 type RootLayoutProps = {
-  host: ApplicationShellContext['host']
   previewProvider: PreviewProvider
   resourceStore: ResourceStore
   resources: readonly Resource[]
   domain: WorkspaceDomainServices
   workspaceUi: WorkspaceUiActions
+  application: WorkspaceShellDependencies['application']
+  navigation: WorkspaceShellDependencies['navigation']
   session: { read(): WorkspaceState | undefined; save(workspace: WorkspaceState): void }
 }
 
-export default async function mountWorkspaceUi(context: ApplicationShellContext): Promise<void> {
+export default async function mountWorkspaceUi(
+  context: ApplicationShellContext,
+  dependencies: WorkspaceShellDependencies,
+): Promise<void> {
+  const {
+    resources: resourceStore,
+    preview: previewProvider,
+    actions: workspaceUi,
+    application,
+    navigation,
+  } = dependencies
+  const localization = application.localization
   const domain: WorkspaceDomainServices = { ...wikiDomainServices, ...documentOrganizationServices }
-  const workspaceUi = context.host.contributions.get<WorkspaceUiActions>(workspaceUiActionsContributionKey)
-  if (!workspaceUi) throw new Error('未找到 Workspace UI 插件服务。')
-  const previewProvider = context.host.contributions.get<PreviewProvider>(previewProviderContributionKey)
-  if (!previewProvider) throw new Error('未找到 Preview Provider 插件服务。')
-  const { resourceStore } = applicationRuntimeContext
 
   const resources = documentOrganizationServices.readWorkspaceResources(resourceStore)
   initReactI18next.init(localization)
@@ -110,7 +113,7 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
       onCaughtError(error, errorInfo) {
         if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) return
         console.error(error)
-      },
+      }
     })
   context.state.reactRoot = { root, createRoot }
   context.lifecycle.onDispose(() => {
@@ -119,13 +122,14 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
       delete context.state.reactRoot
     }
   })
-  getReactRefresh().perform()
+  dependencies.refresh.perform()
   flushSync(() =>
     root.render(
       <StrictMode>
         {createPortal(
           <RootLayout
-            host={context.host}
+            application={application}
+            navigation={navigation}
             previewProvider={previewProvider}
             resourceStore={resourceStore}
             resources={resources}
@@ -135,13 +139,13 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
               read: () => context.state.workspace as WorkspaceState | undefined,
               save: (workspace) => {
                 context.state.workspace = workspace
-              },
+              }
             }}
           />,
           document.body,
         )}
-      </StrictMode>,
-    ),
+      </StrictMode>
+    )
   )
 
   console.info(
@@ -154,7 +158,8 @@ export default async function mountWorkspaceUi(context: ApplicationShellContext)
 }
 
 function RootLayout({
-                      host,
+                      application,
+                      navigation,
                       previewProvider,
                       resourceStore,
                       resources,
@@ -555,39 +560,12 @@ function RootLayout({
     })
   }
 
-  const openDocument = useEffectEvent(({ path }: OpenDocumentEvent) => {
-    const documentReference = parseDocumentReference(path)
-    if (!documentReference) return
-
-    openEntity(documentReference.path)
+  const openDocument = useEffectEvent(({ path }: OpenDocumentRequest) => {
+    const reference = parseDocumentReference(path)
+    if (!reference) return false
+    openEntity(reference.path)
+    return true
   })
-
-  const handleOpenDocumentDomEvent = useEffectEvent((event: Event) => {
-    const detail = (event as CustomEvent<Partial<OpenDocumentEvent>>).detail
-    if (typeof detail?.path !== 'string') return
-
-    host.events.dispatchEvent(
-      new CustomEvent<OpenDocumentEvent>(openDocumentEventName, {
-        detail: { path: detail.path }
-      })
-    )
-  })
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const handleOpenDocumentEvent = (event: Event) => {
-      openDocument((event as CustomEvent<OpenDocumentEvent>).detail)
-    }
-    host.events.addEventListener(openDocumentEventName, handleOpenDocumentEvent, {
-      signal: controller.signal
-    })
-    window.addEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
-    return () => {
-      controller.abort()
-      window.removeEventListener(openDocumentEventName, handleOpenDocumentDomEvent)
-    }
-  }, [host])
-
   const saveEntry = () => {
     const result = workspaceUi.commitEditorDraft(workspace, t)
     if (result?.error) {
@@ -611,12 +589,22 @@ function RootLayout({
       dispatch(result.action)
     }
 
-    saveApplicationHtml({ resourceStore, plugins: host.listPlugins(), title: document.title })
+    application.saveHtml({ title: document.title })
     dispatch({
       signature,
       type: 'persistence/saved'
     })
   }
+
+  const saveRequested = useEffectEvent(saveWorkspace)
+  useEffect(
+    () =>
+      navigation.bind({
+        openDocument: (path) => openDocument({ path }),
+        save: () => saveRequested(),
+      }),
+    [navigation],
+  )
 
   const cancelEditing = () => {
     const result = workspaceUi.cancelEditing(workspace)
@@ -848,7 +836,9 @@ function RootLayout({
         onDocumentParentChange={(parentId) => dispatch({ patch: { parent: parentId }, type: 'editor/update' })}
         onPreviewSourceChange={(value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' })}
         onSaveEntry={saveEntry}
-        onSaveWorkspace={saveWorkspace}
+        toolbarActions={[
+          { id: 'save-html', title: t('saveWorkspace'), isSave: true, execute: () => navigation.save() },
+        ]}
         onSetComponentPreviewRequirement={(value) => dispatch({ type: 'preview/set-component-requirement', value })}
         onSourceChange={(value) => dispatch({ patch: { source: value }, type: 'editor/update' })}
         onStartEditing={() => dispatch({ type: 'session/set-editing', value: true })}

@@ -2,12 +2,13 @@ import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
   getOrCreateGlobalSharedObjectRegistry,
-  runtimeGlobalSymbolDescription,
   type SharedObjectRegistry,
 } from '@lite-wiki/runtime'
 import { createCssModuleClassName } from './css-module-naming.ts'
 
-export const cssModuleRuntimeServiceKeyDescription = 'lite-wiki.css-modules.runtime'
+import { cssModuleRuntimeServiceKeyDescription } from './source.ts'
+
+export { cssModuleRuntimeServiceKeyDescription, createLocalCssModuleSource } from './source.ts'
 const cssModuleRuntimeKey = defineSharedObjectKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
 const localCssModuleRegistryKey = defineSharedObjectKey<
   Map<string, { classes: Record<string, string>; cssText: string }>
@@ -25,15 +26,6 @@ export type CompiledLocalCssModule = {
 export type CssModuleRuntime = {
   createModule(cssText: string, modulePath: string): Record<string, string>
   removeModule(modulePath: string): void
-}
-
-export function createLocalCssModuleSource(cssText: string, modulePath: string): string {
-  return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
-const sharedObjects = runtime.getGlobalSharedObjectRegistry()
-if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
-const cssModuleRuntime = sharedObjects.get(${JSON.stringify(cssModuleRuntimeServiceKeyDescription)})
-if (!cssModuleRuntime) throw new Error('未找到 LiteWiki CSS Module 运行时。')
-export default cssModuleRuntime.createModule(${JSON.stringify(cssText)}, ${JSON.stringify(modulePath)})`
 }
 
 export function createLocalCssModule(cssText: string, modulePath: string): Record<string, string> {
@@ -63,17 +55,22 @@ export const cssModuleRuntime: CssModuleRuntime = {
     for (const element of document.querySelectorAll<HTMLElement>(`style[${localCssModuleStyleAttribute}]`)) {
       if (element.dataset.liteWikiLocalCssModule === modulePath) element.remove()
     }
-  },
+  }
 }
 
-export function installCssModuleRuntime(): void {
+export function installCssModuleRuntime(signal: AbortSignal): CssModuleRuntime {
+  signal.throwIfAborted()
   const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
-  sharedObjects.set(cssModuleRuntimeKey, cssModuleRuntime)
-}
-
-export function uninstallCssModuleRuntime(): void {
-  const sharedObjects = getGlobalSharedObjectRegistry()
-  sharedObjects.delete(cssModuleRuntimeKey, cssModuleRuntime)
+  const active: CssModuleRuntime = {
+    createModule(cssText, path) {
+      signal.throwIfAborted()
+      return cssModuleRuntime.createModule(cssText, path)
+    },
+    removeModule: cssModuleRuntime.removeModule,
+  }
+  sharedObjects.set(cssModuleRuntimeKey, active)
+  signal.addEventListener('abort', () => sharedObjects.delete(cssModuleRuntimeKey, active), { once: true })
+  return active
 }
 
 function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void {
@@ -471,3 +468,22 @@ function skipBlockComment(source: string, commentStart: number): number {
   const commentEnd = source.indexOf('*/', commentStart + 2)
   return commentEnd === -1 ? source.length : commentEnd + 2
 }
+
+let moduleRuntime: CssModuleRuntime | undefined
+let moduleController: AbortController | undefined
+
+export function getCssModuleRuntime(): CssModuleRuntime {
+  if (!moduleRuntime) {
+    moduleController = new AbortController()
+    moduleRuntime = installCssModuleRuntime(moduleController.signal)
+  }
+  return moduleRuntime
+}
+
+export function disposeCssModuleRuntime(): void {
+  moduleController?.abort()
+  moduleController = undefined
+  moduleRuntime = undefined
+}
+
+import.meta.hot?.dispose(disposeCssModuleRuntime)

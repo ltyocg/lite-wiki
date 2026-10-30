@@ -2,18 +2,49 @@ import {
   type CoreResourceBundle,
   createResourceBundleSnapshot,
   type DependencyResourceBundle,
-  type Plugin,
+  type PluginManifest,
   type PluginResourceBundle,
   type Resource,
   type ResourceBundle,
   type StoreItem,
 } from '@lite-wiki/core'
 import { getBarePackageName } from './dependencies.ts'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { normalizePath } from './paths.ts'
 import type { BuildResourceEntry } from './resources.ts'
 
 export type ResourceBundleBuildOptions = {
   dependencyVersions: Readonly<Record<string, string>>
-  pluginDefinitions: readonly Plugin[]
+  pluginDefinitions: readonly PluginManifest[]
+  moduleAliases?: Readonly<Record<string, string>>
+}
+
+/** 包 exports 决定公开说明符；源码文件名不承担公开 API 的寻址约定。 */
+export async function collectPackageModuleAliases(
+  packageDirectories: readonly string[],
+  rootDirectory: string,
+  pathMapper: (relativePath: string) => string,
+  resourceIds: ReadonlySet<string>,
+): Promise<Readonly<Record<string, string>>> {
+  const aliases: Record<string, string> = {}
+  for (const directory of packageDirectories) {
+    const pkg = JSON.parse(await fs.readFile(path.join(directory, 'package.json'), 'utf8')) as {
+      name: string
+      exports: Record<string, string>
+    }
+    for (const [specifier, source] of Object.entries(pkg.exports)) {
+      const resourceId = pathMapper(normalizePath(path.relative(rootDirectory, path.resolve(directory, source))))
+      // Build Host 和纯类型导出不进入运行目录，因此也不发布对应别名。
+      if (!resourceIds.has(resourceId)) continue
+      const alias = specifier === '.' ? pkg.name : pkg.name + specifier.slice(1)
+      if (Object.hasOwn(aliases, alias) && aliases[alias] !== resourceId) {
+        throw new Error('Module alias conflict: ' + alias)
+      }
+      aliases[alias] = resourceId
+    }
+  }
+  return aliases
 }
 export function toResources(entries: readonly BuildResourceEntry[]): Resource[] {
   return entries.map((entry) => ({
@@ -31,25 +62,28 @@ export function buildResourceBundleItems(
   options: ResourceBundleBuildOptions
 ): StoreItem[] {
   const resources = toResources(entries)
-  const dependencyAliases = collectDependencyAliases(entries)
+  const dependencyAliases = collectModuleAliases(entries, options.moduleAliases)
   return createResourceBundleSnapshot(resources, (resource) =>
     resolveResourceBundle(resource, options.pluginDefinitions, dependencyAliases, options.dependencyVersions)
   )
 }
 
-function collectDependencyAliases(
-  entries: readonly BuildResourceEntry[]
+function collectModuleAliases(
+  entries: readonly BuildResourceEntry[],
+  moduleAliases: Readonly<Record<string, string>> = {},
 ): ReadonlyMap<string, Readonly<Record<string, string>>> {
   const aliasesByPackage = new Map<string, Record<string, string>>()
-  for (const entry of entries) {
-    if (!entry.moduleAlias) continue
-    const packageName = getBarePackageName(entry.moduleAlias)
+  const aliases: [string, string][] = entries.flatMap((entry) =>
+    entry.moduleAlias ? [[entry.moduleAlias, entry.path]] : [],
+  )
+  for (const [moduleAlias, resourceId] of [...aliases, ...Object.entries(moduleAliases)]) {
+    const packageName = getBarePackageName(moduleAlias)
     if (!packageName) continue
     const aliases = aliasesByPackage.get(packageName) ?? {}
-    if (Object.hasOwn(aliases, entry.moduleAlias) && aliases[entry.moduleAlias] !== entry.path) {
-      throw new Error('Dependency module alias conflict: ' + entry.moduleAlias)
+    if (Object.hasOwn(aliases, moduleAlias) && aliases[moduleAlias] !== resourceId) {
+      throw new Error('Module alias conflict: ' + moduleAlias)
     }
-    aliases[entry.moduleAlias] = entry.path
+    aliases[moduleAlias] = resourceId
     aliasesByPackage.set(packageName, aliases)
   }
   return aliasesByPackage
@@ -57,7 +91,7 @@ function collectDependencyAliases(
 
 function resolveResourceBundle(
   resource: Resource,
-  pluginDefinitions: readonly Plugin[],
+  pluginDefinitions: readonly PluginManifest[],
   dependencyAliases: ReadonlyMap<string, Readonly<Record<string, string>>>,
   dependencyVersions: Readonly<Record<string, string>>
 ): ResourceBundle | null {
@@ -66,6 +100,7 @@ function resolveResourceBundle(
       id: '$:/core',
       readonly: true,
       bundleType: 'core',
+      ...(dependencyAliases.has('@lite-wiki/core') ? { moduleAliases: dependencyAliases.get('@lite-wiki/core') } : {}),
       entries: []
     } as CoreResourceBundle
   }
@@ -78,14 +113,15 @@ function resolveResourceBundle(
       bundleType: 'plugin',
       title: plugin.id,
       version: plugin.version,
-      requires: plugin.requires ?? [],
+      manifest: structuredClone(plugin),
+      ...(dependencyAliases.has(plugin.id) ? { moduleAliases: dependencyAliases.get(plugin.id) } : {}),
       entries: []
     } as PluginResourceBundle
   }
 
   if (resource.id.startsWith('$:/dependencies/')) {
     const dependency = [...dependencyAliases.entries()].find(([, aliases]) =>
-      Object.values(aliases).includes(resource.id),
+      Object.values(aliases).includes(resource.id)
     )
     if (dependency) {
       const [packageName, moduleAliases] = dependency

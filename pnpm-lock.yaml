@@ -286,6 +286,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@lite-wiki/css-modules':
+        specifier: workspace:*
+        version: link:../css-modules
       '@lite-wiki/document-organization':
         specifier: workspace:*
         version: link:../document-organization

@@ -35,7 +35,7 @@ async function runCreate(args: string[]): Promise<void> {
   assertNoArguments(args)
   const plugin = await createPluginPackage({ directory, pluginId, shell })
   console.log(`Plugin created: ${plugin.directory}`)
-  console.log(`Plugin ID: ${plugin.plugin.id}`)
+  console.log(`Plugin ID: ${plugin.manifest.id}`)
   console.log('Next step: pnpm plugin -- check ' + plugin.directory)
 }
 
@@ -51,7 +51,7 @@ async function runCheck(args: string[]): Promise<void> {
     process.exitCode = 1
     return
   }
-  console.log(`Plugin check passed: ${result.package?.plugin.id}`)
+  console.log(`Plugin check passed: ${result.package?.manifest.id}`)
   console.log(`Source directory: ${result.package?.sourceDirectory}`)
 }
 

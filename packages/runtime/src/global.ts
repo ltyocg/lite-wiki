@@ -1,4 +1,4 @@
-import type { ModuleResource, RuntimeCompiler } from './bridge.ts'
+import { runtimeGlobalSymbolDescription, type ModuleResource, type RuntimeCompiler } from './bridge.ts'
 import type { RuntimeModuleLoader, RuntimeResourceCatalog } from './index.ts'
 
 declare const sharedObjectValue: unique symbol
@@ -18,7 +18,7 @@ export interface SharedObjectRegistry {
 }
 
 /** Runtime API 在当前 realm 中使用的唯一 Symbol.for 描述。 */
-export const runtimeGlobalSymbolDescription = 'lite-wiki.runtime'
+export { runtimeGlobalSymbolDescription } from './bridge.ts'
 
 /** Runtime 在当前 realm 中暴露的统一全局协议 API。 */
 export type RuntimeApi = {

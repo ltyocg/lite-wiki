@@ -53,7 +53,11 @@ for (const plugin of firstPartyPluginDefinitions) {
     assert.equal(asset.path.startsWith(`$:/plugins/${plugin.id}/`), true)
   }
 }
-assert.equal(firstPartyPluginDefinitions.filter((plugin) => plugin.shell === true).length, 1)
+assert.equal(
+  firstPartyPluginDefinitions.every((plugin) => plugin.version === '0.1.0'),
+  true,
+  '版本从 package.json 生成',
+)
 
 const sourcePathMapper = createPluginSourcePathMapper(
   resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),

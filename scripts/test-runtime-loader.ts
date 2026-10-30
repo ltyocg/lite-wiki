@@ -87,7 +87,7 @@ try {
   ]
   const loader = createRuntimeModuleLoader(
     createRecordCatalog(records, {
-      moduleAliases: { dep: '$:/dependencies/dep.js' },
+      moduleAliases: { dep: '$:/dependencies/dep.js', '@lite-wiki/core': '$:/core/index.js' },
     }),
     {
       runtimeCompiler: runtimeApi.readRuntimeCompiler(),

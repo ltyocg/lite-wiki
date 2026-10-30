@@ -1,5 +1,5 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
 import type { EditorState, WorkspaceSidebarMode, WorkspaceState } from './workspace-state.ts'
 
 export type WorkspaceAction =

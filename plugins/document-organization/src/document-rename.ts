@@ -1,4 +1,4 @@
-import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
+import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import type { OrganizedDocument } from './document-model.ts'
 
 export function renameDocumentReferencesInWorkspace(options: {

@@ -4,10 +4,11 @@ import { documentOrganizationServices } from '@lite-wiki/document-organization/a
 import wikiDomainPlugin from '@lite-wiki/wiki-domain'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import assert from 'node:assert/strict'
+import { packageManifest } from './lib/plugin-fixtures.ts'
 
 const host = new PluginHost()
-host.register(wikiDomainPlugin)
-host.register(documentOrganizationPlugin)
+host.register(packageManifest('wiki-domain'), wikiDomainPlugin)
+host.register(packageManifest('document-organization'), documentOrganizationPlugin)
 await host.start()
 
 const services = wikiDomainServices

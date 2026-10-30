@@ -44,3 +44,6 @@ export type RuntimeCompiler = {
   parse(source: string, options: { jsx?: boolean; typescript?: boolean }): RuntimeParsedSource
   transform(source: string, options: RuntimeCompilerTransformOptions): string
 }
+
+/** 通用 Runtime 全局桥接的符号身份；纯契约不初始化运行时。 */
+export const runtimeGlobalSymbolDescription = 'lite-wiki.runtime'

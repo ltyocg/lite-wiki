@@ -177,7 +177,7 @@ export function createRuntimeModuleLoader(
       if (options?.signal?.aborted) return
       listeners.add(listener)
       options?.signal?.addEventListener('abort', () => listeners.delete(listener), { once: true })
-    },
+    }
   }
 
   function assertActive(): void {
@@ -307,7 +307,7 @@ export function createRuntimeModuleLoader(
         for (const accepted of state.dependencies) {
           if (!accepted.ids.some((target) => update.invalidated.includes(target))) continue
           const modules = accepted.ids.map((target) =>
-            catalog.read(target) ? executeModule(target, moduleAttributes.get(target)) : undefined,
+            catalog.read(target) ? executeModule(target, moduleAttributes.get(target)) : undefined
           )
           await accepted.callback(modules)
         }
@@ -423,7 +423,7 @@ export function createRuntimeModuleLoader(
           const target = resolveResourceRequest(decodeModuleRequest(specifier, undefined), id)
           if (!target) throw new Error(`Unable to resolve hot dependency: ${specifier} (from ${id})`)
           return target
-        }),
+        })
       })
       instance.exports = module.exports
       hotState.autoAccepted = instrumentation?.evaluated(id, instance.exports) === true
@@ -515,9 +515,6 @@ export function createRecordCatalog(
     if (recordsById.has(record.id)) throw new Error('Duplicate runtime resource id: ' + record.id)
     recordsById.set(record.id, record)
     setRecordSpecifier(recordsBySpecifier, record.id, record)
-    for (const moduleSpecifier of inferApplicationModuleSpecifiers(record.id)) {
-      setRecordSpecifier(recordsBySpecifier, moduleSpecifier, record)
-    }
   }
 
   const moduleAliases = options?.moduleAliases ?? {}
@@ -549,43 +546,6 @@ function setRecordSpecifier(
     throw new Error(`Runtime module specifier conflict: ${specifier} points to both ${existing.id} and ${record.id}`)
   }
   recordsBySpecifier.set(specifier, record)
-}
-
-/**
- * 源码模式下，插件资源仍保留 `@lite-wiki/...` 形式的 TypeScript import。
- * 应用资源的 ResourceId 已经携带了同样的包身份，因此可以在 Runtime 侧推导这些别名，
- * 不必为了运行时寻址改写插件源码。
- */
-function inferApplicationModuleSpecifiers(resourceId: string): string[] {
-  if (resourceId.startsWith('$:/core/')) {
-    return createApplicationModuleSpecifiers('@lite-wiki/core', resourceId.slice('$:/core/'.length))
-  }
-
-  if (!resourceId.startsWith('$:/plugins/')) return []
-  const relativePath = resourceId.slice('$:/plugins/'.length)
-  const segments = relativePath.split('/')
-  const pluginId = relativePath.startsWith('@')
-    ? segments.length >= 2
-      ? `${segments[0]}/${segments[1]}`
-      : null
-    : (segments[0] ?? null)
-  if (!pluginId) return []
-  const packagePath = relativePath.slice(pluginId.length).replace(/^\/+/, '')
-  return createApplicationModuleSpecifiers(pluginId, packagePath)
-}
-
-function createApplicationModuleSpecifiers(packageName: string, relativePath: string): string[] {
-  if (!/\.(?:js|jsx|mjs|ts|tsx)$/.test(relativePath)) return []
-  const modulePath = relativePath.replace(/\.(?:js|jsx|mjs|ts|tsx)$/, '')
-  const packagePath = modulePath === 'index' ? packageName : `${packageName}/${modulePath}`
-  return [
-    packagePath,
-    `${packagePath}.js`,
-    `${packagePath}.jsx`,
-    `${packagePath}.mjs`,
-    `${packagePath}.ts`,
-    `${packagePath}.tsx`
-  ]
 }
 
 function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): DecodedModuleRequest {
@@ -627,7 +587,7 @@ function prepareRuntimeModuleSource(
     (expression) => {
       const options = expression.optionsSource ?? 'undefined'
       return `__liteWikiImport(${expression.argumentSource}, ${options})`
-    },
+    }
   )
   const normalizedAttributes = rewriteModuleRequests(
     dynamicSource,

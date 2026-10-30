@@ -1,9 +1,9 @@
-import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
+import { assertDocumentId } from '@lite-wiki/wiki-domain/helpers'
 import type {
   LiteWikiDocument as WikiContentDocument,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
 
 export type OrganizedDocument = WikiContentDocument & {

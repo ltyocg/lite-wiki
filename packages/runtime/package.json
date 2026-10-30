@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./initialization": "./src/initialization.ts"
+    "./initialization": "./src/initialization.ts",
+    "./contracts": "./src/bridge.ts"
   }
 }

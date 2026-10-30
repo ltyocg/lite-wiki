@@ -35,6 +35,15 @@ type BoundaryRule = {
 
 const boundaryRules: readonly BoundaryRule[] = [
   {
+    name: 'Document Organization 只能依赖 Core 和 Wiki Domain',
+    sourcePrefixes: ['plugins/document-organization/src/'],
+    forbiddenExternal: (specifier) =>
+      specifier.startsWith('@lite-wiki/') &&
+      specifier !== '@lite-wiki/core' &&
+      specifier !== '@lite-wiki/wiki-domain' &&
+      !specifier.startsWith('@lite-wiki/wiki-domain/'),
+  },
+  {
     name: 'DOM 模拟库只用于 Build Host 和测试，不得进入浏览器运行时',
     sourcePrefixes: ['packages/', 'plugins/'],
     forbiddenExternal: (specifier) => /^(?:jsdom|happy-dom|linkedom)(?:\/|$)/.test(specifier),
@@ -67,7 +76,7 @@ const boundaryRules: readonly BoundaryRule[] = [
     sourcePrefixes: ['packages/core/src/', 'packages/runtime/src/'],
     forbiddenTargets: ['plugins/react-refresh-transform/'],
     forbiddenExternal: (specifier) =>
-      /^(?:react(?:-[^/]+)?|@lite-wiki\/react-refresh-transform)(?:\/|$)/.test(specifier),
+      /^(?:react(?:-[^/]+)?|@lite-wiki\/react-refresh-transform)(?:\/|$)/.test(specifier)
   },
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
@@ -90,9 +99,34 @@ const boundaryRules: readonly BoundaryRule[] = [
 const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot)))).flat()
 const sourceFileSet = new Set(sourceFiles)
 const violations: BoundaryViolation[] = []
+const pluginPackages = await Promise.all(
+  (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map(async (entry) => {
+      const root = path.join(repositoryRoot, 'plugins', entry.name)
+      const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
+        name: string
+        exports: Record<string, string>
+        liteWiki: { build?: string }
+      }
+      assert.equal(
+        Object.keys(pkg.exports).some((key) => key.includes('*')),
+        false,
+        '插件不能发布 wildcard exports：' + pkg.name,
+      )
+      return {
+        root,
+        id: pkg.name,
+        exports: pkg.exports,
+        build: pkg.liteWiki.build ? path.resolve(root, pkg.liteWiki.build) : undefined,
+      }
+    }),
+)
+const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
 
 for (const filePath of sourceFiles) {
   const relativeFrom = toRepositoryPath(filePath)
+  const owner = pluginPackages.find((pkg) => filePath.startsWith(pkg.root + path.sep))
   const source = await readFile(filePath, 'utf8')
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -113,6 +147,16 @@ for (const filePath of sourceFiles) {
   }
 
   for (const specifier of collectModuleSpecifiers(sourceFile)) {
+    if (owner && filePath !== owner.build && (specifier === '@lite-wiki/plugin-cli' || specifier.startsWith('node:'))) {
+      violations.push({ from: relativeFrom, specifier, message: 'Build Host 能力不能进入浏览器插件实现' })
+    }
+    const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
+    const targetPlugin = pluginById.get(packageId)
+    if (owner && targetPlugin && targetPlugin.id !== owner.id) {
+      const subpath = specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)
+      if (!Object.hasOwn(targetPlugin.exports, subpath))
+        violations.push({ from: relativeFrom, specifier, message: '跨插件导入必须使用明确公开的 API' })
+    }
     const targetPath = resolveSourceTarget(filePath, specifier, sourceFileSet)
     for (const rule of boundaryRules) {
       if (!rule.sourcePrefixes.some((prefix) => relativeFrom.startsWith(prefix))) continue
@@ -203,7 +247,11 @@ function resolveSourceTarget(fromPath: string, specifier: string, sourceFileSet:
   } else if (specifier.startsWith('$:/core/')) {
     candidate = path.join(repositoryRoot, specifier.slice('$:/core/'.length))
   } else {
-    return null
+    const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
+    const pkg = pluginById.get(packageId)
+    const exported = pkg?.exports[specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)]
+    if (!pkg || !exported) return null
+    candidate = path.resolve(pkg.root, exported)
   }
 
   const candidates = [candidate]

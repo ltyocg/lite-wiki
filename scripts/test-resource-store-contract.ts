@@ -78,7 +78,7 @@ assert.throws(
 )
 assert.throws(
   () => ResourceStore.fromSnapshot([{ ...dependencyBundle, moduleAliases: { dep: '$:/dependencies/missing.js' } }]),
-  /Dependency module alias points outside the Bundle/,
+  /Module alias points outside the Bundle/,
 )
 assert.throws(
   () =>
@@ -89,7 +89,7 @@ assert.throws(
       ],
       (entry) => ({ ...dependencyBundle, moduleAliases: { dep: entry.id }, entries: [] }),
     ),
-  /Dependency module alias conflict/,
+  /Module alias conflict/,
 )
 assert.throws(() => {
   const invalidBundle: DependencyResourceBundle = {
@@ -97,21 +97,21 @@ assert.throws(() => {
     moduleAliases: { dep: '$:/dependencies/missing.js' },
   }
   return new ResourceStore([invalidBundle])
-}, /Dependency module alias points outside the Bundle/)
+}, /Module alias points outside the Bundle/)
 assert.throws(() => {
   const invalidBundle: DependencyResourceBundle = {
     ...dependencyBundle,
     moduleAliases: { ' ': '$:/dependencies/dep.js' },
   }
   return new ResourceStore([invalidBundle])
-}, /Dependency module alias is invalid/)
+}, /Invalid module alias/)
 assert.throws(() => {
   const invalidBundle: DependencyResourceBundle = {
     ...dependencyBundle,
     moduleAliases: { '$:/dependencies/dep.js': 'dep' },
   }
   return new ResourceStore([invalidBundle])
-}, /Dependency module alias points outside the Bundle/)
+}, /Module alias points outside the Bundle/)
 assert.equal(store.get('$:/core')?.id, '$:/core')
 assert.equal(store.getResource('$:/core/main.ts')?.content.data, 'original')
 assert.equal(store.getBundle('$:/core')?.entries[0]?.id, '$:/core/main.ts')

@@ -1,11 +1,7 @@
-import {
-  applicationReadyEventName,
-  applicationRuntimeContext,
-  createStoreRuntimeCatalog,
-  type DependencyResourceBundle,
-  type PluginResourceBundle,
-  ResourceStore,
-} from '@lite-wiki/core'
+import { createPluginManifest } from './lib/plugin-fixtures.ts'
+import { definePlugin, type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '@lite-wiki/core'
+import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import { createRuntimeModuleLoader, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
@@ -36,10 +32,11 @@ let latest: ApplicationRuntime | undefined
 const globals = globalThis as unknown as Record<string, unknown>
 globals.__liteWikiApplicationTest = {
   events,
+  kernel: { definePlugin },
   start: async () => {
     latest = await startApplication()
     return latest
-  },
+  }
 }
 const resource = (id: string, data: string, mimeType = 'application/javascript', readonly = false) => ({
   id,
@@ -55,20 +52,23 @@ const plugin = resource(
   `${prefix}index.js`,
   `
   import { version } from 'dep'
-  export default {
-    id: '${shellId}', version, shell: true,
-    assets: [{ kind: 'stylesheet', path: '${styleId}' }],
-    register(context) {
+  const {definePlugin} = globalThis.__liteWikiApplicationTest.kernel
+  export default definePlugin({
+    activate(context) {
       globalThis.__liteWikiApplicationTest.styleService = { version }
-      globalThis.__liteWikiApplicationTest.events.push('register:' + version)
-      context.registerContribution('fixture-version', version)
-      context.registerEvent('${applicationReadyEventName}', () => {
+      globalThis.__liteWikiApplicationTest.events.push('activate:' + version)
+      context.application.onReady(() => {
         globalThis.__liteWikiApplicationTest.events.push('ready:' + document.querySelector('.fixture-shell')?.dataset.version)
-      })
+      }, { signal: context.signal })
       context.signal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('abort:' + version))
-    },
-    deactivate() { globalThis.__liteWikiApplicationTest.styleService = undefined; globalThis.__liteWikiApplicationTest.events.push('deactivate:' + version) }
-  }
+      const dispose = () => { globalThis.__liteWikiApplicationTest.styleService = undefined; globalThis.__liteWikiApplicationTest.events.push('cleanup:' + version) }
+      return { dispose, shell: { async mount(shellContext) {
+        const layout = await import('./layout.js')
+        await layout.default(shellContext, { version })
+      } } }
+    }
+  })
+
 `,
   'application/javascript',
   true,
@@ -78,7 +78,7 @@ const layout = resource(
   `
   import { version } from 'dep'
   import styleInfo from './styles.js'
-  export default ({ host, signal, state }) => {
+  export default ({ signal, state }, services) => {
     state.mounts = (state.mounts ?? 0) + 1
     const element = document.createElement('main')
     element.className = 'fixture-shell'
@@ -93,7 +93,7 @@ const layout = resource(
     element.append(input)
     document.body.append(element)
     signal.addEventListener('abort', () => element.remove(), { once: true })
-    if (host.contributions.get('fixture-version') !== version) throw new Error('stale contribution')
+    if (services.version !== version) throw new Error('stale injected service')
   }
 `,
   'application/javascript',
@@ -108,6 +108,10 @@ const dependencyBundle: DependencyResourceBundle = {
   entries: [resource(depId, 'export const version = \'v1\'', 'application/javascript', true)],
 }
 const shellBundle: PluginResourceBundle = {
+  manifest: createPluginManifest(shellId as string, {
+    version: '1' as string,
+    assets: [{ kind: 'stylesheet', path: styleId }],
+  }),
   id: `$:/plugins/${shellId}`,
   bundleType: 'plugin',
   title: shellId,
@@ -122,11 +126,12 @@ const shellBundle: PluginResourceBundle = {
       `import css from './fixture.module.css' with {type:'text'}; import {version} from 'dep';
       const service = globalThis.__liteWikiApplicationTest.styleService;
       if (!service) throw new Error('style service must be restored before module execution');
-      export default { css, serviceVersion: service.version, version }`,
-    ),
-  ],
+      export default { css, serviceVersion: service.version, version }`
+    )
+  ]
 }
 const initialStore = new ResourceStore([
+  resource('$:/core/application.json', JSON.stringify({ plugins: [shellId] }), 'application/json'),
   resource(systemMainPath, 'export default globalThis.__liteWikiApplicationTest.start'),
   dependencyBundle,
   shellBundle,
@@ -144,7 +149,11 @@ console.error = (...args) => {
 try {
   const main = await loader.import(systemMainPath)
   await (main.default as () => Promise<ApplicationRuntime>)()
-  assert.deepEqual(events.filter((event) => event.startsWith('ready:')), ['ready:v1'], 'Shell 挂载后才派发应用就绪事件')
+  assert.deepEqual(
+    events.filter((event) => event.startsWith('ready:')),
+    ['ready:v1'],
+    'Shell 挂载后才派发应用就绪事件',
+  )
   const store = applicationRuntimeContext.resourceStore
   const shell = () => dom.window.document.querySelector<HTMLElement>('.fixture-shell')!
   const input = dom.window.document.querySelector('input')!
@@ -163,7 +172,7 @@ try {
   assert.equal(dom.window.document.querySelectorAll('.fixture-shell').length, 1)
   assert.equal(applicationRuntimeContext.resourceStore, store)
   assert.equal(store.getResource('用户文档')?.content.data, '# 用户数据')
-  assert.ok(events.indexOf('deactivate:v1') < events.indexOf('register:v2'))
+  assert.ok(events.indexOf('cleanup:v1') < events.indexOf('activate:v2'))
   dom.window.dispatchEvent(new dom.window.Event('fixture-event'))
   assert.deepEqual(
     events.filter((event) => event.startsWith('event:')),

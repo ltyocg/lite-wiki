@@ -6,7 +6,8 @@
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./user": "./src/user.ts",
-    "./*": "./src/*"
+    "./view": "./src/view.ts",
+    "./provider": "./src/preview-provider.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",
@@ -29,6 +30,19 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin"
+    "kind": "plugin",
+    "workers": [
+      {
+        "name": "lite-wiki-preview",
+        "entry": "./src/preview-worker.ts",
+        "bootstrap": [
+          "./src/preview-worker-dom-shim.ts",
+          "./src/preview-compiler-vendor.ts"
+        ],
+        "modules": [
+          "./src/preview-compiler.ts"
+        ]
+      }
+    ]
   }
 }

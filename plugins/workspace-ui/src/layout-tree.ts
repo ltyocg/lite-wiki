@@ -1,7 +1,7 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
-import { normalizeTitle } from '@lite-wiki/wiki-domain/wiki-content.ts'
-import { getComponentRelativePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
+import { normalizeTitle } from '@lite-wiki/wiki-domain/helpers'
+import { getComponentRelativePath } from '@lite-wiki/wiki-domain/helpers'
 import * as tree from '@zag-js/tree-view'
 import type { TFunction } from 'i18next'
 

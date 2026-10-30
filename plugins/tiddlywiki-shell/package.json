@@ -3,8 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./*": "./src/*"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",
@@ -20,6 +19,12 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin"
+    "kind": "plugin",
+    "assets": [
+      {
+        "kind": "stylesheet",
+        "path": "./src/main.css"
+      }
+    ]
   }
 }

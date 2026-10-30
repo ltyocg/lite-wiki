@@ -1,4 +1,4 @@
-import { assertPluginHtmlContributions, assertPluginId, type Plugin } from './plugins.ts'
+import { assertPluginHtmlContributions, assertPluginId, type PluginHtmlDefinition } from './plugins.ts'
 import type { StoreItem, StorePersistence, StoreReader } from './resources.ts'
 
 /** HTML 运行时节点使用的统一标记属性。 */
@@ -17,7 +17,7 @@ export const pluginHtmlOwnerAttribute = 'data-lite-wiki-plugin'
 /** 导出当前应用 HTML 时使用的文档标题。 */
 export interface ApplicationHtmlExportOptions {
   /** 当前应用选择的插件；决定导出哪些静态 HTML 节点。 */
-  plugins: readonly Plugin[]
+  plugins: readonly PluginHtmlDefinition[]
   /** 生成 HTML 文档的标题。 */
   title?: string
 }
@@ -27,10 +27,14 @@ export class HtmlResourceStorePersistence {
   #started = false
   #controller: AbortController
   readonly #resourceStore: StoreReader & StorePersistence
-  readonly #plugins: readonly Plugin[]
+  readonly #plugins: readonly PluginHtmlDefinition[]
   readonly #document: Document
 
-  constructor(resourceStore: StoreReader & StorePersistence, plugins: readonly Plugin[], targetDocument: Document) {
+  constructor(
+    resourceStore: StoreReader & StorePersistence,
+    plugins: readonly PluginHtmlDefinition[],
+    targetDocument: Document,
+  ) {
     this.#resourceStore = resourceStore
     this.#plugins = plugins
     this.#document = targetDocument
@@ -98,7 +102,7 @@ export class HtmlResourceStorePersistence {
 export function createApplicationHtmlDocument(
   resourceStore: StorePersistence,
   title: string,
-  plugins: readonly Plugin[],
+  plugins: readonly PluginHtmlDefinition[],
   sourceDocument: Document,
 ): string {
   const nextDocumentElement = sourceDocument.documentElement.cloneNode(true) as HTMLHtmlElement
@@ -116,7 +120,7 @@ export function createApplicationHtmlDocument(
 export function syncApplicationHtmlDocument(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
-  plugins: readonly Plugin[],
+  plugins: readonly PluginHtmlDefinition[],
 ): void {
   ensureHtmlStoreScript(root, resourceSnapshotStoreName).textContent = JSON.stringify(items)
   syncPluginHtmlContributions(root, items, plugins)
@@ -145,7 +149,7 @@ function serializeHtmlContainer(element: Element, children: readonly string[]): 
   return [shell.slice(0, closingOffset), ...children, shell.slice(closingOffset)].join('\n')
 }
 
-function getPluginHtmlContributions(plugins: readonly Plugin[]) {
+function getPluginHtmlContributions(plugins: readonly PluginHtmlDefinition[]) {
   const pluginIds = new Set<string>()
   for (const plugin of plugins) {
     assertPluginId(plugin.id)
@@ -186,7 +190,7 @@ export function ensureHtmlStoreScript(root: Document | HTMLHtmlElement, storeNam
 export function syncPluginHtmlContributions(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
-  plugins: readonly Plugin[],
+  plugins: readonly PluginHtmlDefinition[],
 ): void {
   const contributions = getPluginHtmlContributions(plugins)
   const ownerDocument = getHtmlOwnerDocument(root)
@@ -209,7 +213,7 @@ export function syncPluginHtmlContributions(
     element.replaceChildren()
     const result = contribution.render({ items, document: ownerDocument }, element)
     if (result !== undefined) {
-      throw new Error(`Plugin ${pluginId} HTML contribution must render synchronously into its element.`)
+      throw new Error(`PluginHtmlDefinition ${pluginId} HTML contribution must render synchronously into its element.`)
     }
     element.setAttribute(liteWikiDataAttribute, pluginHtmlMarkerName)
     element.setAttribute(pluginHtmlOwnerAttribute, pluginId)

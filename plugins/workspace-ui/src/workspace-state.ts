@@ -1,9 +1,9 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
 import type {
   LiteWikiEntityContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 
 export type WorkspaceSidebarMode = 'documents' | 'components'
 

@@ -1,10 +1,11 @@
 import { type DependencyResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
-import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
-import { createPreviewEngine } from '@lite-wiki/preview/preview-engine.ts'
-import type { PreviewWorkerRequest } from '@lite-wiki/preview/preview-types.ts'
+import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
+import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
+import type { PreviewWorkerRequest } from '../plugins/preview/src/preview-types.ts'
 import '../packages/core/src/compiler.ts'
 import assert from 'node:assert/strict'
-import '@lite-wiki/preview/preview-compiler-vendor.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
+import '../plugins/preview/src/preview-compiler-vendor.ts'
 
 const cache = createPreviewCompilerCache()
 const request = {
@@ -66,6 +67,26 @@ await assert.rejects(
   }
 )
 
+const userApiResult = await compilePreviewRequest({
+  ...request,
+  components: [],
+  styles: [],
+  modules: [],
+  currentEntity: {
+    kind: 'component',
+    path: 'Navigation.tsx',
+    contentType: 'text/tsx',
+    title: 'Navigation',
+    source:
+      'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open(\'test\')}>go</button> }',
+  },
+})
+assert.match(
+  userApiResult.current.source,
+  /@lite-wiki\/preview\/user/,
+  '受控用户 API 不依赖生产或源码目标的模块文件后缀',
+)
+
 testWorkerResourceCatalog()
 await testWorkerHotUpdate()
 console.log('预览 Worker 资源目录、编译、缓存和诊断测试通过。')
@@ -111,7 +132,7 @@ function testWorkerResourceCatalog(): void {
     module('$:/dependencies/dep.js', 'shadow', false),
   ])
   try {
-    const engine = createPreviewEngine(store)
+    const engine = createPreviewEngine(store, { worker: packageManifest('preview').workers[0] })
     try {
       const initialization = messages[0]
       assert.equal(initialization?.type, 'initialize')
@@ -170,7 +191,10 @@ async function testWorkerHotUpdate(): Promise<void> {
     resource(depId, 'original'),
   ])
   const controller = new AbortController()
-  const engine = createPreviewEngine(store, { signal: controller.signal })
+  const engine = createPreviewEngine(store, {
+    signal: controller.signal,
+    worker: packageManifest('preview').workers[0],
+  })
   try {
     const oldWorker = TestWorker.instances[0]!
     const pending = engine.compile(request)
@@ -201,7 +225,7 @@ async function testWorkerHotUpdate(): Promise<void> {
     worker.dispatchEvent(
       new MessageEvent('message', {
         data: { type: 'compiled', requestId: metadataCompile.requestId, result: firstResult },
-      }),
+      })
     )
     await metadataRequest
     controller.abort()

@@ -1,6 +1,9 @@
-import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
-import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/local-store.ts'
+import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
+import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
+import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/helpers'
+import type { PreviewProviderOptions } from './preview-provider.ts'
+import * as previewUser from './user.ts'
 import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
@@ -14,12 +17,12 @@ import {
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   rewriteModuleRequests,
-} from '@lite-wiki/wiki-domain/component-imports.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import type { ReactNode } from 'react'
 import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
@@ -89,6 +92,7 @@ type PreviewModuleRegistry = Record<
   {
     jsxRuntime: Record<string, unknown>
     react: Record<string, unknown>
+    previewUser: Record<string, unknown>
   }
 >
 
@@ -108,13 +112,16 @@ export type CompileEntityForPreviewOptions = {
   userStyles: PreviewStyle[]
 }
 
-export function createEntityPreviewCompiler(resourceStore: StoreReader, options?: { signal?: AbortSignal }) {
-  const previewEngine = createPreviewEngine(resourceStore, options)
+export function createEntityPreviewCompiler(resourceStore: StoreReader, dependencies: PreviewProviderOptions) {
+  const css = getCssModuleRuntime()
+  const refresh = getReactRefresh()
+  const previewEngine = createPreviewEngine(resourceStore, { signal: dependencies.signal, worker: dependencies.worker })
 
   return async function compileEntityForPreview(
     options: CompileEntityForPreviewOptions,
   ): Promise<CompiledEntityPreviewModule> {
     const { currentEntity, userComponents, userStyles } = options
+    dependencies.signal?.throwIfAborted()
     const availableComponents = mergePreviewComponents(resourceStore, userComponents)
     const availableStyles = mergePreviewStyles(resourceStore, userStyles)
     const currentComponentPath = currentEntity.kind === 'component' ? currentEntity.path : undefined
@@ -128,14 +135,15 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
       },
       { signal: options.signal },
     )
+    dependencies.signal?.throwIfAborted()
     const compiledModuleCache = new Map<string, { dependencies: string[]; source: string }>(
       Object.entries(compileResult.components).map(([path, module]) => [
         path,
         {
           dependencies: module.dependencies,
           source: module.source,
-        },
-      ]),
+        }
+      ])
     )
     const moduleUrls = new Map<string, string>()
     const runtimeModuleUrls = new Map<string, string>()
@@ -169,6 +177,12 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
           })
         }
 
+        const withCommands = (children: ReactNode) =>
+          React.createElement(
+            previewUser.PreviewNavigationProvider,
+            { openDocument: dependencies.openDocument },
+            children,
+          )
         const PreviewEntityModule: CompiledEntityPreviewModule['default'] = function PreviewEntityModule(props) {
           const defaultExport = runtimeModule.default
 
@@ -183,11 +197,13 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
                   components: props.components,
                 }
 
-            return React.createElement(defaultExport as React.ComponentType<Record<string, unknown>>, componentProps)
+            return withCommands(
+              React.createElement(defaultExport as React.ComponentType<Record<string, unknown>>, componentProps),
+            )
           }
 
           if (React.isValidElement(defaultExport)) {
-            return defaultExport
+            return withCommands(defaultExport)
           }
 
           if (defaultExport === null || defaultExport === undefined) {
@@ -196,7 +212,6 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
 
           return React.createElement('pre', null, String(defaultExport))
         }
-        const refresh = getReactRefresh()
         refresh.register(PreviewEntityModule, `preview:${currentEntity.kind}:${currentEntity.path}:wrapper`)
         refresh.perform()
         return {
@@ -256,7 +271,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
     ): Promise<string> {
       const dependencyUrls = new Map<string, string>()
       for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
-        isRuntimeModuleSpecifier(runtimeRequest, resourceStore),
+        isRuntimeModuleSpecifier(runtimeRequest, resourceStore)
       )) {
         dependencyUrls.set(
           createPreviewModuleRequestKey(request),
@@ -283,7 +298,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
       const moduleId = JSON.stringify(
         originPath === undefined ? ['document', currentEntity.path, kind] : ['component', originPath, kind],
       )
-      return createImportableModuleUrl(getReactRefresh().instrument(rewrittenSource, `preview:${moduleId}`))
+      return createImportableModuleUrl(refresh.instrument(rewrittenSource, `preview:${moduleId}`))
     }
 
     async function resolveDependencyModuleUrl(request: ModuleRequest, originPath?: string): Promise<string> {
@@ -326,6 +341,17 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
         return createAuxiliaryModuleUrl(specifier, compiledVariable.source)
       }
 
+      if (
+        specifier === '@lite-wiki/preview' ||
+        specifier === '@lite-wiki/preview/user' ||
+        specifier === resolvePublicRuntimeModuleId('@lite-wiki/preview/user') ||
+        specifier === '$:/plugins/@lite-wiki/preview/user.ts'
+      ) {
+        return createAuxiliaryModuleUrl(
+          'preview-user-api',
+          createRegistryBackedModuleSource(scopeId, 'previewUser', previewUser),
+        )
+      }
       const runtimeModule = findRuntimeModuleRecord(resourceStore, specifier)
       if (runtimeModule) {
         if (request.attributes.type === 'text' && isTextMimeType(runtimeModule.content.mimeType)) {
@@ -358,7 +384,16 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
       const existingUrl = auxiliaryModuleUrls.get(specifier)
       if (existingUrl) return existingUrl
 
-      const nextUrl = createImportableModuleUrl(source)
+      let nextSource = source
+      if (compileResult.styles[specifier]) {
+        const original =
+          availableStyles.find((style) => style.path === specifier)?.source ??
+          resourceStore.getResource(specifier)?.content.data
+        if (original === undefined)
+          throw createDocumentModuleError('CSS Module source is missing: ' + specifier, 'lite-wiki:preview-import')
+        nextSource = 'export default ' + JSON.stringify(css.createModule(original, specifier))
+      }
+      const nextUrl = createImportableModuleUrl(nextSource)
       auxiliaryModuleUrls.set(specifier, nextUrl)
       return nextUrl
     }
@@ -406,7 +441,7 @@ function listVariableResources(resourceStore: StoreReader) {
         path: record.id,
         text: record.content.data,
         type: record.content.mimeType,
-      },
+      }
     ]
   })
 }
@@ -446,6 +481,7 @@ function findRuntimeModuleRecord(resourceStore: StoreReader, specifier: string) 
 function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: StoreReader): boolean {
   if (request.attributes.liteWiki === 'user-resource') return false
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return false
+  if (resolvePublicRuntimeModuleId(request.specifier) !== null) return true
   if (request.specifier.startsWith('$:/')) {
     const resource = resourceStore.getResource(request.specifier)
     return (
@@ -501,6 +537,7 @@ function registerPreviewScope(): string {
   getPreviewModuleRegistry()[scopeId] = {
     jsxRuntime,
     react: React,
+    previewUser,
   }
   return scopeId
 }

@@ -1,18 +1,14 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/document-model.ts'
-import { createDocumentPath, createUniqueDocumentPath } from '@lite-wiki/document-organization/document-paths.ts'
-import { suggestUntitledComponentTitle, suggestUntitledTitle } from '@lite-wiki/document-organization/wiki-storage.ts'
-import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/component-template.ts'
-import type { LiteWikiUserComponentContentType, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
+import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
+import { createDocumentPath, createUniqueDocumentPath } from '@lite-wiki/document-organization/helpers'
+import { suggestUntitledComponentTitle, suggestUntitledTitle } from '@lite-wiki/document-organization/helpers'
+import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/helpers'
+import type { LiteWikiUserComponentContentType, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import {
   createInitialDraftBody,
   getComponentContentTypeExtension,
   normalizeTitle,
-} from '@lite-wiki/wiki-domain/wiki-content.ts'
-import {
-  createComponentPath,
-  createUniqueComponentPath,
-  getComponentFileName,
-} from '@lite-wiki/wiki-domain/wiki-paths.ts'
+} from '@lite-wiki/wiki-domain/helpers'
+import { createComponentPath, createUniqueComponentPath, getComponentFileName } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import type { EditorState } from './workspace-state.ts'
 

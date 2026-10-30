@@ -1,17 +1,11 @@
 import { type Resource, ResourceStore } from '@lite-wiki/core'
-import {
-  buildDocumentCanonicalPathMap,
-  type LiteWikiDocument,
-} from '@lite-wiki/document-organization/document-model.ts'
-import {
-  commitDocumentWorkspaceMutation,
-  deleteDocumentFromWorkspace,
-} from '@lite-wiki/document-organization/document-workspace.ts'
-import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/component-template.ts'
-import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/types.ts'
-import { createComponentPath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
-import { workspaceReducer } from '@lite-wiki/workspace-ui/workspace-reducer.ts'
-import { createWorkspaceState } from '@lite-wiki/workspace-ui/workspace-state.ts'
+import { buildDocumentCanonicalPathMap, type LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
+import { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from '@lite-wiki/document-organization/helpers'
+import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/helpers'
+import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
+import { createComponentPath } from '@lite-wiki/wiki-domain/helpers'
+import { workspaceReducer } from '../plugins/workspace-ui/src/workspace-reducer.ts'
+import { createWorkspaceState } from '../plugins/workspace-ui/src/workspace-state.ts'
 import assert from 'node:assert/strict'
 
 const previousDocuments: LiteWikiDocument[] = [
@@ -120,7 +114,10 @@ assert.ok(resourceEvents.length > 0)
 
 resourceStore.deleteResource('Button.tsx')
 assert.equal(resourceStore.getResource('Button.tsx'), null)
-assert.throws(() => resourceStore.deleteResource('$:/platform/readonly.js'), /Readonly Resource cannot be deleted directly/)
+assert.throws(
+  () => resourceStore.deleteResource('$:/platform/readonly.js'),
+  /Readonly Resource cannot be deleted directly/,
+)
 
 const renamedDocuments = previousDocuments.map((document) =>
   document.id === 'doc_root'

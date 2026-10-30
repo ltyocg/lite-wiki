@@ -33,11 +33,16 @@
 - Document Organization 只能依赖 Core 和 Wiki Domain。
 - Preview 不得依赖 Workspace UI 或 `scripts/`；它可以使用 Core、Wiki Domain、Document Organization 和 CSS Modules 提供的能力。
 - Workspace UI 不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Core 公开 API 和 Application Host 接口使用它们。
-- 插件之间通过公开 Plugin API、contribution 和事件协作，不直接访问其他插件的内部实现。
+- 插件之间通过各插件自行定义的公开 API 协作，不直接访问其他插件的内部实现。
 
 ## 插件与资源身份
 
 - 每个 `plugins/*/` 目录是独立 workspace plugin package，入口为 `src/index.ts`，并在 `package.json` 声明 `liteWiki.kind: "plugin"`。
+- 包的 `name/version` 是插件身份和版本的唯一手写来源；入口默认导出 `definePlugin` 纯描述，接入 Core 的副作用在 `activate` 中发生，普通 API 的初始化由插件自己定义。HTML、assets、Worker 和 Build Host 入口在 `liteWiki` 声明，由构建生成 Manifest。
+- Core 插件规范只描述 Core 实际消费的扩展（例如 Shell、HTML）与启动/停止通知。插件自己的服务、命令、事件、注册设施和 API 形状由插件自由定义，使用方通过公开文件直接 import；不进入 Core 服务容器或领域注册表。
+- 插件内部对象由插件或创建者负责初始化和释放。Core 只通知停止并调用插件的 dispose，不为自定义对象登记档案或推导服务就绪依赖；模块级 API 可以用 import.meta.hot.dispose 管理自己的生命周期。
+- 插件包必须使用明确的 `exports`，不发布 wildcard；跨插件导入只能使用公开子路径，Build Host 模块不得进入 Browser 或 Worker 目录。
+- 构建器从包的 `exports` 生成 Bundle 的 `moduleAliases`，源码模式保留源码原文；Runtime 只使用调用方提供的别名，不按 Core 或插件目录推导公开路径。
 - 插件 `id` 是全局唯一身份，也是 `$:/plugins/<plugin-id>/...` 的资源前缀；不再维护额外的 `resourceNamespace`。
 - 插件 ID 使用 npm 包名格式：`name` 或 `@scope/name`，只能包含小写 ASCII 字母、数字、点号、下划线和连字符，最长 214 个字符；构建期和运行时都必须拒绝非法或重复 ID。
 - `@lite-wiki/core` 是唯一 Core 包，不能根据 npm scope 判断插件身份。

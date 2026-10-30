@@ -22,5 +22,15 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["types", "content", "packages/boot", "packages/core", "packages/runtime", "plugins"]
+  "include": [
+    "types",
+    "content",
+    "packages/boot",
+    "packages/core",
+    "packages/runtime",
+    "plugins"
+  ],
+  "exclude": [
+    "plugins/*/src/build.ts"
+  ]
 }

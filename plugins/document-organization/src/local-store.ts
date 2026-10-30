@@ -1,7 +1,7 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
-import { assertDocumentId } from '@lite-wiki/wiki-domain/document-id.ts'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/types.ts'
-import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/wiki-paths.ts'
+import { assertDocumentId } from '@lite-wiki/wiki-domain/helpers'
+import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
+import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/helpers'
 import type { OrganizedDocument } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 

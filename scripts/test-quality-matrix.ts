@@ -1,7 +1,10 @@
 import { createResourceBundleSnapshot, type DependencyResourceBundle, type StoreItem } from '@lite-wiki/core'
-import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
-import noscriptPlugin from '@lite-wiki/noscript'
-import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
+import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
+import noscriptHtml from '../plugins/noscript/src/html.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
+
+const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
+import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
@@ -10,13 +13,10 @@ import {
   rewriteDynamicImportExpressions,
   rewriteModuleRequests,
 } from '@lite-wiki/runtime'
-import {
-  resolveComponentDependencyPath,
-  resolveLocalCssModuleFilePath,
-} from '@lite-wiki/wiki-domain/component-imports.ts'
+import { resolveComponentDependencyPath, resolveLocalCssModuleFilePath } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
 import '../packages/core/src/compiler.ts'
-import '@lite-wiki/preview/preview-compiler-vendor.ts'
+import '../plugins/preview/src/preview-compiler-vendor.ts'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -133,6 +133,17 @@ function testRuntimeResolutionMatrix() {
   assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
   assert.equal(catalog.resolve('react/index'), catalog.resolve('react'))
   assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.data, 'export default 2')
+  const coreRecord = {
+    id: '$:/core/index.js',
+    content: { mimeType: 'application/javascript', data: 'export default 3' },
+  }
+  assert.equal(createRecordCatalog([coreRecord]).resolve('@lite-wiki/core'), null, 'Runtime 不按应用目录推导公开别名')
+  assert.equal(
+    createRecordCatalog([coreRecord], { moduleAliases: { '@lite-wiki/core': coreRecord.id } }).resolve(
+      '@lite-wiki/core',
+    )?.id,
+    coreRecord.id,
+  )
   assert.throws(
     () =>
       createRecordCatalog(
@@ -140,7 +151,7 @@ function testRuntimeResolutionMatrix() {
           ...records,
           { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } },
         ],
-        { moduleAliases: { '@lite-wiki/core': '$:/dependencies/react.js' } },
+        { moduleAliases: { '$:/core/index.js': '$:/dependencies/react.js' } },
       ),
     /Runtime module specifier conflict/
   )
@@ -199,7 +210,7 @@ function testResourceIdMatrix() {
         dependencyVersions: { react: 'test' },
         pluginDefinitions: [],
       }),
-    /Dependency module alias conflict/,
+    /Module alias conflict/,
   )
 }
 

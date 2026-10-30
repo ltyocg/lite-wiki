@@ -1,10 +1,10 @@
-import { createPluginResourcePath, type Plugin, type PluginAsset } from '@lite-wiki/core'
+import { createBuildInstrumentation, loadPluginBuildHooks } from './build/hooks.ts'
+import { createPluginResourcePath, type PluginManifest } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { buildCodeArtifacts, type BuiltCodeArtifact, hasRuntimeCode } from './build/code-artifacts.ts'
-import { collectModuleEntries, collectSourceFiles, sourceModuleExtensions } from './build/collect.ts'
+import { collectModuleGraph, collectSourceFiles } from './build/collect.ts'
 import {
   assertDependencyDeclarations,
   classifyPackage,
@@ -18,14 +18,15 @@ import {
   normalizePath,
   toDependencyPath,
 } from './build/paths.ts'
-import { createReactCompilerPlugin, type ReactCompilerInstrumentation } from './build/react-compiler-plugin.ts'
-import { buildResourceBundleItems } from './build/resource-bundles.ts'
+import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
+import { buildResourceBundleItems, collectPackageModuleAliases } from './build/resource-bundles.ts'
 import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
 import {
   inspectPluginPackage,
   type LoadedPluginPackage,
   loadPluginPackage,
+  projectPluginManifest,
   resolvePluginDirectory,
   resolvePluginProjectRoot,
 } from './plugin-package.ts'
@@ -43,15 +44,10 @@ export type PluginBuildFile = {
   type: string
 }
 
-export type PluginBuildManifest = {
-  assets: readonly (PluginAsset & { pluginId: string })[]
+export type PluginBuildManifest = PluginManifest & {
   dependencies?: Readonly<Record<string, string>>
-  entry: string
   files: readonly PluginBuildFile[]
-  id: string
-  requires?: readonly string[]
   resourceBundles: string
-  version: string
 }
 
 export type PluginBuildResult = {
@@ -81,16 +77,42 @@ export async function buildPluginPackage(options: {
     projectRoot,
     options.outputDirectory ?? path.join('dist', 'plugins', path.basename(pluginPackage.directory))
   )
-  const buildDefinition = createBuildDefinition(pluginPackage, projectRoot)
-  const sourceRootDirectory = projectRoot
-  const moduleEntries = await collectModuleEntries(
-    pluginPackage.sourceRoot,
-    options.source ? { extensions: sourceModuleExtensions } : undefined,
-    sourceRootDirectory
+  const buildDefinition = {
+    ...createBuildDefinition(pluginPackage, projectRoot),
+    ...projectPluginManifest(pluginPackage.manifest, options.source),
+  }
+  const packages = await collectPluginPackages(pluginPackage, projectRoot)
+  const instrumentation = createBuildInstrumentation(await loadPluginBuildHooks(packages))
+  const workerFiles = pluginPackage.workerSources.flatMap((worker) => [worker.entry, ...(worker.bootstrap ?? [])])
+  const workerEntries = workerFiles.map((file) => {
+    const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
+    return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
+  })
+  const workerRuntimeEntries = pluginPackage.workerSources.flatMap((worker) =>
+    (worker.modules ?? []).map((file) => {
+      const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
+      return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
+    }),
   )
+  const workerPaths = new Set([...workerEntries, ...workerRuntimeEntries].map((entry) => entry.absolutePath))
+  const sourceRootDirectory = projectRoot
+  const moduleEntries = (
+    await collectModuleGraph(
+      [
+        ...pluginPackage.browserEntries,
+        ...workerEntries.map((entry) => entry.absolutePath),
+        ...workerRuntimeEntries.map((entry) => entry.absolutePath),
+      ],
+      {
+        rootDirectory: projectRoot,
+        packageIds: new Set([pluginPackage.manifest.id]),
+        excludedFiles: new Set(pluginPackage.buildEntry ? [pluginPackage.buildEntry] : []),
+      },
+    )
+  ).filter((entry) => !workerPaths.has(entry.absolutePath))
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
   const hasReact = Boolean(buildDefinition.dependencies?.react)
-  const instrument = hasReact && !options.source ? await loadReactRefreshTransform(pluginPackage) : undefined
+  const instrument = hasReact && !options.source ? instrumentation : undefined
   await assertDependencyDeclarations(moduleEntries, projectRoot, dependencyDeclarations)
   // 只有声明了 react 的插件才注入 JSX/Compiler 运行时，避免给无 React 插件塞进无关依赖。
   const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, projectRoot, {
@@ -98,7 +120,7 @@ export async function buildPluginPackage(options: {
     dependencyDeclarations,
     jsxImportSourceByPlugin: hasReact ? { [buildDefinition.id]: 'react' } : {}
   })
-  const sourceMappings = await collectPluginSourceMappings(pluginPackage, projectRoot)
+  const sourceMappings = packages.map((pkg) => ({ id: pkg.manifest.id, sourceDirectory: pkg.sourceDirectory }))
   const requirePackage = createRequire(pluginPackage.packageJsonPath)
   const coreSourceDirectory = normalizePath(
     path.relative(projectRoot, path.dirname(requirePackage.resolve('@lite-wiki/core'))),
@@ -107,6 +129,31 @@ export async function buildPluginPackage(options: {
     preserveExtensionsForPluginIds: options.source ? new Set([buildDefinition.id]) : undefined,
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }],
   })
+  const workerPathMapper = createPluginSourcePathMapper(sourceMappings, {
+    systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }],
+  })
+  const workerArtifacts = workerEntries.length
+    ? await buildCodeArtifacts({
+      distDir: outputDirectory,
+      entries: workerEntries,
+      external: [],
+      format: 'iife',
+      rootDir: projectRoot,
+      pathMapper: workerPathMapper,
+      plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })],
+    })
+    : []
+  const workerRuntimeArtifacts = workerRuntimeEntries.length
+    ? await buildCodeArtifacts({
+      distDir: outputDirectory,
+      entries: workerRuntimeEntries,
+      external: [],
+      format: 'es',
+      rootDir: projectRoot,
+      pathMapper: workerPathMapper,
+      plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })],
+    })
+    : []
   const sourceModuleResources = options.source
     ? await buildSourceModuleResources(moduleEntries, sourceRootDirectory, sourcePathMapper)
     : []
@@ -162,19 +209,27 @@ export async function buildPluginPackage(options: {
   const artifacts = [
     ...(options.source ? sourceModuleResources : moduleArtifacts.filter(hasRuntimeCode)),
     ...dependencyEntries,
+    ...workerArtifacts,
+    ...workerRuntimeArtifacts,
     ...resourceEntries
   ]
   const resourceBundles = buildResourceBundleItems(artifacts, {
     dependencyVersions: dependencyBuildPlan.versions,
-    pluginDefinitions: [buildDefinition]
+    pluginDefinitions: [buildDefinition],
+    moduleAliases: await collectPackageModuleAliases(
+      [pluginPackage.directory],
+      projectRoot,
+      sourcePathMapper,
+      new Set(artifacts.map((entry) => entry.path)),
+    ),
   })
   const manifest = createPluginBuildManifest(
-    pluginPackage.plugin,
+    pluginPackage.manifest,
     buildDefinition.dependencies,
     artifacts,
     options.source
   )
-  await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.plugin.id)
+  await writePluginArtifacts(outputDirectory, artifacts, manifest, pluginPackage.manifest.id)
   const resourceBundleFile = path.join(outputDirectory, resourceBundleFileName)
   await fs.writeFile(resourceBundleFile, `${JSON.stringify(resourceBundles, null, 2)}\n`, 'utf8')
 
@@ -182,63 +237,49 @@ export async function buildPluginPackage(options: {
     fileCount: artifacts.length,
     manifestFile: path.join(outputDirectory, 'manifest.json'),
     outputDirectory,
-    pluginId: pluginPackage.plugin.id,
+    pluginId: pluginPackage.manifest.id,
     resourceBundleFile
   }
 }
 
 function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: string): BuildPluginDefinition {
-  const plugin = pluginPackage.plugin as Plugin
+  const plugin = pluginPackage.manifest
   return {
     ...plugin,
     dependencies: getThirdPartyDependencies(pluginPackage.packageJson.dependencies, projectRoot),
-    sourceDirectory: pluginPackage.sourceDirectory
+    sourceDirectory: pluginPackage.sourceDirectory,
+    workerSources: pluginPackage.workerSources,
+    packageDirectory: pluginPackage.directory,
+    browserEntries: pluginPackage.browserEntries,
+    ...(pluginPackage.buildEntry ? { buildEntry: pluginPackage.buildEntry } : {}),
+    ...(pluginPackage.htmlEntry ? { htmlEntry: pluginPackage.htmlEntry } : {}),
   }
 }
 
-async function loadReactRefreshTransform(
-  pluginPackage: LoadedPluginPackage,
-): Promise<ReactCompilerInstrumentation | undefined> {
-  const pluginId = '@lite-wiki/react-refresh-transform'
-  if (!pluginPackage.packageJson.dependencies?.[pluginId]) return undefined
-  // 构建扩展来自待构建项目声明的插件，CLI 不反向依赖插件包。
-  const requirePlugin = createRequire(pluginPackage.packageJsonPath)
-  const module = await import(pathToFileURL(requirePlugin.resolve(`${pluginId}/transform`)).href)
-  if (typeof module.instrumentReactRefresh !== 'function') {
-    throw new Error(`Plugin ${pluginId} must export instrumentReactRefresh from /transform.`)
-  }
-  return module.instrumentReactRefresh as ReactCompilerInstrumentation
-}
-
-async function collectPluginSourceMappings(
-  pluginPackage: LoadedPluginPackage,
-  projectRoot: string,
-): Promise<Array<Pick<BuildPluginDefinition, 'id' | 'sourceDirectory'>>> {
-  const mappings = new Map<string, Pick<BuildPluginDefinition, 'id' | 'sourceDirectory'>>()
+async function collectPluginPackages(pkg: LoadedPluginPackage, root: string): Promise<LoadedPluginPackage[]> {
+  const packages = new Map<string, LoadedPluginPackage>()
   const visit = async (current: LoadedPluginPackage) => {
-    if (mappings.has(current.plugin.id)) return
-    mappings.set(current.plugin.id, { id: current.plugin.id, sourceDirectory: current.sourceDirectory })
-    const requirePackage = createRequire(current.packageJsonPath)
+    if (packages.has(current.manifest.id)) return
+    packages.set(current.manifest.id, current)
+    const resolver = createRequire(current.packageJsonPath)
     for (const name of Object.keys(current.packageJson.dependencies ?? {})) {
-      if (classifyPackage(name, projectRoot) !== 'plugin') continue
-      const entry = requirePackage.resolve(name)
-      const dependency = await loadPluginPackage(path.dirname(path.dirname(entry)), projectRoot)
-      if (dependency.plugin.id !== name) throw new Error(`Plugin dependency identity mismatch: ${name}`)
-      await visit(dependency)
+      if (classifyPackage(name, root) !== 'plugin') continue
+      const entry = resolver.resolve(name)
+      await visit(await loadPluginPackage(path.dirname(path.dirname(entry)), root))
     }
   }
-  await visit(pluginPackage)
-  return [...mappings.values()]
+  await visit(pkg)
+  return [...packages.values()]
 }
 
 function createPluginBuildManifest(
-  plugin: Plugin,
+  plugin: PluginManifest,
   dependencies: Readonly<Record<string, string>>,
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
   sourceMode = false
 ): PluginBuildManifest {
   return {
-    assets: (plugin.assets ?? []).map((asset) => ({ ...asset, pluginId: plugin.id })),
+    ...projectPluginManifest(plugin, sourceMode),
     ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
     entry: createPluginResourcePath(plugin.id, sourceMode ? 'index.ts' : 'index.js'),
     files: artifacts.map(({ fields, path: artifactPath, type }) => ({
@@ -247,7 +288,6 @@ function createPluginBuildManifest(
       type
     })),
     id: plugin.id,
-    ...(plugin.requires ? { requires: plugin.requires } : {}),
     resourceBundles: resourceBundleFileName,
     version: plugin.version
   }

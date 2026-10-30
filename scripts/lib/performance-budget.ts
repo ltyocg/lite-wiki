@@ -31,6 +31,12 @@ export const defaultPerformanceBudget: LiteWikiPerformanceBudget = {
   vendorBytes: 1_300_000
 }
 
+/** 源码目标保留类型、注释和排版；其余资源预算与生产目标一致。 */
+export const sourcePerformanceBudget: LiteWikiPerformanceBudget = {
+  ...defaultPerformanceBudget,
+  applicationBytes: 1_200_000,
+}
+
 export function checkPerformanceBudget(
   report: LiteWikiBuildReport,
   budget: LiteWikiPerformanceBudget = defaultPerformanceBudget

@@ -7,7 +7,7 @@
  * - 同一个 ResourceId 的 readonly: false 记录覆盖 readonly: true 记录；
  * - ResourceBundle 不存在 shadow。
  */
-import { assertPluginId } from './plugins.ts'
+import { assertPluginId, assertPluginManifest, type PluginManifest } from './plugins.ts'
 
 export interface ResourceBase {
   id: string
@@ -33,6 +33,8 @@ export interface Resource extends ResourceBase {
 export interface ResourceBundle extends ResourceBase {
   bundleType: string
   entries: readonly Resource[]
+  /** 公开模块说明符到 Bundle 内 ResourceId 的映射。 */
+  moduleAliases?: Readonly<Record<string, string>>
 }
 
 export interface CoreResourceBundle extends ResourceBundle {
@@ -44,7 +46,7 @@ export interface PluginResourceBundle extends ResourceBundle {
   title: string
   description?: string
   version: string
-  requires?: readonly string[]
+  manifest: PluginManifest
 }
 
 export interface DependencyResourceBundle extends ResourceBundle {
@@ -91,7 +93,7 @@ export interface ResourceBundleWrite {
   title?: string
   description?: string
   version?: string
-  requires?: readonly string[]
+  manifest?: PluginManifest
   moduleAliases?: Readonly<Record<string, string>>
 }
 
@@ -301,7 +303,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       ...(write.title !== undefined ? { title: write.title } : {}),
       ...(write.description !== undefined ? { description: write.description } : {}),
       ...(write.version !== undefined ? { version: write.version } : {}),
-      ...(write.requires !== undefined ? { requires: [...write.requires] } : {}),
+      ...(write.manifest !== undefined ? { manifest: structuredClone(write.manifest) } : {}),
       ...(write.moduleAliases !== undefined ? { moduleAliases: structuredClone(write.moduleAliases) } : {})
     }
 
@@ -480,19 +482,17 @@ export function createResourceBundleSnapshot(
     if (existing) {
       if (bundleMetadataKey(existing) !== bundleMetadataKey(selection))
         throw new Error('ResourceBundle metadata conflict: ' + selection.id)
-      if (existing.bundleType === 'dependency' && selection.bundleType === 'dependency') {
-        const existingDependency = existing as DependencyResourceBundle
-        const selectionDependency = selection as DependencyResourceBundle
-        for (const [moduleAlias, resourceId] of Object.entries(selectionDependency.moduleAliases)) {
+      if (selection.moduleAliases) {
+        for (const [moduleAlias, resourceId] of Object.entries(selection.moduleAliases)) {
           if (
-            Object.hasOwn(existingDependency.moduleAliases, moduleAlias) &&
-            existingDependency.moduleAliases[moduleAlias] !== resourceId
+            Object.hasOwn(existing.moduleAliases ?? {}, moduleAlias) &&
+            existing.moduleAliases?.[moduleAlias] !== resourceId
           )
-            throw new Error('Dependency module alias conflict: ' + moduleAlias)
+            throw new Error('Module alias conflict: ' + moduleAlias)
         }
-        existingDependency.moduleAliases = {
-          ...existingDependency.moduleAliases,
-          ...selectionDependency.moduleAliases
+        existing.moduleAliases = {
+          ...existing.moduleAliases,
+          ...selection.moduleAliases,
         }
       }
       existing.entries = [...existing.entries, cloneResource(resource)]
@@ -622,6 +622,19 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     entryIds.add(key)
   }
 
+  if (bundle.moduleAliases !== undefined) {
+    if (!bundle.moduleAliases || typeof bundle.moduleAliases !== 'object' || Array.isArray(bundle.moduleAliases)) {
+      throw new Error('ResourceBundle moduleAliases are invalid: ' + bundle.id)
+    }
+    const ids = new Set(bundle.entries.map((entry) => entry.id))
+    for (const [moduleAlias, resourceId] of Object.entries(bundle.moduleAliases)) {
+      if (!moduleAlias.trim() || typeof resourceId !== 'string' || !resourceId.trim()) {
+        throw new Error('Invalid module alias: ' + moduleAlias)
+      }
+      if (!ids.has(resourceId)) throw new Error('Module alias points outside the Bundle: ' + resourceId)
+    }
+  }
+
   if (bundle.bundleType === 'plugin') {
     const pluginBundle = bundle as PluginResourceBundle
     if (typeof pluginBundle.title !== 'string' || pluginBundle.title.trim() === '') {
@@ -641,7 +654,28 @@ function assertResourceBundle(bundle: ResourceBundle): void {
       throw new Error(
         'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + bundle.id,
       )
-    for (const dependency of pluginBundle.requires ?? []) assertPluginId(dependency)
+    assertPluginManifest(pluginBundle.manifest)
+    if (
+      pluginBundle.manifest.id !== pluginBundle.title ||
+      pluginBundle.manifest.version !== pluginBundle.version ||
+      (bundle.id !== 'bundle-write' && bundle.id !== '$:/plugins/' + pluginBundle.manifest.id)
+    ) {
+      throw new Error('Plugin Bundle identity does not match Manifest: ' + bundle.id)
+    }
+    if (entryPaths[0].id !== pluginBundle.manifest.entry)
+      throw new Error('Plugin Manifest entry mismatch: ' + bundle.id)
+    const ids = new Set(bundle.entries.map((entry) => entry.id))
+    for (const path of [
+      pluginBundle.manifest.html,
+      ...pluginBundle.manifest.assets.map((asset) => asset.path),
+      ...pluginBundle.manifest.workers.flatMap((worker) => [
+        worker.entry,
+        ...(worker.bootstrap ?? []),
+        ...(worker.modules ?? []),
+      ]),
+    ]) {
+      if (path && !ids.has(path)) throw new Error('Plugin Manifest resource is missing: ' + path)
+    }
   }
 
   if (bundle.bundleType === 'dependency') {
@@ -658,13 +692,6 @@ function assertResourceBundle(bundle: ResourceBundle): void {
       Array.isArray(dependencyBundle.moduleAliases)
     )
       throw new Error('Dependency ResourceBundle moduleAliases are missing: ' + bundle.id)
-    const entryIds = new Set(bundle.entries.map((entry) => entry.id))
-    for (const [moduleAlias, resourceId] of Object.entries(dependencyBundle.moduleAliases)) {
-      if (moduleAlias.trim() === '' || typeof resourceId !== 'string' || resourceId.trim() === '') {
-        throw new Error('Dependency module alias is invalid: ' + moduleAlias)
-      }
-      if (!entryIds.has(resourceId)) throw new Error('Dependency module alias points outside the Bundle: ' + resourceId)
-    }
   }
 }
 
@@ -686,7 +713,7 @@ function assertResourceBundleWrite(write: ResourceBundleWrite): void {
     ...(write.title !== undefined ? { title: write.title } : {}),
     ...(write.description !== undefined ? { description: write.description } : {}),
     ...(write.version !== undefined ? { version: write.version } : {}),
-    ...(write.requires !== undefined ? { requires: write.requires } : {}),
+    ...(write.manifest !== undefined ? { manifest: write.manifest } : {}),
     ...(write.moduleAliases !== undefined ? { moduleAliases: write.moduleAliases } : {})
   })
 }

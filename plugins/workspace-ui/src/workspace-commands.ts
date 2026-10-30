@@ -1,13 +1,13 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/document-model.ts'
-import { getDocumentSlug } from '@lite-wiki/document-organization/document-paths.ts'
-import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/services.ts'
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/services.ts'
+import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
+import { getDocumentSlug } from '@lite-wiki/document-organization/helpers'
+import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/helpers'
+import type { WikiDomainServices } from '@lite-wiki/wiki-domain/helpers'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
-} from '@lite-wiki/wiki-domain/types.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import {
   buildEditorState,

@@ -1,13 +1,3 @@
-import type { Plugin } from '@lite-wiki/core'
+import { definePlugin } from '@lite-wiki/core'
 
-const documentOrganizationPlugin = {
-  id: '@lite-wiki/document-organization',
-  requires: ['@lite-wiki/wiki-domain'],
-  shell: false,
-  version: '1.0.0',
-  register() {}
-} satisfies Plugin
-
-export { documentOrganizationServices, type DocumentOrganizationServices } from './services.ts'
-
-export default documentOrganizationPlugin
+export default definePlugin({})

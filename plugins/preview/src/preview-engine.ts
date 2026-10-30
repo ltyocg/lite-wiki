@@ -1,4 +1,4 @@
-import { createPluginResourcePath, type DependencyResourceBundle, type StoreReader } from '@lite-wiki/core'
+import { type PluginWorker, type DependencyResourceBundle, type StoreReader } from '@lite-wiki/core'
 import { createRuntimeWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
@@ -8,10 +8,6 @@ import type {
   PreviewWorkerResponse,
 } from './preview-types.ts'
 
-const previewPluginId = '@lite-wiki/preview'
-const previewWorkerPath = createPluginResourcePath(previewPluginId, 'preview-worker.js')
-const previewWorkerShimPath = createPluginResourcePath(previewPluginId, 'preview-worker-dom-shim.js')
-const previewCompilerVendorPath = createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js')
 const runtimeCompilerPath = '$:/core/compiler.js'
 
 export class PreviewCompileCancelledError extends Error {
@@ -32,13 +28,17 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(resourceStore: StoreReader, options?: { signal?: AbortSignal }): PreviewEngine {
+export function createPreviewEngine(
+  resourceStore: StoreReader,
+  options: { signal?: AbortSignal; worker: PluginWorker },
+): PreviewEngine {
   options?.signal?.throwIfAborted()
-  let workerState = createPreviewWorkerState(resourceStore)
+  const workerDefinition = options.worker
+  let workerState = createPreviewWorkerState(resourceStore, workerDefinition)
   const controller = new AbortController()
   let disposed = false
   let needsRestart = false
-  const readAliases = () => JSON.stringify(collectPreviewWorkerRecords(resourceStore).moduleAliases)
+  const readAliases = () => JSON.stringify(collectPreviewWorkerRecords(resourceStore, workerDefinition).moduleAliases)
   let aliases = readAliases()
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
@@ -95,7 +95,7 @@ export function createPreviewEngine(resourceStore: StoreReader, options?: { sign
       if (disposed) return Promise.reject(new Error('Preview Engine has been disposed.'))
       if (needsRestart) {
         try {
-          const nextWorker = createPreviewWorkerState(resourceStore)
+          const nextWorker = createPreviewWorkerState(resourceStore, workerDefinition)
           workerState.worker.removeEventListener('message', onMessage)
           workerState.worker.removeEventListener('error', onError)
           workerState.dispose()
@@ -158,29 +158,18 @@ export function createPreviewEngine(resourceStore: StoreReader, options?: { sign
   return engine
 }
 
-function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
-  const workerContent = requireTextResource(resourceStore, previewWorkerPath)
-  const shimContent = requireTextResource(resourceStore, previewWorkerShimPath)
+function createPreviewWorkerState(resourceStore: StoreReader, definition: PluginWorker): RuntimeWorker {
+  const workerContent = requireTextResource(resourceStore, definition.entry)
+  const bootstrap = (definition.bootstrap ?? []).map((id) => ({ source: requireTextResource(resourceStore, id) }))
   const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerPath)
-  const vendorContent = requireTextResource(resourceStore, previewCompilerVendorPath)
   let runtimeWorker: RuntimeWorker | undefined
   try {
     runtimeWorker = createRuntimeWorker({
-      bootstrapScripts: [
-        {
-          source: shimContent
-        },
-        {
-          source: runtimeCompilerContent
-        },
-        {
-          source: vendorContent
-        }
-      ],
-      name: 'lite-wiki-preview',
+      bootstrapScripts: [...bootstrap.slice(0, 1), { source: runtimeCompilerContent }, ...bootstrap.slice(1)],
+      name: definition.name,
       workerSource: workerContent
     })
-    const workerResources = collectPreviewWorkerRecords(resourceStore)
+    const workerResources = collectPreviewWorkerRecords(resourceStore, definition)
     runtimeWorker.worker.postMessage({
       moduleAliases: workerResources.moduleAliases,
       records: workerResources.records,
@@ -193,7 +182,10 @@ function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
   }
 }
 
-function collectPreviewWorkerRecords(resourceStore: StoreReader): {
+function collectPreviewWorkerRecords(
+  resourceStore: StoreReader,
+  definition: PluginWorker,
+): {
   moduleAliases: Readonly<Record<string, string>>
   records: ModuleResource[]
 } {
@@ -203,12 +195,7 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): {
     '$:/plugins/@lite-wiki/preview/',
     '$:/plugins/@lite-wiki/wiki-domain/'
   ]
-  const bootstrapPaths = new Set([
-    previewWorkerPath,
-    previewWorkerShimPath,
-    previewCompilerVendorPath,
-    runtimeCompilerPath
-  ])
+  const bootstrapPaths = new Set([definition.entry, ...(definition.bootstrap ?? []), runtimeCompilerPath])
   const moduleAliases: Record<string, string> = {}
   for (const bundle of resourceStore.listBundles()) {
     if (bundle.bundleType !== 'dependency') continue
@@ -229,7 +216,12 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): {
     ) {
       return []
     }
-    if (record.content.mimeType !== 'application/javascript' && record.content.mimeType !== 'text/javascript') return []
+    if (
+      !['application/javascript', 'text/javascript', 'text/typescript', 'text/ts', 'text/tsx'].includes(
+        record.content.mimeType,
+      )
+    )
+      return []
     return [
       {
         id: record.id,

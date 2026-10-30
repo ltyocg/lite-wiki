@@ -5,7 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
-    "./*": "./src/*"
+    "./compiler": "./src/compiler.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",

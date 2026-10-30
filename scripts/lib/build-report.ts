@@ -5,7 +5,11 @@ import {
   type Resource,
   type StoreItem,
 } from '@lite-wiki/core'
-import previewPlugin from '@lite-wiki/preview'
+import { readFileSync } from 'node:fs'
+
+const previewPluginId = (
+  JSON.parse(readFileSync(new URL('../../plugins/preview/package.json', import.meta.url), 'utf8')) as { name: string }
+).name
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
@@ -44,13 +48,20 @@ export function createLiteWikiBuildReport(options: {
     },
     { bytes: 0, path: '' }
   )
-  const previewWorkerBytes = getRecordBytesById(
-    records,
-    createPluginResourcePath(previewPlugin.id, 'preview-worker.js')
-  )
+  const previewManifest = options.resourceItems.find(
+    (item) =>
+      'bundleType' in item &&
+      item.bundleType === 'plugin' &&
+      'manifest' in item &&
+      (item.manifest as { id: string }).id === previewPluginId,
+  ) as import('@lite-wiki/core').PluginResourceBundle | undefined
+  const previewRuntimeModuleBytes = (
+    previewManifest?.manifest.workers.flatMap((worker) => worker.modules ?? []) ?? []
+  ).reduce((total, id) => total + getRecordBytesById(records, id), 0)
+  const previewWorkerBytes = getRecordBytesById(records, createPluginResourcePath(previewPluginId, 'preview-worker.js'))
   const previewCompilerVendorBytes = getRecordBytesById(
     records,
-    createPluginResourcePath(previewPlugin.id, 'preview-compiler-vendor.js')
+    createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js'),
   )
 
   return {
@@ -62,9 +73,9 @@ export function createLiteWikiBuildReport(options: {
     htmlBytes: byteLength(options.html),
     largestModule,
     previewCompilerVendorBytes,
-    previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes,
+    previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes + previewRuntimeModuleBytes,
     previewWorkerBytes,
-  resourceBundleSnapshotBytes: byteLength(serializeJson(options.resourceItems)),
+    resourceBundleSnapshotBytes: byteLength(serializeJson(options.resourceItems)),
     totalResourceCount: records.length,
     userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
     userDocumentCount: countDocumentBundles(records),

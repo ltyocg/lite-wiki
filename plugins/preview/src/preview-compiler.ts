@@ -1,4 +1,4 @@
-import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/api'
+import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/compiler'
 import { iterateModuleRequests } from '@lite-wiki/runtime'
 import {
   collectDynamicImportDiagnostics,
@@ -11,7 +11,7 @@ import {
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   restoreModuleAttributesAfterCompiler,
-} from '@lite-wiki/wiki-domain/component-imports.ts'
+} from '@lite-wiki/wiki-domain/helpers'
 import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
 import {
   collectPreviewRuntimeDependencies,
@@ -31,7 +31,9 @@ import type {
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 import { transpileJsxModule } from './runtime-jsx.ts'
 
-export const previewCompilerVersion = 'preview-compiler-v1'
+import { previewCompilerVersion } from './preview-types.ts'
+
+export { previewCompilerVersion }
 
 export type PreviewCompilerCache = {
   modules: Map<string, CompiledPreviewModule>
@@ -481,6 +483,8 @@ function isRuntimeModuleSpecifier(
   moduleAliases: ReadonlySet<string>
 ): boolean {
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return true
+  // 用户 API 由主线程桥接实际导出，不依赖源码或编译目标的文件后缀。
+  if (request.specifier === '@lite-wiki/preview' || request.specifier === '@lite-wiki/preview/user') return true
   const publicRuntimeModuleId = resolvePublicRuntimeModuleId(request.specifier)
   if (publicRuntimeModuleId) return moduleIds.has(publicRuntimeModuleId)
   if (request.specifier.startsWith('$:/')) return moduleIds.has(request.specifier)

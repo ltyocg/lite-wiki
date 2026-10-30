@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts",
-    "./transform": "./src/transform.ts"
+    "./api": "./src/api.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",
@@ -21,6 +20,7 @@
     "@types/react-refresh": "^0.14.7"
   },
   "liteWiki": {
-    "kind": "plugin"
+    "kind": "plugin",
+    "build": "./src/build.ts"
   }
 }

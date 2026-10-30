@@ -10,7 +10,7 @@
 - 应用构建：[scripts/lib/build-lite-wiki.ts](../scripts/lib/build-lite-wiki.ts)
 - HTML 运行时持久化：[packages/core/src/html.ts](../packages/core/src/html.ts)
 - 插件 HTML 输出契约：[packages/core/src/plugins.ts](../packages/core/src/plugins.ts)
-- 无脚本降级插件：[plugins/noscript/src/index.ts](../plugins/noscript/src/index.ts)
+- 无脚本降级插件：[plugins/noscript/src/html.ts](../plugins/noscript/src/html.ts)
 - Resource Store 契约和实现：[packages/core/src/resources.ts](../packages/core/src/resources.ts)
 - Core 应用启动：[packages/core/src/main.ts](../packages/core/src/main.ts)
 - Boot 读取和校验：[packages/boot/src/index.ts](../packages/boot/src/index.ts)
@@ -56,10 +56,10 @@
 
 `noscript` 插件列出的是顶层 Store Item 的 ID：普通资源的 ID 或 Bundle 根的 ID；Bundle 内的 `entries` 不会逐条展开到这个列表中。显式选择插件时可以省略它，例如 `pnpm build --plugins minimal-shell` 不生成降级列表，`pnpm build --plugins minimal-shell,noscript` 则生成列表。
 
-插件通过 `Plugin.html` 声明一个或多个 `body` 直接子节点：
+插件在 `package.json.liteWiki.html` 声明独立的 `src/html.ts` 模块，默认导出一个或多个 `body` 直接子节点。运行入口 `src/index.ts` 只负责服务契约与激活，不参与 HTML 生成：
 
 ```ts
-html: [
+export default [
   {
     tagName: 'noscript',
     render({ items, document }, element) {
@@ -110,6 +110,8 @@ interface Resource extends ResourceBase {
 interface ResourceBundle extends ResourceBase {
   bundleType: string
   entries: readonly Resource[]
+  /** 公开模块说明符到 Bundle 内 ResourceId 的映射。 */
+  moduleAliases?: Readonly<Record<string, string>>
 }
 
 type StoreItem = Resource | ResourceBundle
@@ -127,7 +129,8 @@ interface PluginResourceBundle extends ResourceBundle {
   title: string
   description?: string
   version: string
-  requires?: readonly string[]
+  /** 从包声明生成，包含入口、HTML、静态资源和 Worker。 */
+  manifest: PluginManifest
 }
 
 interface DependencyResourceBundle extends ResourceBundle {
@@ -160,7 +163,7 @@ Bundle 是资源的物理组织方式，不是另一种资源内容格式。Bund
 | Bundle 类型 | Bundle ID                        | 主要元数据                          |
 |-------------|----------------------------------|-------------------------------------|
 | Core        | `$:/core`                        | `bundleType: "core"`                |
-| 插件        | `$:/plugins/<plugin-id>`         | `title`、`version`、`requires`      |
+| 插件        | `$:/plugins/<plugin-id>`         | `title`、`version`、`manifest`      |
 | 第三方依赖  | `$:/dependencies/<package-name>` | `title`、`version`、`moduleAliases` |
 
 普通用户资源通常直接作为顶层 `Resource` 保存，不需要人为创建 Bundle。应用也允许通过 `ResourceStore.writeBundle()` 创建可写的通用 Bundle。
@@ -315,10 +318,12 @@ $:/dependencies/...         -> Bundle $:/dependencies/<package-name>
 分组后的 Bundle 具有以下当前语义：
 
 - Core Bundle 的 `bundleType` 是 `core`，ID 为 `$:/core`。
-- 插件 Bundle 的 `bundleType` 是 `plugin`，`title` 是插件 ID，`version` 和 `requires` 来自插件定义。
-- 插件 Bundle 必须包含且只包含一个 `$:/plugins/<plugin-id>/index.ts` 或 `index.tsx` 入口资源。
+- 插件 Bundle 的 `bundleType` 是 `plugin`；`title`、`version` 和 `manifest.id/version` 自动来自包的 `name/version`。运行时模块不重复维护身份、版本或构建字段。
+- `manifest` 包含 `entry`、`assets`、`workers` 和可选 `html`。Worker 的 `entry/bootstrap/modules` 都是包内资源 ID；`modules` 声明该 Worker 需要的独立运行时模块入口。
+- 插件 Bundle 必须包含且只包含 `manifest.entry` 指向的 `index.js`、`index.ts` 或 `index.tsx` 入口；Manifest 中列出的 HTML、assets 和 Worker 资源必须存在，且都属于该插件命名空间。
 - 依赖 Bundle 的 `bundleType` 是 `dependency`，`title` 是包名，`version` 来自依赖构建计划。
 - 依赖 Bundle 的 `moduleAliases` 将裸模块说明符映射到 Bundle 内的资源 ID，例如 `{ "react": "$:/dependencies/react.js", "react/jsx-runtime": "$:/dependencies/react-jsx-runtime.js" }`。多个别名可以指向同一资源。
+- Core 和插件 Bundle 的 `moduleAliases` 从包的明确 `exports` 生成，允许公开说明符与实际文件名不同，例如 `@lite-wiki/preview/provider` 指向 `preview-provider.ts`。只发布实际进入运行目录的导出，源码模式保留源码原文。
 - Bundle 只保存资源物理组织和构建元数据；Bundle 条目仍然是完整的 `Resource`。
 
 构建链路可以概括为：
@@ -339,13 +344,14 @@ buildResourceBundleItems()
 StoreItem[]：ResourceBundle[] + 顶层 Resource[]
         │
         ▼
-buildHtml(StoreItem[], bootScript, plugins)
+buildHtml(StoreItem[], bootScript, htmlDefinitions)
         │
         ▼
 dist/lite-wiki.html
 ```
 
-应用构建还会把运行时编译器、Core 入口、Preview Worker、依赖模块和选中的插件资源一并收集。默认构建会输出编译后的模块；使用 `--source` 时，插件源模块可以保留 TypeScript/JSX 扩展名和源码内容，由浏览器端 Runtime Compiler 在首次加载时处理。
+应用构建从 Core、插件公开模块、声明的 HTML 和 Worker 入口收集依赖闭包；`build.ts` 只在 Build Host 加载。包的代码依赖可作为未启用 Bundle 随 HTML 交付，活动插件列表由 `$:/core/application.json` 的 `plugins` 数组决定。默认构建会输出编译后的模块；使用 `--source` 时，插件源模块可以保留 TypeScript/JSX
+扩展名和源码内容，由浏览器端 Runtime Compiler 在首次加载时处理。
 
 ## 7. Boot、Runtime 和 Core 启动链路
 
@@ -400,8 +406,7 @@ Runtime Loader 支持：
 
 - 通过精确资源 ID 加载 `$:/...` 模块。
 - 解析相对模块路径，并按 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt` 顺序尝试扩展名。
-- 通过插件资源路径推导 `@lite-wiki/...` 应用模块说明符。
-- 通过调用方提供的 `moduleAliases` 映射解析第三方裸模块说明符。
+- 通过调用方提供的 `moduleAliases` 映射解析 Core、插件和第三方裸模块说明符，不推导插件身份或公开文件名。
 - 对 `text/typescript`、`text/tsx` 和 `text/jsx` 在运行时执行类型擦除、JSX 和 import 转换。
 - 对带 `with { liteWiki: 'user-resource' }` 的导入按调用方给出的资源 ID 直接读取。
 - 对 JSON 和纯文本资源按 import attributes 解析。
@@ -415,17 +420,17 @@ Core 通过 Runtime API 读取原始启动快照和 Module Loader。`readRuntime
 
 Core 启动时会按以下顺序工作：
 
-1. 初始化本地化。
-2. 从 Plugin Bundle 发现插件入口，并校验插件导出的 ID 与 Bundle 中的插件 ID 一致。
-3. 启动 HTML 资源持久化监听。
-4. 加载插件声明的静态样式和脚本资源。
-5. 注册并按依赖顺序启动插件宿主。
-6. 找到唯一的 Shell 插件，加载其 `layout` 模块并挂载界面。
-7. Shell 挂载后再做一次 HTML Store 同步。
+1. 初始化本地化，解析应用启用组合。
+2. 校验 Bundle 与 Manifest 身份，加载启用插件的纯运行时描述与独立 HTML 模块。
+3. 在任何写入方启动前建立 HTML 持久化监听，并加载 Manifest 声明的静态资源。
+4. 提供固定的 Core ApplicationHost API，读取启用插件的运行模块；插件业务 API 由普通 import 和各插件自己的初始化规则提供。
+5. 发出 `activate` 生命周期调用，只接收 Core 的 Shell 扩展和插件停止入口。插件自己的对象、命令和注册设施不进入 Core 注册表。
+6. 检查只有一个 `IApplicationShell` 并调用 `mount`；布局文件由插件自己选择和导入。
+7. 同步 HTML Store 后通过 ApplicationHost.onReady 通知 Core 应用已就绪；这不是业务事件总线。
 
 ## 8. 浏览器内编辑和 HTML 持久化
 
-`HtmlResourceStorePersistence(resourceStore, plugins, document)` 连接 `ResourceStore` 和明确传入的 HTML 文档：
+`HtmlResourceStorePersistence(resourceStore, htmlDefinitions, document)` 连接 `ResourceStore` 和明确传入的 HTML 文档：
 
 - `start()` 订阅所有资源变更，并先把当前 `exportItems()` 写入 Store 节点。
 - 同一个同步批次中的多次写入会合并到一个 microtask 中，再进行一次全量 JSON 同步。
@@ -442,7 +447,7 @@ Core 启动时会按以下顺序工作：
 5. 使用传入的当前插件和顶层 Store Item 重新生成插件 HTML 输出，并移除失效节点。
 6. 返回可重新启动的完整 HTML。
 
-`saveApplicationHtml()` 接收 `resourceStore`、`plugins` 和可选的 `title`，再把这个字符串通过 Blob 下载为 HTML 文件。Shell 从公开宿主接口 `context.host.listPlugins()` 获取插件列表。导出保留只读 Bundle 和可写覆盖资源，不会只保存 effective 资源，从而保证下次打开后仍能删除覆盖并恢复只读版本。
+Core 内部的 `saveApplicationHtml()` 接收 Store、独立的 HTML 定义和标题，通过 Blob 下载 HTML。Shell 使用注入的 `ApplicationHost.saveHtml()` 导出；`context.host.listPlugins()` 只返回 Manifest 元数据，不返回渲染器或插件实现。导出保留只读 Bundle 和可写覆盖资源，不会只保存 effective 资源，从而保证下次打开后仍能删除覆盖并恢复只读版本。
 
 ## 9. 序列化和 HTML 安全约束
 
@@ -555,3 +560,9 @@ Boot 读取 Store 时使用 `JSON.parse()`，因此序列化后的 `\\u003C` 会
 - 是否同时检查 Build Host 初始 HTML 和 Core 浏览器内导出的序列化路径？
 - 修改 Boot、Runtime、Core、Worker、样式或页面渲染链路后，是否执行 `pnpm typecheck`、`pnpm test`，并按需执行 `pnpm build`？
 - 修改 HTML 或资源结构后，是否同步更新 Resource Store 契约测试、Runtime Loader 测试和质量矩阵？
+
+## 10. 构建目标与预算
+
+生产目标编译并压缩插件模块，源码目标保留 TypeScript 类型、注释和排版；Worker 的 bootstrap 和独立运行时入口仍生成 JavaScript。两个目标都使用同一 Manifest 与服务协议。
+
+生产应用代码预算为 1,000,000 字节，源码目标为 1,200,000 字节；HTML、vendor、Worker 和重复资源等其余预算一致。构建报告 `performanceBudget.mode` 和 `limits` 明确记录目标及实际应用的限制。

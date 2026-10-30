@@ -114,14 +114,14 @@ export async function collectDependencyBuildPlan(
     const ownerId = resolveDependencyOwner(entry, options?.dependencyDeclarations)
     // TSX 编译后会隐式引入 jsx-runtime / compiler-runtime，源码里看不到 import，必须按入口扩展名补标记。
     const jsxImportSource = ownerId ? options?.jsxImportSourceByPlugin?.[ownerId] : undefined
-    if (path.extname(entry.absolutePath) === '.tsx' && jsxImportSource) {
+    if (['.tsx', '.jsx'].includes(path.extname(entry.absolutePath)) && jsxImportSource) {
       const jsxRuntimeSpecifier = `${jsxImportSource}/jsx-runtime`
       markDependencyNeedsAllExports(usagesBySpecifier, jsxRuntimeSpecifier)
       importerBySpecifier.set(jsxRuntimeSpecifier, entry.absolutePath)
     }
 
     const compilerRuntimeSpecifier = ownerId ? options?.compilerRuntimeByPlugin?.[ownerId] : undefined
-    if (path.extname(entry.absolutePath) === '.tsx' && compilerRuntimeSpecifier) {
+    if (['.tsx', '.jsx'].includes(path.extname(entry.absolutePath)) && compilerRuntimeSpecifier) {
       markDependencyNeedsAllExports(usagesBySpecifier, compilerRuntimeSpecifier)
       importerBySpecifier.set(compilerRuntimeSpecifier, entry.absolutePath)
     }
@@ -232,7 +232,7 @@ export async function assertDependencyDeclarations(
     const usages = collectBareModuleUsages(sourceText, entry.absolutePath)
     const resolveFromEntry = createRequire(path.join(path.dirname(entry.absolutePath), 'package.json'))
 
-    if (path.extname(entry.absolutePath) === '.tsx' && ownerId && ownerId !== 'system') {
+    if (['.tsx', '.jsx'].includes(path.extname(entry.absolutePath)) && ownerId && ownerId !== 'system') {
       const jsxPackage = 'react'
       if (!ownerDependencies[jsxPackage]) {
         throw new Error(`Plugin ${ownerId} contains TSX but does not declare the JSX runtime dependency: ${jsxPackage}`)

@@ -1,6 +1,6 @@
-export { createMdxComponents } from './mdx-components.tsx'
-export { previewProviderContributionKey } from './index.ts'
-export { createPreviewProvider } from './preview-provider.ts'
-export type { ComponentPreviewNotice } from './document-module-runtime.ts'
-export type { PreviewProvider } from './preview-provider.ts'
-export { previewCompilerVersion } from './preview-compiler.ts'
+export type { PreviewProvider, PreviewProviderOptions } from './preview-provider.ts'
+export type {
+  ComponentPreviewNotice,
+  CompiledEntityPreviewModule,
+  CompileEntityForPreviewOptions,
+} from './document-module-runtime.ts'
