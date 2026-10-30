@@ -2,33 +2,10 @@ import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource } f
 import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
 
 const workerScope = globalThis as unknown as {
-  [key: string]: unknown
   addEventListener(type: 'message', listener: (event: MessageEvent<PreviewWorkerRequest>) => void): void
-  importScripts?: (url: string) => void
   postMessage(message: PreviewWorkerResponse): void
 }
 const previewCompilerPath = '$:/plugins/@lite-wiki/preview/preview-compiler.js'
-const previewWorkerShimUrlKey = ['__LITE_WIKI_PREVIEW_', 'WORKER_SHIM_URL__'].join('')
-const runtimeCompilerUrlKey = ['__LITE_WIKI_', 'RUNTIME_COMPILER_URL__'].join('')
-const previewCompilerVendorKey = ['__LITE_WIKI_PREVIEW_', 'COMPILER_VENDOR_URL__'].join('')
-const previewWorkerShimUrlValue = workerScope[previewWorkerShimUrlKey]
-const runtimeCompilerUrlValue = workerScope[runtimeCompilerUrlKey]
-const previewCompilerVendorValue = workerScope[previewCompilerVendorKey]
-const previewWorkerShimUrl =
-  typeof previewWorkerShimUrlValue === 'string' ? previewWorkerShimUrlValue : '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__'
-const runtimeCompilerUrl =
-  typeof runtimeCompilerUrlValue === 'string' ? runtimeCompilerUrlValue : '__LITE_WIKI_RUNTIME_COMPILER_URL__'
-const previewCompilerVendorUrl =
-  typeof previewCompilerVendorValue === 'string'
-    ? previewCompilerVendorValue
-    : '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__'
-
-if (previewWorkerShimUrl && previewWorkerShimUrl !== '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__')
-  workerScope.importScripts?.(previewWorkerShimUrl)
-if (runtimeCompilerUrl && runtimeCompilerUrl !== '__LITE_WIKI_RUNTIME_COMPILER_URL__')
-  workerScope.importScripts?.(runtimeCompilerUrl)
-if (previewCompilerVendorUrl && previewCompilerVendorUrl !== '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__')
-  workerScope.importScripts?.(previewCompilerVendorUrl)
 
 const cancelledRequests = new Set<number>()
 type PreviewCompilerModule = typeof import('./preview-compiler.ts')

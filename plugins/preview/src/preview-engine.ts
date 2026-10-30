@@ -78,7 +78,7 @@ export function createPreviewEngine(resourceStore: StoreReader, options?: { sign
             [previous?.content.mimeType, next?.content.mimeType].some(
               (mimeType) => mimeType === 'application/javascript' || mimeType === 'text/javascript',
             ) &&
-            (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType),
+            (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType)
         )
       ) {
         needsRestart = true
@@ -168,15 +168,12 @@ function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
     runtimeWorker = createRuntimeWorker({
       bootstrapScripts: [
         {
-          placeholder: '__LITE_WIKI_PREVIEW_WORKER_SHIM_URL__',
           source: shimContent
         },
         {
-          placeholder: '__LITE_WIKI_RUNTIME_COMPILER_URL__',
           source: runtimeCompilerContent
         },
         {
-          placeholder: '__LITE_WIKI_PREVIEW_COMPILER_VENDOR_URL__',
           source: vendorContent
         }
       ],

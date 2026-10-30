@@ -1,4 +1,5 @@
 import {
+  applicationReadyEventName,
   assertPluginHtmlContributions,
   createApplicationHtmlDocument,
   ensureHtmlStoreScript,
@@ -13,6 +14,7 @@ import {
   syncApplicationHtmlDocument,
   syncPluginHtmlContributions,
 } from '@lite-wiki/core'
+import loadingPlugin from '@lite-wiki/loading'
 import noscriptPlugin from '@lite-wiki/noscript'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
@@ -70,6 +72,7 @@ testHtmlLineBreaks()
 testHtmlSerializationPreservesContent()
 testDeclarations()
 await testPersistenceAndExport()
+await testLoadingLifecycle()
 testPluginSelection()
 
 console.log('DOM HTML 构建、插件节点归属、跨文档同步、持久化、导出与重新解析测试通过。')
@@ -562,8 +565,73 @@ async function testPersistenceAndExport() {
   }
 }
 
+async function testLoadingLifecycle() {
+  const plugins = [loadingPlugin, noscriptPlugin]
+  const dom = new JSDOM(buildHtml(items, bootstrap, plugins))
+  const document = dom.window.document
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
+  const store = new ResourceStore(items)
+  const persistence = new HtmlResourceStorePersistence(store, plugins, document)
+  const host = new PluginHost()
+  const loading = document.getElementById('lite-wiki-loading')!
+  const display = () => dom.window.getComputedStyle(loading).display
+  try {
+    assert.ok(loading)
+    assert.equal(loading.getAttribute('data-lite-wiki-plugin'), loadingPlugin.id)
+    assert.equal(loading.getAttribute('role'), 'status')
+    assert.equal(loading.textContent, 'Loading…')
+    assert.equal(display(), 'flex', '静态 HTML 在运行时启动前显示 loading')
+    persistence.start()
+    host.register(loadingPlugin)
+    await host.start()
+    assert.equal(display(), 'flex', '插件激活完成时仍需等待 Shell 挂载')
+    const shell = document.createElement('main')
+    document.body.append(shell)
+    host.events.dispatchEvent(new Event(applicationReadyEventName))
+    assert.equal(display(), 'none', '应用就绪后隐藏 loading')
+    store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
+    await Promise.resolve()
+    assert.equal(display(), 'none', '持久化重新渲染静态节点后 loading 仍然隐藏')
+
+    const exported = new JSDOM(persistence.createHtmlDocument('Loading 测试'))
+    try {
+      const nextDocument = exported.window.document
+      const nextLoading = nextDocument.getElementById('lite-wiki-loading')!
+      assert.equal(exported.window.getComputedStyle(nextLoading).display, 'flex', '导出的 HTML 恢复初始 loading')
+      assert.equal(nextDocument.querySelector('main'), null)
+      assert.equal(nextDocument.querySelector('body > style:not([data-lite-wiki])'), null)
+      assert.equal(display(), 'none', '导出不会改变当前页面的 loading 状态')
+
+      const error = nextDocument.createElement('pre')
+      error.setAttribute('data-lite-wiki-bootstrap-error', '')
+      error.textContent = '启动失败'
+      nextDocument.body.append(error)
+      assert.equal(exported.window.getComputedStyle(nextLoading).display, 'none', '启动错误不会被 loading 遮挡')
+    } finally {
+      exported.window.close()
+    }
+
+    await host.stop()
+    assert.equal(document.querySelector('body > style:not([data-lite-wiki])'), null)
+    host.events.dispatchEvent(new Event(applicationReadyEventName))
+    assert.equal(display(), 'flex', '插件停止后清理隐藏样式和就绪事件订阅')
+  } finally {
+    await host.stop()
+    persistence.stop()
+    dom.window.close()
+    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor)
+    else Reflect.deleteProperty(globalThis, 'document')
+  }
+}
+
 function testPluginSelection() {
+  assert.ok(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingPlugin.id))
   assert.ok(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id))
+  assert.deepEqual(
+    resolveFirstPartyPluginDefinitions(['minimal-shell', 'loading']).map(({ id }) => id),
+    ['@lite-wiki/loading', '@lite-wiki/minimal-shell'],
+  )
   assert.deepEqual(
     resolveFirstPartyPluginDefinitions(['minimal-shell']).map(({ id }) => id),
     ['@lite-wiki/minimal-shell'],

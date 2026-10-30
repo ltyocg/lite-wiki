@@ -1,10 +1,10 @@
 export type RuntimeWorkerBootstrapScript = {
   mimeType?: string
-  placeholder: string
   source: string
 }
 
 export type RuntimeWorkerOptions = {
+  /** 在 Worker 入口执行前，按声明顺序同步加载的启动脚本。 */
   bootstrapScripts?: readonly RuntimeWorkerBootstrapScript[]
   name: string
   workerSource: string
@@ -23,16 +23,16 @@ export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorke
     let workerSource = options.workerSource
     // file: 页面里 Worker 无法加载额外的 blob URL（会被当作跨源请求拦截），bootstrap 源码只能整体内联。
     if (location.protocol === 'file:') {
-      for (const script of options.bootstrapScripts ?? []) {
-        workerSource = workerSource.replaceAll(script.placeholder, '')
-      }
       workerSource = (options.bootstrapScripts ?? []).map((script) => script.source).join('\n') + '\n' + workerSource
     } else {
+      const bootstrapUrls: string[] = []
       for (const script of options.bootstrapScripts ?? []) {
         const url = createBlobUrl(script.source, script.mimeType ?? 'application/javascript')
         resourceUrls.push(url)
-        workerSource = workerSource.replaceAll(script.placeholder, url)
+        bootstrapUrls.push(url)
       }
+      if (bootstrapUrls.length > 0)
+        workerSource = `importScripts(${bootstrapUrls.map((url) => JSON.stringify(url)).join(',')});\n${workerSource}`
     }
 
     const workerUrl = createBlobUrl(workerSource, 'application/javascript')

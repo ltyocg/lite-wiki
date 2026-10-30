@@ -249,7 +249,11 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
       return nextUrl
     }
 
-    async function createRuntimeModuleUrl(source: string, originPath?: string): Promise<string> {
+    async function createRuntimeModuleUrl(
+      source: string,
+      originPath?: string,
+      kind: 'module' | 'props' = 'module',
+    ): Promise<string> {
       const dependencyUrls = new Map<string, string>()
       for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
         isRuntimeModuleSpecifier(runtimeRequest, resourceStore),
@@ -275,7 +279,10 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, options?
         },
         { removeAttribute: (request) => (request.attributes.type === 'text' ? 'type' : 'liteWiki') },
       )
-      const moduleId = originPath ?? `document:${currentEntity.path}`
+      // 组件和预览参数有各自的 default 导出，不能落到同一个 React Refresh family。
+      const moduleId = JSON.stringify(
+        originPath === undefined ? ['document', currentEntity.path, kind] : ['component', originPath, kind],
+      )
       return createImportableModuleUrl(getReactRefresh().instrument(rewrittenSource, `preview:${moduleId}`))
     }
 
@@ -526,7 +533,7 @@ function createDocumentModuleError(message: string, origin: string): LiteWikiPre
 
 async function resolveComponentPreview(options: {
   compiledPreviewSource: string | null
-  createRuntimeModuleUrl: (source: string, originPath?: string) => Promise<string>
+  createRuntimeModuleUrl: (source: string, originPath?: string, kind?: 'module' | 'props') => Promise<string>
   defaultExport: unknown
   hasParameters: boolean
   originPath: string
@@ -554,7 +561,7 @@ async function resolveComponentPreview(options: {
       notice: hasParameters ? { reason: 'invalid' } : null,
     }
   }
-  const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath)
+  const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath, 'props')
   let previewExport: unknown
 
   try {

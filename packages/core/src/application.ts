@@ -1,5 +1,8 @@
 import type { PluginHostAccess } from './plugins.ts'
 
+/** 插件和 Shell 完成启动、HTML 持久化同步后派发的宿主事件。 */
+export const applicationReadyEventName = 'lite-wiki:application-ready'
+
 /** Shell 挂载时收到的最小宿主上下文。 */
 export interface ApplicationShellContext {
   /** 当前应用的插件宿主。 */

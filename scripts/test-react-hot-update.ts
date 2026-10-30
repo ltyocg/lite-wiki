@@ -262,7 +262,7 @@ async function testNativePreviewState(): Promise<void> {
   ])
   const controller = new AbortController()
   const compile = createEntityPreviewCompiler(store, { signal: controller.signal })
-  const compileSource = (source: string) =>
+  const compileSource = (source: string, previewSource = '') =>
     compile({
       currentEntity: {
         kind: 'component',
@@ -271,7 +271,7 @@ async function testNativePreviewState(): Promise<void> {
         title: 'Native counter',
         contentType: 'text/tsx',
         source,
-        previewSource: '',
+        previewSource,
       },
       userComponents: [],
       userStyles: [],
@@ -300,6 +300,22 @@ async function testNativePreviewState(): Promise<void> {
     const reset = await React.act(async () => compileSource(counterSource('native-reset', true)))
     await React.act(async () => root.render(React.createElement(reset.default)))
     assert.equal(dom.window.document.querySelector('button')!.textContent, 'native-reset:0/10')
+    const propsSource = `import * as React from 'react'
+      export default function PropsCounter({label}) {
+        const [count, setCount] = React.useState(0)
+        return <button onClick={() => setCount(count + 1)}>{label}:{count}</button>
+      }`
+    const withProps = await React.act(async () =>
+      compileSource(propsSource, 'export default { props: { label: "preview-props" } }'),
+    )
+    await React.act(async () => root.render(React.createElement(withProps.default)))
+    assert.equal(dom.window.document.querySelector('button')!.textContent, 'preview-props:0', '预览配置不能覆盖组件的热更新身份')
+    await click()
+    const updatedProps = await React.act(async () =>
+      compileSource(propsSource, 'export default { props: { label: "preview-props-updated" } }'),
+    )
+    await React.act(async () => root.render(React.createElement(updatedProps.default)))
+    assert.equal(dom.window.document.querySelector('button')!.textContent, 'preview-props-updated:1', '更新预览参数保留组件状态')
   } finally {
     controller.abort()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)

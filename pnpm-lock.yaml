@@ -20,6 +20,9 @@ importers:
       '@lite-wiki/document-organization':
         specifier: workspace:*
         version: link:plugins/document-organization
+      '@lite-wiki/loading':
+        specifier: workspace:*
+        version: link:plugins/loading
       '@lite-wiki/minimal-shell':
         specifier: workspace:*
         version: link:plugins/minimal-shell
@@ -149,6 +152,16 @@ importers:
       i18next:
         specifier: ^26.5.2
         version: 26.5.2(typescript@6.0.3)
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../packages/plugin-cli
+
+  plugins/loading:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
     devDependencies:
       '@lite-wiki/plugin-cli':
         specifier: workspace:*

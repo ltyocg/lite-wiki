@@ -41,7 +41,7 @@ export function parseRuntimeStoreItems(candidate: unknown): RuntimeStoreItems {
   const items = candidate.map((value, index) =>
     isRuntimeResourceBundleCandidate(value)
       ? assertRuntimeResourceBundle(value, index)
-      : assertRuntimeResource(value, index),
+      : assertRuntimeResource(value, index)
   )
   assertStoreItems(items)
   return items
@@ -154,7 +154,7 @@ function assertRuntimeResourceBundle(value: unknown, index: number): RuntimeReso
       (entry) =>
         entry.id === '$:/plugins/' + result.title + '/index.js' ||
         entry.id === '$:/plugins/' + result.title + '/index.ts' ||
-        entry.id === '$:/plugins/' + result.title + '/index.tsx',
+        entry.id === '$:/plugins/' + result.title + '/index.tsx'
     )
     if (entryIds.length !== 1) {
       throw new Error(
@@ -195,12 +195,9 @@ function assertStoreItems(items: readonly RuntimeStoreItem[]): void {
 
   for (const item of items) {
     if (isRuntimeResourceBundle(item)) {
-      for (const entry of item.entries) {
+      for (const entry of item.entries)
         if (bundleIds.has(entry.id)) throw new Error('Resource id is occupied by a ResourceBundle: ' + entry.id)
-      }
-    } else if (bundleIds.has(item.id)) {
-      throw new Error('Resource id is occupied by a ResourceBundle: ' + item.id)
-    }
+    } else if (bundleIds.has(item.id)) throw new Error('Resource id is occupied by a ResourceBundle: ' + item.id)
   }
 }
 

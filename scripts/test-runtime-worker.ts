@@ -1,5 +1,6 @@
 import { createRuntimeWorker } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
+import vm from 'node:vm'
 
 type TestBlob = {
   mimeType: string
@@ -65,17 +66,25 @@ try {
   })
 
   const runtimeWorker = createRuntimeWorker({
-    bootstrapScripts: [{ placeholder: '__BOOTSTRAP__', source: 'self.bootstrapReady = true' }],
+    bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
     name: 'test-runtime-worker',
-    workerSource: 'importScripts("__BOOTSTRAP__")'
+    workerSource: 'self.steps.push("worker")',
   })
   assert.ok(runtimeWorker)
   assert.equal(TestWorker.instances[0]?.options.name, 'test-runtime-worker')
-  assert.equal(createdBlobs[0]?.source, 'self.bootstrapReady = true')
-  assert.match(createdBlobs[1]?.source ?? '', /blob:test-0/)
+  assert.equal(createdBlobs[0]?.source, 'self.steps = ["shim"]')
+  assert.equal(createdBlobs[1]?.source, 'self.steps.push("compiler")')
+  const httpContext = vm.createContext({
+    self: {},
+    importScripts(...urls: string[]) {
+      for (const url of urls) vm.runInContext(createdBlobs[Number(url.slice('blob:test-'.length))].source, httpContext)
+    },
+  })
+  vm.runInContext(createdBlobs[2].source, httpContext)
+  assert.deepEqual(Array.from(httpContext.self.steps), ['shim', 'compiler', 'worker'])
   runtimeWorker.dispose()
   assert.equal(TestWorker.instances[0]?.terminated, true)
-  assert.deepEqual(revokedUrls, ['blob:test-0', 'blob:test-1'])
+  assert.deepEqual(revokedUrls, ['blob:test-0', 'blob:test-1', 'blob:test-2'])
 
   createdBlobs.length = 0
   revokedUrls.length = 0
@@ -86,13 +95,15 @@ try {
   })
 
   const fileWorker = createRuntimeWorker({
-    bootstrapScripts: [{ placeholder: '__BOOTSTRAP__', source: 'self.bootstrapReady = true' }],
+    bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
     name: 'file-runtime-worker',
-    workerSource: 'importScripts("__BOOTSTRAP__")'
+    workerSource: 'self.steps.push("worker")',
   })
   assert.ok(fileWorker)
   assert.equal(createdBlobs.length, 1)
-  assert.equal(createdBlobs[0]?.source, 'self.bootstrapReady = true\nimportScripts("")')
+  const fileContext = vm.createContext({ self: {} })
+  vm.runInContext(createdBlobs[0].source, fileContext)
+  assert.deepEqual(Array.from(fileContext.self.steps), ['shim', 'compiler', 'worker'])
   fileWorker.dispose()
 } finally {
   Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })

@@ -6,7 +6,7 @@ import {
   type RuntimeModuleUpdateEvent,
   systemMainPath,
 } from '@lite-wiki/runtime'
-import type { ApplicationShellContribution } from './application.ts'
+import { applicationReadyEventName, type ApplicationShellContribution } from './application.ts'
 import { HtmlResourceStorePersistence, pruneHtmlRuntimeNodes } from './html.ts'
 import { disposeLocalization, initializeLocalization } from './i18n.ts'
 import { assertPluginId, type Plugin, PluginHost } from './plugins.ts'
@@ -145,6 +145,7 @@ export default async function startApplication(): Promise<ApplicationRuntime> {
     if (shellCleanup) state.shellDisposers.set(shellPlugin.id, shellCleanup)
     htmlPersistence.flush()
     state.restarting = false
+    host.events.dispatchEvent(new Event(applicationReadyEventName))
     return runtime
   } catch (error) {
     await runtime.unmount()

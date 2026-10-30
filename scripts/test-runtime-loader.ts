@@ -194,12 +194,17 @@ async function readResourceUrl(url: string): Promise<string> {
 }
 
 async function initializeBootBridge(items: unknown): Promise<void> {
-  const dom = new JSDOM('<script data-lite-wiki="store" type="application/json"></script>')
+  const dom = new JSDOM('<script data-lite-wiki="store" type="application/json"></script>', { pretendToBeVisual: true })
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
   const originalCss = Object.getOwnPropertyDescriptor(globalThis, 'CSS')
+  const originalAnimationFrame = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame')
   dom.window.document.querySelector('script')!.textContent = JSON.stringify(items)
   Object.defineProperty(globalThis, 'document', { configurable: true, value: dom.window.document })
   Object.defineProperty(globalThis, 'CSS', { configurable: true, value: { escape: (value: string) => value } })
+  Object.defineProperty(globalThis, 'requestAnimationFrame', {
+    configurable: true,
+    value: dom.window.requestAnimationFrame.bind(dom.window),
+  })
   try {
     await import('../packages/boot/src/index.ts')
     assert.equal(dom.window.document.querySelector('pre'), null)
@@ -208,6 +213,8 @@ async function initializeBootBridge(items: unknown): Promise<void> {
     else Reflect.deleteProperty(globalThis, 'document')
     if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss)
     else Reflect.deleteProperty(globalThis, 'CSS')
+    if (originalAnimationFrame) Object.defineProperty(globalThis, 'requestAnimationFrame', originalAnimationFrame)
+    else Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
     dom.window.close()
   }
 }

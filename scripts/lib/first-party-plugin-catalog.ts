@@ -1,6 +1,7 @@
 import type { Plugin } from '@lite-wiki/core'
 import cssModulesPlugin from '@lite-wiki/css-modules'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
+import loadingPlugin from '@lite-wiki/loading'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
 import noscriptPlugin from '@lite-wiki/noscript'
 import previewPlugin from '@lite-wiki/preview'
@@ -15,6 +16,10 @@ export type ApplicationPluginReference = {
 }
 
 export const firstPartyPluginReferences: readonly ApplicationPluginReference[] = [
+  {
+    definition: loadingPlugin,
+    sourceUrl: new URL('../../plugins/loading/src/index.ts', import.meta.url).href,
+  },
   {
     definition: noscriptPlugin,
     sourceUrl: new URL('../../plugins/noscript/src/index.ts', import.meta.url).href,

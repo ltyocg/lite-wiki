@@ -1,4 +1,5 @@
 import {
+  applicationReadyEventName,
   applicationRuntimeContext,
   createStoreRuntimeCatalog,
   type DependencyResourceBundle,
@@ -61,6 +62,9 @@ const plugin = resource(
       globalThis.__liteWikiApplicationTest.styleService = { version }
       globalThis.__liteWikiApplicationTest.events.push('register:' + version)
       context.registerContribution('fixture-version', version)
+      context.registerEvent('${applicationReadyEventName}', () => {
+        globalThis.__liteWikiApplicationTest.events.push('ready:' + document.querySelector('.fixture-shell')?.dataset.version)
+      })
       context.signal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('abort:' + version))
     },
     deactivate() { globalThis.__liteWikiApplicationTest.styleService = undefined; globalThis.__liteWikiApplicationTest.events.push('deactivate:' + version) }
@@ -140,6 +144,7 @@ console.error = (...args) => {
 try {
   const main = await loader.import(systemMainPath)
   await (main.default as () => Promise<ApplicationRuntime>)()
+  assert.deepEqual(events.filter((event) => event.startsWith('ready:')), ['ready:v1'], 'Shell 挂载后才派发应用就绪事件')
   const store = applicationRuntimeContext.resourceStore
   const shell = () => dom.window.document.querySelector<HTMLElement>('.fixture-shell')!
   const input = dom.window.document.querySelector('input')!
@@ -199,6 +204,7 @@ try {
   await applicationRuntimeContext.hotUpdates.whenIdle()
   assert.equal(shell().dataset.version, 'v5')
   assert.equal(Number(shell().dataset.mounts), mounts + 1, '同步批次内只重挂一次')
+  assert.equal(events.filter((event) => event.startsWith('ready:')).at(-1), 'ready:v5', '重挂 Shell 后再次派发就绪事件')
   await latest!.dispose()
   assert.equal(dom.window.document.querySelectorAll('.fixture-shell').length, 0)
   assert.equal(dom.window.document.querySelectorAll('link[rel="stylesheet"]').length, 0)
