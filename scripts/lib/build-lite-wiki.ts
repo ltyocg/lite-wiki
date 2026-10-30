@@ -314,7 +314,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     assertRuntimeResourceReferences(flattenStoreItems(resourceItems))
     await fs.mkdir(distDir, { recursive: true })
     const bootScript = extractBootScript(bootArtifacts)
-    const html = buildHtml(resourceItems, bootScript)
+    const html = buildHtml(resourceItems, bootScript, pluginDefinitions)
     const report = createLiteWikiBuildReport({
       bootScript,
       resourceItems,

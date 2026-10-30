@@ -1,5 +1,5 @@
 import { createPluginResourcePath, type DependencyResourceBundle, type StoreReader } from '@lite-wiki/core'
-import { createRuntimeWorker, isTextMimeType, type RuntimeResource, type RuntimeWorker } from '@lite-wiki/runtime'
+import { createRuntimeWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
@@ -140,7 +140,7 @@ function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
 
 function collectPreviewWorkerRecords(resourceStore: StoreReader): {
   moduleAliases: Readonly<Record<string, string>>
-  records: RuntimeResource[]
+  records: ModuleResource[]
 } {
   const prefixes = [
     '$:/core/',
@@ -158,7 +158,12 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): {
   for (const bundle of resourceStore.listBundles()) {
     if (bundle.bundleType !== 'dependency') continue
     const dependencyBundle = bundle as DependencyResourceBundle
-    Object.assign(moduleAliases, dependencyBundle.moduleAliases)
+    for (const [moduleAlias, resourceId] of Object.entries(dependencyBundle.moduleAliases)) {
+      if (Object.hasOwn(moduleAliases, moduleAlias) && moduleAliases[moduleAlias] !== resourceId) {
+        throw new Error('Dependency module alias conflict: ' + moduleAlias)
+      }
+      moduleAliases[moduleAlias] = resourceId
+    }
   }
 
   const records = resourceStore.listResources().flatMap((record) => {
@@ -173,9 +178,7 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): {
     return [
       {
         id: record.id,
-        content: record.content,
-        fields: record.fields,
-        readonly: record.readonly
+        content: { mimeType: record.content.mimeType, data: record.content.data },
       }
     ]
   })

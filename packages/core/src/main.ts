@@ -22,7 +22,7 @@ export default async function (): Promise<ApplicationRuntime> {
   initializeLocalization()
   const { resourceStore, runtimeModuleLoader } = applicationRuntimeContext
   const plugins = await loadApplicationPlugins(resourceStore, runtimeModuleLoader)
-  const htmlPersistence = new HtmlResourceStorePersistence(resourceStore)
+  const htmlPersistence = new HtmlResourceStorePersistence(resourceStore, plugins, document)
   // 持久化要在任何写入方启动前就位，之后的 document 层变化才会被同步进 HTML。
   htmlPersistence.start()
   await loadApplicationAssets(plugins, resourceStore, runtimeModuleLoader)
@@ -65,9 +65,7 @@ async function loadApplicationPlugins(
   return plugins
 }
 
-function discoverPluginEntries(
-  resourceStore: StoreReader
-): readonly { path: string; pluginId: string }[] {
+function discoverPluginEntries(resourceStore: StoreReader): readonly { path: string; pluginId: string }[] {
   const entries: { path: string; pluginId: string }[] = []
   for (const bundle of resourceStore.listBundles()) {
     if (!isPluginResourceBundle(bundle)) continue
@@ -92,11 +90,7 @@ function discoverPluginEntries(
   return entries.toSorted((left, right) => left.pluginId.localeCompare(right.pluginId))
 }
 
-function resolvePluginModulePath(
-  resourceStore: StoreReader,
-  pluginId: string,
-  moduleName: string
-): string {
+function resolvePluginModulePath(resourceStore: StoreReader, pluginId: string, moduleName: string): string {
   const bundleId = `$:/plugins/${pluginId}`
   const extensions = ['.tsx', '.ts', '.js', '.jsx', '.mjs']
   for (const extension of extensions) {

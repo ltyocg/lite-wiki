@@ -1,13 +1,8 @@
-import {
-  createRecordCatalog,
-  createRuntimeModuleLoader,
-  runtimeApi,
-  type RuntimeResource,
-  type RuntimeResourceBundle,
-  selectEffectiveResources,
-} from '@lite-wiki/runtime'
-import assert from 'node:assert/strict'
+import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
+import { JSDOM } from 'jsdom'
 import '../packages/core/src/compiler.ts'
+import assert from 'node:assert/strict'
+import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
 
 type TestBlob = {
   mimeType: string
@@ -42,13 +37,13 @@ Object.defineProperty(URL, 'revokeObjectURL', {
 })
 
 try {
-  const records: RuntimeResource[] = [
+  const records: ModuleResource[] = [
     createModuleRecord(
       '$:/core/entry.js',
       `import value from '$:/core/value.js'\nimport user from 'user-value' with { liteWiki: 'user-resource' }\nexport default value + user`
     ),
     createModuleRecord('$:/core/value.js', 'export default 2'),
-    createModuleRecord('user-value', 'export default 3', {}, 'application/javascript', false),
+    createModuleRecord('user-value', 'export default 3'),
     createModuleRecord(
       '$:/core/json-consumer.js',
       `import value from '$:/data.json' with { type: 'json' }\nexport default value.value`
@@ -56,8 +51,6 @@ try {
     {
       id: '$:/data.json',
       content: { mimeType: 'application/json', data: '{"value": 1}' },
-      fields: {},
-      readonly: true
     },
     createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`),
     createModuleRecord('$:/dependencies/dep.js', 'export default 4'),
@@ -87,42 +80,54 @@ try {
     createModuleRecord(
       '$:/plugins/@lite-wiki/raw-shell/index.ts',
       `import { coreValue } from '@lite-wiki/core'\nimport { helperValue } from './helper.ts'\nexport default coreValue + helperValue`,
-      {},
       'text/typescript',
-      true
     ),
-    createModuleRecord(
-      '$:/plugins/@lite-wiki/raw-shell/helper.ts',
-      'export const helperValue = 3',
-      {},
-      'text/typescript',
-      true
-    ),
+    createModuleRecord('$:/plugins/@lite-wiki/raw-shell/helper.ts', 'export const helperValue = 3', 'text/typescript'),
     createModuleRecord('$:/core/index.js', 'export const coreValue = 2')
   ]
-  const loader = createRuntimeModuleLoader(createRecordCatalog(records, {
-    moduleAliases: { '$:/dependencies/dep.js': 'dep' }
-  }), {
-    runtimeCompiler: runtimeApi.readRuntimeCompiler()
-  })
-
-  const bundledCatalog = createRecordCatalog([
+  const loader = createRuntimeModuleLoader(
+    createRecordCatalog(records, {
+      moduleAliases: { dep: '$:/dependencies/dep.js' },
+    }),
     {
-      id: '$:/dependencies/runtime',
-      bundleType: 'dependency',
-      title: '@lite-wiki/runtime',
-      version: '0.1.0',
-      moduleAliases: { '$:/dependencies/runtime.js': '@lite-wiki/runtime' },
-      entries: [createModuleRecord('$:/dependencies/runtime.js', 'export default 6')]
-    } satisfies RuntimeResourceBundle
-  ])
-  assert.equal(bundledCatalog.resolve('@lite-wiki/runtime')?.id, '$:/dependencies/runtime.js')
+      runtimeCompiler: runtimeApi.readRuntimeCompiler(),
+    },
+  )
 
-  const effectiveRecords = selectEffectiveResources([
-    createModuleRecord('$:/core/effective.js', 'base'),
-    createModuleRecord('$:/core/effective.js', 'workspace', {}, 'application/javascript', false)
-  ])
-  assert.equal(effectiveRecords[0]?.content.data, 'workspace')
+  const bridgeItems = [
+    {
+      id: '$:/core',
+      bundleType: 'core',
+      entries: [
+        createModuleRecord(
+          '$:/core/main.js',
+          'import value from \'dep\'\nexport { value }\nexport default function start() {}',
+        ),
+        createModuleRecord('$:/core/value.js', 'export default 2'),
+        { ...createModuleRecord('$:/core/metadata.js', 'export default 3'), fields: { resourceType: 'module' } },
+      ],
+    },
+    {
+      id: '$:/dependencies/dep',
+      bundleType: 'dependency',
+      title: 'dep',
+      version: 'test',
+      moduleAliases: { dep: '$:/dependencies/dep.js' },
+      entries: [{ ...createModuleRecord('$:/dependencies/dep.js', 'export default 4'), readonly: true }],
+    },
+    createModuleRecord('$:/dependencies/dep.js', 'export default 11'),
+    { id: 'runtime-text', content: { mimeType: 'text/plain', data: 'text without fields' } },
+  ]
+  await initializeBootBridge(bridgeItems)
+  assert.deepEqual(runtimeApi.readRuntimeBridge(), bridgeItems)
+  assert.equal((await runtimeApi.readRuntimeLoader().import('$:/core/main.js')).value, 11)
+  for (const record of runtimeApi.readRuntimeRecords()) assert.deepEqual(Object.keys(record).sort(), ['content', 'id'])
+  const { resourceStore } = applicationRuntimeContext
+  assert.deepEqual(resourceStore.getResource('$:/core/value.js')?.fields, {})
+  assert.deepEqual(resourceStore.getResource('runtime-text')?.fields, {})
+  assert.deepEqual(resourceStore.getResource('$:/core/metadata.js')?.fields, { resourceType: 'module' })
+  assert.equal(resourceStore.getResource('$:/dependencies/dep.js')?.content.data, 'export default 11')
+  assert.deepEqual(runtimeApi.readRuntimeBridge(), bridgeItems)
 
   const entry = await loader.import('$:/core/entry.js')
   assert.equal(entry.default, 5)
@@ -177,21 +182,32 @@ try {
 
 console.log('LiteWiki Module Runtime 的编译、缓存、循环引用、动态导入和 dependency 适配测试通过。')
 
-function createModuleRecord(
-  id: string,
-  text: string,
-  fields: RuntimeResource['fields'] = {},
-  mimeType = 'application/javascript',
-  readonly = true
-): RuntimeResource {
+function createModuleRecord(id: string, text: string, mimeType = 'application/javascript'): ModuleResource {
   return {
     id,
     content: { mimeType, data: text },
-    fields,
-    readonly
   }
 }
 
 async function readResourceUrl(url: string): Promise<string> {
   return await (await fetch(url)).text()
+}
+
+async function initializeBootBridge(items: unknown): Promise<void> {
+  const dom = new JSDOM('<script data-lite-wiki="store" type="application/json"></script>')
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const originalCss = Object.getOwnPropertyDescriptor(globalThis, 'CSS')
+  dom.window.document.querySelector('script')!.textContent = JSON.stringify(items)
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: dom.window.document })
+  Object.defineProperty(globalThis, 'CSS', { configurable: true, value: { escape: (value: string) => value } })
+  try {
+    await import('../packages/boot/src/index.ts')
+    assert.equal(dom.window.document.querySelector('pre'), null)
+  } finally {
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument)
+    else Reflect.deleteProperty(globalThis, 'document')
+    if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss)
+    else Reflect.deleteProperty(globalThis, 'CSS')
+    dom.window.close()
+  }
 }

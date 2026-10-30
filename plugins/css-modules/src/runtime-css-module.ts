@@ -28,7 +28,6 @@ export type CssModuleRuntime = {
 
 export function createLocalCssModuleSource(cssText: string, modulePath: string): string {
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
-if (!runtime) throw new Error('未找到 LiteWiki Runtime API。')
 const sharedObjects = runtime.getGlobalSharedObjectRegistry()
 if (!sharedObjects) throw new Error('未找到 LiteWiki 共享对象注册表。')
 const cssModuleRuntime = sharedObjects.get(${JSON.stringify(cssModuleRuntimeServiceKeyDescription)})

@@ -113,7 +113,18 @@ try {
   assert.equal(sourceTsx?.type, 'text/tsx')
   assert.equal(sourceTsx?.data, tsxSource)
 
-  console.log('插件脚手架测试通过。')
+  const entryFile = path.join(packageDirectory, 'src', 'index.ts')
+  const entrySource = await fs.readFile(entryFile, 'utf8')
+  await fs.writeFile(
+    entryFile,
+    entrySource.replace('  id:', '  html: [{ tagName: \'body\', render() {} }],\n  id:'),
+    'utf8',
+  )
+  const invalidHtmlInspection = await inspectPluginPackage(packageDirectory)
+  assert.ok(invalidHtmlInspection.errors.some((error) => /HTML contribution has an invalid tag name/.test(error)))
+  await assert.rejects(() => buildPluginPackage({ outputDirectory, packageDirectory }), /invalid tag name/)
+
+  console.log('插件脚手架和 HTML 输出声明检查测试通过。')
 } finally {
   await fs.rm(packageDirectory, { recursive: true, force: true })
   await fs.rm(outputDirectory, { recursive: true, force: true })

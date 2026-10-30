@@ -1,4 +1,4 @@
-import { createRecordCatalog, createRuntimeModuleLoader, type RuntimeResource } from '@lite-wiki/runtime'
+import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource } from '@lite-wiki/runtime'
 import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
 
 const workerScope = globalThis as unknown as {
@@ -40,7 +40,10 @@ let cache: ReturnType<PreviewCompilerModule['createPreviewCompilerCache']> | nul
 let initialization: Promise<void> | null = null
 let initializationError: unknown = null
 
-function initialize(records: readonly RuntimeResource[], moduleAliases?: Readonly<Record<string, string>>): Promise<void> {
+function initialize(
+  records: readonly ModuleResource[],
+  moduleAliases?: Readonly<Record<string, string>>,
+): Promise<void> {
   if (initialization) return initialization
   initialization = (async () => {
     const loader = createRuntimeModuleLoader(createRecordCatalog(records, { moduleAliases }))

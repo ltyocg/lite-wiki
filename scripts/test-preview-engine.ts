@@ -1,6 +1,9 @@
+import { type DependencyResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
 import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
-import assert from 'node:assert/strict'
+import { createPreviewEngine } from '@lite-wiki/preview/preview-engine.ts'
+import type { PreviewWorkerRequest } from '@lite-wiki/preview/preview-types.ts'
 import '../packages/core/src/compiler.ts'
+import assert from 'node:assert/strict'
 import '@lite-wiki/preview/preview-compiler-vendor.ts'
 
 const cache = createPreviewCompilerCache()
@@ -63,4 +66,67 @@ await assert.rejects(
   }
 )
 
-console.log('预览 Worker 编译、缓存和诊断测试通过。')
+testWorkerResourceCatalog()
+console.log('预览 Worker 资源目录、编译、缓存和诊断测试通过。')
+
+function testWorkerResourceCatalog(): void {
+  const messages: PreviewWorkerRequest[] = []
+  let terminated = false
+
+  class TestWorker extends EventTarget {
+    postMessage(message: PreviewWorkerRequest): void {
+      messages.push(message)
+    }
+
+    terminate(): void {
+      terminated = true
+    }
+  }
+
+  const originalWorker = Object.getOwnPropertyDescriptor(globalThis, 'Worker')
+  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: { protocol: 'file:' } })
+  const module = (id: string, data: string, readonly = true): Resource => ({
+    id,
+    readonly,
+    content: { mimeType: 'application/javascript', data },
+    fields: { title: 'Metadata' },
+  })
+  const dependency: DependencyResourceBundle = {
+    id: '$:/dependencies/dep',
+    bundleType: 'dependency',
+    title: 'dep',
+    version: 'test',
+    moduleAliases: { dep: '$:/dependencies/dep.js' },
+    entries: [module('$:/dependencies/dep.js', 'original')],
+  }
+  const store = new ResourceStore([
+    module('$:/plugins/@lite-wiki/preview/preview-worker.js', ''),
+    module('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js', ''),
+    module('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js', ''),
+    module('$:/core/compiler.js', ''),
+    dependency,
+    module('$:/dependencies/dep.js', 'shadow', false),
+  ])
+  try {
+    const engine = createPreviewEngine(store)
+    try {
+      const initialization = messages[0]
+      assert.equal(initialization?.type, 'initialize')
+      if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
+      assert.deepEqual(initialization.moduleAliases, dependency.moduleAliases)
+      assert.deepEqual(initialization.records, [
+        { id: '$:/dependencies/dep.js', content: { mimeType: 'application/javascript', data: 'shadow' } },
+      ])
+    } finally {
+      engine.dispose()
+    }
+    assert.equal(terminated, true)
+  } finally {
+    if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
+    else Reflect.deleteProperty(globalThis, 'Worker')
+    if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation)
+    else Reflect.deleteProperty(globalThis, 'location')
+  }
+}

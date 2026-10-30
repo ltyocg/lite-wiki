@@ -8,6 +8,17 @@ const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = path.resolve(scriptsDirectory, '..')
 const sourceRoots = [path.join(repositoryRoot, 'packages'), path.join(repositoryRoot, 'plugins')]
 
+const bootSnapshotNames = new Set([
+  'RuntimeResource',
+  'RuntimeResourceContent',
+  'RuntimeResourceBundle',
+  'RuntimeStoreItem',
+  'RuntimeStoreItems',
+  'RuntimeBridgeItems',
+  'isRuntimeResourceBundle',
+  'selectEffectiveResources',
+])
+
 type BoundaryViolation = {
   from: string
   message: string
@@ -24,9 +35,23 @@ type BoundaryRule = {
 
 const boundaryRules: readonly BoundaryRule[] = [
   {
+    name: 'DOM 模拟库只用于 Build Host 和测试，不得进入浏览器运行时',
+    sourcePrefixes: ['packages/', 'plugins/'],
+    forbiddenExternal: (specifier) => /^(?:jsdom|happy-dom|linkedom)(?:\/|$)/.test(specifier),
+  },
+  {
     name: 'Boot 与 Core 必须通过 Runtime Bridge 解耦',
     sourcePrefixes: ['packages/boot/src/'],
     forbiddenExternal: (specifier) => specifier === '@lite-wiki/core' || specifier.startsWith('@lite-wiki/core/')
+  },
+  {
+    name: 'Runtime 不得依赖 Boot、Core、插件或构建脚本',
+    sourcePrefixes: ['packages/runtime/src/'],
+    forbiddenTargets: ['packages/boot/src/', 'packages/core/src/', 'plugins/', 'scripts/'],
+    forbiddenExternal: (specifier) =>
+      specifier.startsWith('@lite-wiki/') &&
+      specifier !== '@lite-wiki/runtime' &&
+      !specifier.startsWith('@lite-wiki/runtime/'),
   },
   {
     name: 'Core 不得依赖 Boot、插件或构建脚本',
@@ -69,6 +94,16 @@ for (const filePath of sourceFiles) {
     true,
     filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   )
+
+  if (!relativeFrom.startsWith('packages/boot/src/')) {
+    for (const name of collectBootSnapshotNames(sourceFile)) {
+      violations.push({
+        from: relativeFrom,
+        message: '启动快照类型、Bundle 展开和版本选择只属于 Boot',
+        specifier: name,
+      })
+    }
+  }
 
   for (const specifier of collectModuleSpecifiers(sourceFile)) {
     const targetPath = resolveSourceTarget(filePath, specifier, sourceFileSet)
@@ -142,6 +177,16 @@ function collectModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
   }
   visit(sourceFile)
   return specifiers
+}
+
+function collectBootSnapshotNames(sourceFile: ts.SourceFile): string[] {
+  const names = new Set<string>()
+  const visit = (node: ts.Node): void => {
+    if (ts.isIdentifier(node) && bootSnapshotNames.has(node.text)) names.add(node.text)
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return [...names]
 }
 
 function resolveSourceTarget(fromPath: string, specifier: string, sourceFileSet: ReadonlySet<string>): string | null {

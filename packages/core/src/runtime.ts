@@ -21,7 +21,7 @@ export const applicationRuntimeContext: ApplicationRuntimeContext = {
 
 function getInitializedApplicationRuntimeContext(): ApplicationRuntimeContext {
   return (initializedApplicationRuntimeContext ??= {
-    resourceStore: new ResourceStore(runtimeApi.readRuntimeBridge()),
+    resourceStore: ResourceStore.fromSnapshot(runtimeApi.readRuntimeBridge()),
     runtimeModuleLoader: runtimeApi.readRuntimeLoader()
   })
 }

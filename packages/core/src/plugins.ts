@@ -1,3 +1,5 @@
+import type { StoreItem } from './resources.ts'
+
 /** 插件声明的依赖插件 ID 列表，顺序同时决定相同依赖层级的稳定顺序。 */
 export type PluginDependencyList = readonly string[]
 
@@ -12,6 +14,44 @@ export interface PluginWorker {
   bootstrap?: readonly string[]
   entry: string
   name: string
+}
+
+/** 构建、运行时同步和导出共用的 HTML 渲染输入。 */
+export interface PluginHtmlRenderContext {
+  /** 当前完整的顶层 Store 快照；渲染器不得修改输入。 */
+  items: readonly StoreItem[]
+  /** 宿主提供的 DOM 文档；创建节点必须使用此文档，避免依赖浏览器全局。 */
+  document: Document
+}
+
+/** 插件提供的一个 body 直接子节点。 */
+export interface PluginHtmlContribution {
+  /** 小写 HTML 标签名；不能使用文档结构标签 html、head 和 body。 */
+  tagName: string
+
+  /** 同步填充宿主创建的节点；使用 DOM API，不依赖全局 document、Node 模块或插件激活状态。 */
+  render(context: PluginHtmlRenderContext, element: HTMLElement): void
+}
+
+const invalidContributionTags = new Set(['html', 'head', 'body'])
+
+/** 校验声明式 HTML 输出，供 Build Host 和运行时宿主共用。 */
+export function assertPluginHtmlContributions(plugin: Pick<Plugin, 'id' | 'html'>): void {
+  if (plugin.html === undefined) return
+  if (!Array.isArray(plugin.html)) throw new Error(`Plugin ${plugin.id} HTML contributions must be an array.`)
+  for (const contribution of plugin.html) {
+    if (
+      !contribution ||
+      typeof contribution.tagName !== 'string' ||
+      !/^[a-z][a-z0-9-]*$/.test(contribution.tagName) ||
+      invalidContributionTags.has(contribution.tagName)
+    ) {
+      throw new Error(`Plugin ${plugin.id} HTML contribution has an invalid tag name.`)
+    }
+    if (typeof contribution.render !== 'function') {
+      throw new Error(`Plugin ${plugin.id} HTML contribution must provide a render function.`)
+    }
+  }
 }
 
 /** npm package name 允许的最大长度。 */
@@ -133,6 +173,8 @@ export interface Plugin {
   id: string
   /** 是否提供应用 Shell 挂载入口。 */
   shell?: boolean
+  /** 构建、运行时同步和 HTML 导出时生成的静态节点；在插件注册前即可调用。 */
+  html?: readonly PluginHtmlContribution[]
   /** 注册插件提供的贡献、事件和其他静态扩展。 */
   register(context: PluginContext): void | Promise<void>
   /** 必须先注册和激活的插件 ID。 */
@@ -427,6 +469,7 @@ export class PluginHost {
 
   #validatePlugin(plugin: Plugin): void {
     assertPluginId(plugin.id)
+    assertPluginHtmlContributions(plugin)
     if (!plugin.version) throw new Error(`Plugin version cannot be empty: ${plugin.id}`)
     for (const dependencyId of plugin.requires ?? []) assertPluginId(dependencyId)
   }

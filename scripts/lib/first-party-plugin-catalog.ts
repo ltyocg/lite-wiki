@@ -2,6 +2,7 @@ import type { Plugin } from '@lite-wiki/core'
 import cssModulesPlugin from '@lite-wiki/css-modules'
 import documentOrganizationPlugin from '@lite-wiki/document-organization'
 import minimalShellPlugin from '@lite-wiki/minimal-shell'
+import noscriptPlugin from '@lite-wiki/noscript'
 import previewPlugin from '@lite-wiki/preview'
 import tiddlyWikiShellPlugin from '@lite-wiki/tiddlywiki-shell'
 import wikiDomainPlugin from '@lite-wiki/wiki-domain'
@@ -13,6 +14,10 @@ export type ApplicationPluginReference = {
 }
 
 export const firstPartyPluginReferences: readonly ApplicationPluginReference[] = [
+  {
+    definition: noscriptPlugin,
+    sourceUrl: new URL('../../plugins/noscript/src/index.ts', import.meta.url).href,
+  },
   {
     definition: cssModulesPlugin,
     sourceUrl: new URL('../../plugins/css-modules/src/index.ts', import.meta.url).href

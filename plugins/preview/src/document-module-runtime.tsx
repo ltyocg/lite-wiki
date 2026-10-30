@@ -394,20 +394,23 @@ function listVariableResources(resourceStore: StoreReader) {
 }
 
 function listRuntimeModuleResources(resourceStore: StoreReader) {
-  const moduleAliases = getDependencyModuleAliases(resourceStore)
+  const aliasesByResource = new Map<string, string[]>()
+  for (const [moduleAlias, resourceId] of getDependencyModuleAliases(resourceStore)) {
+    const aliases = aliasesByResource.get(resourceId) ?? []
+    aliases.push(moduleAlias)
+    aliasesByResource.set(resourceId, aliases)
+  }
   return resourceStore.listResources().flatMap((record) => {
     if (!isTextMimeType(record.content.mimeType)) return []
     if (record.content.mimeType !== 'application/javascript') return []
-    const moduleAlias = moduleAliases.get(record.id)
-    if (!record.id.startsWith('$:/') && !moduleAlias) return []
-    return [
-      {
-        ...(moduleAlias ? { moduleAlias } : {}),
-        path: record.id,
-        text: record.content.data,
-        type: record.content.mimeType
-      }
-    ]
+    const moduleAliases = aliasesByResource.get(record.id) ?? []
+    if (!record.id.startsWith('$:/') && moduleAliases.length === 0) return []
+    return (moduleAliases.length > 0 ? moduleAliases : [undefined]).map((moduleAlias) => ({
+      ...(moduleAlias ? { moduleAlias } : {}),
+      path: record.id,
+      text: record.content.data,
+      type: record.content.mimeType,
+    }))
   })
 }
 
@@ -436,7 +439,10 @@ function getDependencyModuleAliases(resourceStore: StoreReader): Map<string, str
   for (const bundle of resourceStore.listBundles()) {
     if (bundle.bundleType !== 'dependency') continue
     const dependencyBundle = bundle as DependencyResourceBundle
-    for (const [resourceId, moduleAlias] of Object.entries(dependencyBundle.moduleAliases)) {
+    for (const [moduleAlias, resourceId] of Object.entries(dependencyBundle.moduleAliases)) {
+      if (aliases.has(moduleAlias) && aliases.get(moduleAlias) !== resourceId) {
+        throw new Error('Dependency module alias conflict: ' + moduleAlias)
+      }
       aliases.set(moduleAlias, resourceId)
     }
   }
@@ -455,7 +461,6 @@ function createRegistryBackedModuleSource(
   const exportNames = Object.keys(exportsObject).filter(isSafeExportName)
   const serializedScopeId = JSON.stringify(scopeId)
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
-if (!runtime) throw new Error('未找到 LiteWiki Runtime API。')
 const sharedObjects = runtime.getGlobalSharedObjectRegistry()
 const registry = sharedObjects.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
 const scope = registry[${serializedScopeId}]

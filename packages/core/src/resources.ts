@@ -51,6 +51,7 @@ export interface DependencyResourceBundle extends ResourceBundle {
   bundleType: 'dependency'
   title: string
   version: string
+  /** 裸模块说明符到 Bundle 内 ResourceId 的映射。 */
   moduleAliases: Readonly<Record<string, string>>
 }
 
@@ -159,6 +160,23 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     query: ResourceQuery
     signal?: AbortSignal
   }>()
+
+  /** 按 Core 资源契约解析原始快照，省略的 fields 视为空元数据。 */
+  static fromSnapshot(snapshot: unknown): ResourceStore {
+    if (!Array.isArray(snapshot)) throw new Error('Store items must be an array.')
+    const items = snapshot.map((item: unknown): StoreItem => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('Invalid Store item.')
+      }
+      if ('bundleType' in item) {
+        const bundle = item as ResourceBundle
+        if (!Array.isArray(bundle.entries)) throw new Error('Invalid ResourceBundle: ' + String(bundle.id ?? ''))
+        return { ...bundle, entries: bundle.entries.map(parseSnapshotResource) }
+      }
+      return parseSnapshotResource(item)
+    })
+    return new ResourceStore(items)
+  }
 
   constructor(items: readonly StoreItem[]) {
     this.#items = cloneStoreItems(items)
@@ -449,12 +467,18 @@ export function createResourceBundleSnapshot(
 
     const existing = bundles.get(selection.id)
     if (existing) {
-      if (bundleMetadataKey(existing) !== bundleMetadataKey(selection)) {
+      if (bundleMetadataKey(existing) !== bundleMetadataKey(selection))
         throw new Error('ResourceBundle metadata conflict: ' + selection.id)
-      }
       if (existing.bundleType === 'dependency' && selection.bundleType === 'dependency') {
         const existingDependency = existing as DependencyResourceBundle
         const selectionDependency = selection as DependencyResourceBundle
+        for (const [moduleAlias, resourceId] of Object.entries(selectionDependency.moduleAliases)) {
+          if (
+            Object.hasOwn(existingDependency.moduleAliases, moduleAlias) &&
+            existingDependency.moduleAliases[moduleAlias] !== resourceId
+          )
+            throw new Error('Dependency module alias conflict: ' + moduleAlias)
+        }
         existingDependency.moduleAliases = {
           ...existingDependency.moduleAliases,
           ...selectionDependency.moduleAliases
@@ -543,14 +567,24 @@ function assertResource(resource: Resource): void {
     resource.id.length === 0 ||
     /[\r\n\0]/.test(resource.id) ||
     !resource.content ||
+    typeof resource.content !== 'object' ||
+    Array.isArray(resource.content) ||
     typeof resource.content.mimeType !== 'string' ||
     typeof resource.content.data !== 'string' ||
     !resource.fields ||
+    typeof resource.fields !== 'object' ||
     Array.isArray(resource.fields) ||
-    resource.readonly !== undefined && typeof resource.readonly !== 'boolean'
+    (resource.readonly !== undefined && typeof resource.readonly !== 'boolean')
   ) {
     throw new Error('Invalid Resource: ' + String(resource?.id ?? ''))
   }
+}
+
+function parseSnapshotResource(value: unknown): Resource {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Resource.')
+  if ('bundleType' in value) throw new Error('ResourceBundle entries cannot be nested.')
+  const resource = value as Resource
+  return { ...resource, fields: resource.fields === undefined ? {} : resource.fields }
 }
 
 function assertResourceBundle(bundle: ResourceBundle): void {
@@ -592,9 +626,10 @@ function assertResourceBundle(bundle: ResourceBundle): void {
         entry.id === '$:/plugins/' + pluginBundle.title + '/index.ts' ||
         entry.id === '$:/plugins/' + pluginBundle.title + '/index.tsx'
     )
-    if (entryPaths.length !== 1) {
-      throw new Error('Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + bundle.id)
-    }
+    if (entryPaths.length !== 1)
+      throw new Error(
+        'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + bundle.id,
+      )
     for (const dependency of pluginBundle.requires ?? []) assertPluginId(dependency)
   }
 
@@ -606,15 +641,18 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     if (typeof dependencyBundle.version !== 'string' || dependencyBundle.version.trim() === '') {
       throw new Error('Dependency ResourceBundle version must be a non-empty string: ' + bundle.id)
     }
-    if (!dependencyBundle.moduleAliases || typeof dependencyBundle.moduleAliases !== 'object') {
+    if (
+      !dependencyBundle.moduleAliases ||
+      typeof dependencyBundle.moduleAliases !== 'object' ||
+      Array.isArray(dependencyBundle.moduleAliases)
+    )
       throw new Error('Dependency ResourceBundle moduleAliases are missing: ' + bundle.id)
-    }
     const entryIds = new Set(bundle.entries.map((entry) => entry.id))
-    for (const [resourceId, moduleAlias] of Object.entries(dependencyBundle.moduleAliases)) {
-      if (!entryIds.has(resourceId)) throw new Error('Dependency module alias points outside the Bundle: ' + resourceId)
-      if (typeof moduleAlias !== 'string' || moduleAlias.trim() === '') {
-        throw new Error('Dependency module alias is invalid: ' + resourceId)
+    for (const [moduleAlias, resourceId] of Object.entries(dependencyBundle.moduleAliases)) {
+      if (moduleAlias.trim() === '' || typeof resourceId !== 'string' || resourceId.trim() === '') {
+        throw new Error('Dependency module alias is invalid: ' + moduleAlias)
       }
+      if (!entryIds.has(resourceId)) throw new Error('Dependency module alias points outside the Bundle: ' + resourceId)
     }
   }
 }

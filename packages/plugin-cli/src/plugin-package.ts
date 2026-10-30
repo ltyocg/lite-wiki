@@ -1,4 +1,10 @@
-import { assertPluginId, isPluginId, type Plugin, type PluginDependencyList } from '@lite-wiki/core'
+import {
+  assertPluginHtmlContributions,
+  assertPluginId,
+  isPluginId,
+  type Plugin,
+  type PluginDependencyList,
+} from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -119,6 +125,11 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
   }
   validateDependencies(plugin.id, plugin.requires, packageJson.dependencies, resolvedProjectRoot, errors)
   validateAssets(plugin.id, plugin.assets, errors)
+  try {
+    assertPluginHtmlContributions(plugin)
+  } catch (error) {
+    errors.push(formatError(error))
+  }
 
   const expectedSourceDirectory = path.join(packageDirectory, 'src')
   if (path.resolve(loadedPackage.sourceRoot) !== path.resolve(expectedSourceDirectory)) {

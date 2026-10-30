@@ -1,10 +1,5 @@
-import {
-  type RuntimeBridgeItems,
-  type RuntimeCompiler,
-  type RuntimeResource,
-  selectEffectiveResources,
-} from './bridge.ts'
-import type { RuntimeModuleLoader } from './index.ts'
+import type { ModuleResource, RuntimeCompiler } from './bridge.ts'
+import type { RuntimeModuleLoader, RuntimeResourceCatalog } from './index.ts'
 
 declare const sharedObjectValue: unique symbol
 
@@ -27,8 +22,9 @@ export const runtimeGlobalSymbolDescription = 'lite-wiki.runtime'
 
 /** Runtime 在当前 realm 中暴露的统一全局协议 API。 */
 export type RuntimeApi = {
-  readRuntimeBridge(): RuntimeBridgeItems
-  readRuntimeRecords(): readonly RuntimeResource[]
+  /** 原始启动快照；读取方按自己的资源契约解析。 */
+  readRuntimeBridge(): unknown
+  readRuntimeRecords(): readonly ModuleResource[]
   publishRuntimeCompiler(compiler: RuntimeCompiler): void
   readRuntimeCompiler(): RuntimeCompiler
   readRuntimeLoader(): RuntimeModuleLoader
@@ -39,12 +35,12 @@ export type RuntimeApi = {
 
 /** Runtime 在 Boot、Compiler 等初始化阶段使用的内部写入 API。 */
 export type RuntimeInitializationApi = {
-  setRuntimeBridge(items: RuntimeBridgeItems, loader: RuntimeModuleLoader): void
+  setRuntimeBridge(snapshot: unknown, catalog: RuntimeResourceCatalog, loader: RuntimeModuleLoader): void
 }
 
 type RuntimeGlobalState = {
-  bridge?: RuntimeBridgeItems
-  records?: readonly RuntimeResource[]
+  bridge?: unknown
+  records?: readonly ModuleResource[]
   compiler?: RuntimeCompiler
   loader?: RuntimeModuleLoader
   sharedObjectRegistry?: SharedObjectRegistry
@@ -101,7 +97,7 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
   return {
     readRuntimeBridge() {
       const bridge = state.bridge
-      if (!bridge) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
+      if (state.records === undefined) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
       return bridge
     },
     readRuntimeRecords() {
@@ -164,11 +160,12 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
 
 function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeInitializationApi {
   return {
-    // 记录和 loader 成对发布：分开写入会留下半初始化窗口，让读取方拿到记录却拿不到 loader。
-    setRuntimeBridge(items, loader) {
-      if (state.bridge !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
-      state.bridge = items
-      state.records = selectEffectiveResources(items)
+    // 原始快照、已整理的资源目录和 loader 一起发布；Runtime 不解释快照结构。
+    setRuntimeBridge(snapshot, catalog, loader) {
+      if (state.records !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
+      const records = catalog.list()
+      state.bridge = snapshot
+      state.records = records
       state.loader = loader
     }
   }

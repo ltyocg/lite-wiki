@@ -568,7 +568,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
       dispatch(result.action)
     }
 
-    saveApplicationHtml({ resourceStore, title: document.title })
+    saveApplicationHtml({ resourceStore, plugins: host.listPlugins(), title: document.title })
     dispatch({
       signature,
       type: 'persistence/saved'
@@ -612,9 +612,7 @@ function RootLayout({ host, previewProvider, resourceStore, resources, domain, w
   const activeDocumentPath =
     activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as string) ? (activeEntityPath as string) : null
   const activeComponentTreePath =
-    activeEntityPath && sidebarComponentTreePaths.has(activeEntityPath)
-      ? activeEntityPath
-      : null
+    activeEntityPath && sidebarComponentTreePaths.has(activeEntityPath) ? activeEntityPath : null
 
   useEffect(() => {
     dispatch({ type: 'preview/set-component-requirement', value: null })

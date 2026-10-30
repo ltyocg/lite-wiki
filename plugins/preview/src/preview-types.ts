@@ -1,4 +1,4 @@
-import type { RuntimeResource } from '@lite-wiki/runtime'
+import type { ModuleResource } from '@lite-wiki/runtime'
 import type { LiteWikiEntityContentType } from '@lite-wiki/wiki-domain/types.ts'
 
 export type PreviewCompileEntity = {
@@ -66,7 +66,7 @@ export type PreviewCompileRequest = {
 export type PreviewWorkerRequest =
   | {
       moduleAliases?: Readonly<Record<string, string>>
-      records: readonly RuntimeResource[]
+  records: readonly ModuleResource[]
       type: 'initialize'
     }
   | {

@@ -46,7 +46,10 @@ function collectDependencyAliases(
     const packageName = getBarePackageName(entry.moduleAlias)
     if (!packageName) continue
     const aliases = aliasesByPackage.get(packageName) ?? {}
-    aliases[entry.path] = entry.moduleAlias
+    if (Object.hasOwn(aliases, entry.moduleAlias) && aliases[entry.moduleAlias] !== entry.path) {
+      throw new Error('Dependency module alias conflict: ' + entry.moduleAlias)
+    }
+    aliases[entry.moduleAlias] = entry.path
     aliasesByPackage.set(packageName, aliases)
   }
   return aliasesByPackage
@@ -81,7 +84,9 @@ function resolveResourceBundle(
   }
 
   if (resource.id.startsWith('$:/dependencies/')) {
-    const dependency = [...dependencyAliases.entries()].find(([, aliases]) => resource.id in aliases)
+    const dependency = [...dependencyAliases.entries()].find(([, aliases]) =>
+      Object.values(aliases).includes(resource.id),
+    )
     if (dependency) {
       const [packageName, moduleAliases] = dependency
       const version = dependencyVersions[packageName]

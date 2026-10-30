@@ -9,6 +9,8 @@
 - HTML 构建：[scripts/lib/html.ts](../scripts/lib/html.ts)
 - 应用构建：[scripts/lib/build-lite-wiki.ts](../scripts/lib/build-lite-wiki.ts)
 - HTML 运行时持久化：[packages/core/src/html.ts](../packages/core/src/html.ts)
+- 插件 HTML 输出契约：[packages/core/src/plugins.ts](../packages/core/src/plugins.ts)
+- 无脚本降级插件：[plugins/noscript/src/index.ts](../plugins/noscript/src/index.ts)
 - Resource Store 契约和实现：[packages/core/src/resources.ts](../packages/core/src/resources.ts)
 - Core 应用启动：[packages/core/src/main.ts](../packages/core/src/main.ts)
 - Boot 读取和校验：[packages/boot/src/index.ts](../packages/boot/src/index.ts)
@@ -24,8 +26,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light dark">
   <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>LiteWiki MVP</title>
   </head>
   <body>
@@ -35,7 +37,7 @@
     <script data-lite-wiki="bootstrap" type="module">
       [Boot 内联模块]
     </script>
-    <noscript data-lite-wiki="noscript">
+    <noscript data-lite-wiki="plugin-html" data-lite-wiki-plugin="@lite-wiki/noscript">
       <ul>
         <li>[顶层 StoreItem.id]</li>
       </ul>
@@ -44,17 +46,45 @@
 </html>
 ```
 
-三个节点由同一个 `data-lite-wiki` 属性区分：
+默认构建包含 `@lite-wiki/noscript` 插件，节点由同一个 `data-lite-wiki` 属性区分：
 
-| 节点 | 标记值 | 内容和用途 |
-| --- | --- | --- |
-| Store 数据 | `store` | `StoreItem[]` 的 JSON，是应用资源数据的持久化入口。 |
-| Boot | `bootstrap` | 浏览器加载后首先执行的内联 ES Module。 |
-| 无脚本降级列表 | `noscript` | 由顶层 `StoreItem[]` 派生的 ID 列表，不保存完整资源内容。 |
+| 节点           | 标记值        | 内容和用途                                                                   |
+|----------------|---------------|------------------------------------------------------------------------------|
+| Store 数据     | `store`       | `StoreItem[]` 的 JSON，是应用资源数据的持久化入口。                          |
+| Boot           | `bootstrap`   | 浏览器加载后首先执行的内联 ES Module。                                       |
+| 插件 HTML 输出 | `plugin-html` | 插件根据当前 Store 生成的静态内容；`data-lite-wiki-plugin` 标识所属插件 ID。 |
 
-`noscript` 列出的是顶层 Store Item 的 ID：普通资源的 ID 或 Bundle 根的 ID；Bundle 内的 `entries` 不会逐条展开到这个列表中。
+`noscript` 插件列出的是顶层 Store Item 的 ID：普通资源的 ID 或 Bundle 根的 ID；Bundle 内的 `entries` 不会逐条展开到这个列表中。显式选择插件时可以省略它，例如 `pnpm build --plugins minimal-shell` 不生成降级列表，`pnpm build --plugins minimal-shell,noscript` 则生成列表。
 
-HTML 中的 Store 节点是运行时读取资源的唯一持久化入口。运行时创建的插件 DOM、Shell DOM 和其他未标记的 `body` 直接子节点都不属于持久化数据。
+插件通过 `Plugin.html` 声明一个或多个 `body` 直接子节点：
+
+```ts
+html: [
+  {
+    tagName: 'noscript',
+    render({ items, document }, element) {
+      const list = document.createElement('ul')
+      for (const item of items) {
+        const entry = document.createElement('li')
+        entry.textContent = item.id
+        list.append(entry)
+      }
+      element.replaceChildren(list)
+    }
+  }
+]
+```
+
+`render()` 接收当前 `StoreItem[]`、宿主提供的 `Document` 和宿主创建的目标 `HTMLElement`，同步填充节点，不返回字符串或 Promise。渲染器使用传入文档的 DOM API，不依赖全局 `document`、Node 模块、React 或插件注册和激活状态。构建、运行时同步和导出使用同一渲染器，按插件 ID 排序，再按插件内声明顺序输出。每项声明只包含
+`tagName` 和 `render`；标签必须是小写标签名，不能使用 `html`、`head` 或 `body`。void element 可以通过渲染器设置属性。Build Host、插件 CLI 和运行时宿主都会校验声明。
+
+Core 负责创建节点、设置 `data-lite-wiki="plugin-html"` 和 `data-lite-wiki-plugin="<plugin-id>"`、同步内容，以及清理不再声明的节点和多余节点。同一插件的同标签节点按 DOM 顺序依次复用，每项声明消费一个现有节点，允许一个插件声明多个相同标签的节点。渲染器通过 `createElement()`、`textContent`、`setAttribute()` 和
+`replaceChildren()` 操作 DOM，不再拼接 HTML 或向 `innerHTML` 写入字符串。`noscript` 插件用 `li.textContent` 写入资源 ID，普通元素的文本和属性转义由 DOM 序列化处理。
+
+Build Host 在 `scripts/lib/html.ts` 中创建 jsdom 文档，页面骨架、元数据、Store 和 Boot 节点都用 DOM API 创建，并调用 Core 共用的 `syncApplicationHtmlDocument()` 和 `serializeApplicationHtmlDocument()`。jsdom 及其类型包仅作为根项目开发依赖，用于构建和测试；Core、Boot、Runtime 和插件不会导入它。浏览器使用原生
+DOM，两端通过显式传入 `Document` 共用同一套逻辑。
+
+HTML 中的 Store 节点是运行时读取资源的唯一持久化入口。声明式插件 HTML 是从 Store 派生的静态输出，不作为资源读取来源。运行时创建的 Shell DOM 和其他未标记的 `body` 直接子节点都不属于持久化数据。
 
 ## 2. StoreItem 数据模型
 
@@ -104,21 +134,22 @@ interface DependencyResourceBundle extends ResourceBundle {
   bundleType: 'dependency'
   title: string
   version: string
+  /** 裸模块说明符到 Bundle 内 ResourceId 的映射。 */
   moduleAliases: Readonly<Record<string, string>>
 }
 ```
 
 ### 2.1 Resource 字段
 
-| 字段 | 含义 |
-| --- | --- |
-| `id` | 全局资源身份。资源 ID 直接使用字符串，路径部分按业务约定解释。 |
-| `readonly` | 物理资源是否只读。省略时等同于可写。 |
-| `content.mimeType` | 内容的 MIME 类型。Runtime 根据它决定按模块、JSON、文本或其他资源处理。 |
-| `content.data` | 始终是字符串；文本资源保存原文，二进制资源保存 Base64。 |
-| `fields` | 开放的业务元数据。资源分类、标题、父文档等信息放在这里，而不是扩展 Resource 顶层结构。 |
-| `createdAt` | 可选的创建时间，通常是 ISO 8601 字符串。 |
-| `updatedAt` | 可选的更新时间，通常是 ISO 8601 字符串。 |
+| 字段               | 含义                                                                                   |
+|--------------------|----------------------------------------------------------------------------------------|
+| `id`               | 全局资源身份。资源 ID 直接使用字符串，路径部分按业务约定解释。                         |
+| `readonly`         | 物理资源是否只读。省略时等同于可写。                                                   |
+| `content.mimeType` | 内容的 MIME 类型。Runtime 根据它决定按模块、JSON、文本或其他资源处理。                 |
+| `content.data`     | 始终是字符串；文本资源保存原文，二进制资源保存 Base64。                                |
+| `fields`           | 开放的业务元数据。资源分类、标题、父文档等信息放在这里，而不是扩展 Resource 顶层结构。 |
+| `createdAt`        | 可选的创建时间，通常是 ISO 8601 字符串。                                               |
+| `updatedAt`        | 可选的更新时间，通常是 ISO 8601 字符串。                                               |
 
 ### 2.2 ResourceBundle 字段
 
@@ -126,11 +157,11 @@ Bundle 是资源的物理组织方式，不是另一种资源内容格式。Bund
 
 常见 Bundle ID 为：
 
-| Bundle 类型 | Bundle ID | 主要元数据 |
-| --- | --- | --- |
-| Core | `$:/core` | `bundleType: "core"` |
-| 插件 | `$:/plugins/<plugin-id>` | `title`、`version`、`requires` |
-| 第三方依赖 | `$:/dependencies/<package-name>` | `title`、`version`、`moduleAliases` |
+| Bundle 类型 | Bundle ID                        | 主要元数据                          |
+|-------------|----------------------------------|-------------------------------------|
+| Core        | `$:/core`                        | `bundleType: "core"`                |
+| 插件        | `$:/plugins/<plugin-id>`         | `title`、`version`、`requires`      |
+| 第三方依赖  | `$:/dependencies/<package-name>` | `title`、`version`、`moduleAliases` |
 
 普通用户资源通常直接作为顶层 `Resource` 保存，不需要人为创建 Bundle。应用也允许通过 `ResourceStore.writeBundle()` 创建可写的通用 Bundle。
 
@@ -154,11 +185,11 @@ Bundle 是资源的物理组织方式，不是另一种资源内容格式。Bund
 
 当前实现不再使用 `variant: "original" | "shadow"` 或 `editable` 字段。资源覆盖关系由同一个 ID 下的只读版本和可写版本表达：
 
-| 物理版本 | effective 资源 |
-| --- | --- |
-| 只有只读版本 | 只读版本 |
-| 只有可写版本 | 可写版本 |
-| 同时有只读和可写版本 | 可写版本 |
+| 物理版本             | effective 资源 |
+|----------------------|----------------|
+| 只有只读版本         | 只读版本       |
+| 只有可写版本         | 可写版本       |
+| 同时有只读和可写版本 | 可写版本       |
 
 Runtime 和 Core 的 effective 选择规则都是：同一个 ID 下，可写资源优先于只读资源。这个可写版本不要求被命名为 `shadow`，也不要求和只读版本位于同一个 Bundle 中。
 
@@ -175,16 +206,16 @@ StoreItem[]
 
 ### 4.1 ResourceStore 的读接口
 
-| API | 语义 |
-| --- | --- |
-| `get(id)` | 返回资源或 Bundle；资源 ID 与 Bundle ID 不允许冲突。 |
-| `getResource(id)` | 返回 effective `Resource` 的副本。 |
-| `getBundle(id)` | 返回 Bundle 的副本，其 `entries` 会按当前 effective 资源解析。 |
-| `listResources(query?)` | 返回全部 effective 资源，按 ID 排序，可按 ID、MIME、前缀或 `fields.resourceType` 查询。 |
-| `listBundles()` | 返回 Bundle 快照，Bundle 条目的内容按 effective 资源解析。 |
-| `getResourceVersions(id)` | 返回同一 ID 的物理版本，包含只读和可写版本。 |
-| `exportItems()` | 返回完整的物理 `StoreItem[]`，用于 HTML 持久化。 |
-| `subscribe(query, listener)` | 监听 effective 资源的创建、删除、更新和重新显露。 |
+| API                          | 语义                                                                                    |
+|------------------------------|-----------------------------------------------------------------------------------------|
+| `get(id)`                    | 返回资源或 Bundle；资源 ID 与 Bundle ID 不允许冲突。                                    |
+| `getResource(id)`            | 返回 effective `Resource` 的副本。                                                      |
+| `getBundle(id)`              | 返回 Bundle 的副本，其 `entries` 会按当前 effective 资源解析。                          |
+| `listResources(query?)`      | 返回全部 effective 资源，按 ID 排序，可按 ID、MIME、前缀或 `fields.resourceType` 查询。 |
+| `listBundles()`              | 返回 Bundle 快照，Bundle 条目的内容按 effective 资源解析。                              |
+| `getResourceVersions(id)`    | 返回同一 ID 的物理版本，包含只读和可写版本。                                            |
+| `exportItems()`              | 返回完整的物理 `StoreItem[]`，用于 HTML 持久化。                                        |
+| `subscribe(query, listener)` | 监听 effective 资源的创建、删除、更新和重新显露。                                       |
 
 Store 对读取结果和导出结果都会做结构化克隆，调用方直接修改返回对象不会改变 Store 内部状态。
 
@@ -221,16 +252,16 @@ Store 对读取结果和导出结果都会做结构化克隆，调用方直接�
 
 JavaScript、TypeScript 和 JSX 资源会在 Runtime Module Loader 中按 MIME 类型编译或执行：
 
-| MIME 类型 | 典型用途 |
-| --- | --- |
-| `application/javascript` | 已构建的 JavaScript 模块或运行时模块 |
-| `text/javascript` | JavaScript 源模块 |
-| `text/typescript` | TypeScript 源模块 |
-| `text/tsx` | TSX 源模块 |
-| `text/jsx` | JSX 源模块 |
-| `application/json` | JSON 资源；使用 `with { type: 'json' }` 导入 |
-| `text/plain` | 文本资源；使用 `with { type: 'text' }` 或 `with { type: 'text/plain' }` 导入 |
-| `text/css` | 样式资源 |
+| MIME 类型                | 典型用途                                                                     |
+|--------------------------|------------------------------------------------------------------------------|
+| `application/javascript` | 已构建的 JavaScript 模块或运行时模块                                         |
+| `text/javascript`        | JavaScript 源模块                                                            |
+| `text/typescript`        | TypeScript 源模块                                                            |
+| `text/tsx`               | TSX 源模块                                                                   |
+| `text/jsx`               | JSX 源模块                                                                   |
+| `application/json`       | JSON 资源；使用 `with { type: 'json' }` 导入                                 |
+| `text/plain`             | 文本资源；使用 `with { type: 'text' }` 或 `with { type: 'text/plain' }` 导入 |
+| `text/css`               | 样式资源                                                                     |
 
 图片等二进制资源在构建期读取为字节，并编码成 Base64 写入 `content.data`。当前 `content/assets` 支持 GIF、ICO、JPEG、PNG 和 WebP 等资源。
 
@@ -238,14 +269,14 @@ JavaScript、TypeScript 和 JSX 资源会在 Runtime Module Loader 中按 MIME �
 
 `fields` 是开放字典，Core 不把它定义成固定的全局联合类型。当前应用和插件常用的 `resourceType` 包括：
 
-| `fields.resourceType` | 用途 | 常见字段 |
-| --- | --- | --- |
-| `document` | Markdown 或 MDX 文档 | `contentType`、`documentId`、`parentId`、`slug`、`title`、`system` |
-| `component` | 用户组件 | `previewSource` |
-| `style` | CSS 或 CSS Module 源样式 | `cssModuleSource`（运行时包装模块使用） |
-| `variable` | Workspace 管理的文本变量 | 由变量资源自身的字段决定 |
-| `module` | 可被 Runtime 加载的模块 | `sourceLanguage`、`moduleAlias`、`cssModuleSource` |
-| `asset` | 图片等二进制资源 | 通常没有额外字段 |
+| `fields.resourceType` | 用途                     | 常见字段                                                           |
+|-----------------------|--------------------------|--------------------------------------------------------------------|
+| `document`            | Markdown 或 MDX 文档     | `contentType`、`documentId`、`parentId`、`slug`、`title`、`system` |
+| `component`           | 用户组件                 | `previewSource`                                                    |
+| `style`               | CSS 或 CSS Module 源样式 | `cssModuleSource`（运行时包装模块使用）                            |
+| `variable`            | Workspace 管理的文本变量 | 由变量资源自身的字段决定                                           |
+| `module`              | 可被 Runtime 加载的模块  | `sourceLanguage`、`moduleAlias`、`cssModuleSource`                 |
+| `asset`               | 图片等二进制资源         | 通常没有额外字段                                                   |
 
 例如，构建得到的文档资源会把正文放在 `content.data`，把文档组织信息放在 `fields`：
 
@@ -287,7 +318,7 @@ $:/dependencies/...         -> Bundle $:/dependencies/<package-name>
 - 插件 Bundle 的 `bundleType` 是 `plugin`，`title` 是插件 ID，`version` 和 `requires` 来自插件定义。
 - 插件 Bundle 必须包含且只包含一个 `$:/plugins/<plugin-id>/index.ts` 或 `index.tsx` 入口资源。
 - 依赖 Bundle 的 `bundleType` 是 `dependency`，`title` 是包名，`version` 来自依赖构建计划。
-- 依赖 Bundle 的 `moduleAliases` 将资源 ID 映射到裸模块说明符，例如 `react` 或 `react/jsx-runtime`。
+- 依赖 Bundle 的 `moduleAliases` 将裸模块说明符映射到 Bundle 内的资源 ID，例如 `{ "react": "$:/dependencies/react.js", "react/jsx-runtime": "$:/dependencies/react-jsx-runtime.js" }`。多个别名可以指向同一资源。
 - Bundle 只保存资源物理组织和构建元数据；Bundle 条目仍然是完整的 `Resource`。
 
 构建链路可以概括为：
@@ -308,7 +339,7 @@ buildResourceBundleItems()
 StoreItem[]：ResourceBundle[] + 顶层 Resource[]
         │
         ▼
-buildHtml(StoreItem[], bootScript)
+buildHtml(StoreItem[], bootScript, plugins)
         │
         ▼
 dist/lite-wiki.html
@@ -327,16 +358,16 @@ script[data-lite-wiki="store"]
 Boot：JSON.parse + StoreItem 结构校验
         │
         ▼
-selectEffectiveResources(StoreItem[])
+Boot：Bundle 展开 + 生效资源选择 + moduleAliases 收集
         │
         ▼
-createRecordCatalog(effective resources)
+Runtime：createRecordCatalog(ModuleResource[], { moduleAliases })
         │
         ▼
 createRuntimeModuleLoader(catalog)
         │
         ▼
-Runtime Bridge 发布原始 StoreItem[]、effective 资源和 Loader
+Runtime Bridge 发布原始快照、最小资源目录和 Loader
         │
         ▼
 Runtime Loader.import('$:/core/main.js')
@@ -352,21 +383,25 @@ Boot 位于 `packages/boot`，不依赖 Core。它会：
 1. 查找 `script[data-lite-wiki="store"][type="application/json"]`。
 2. 解析 JSON，并验证每个 Resource、ResourceBundle 和 Bundle 条目。
 3. 验证 Bundle ID、资源版本数量、Bundle 嵌套和资源/Bundle ID 冲突。
-4. 使用 `selectEffectiveResources()` 将 Bundle 条目和顶层资源展开，并按 ID 选择可写版本。
-5. 创建 Runtime Resource Catalog 和 Runtime Module Loader。
-6. 通过 `runtimeInitializationApi.setRuntimeBridge()` 发布启动桥接。
+4. 在 Boot 内展开 Bundle 条目和顶层资源，按 ID 选择可写版本，并收集依赖模块别名、拒绝别名冲突。
+5. 将生效资源投影为只包含 `id` 和 `content` 的 `ModuleResource[]`，创建 Runtime Resource Catalog 和 Runtime Module Loader。
+6. 通过 `runtimeInitializationApi.setRuntimeBridge(items, catalog, loader)` 一起发布原始快照、最小资源目录和 Loader。
 7. 加载 `$:/core/main.js`，要求其 default export 是启动函数并执行它。
 
 Boot 只负责启动期的运行时资源视图，不创建 Core 的 `ResourceStore`。
 
+`RuntimeResource`、`RuntimeResourceBundle` 和 `RuntimeStoreItem` 是 Boot 内部的快照类型，定义和校验位于 `packages/boot/src/resources.ts`。`RuntimeResource.fields` 是可选的 `Readonly<Record<string, unknown>>`；提供时必须是非 null、非数组的对象。完整元数据和原始资源版本保留在启动快照中，交给 Core 解析。
+
 ### 7.2 Runtime Module Loader
+
+Runtime 只接收已整理的资源目录和别名映射，不解释快照或 Bundle，也不选择资源版本。它定义的 `ModuleResource` 只包含 `id`、`content.mimeType` 和 `content.data`；Preview Worker 同样使用这个接口。`readRuntimeRecords()` 返回目录中的最小资源记录。
 
 Runtime Loader 支持：
 
 - 通过精确资源 ID 加载 `$:/...` 模块。
 - 解析相对模块路径，并按 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt` 顺序尝试扩展名。
 - 通过插件资源路径推导 `@lite-wiki/...` 应用模块说明符。
-- 通过依赖 Bundle 的 `moduleAliases` 解析第三方裸模块说明符。
+- 通过调用方提供的 `moduleAliases` 映射解析第三方裸模块说明符。
 - 对 `text/typescript`、`text/tsx` 和 `text/jsx` 在运行时执行类型擦除、JSX 和 import 转换。
 - 对带 `with { liteWiki: 'user-resource' }` 的导入按调用方给出的资源 ID 直接读取。
 - 对 JSON 和纯文本资源按 import attributes 解析。
@@ -375,11 +410,8 @@ Runtime Loader 支持：
 
 ### 7.3 Core
 
-Core 通过 Runtime API 读取 Boot 发布的原始 `StoreItem[]` 和 Module Loader，然后创建：
-
-```ts
-new ResourceStore(runtimeApi.readRuntimeBridge())
-```
+Core 通过 Runtime API 读取原始启动快照和 Module Loader。`readRuntimeBridge()` 返回 `unknown`，由 `ResourceStore.fromSnapshot()` 按 Core 自己的 `Resource`、`ResourceBundle` 和 `StoreItem` 定义解析并校验，Core 不依赖 Boot 的快照类型或 Bundle 判定函数。顶层资源和 Bundle 条目中省略的 `fields` 会补为 `{}`
+，已有元数据保持原样。Runtime Bridge 中的原始快照保持不变。
 
 Core 启动时会按以下顺序工作：
 
@@ -393,50 +425,58 @@ Core 启动时会按以下顺序工作：
 
 ## 8. 浏览器内编辑和 HTML 持久化
 
-`HtmlResourceStorePersistence` 连接 `ResourceStore` 和当前 HTML 文档：
+`HtmlResourceStorePersistence(resourceStore, plugins, document)` 连接 `ResourceStore` 和明确传入的 HTML 文档：
 
 - `start()` 订阅所有资源变更，并先把当前 `exportItems()` 写入 Store 节点。
 - 同一个同步批次中的多次写入会合并到一个 microtask 中，再进行一次全量 JSON 同步。
 - `pagehide` 和 `visibilitychange(hidden)` 会触发同步，降低移动浏览器关闭页面时丢失修改的概率。
-- 同步时更新 `script[data-lite-wiki="store"]` 的文本和 `noscript` 列表。
+- 同步时更新 `script[data-lite-wiki="store"]` 的文本，再用当前插件的 `html` 渲染器更新静态节点；包含 `noscript` 插件时会同步降级列表。
 - `flush()` 会立即执行待同步的写入。
 
 导出 HTML 时，`createApplicationHtmlDocument()` 会：
 
-1. 克隆当前 `document.documentElement`。
+1. 克隆传入文档的 `documentElement`。
 2. 删除 `body` 下未带 `data-lite-wiki` 属性的直接子节点，移除运行时 Shell 和临时 DOM。
 3. 更新 `<title>`。
 4. 将完整的物理 `StoreItem[]` 写回 Store 节点。
-5. 根据顶层 Store Item 重新生成 `noscript` 列表。
+5. 使用传入的当前插件和顶层 Store Item 重新生成插件 HTML 输出，并移除失效节点。
 6. 返回可重新启动的完整 HTML。
 
-`saveApplicationHtml()` 再把这个字符串通过 Blob 下载为 HTML 文件。导出保留只读 Bundle 和可写覆盖资源，不会只保存 effective 资源，从而保证下次打开后仍能删除覆盖并恢复只读版本。
+`saveApplicationHtml()` 接收 `resourceStore`、`plugins` 和可选的 `title`，再把这个字符串通过 Blob 下载为 HTML 文件。Shell 从公开宿主接口 `context.host.listPlugins()` 获取插件列表。导出保留只读 Bundle 和可写覆盖资源，不会只保存 effective 资源，从而保证下次打开后仍能删除覆盖并恢复只读版本。
 
 ## 9. 序列化和 HTML 安全约束
 
-初始构建和浏览器内导出目前使用两个不同的序列化路径：
+初始构建、浏览器内同步和导出共用 DOM 创建逻辑，并在最终输出时使用同一个 HTML 序列化入口。
 
-### 9.1 Build Host 初始构建
+### 9.1 DOM 中的文本
 
-`scripts/lib/html.ts` 将 Store JSON 写入 `<script>` 文本节点前执行：
-
-```ts
-JSON.stringify(items).replace(/</g, '\\u003C')
-```
-
-这样可以避免资源正文中的 `</script>` 提前关闭 Store 脚本节点。文档标题和 `noscript` 中的资源 ID 使用 HTML 字符转义处理 `&`、`<`、`>`、`"` 和 `'`。
-
-### 9.2 Core 浏览器内同步和导出
-
-`packages/core/src/html.ts` 当前通过：
+`syncApplicationHtmlDocument()` 通过下面的方式同步 Store，当前 DOM 中始终保留原始 JSON：
 
 ```ts
 script.textContent = JSON.stringify(items)
 ```
 
-同步 Store，并在导出时通过克隆文档的 `outerHTML` 生成 HTML。这条运行时路径没有复用 Build Host 中的 `replace(/</g, '\\u003C')` 逻辑；如果修改 HTML 导出安全策略，需要同时检查两条序列化路径和对应测试。
+文档标题、资源 ID 和属性通过 DOM API 赋值，不需要手写 HTML 实体转义。普通元素的 `textContent` 在 HTML 序列化时会转义 `<` 和 `&`，属性由属性序列化规则处理。
 
-Boot 读取 Store 时使用 `JSON.parse()`，因此构建期的 `\\u003C` 会恢复为原始的 `<` 字符。
+### 9.2 最终 HTML 序列化
+
+`script` 使用原始文本规则，即使 `type="application/json"`，其 `textContent` 也不会在 HTML 序列化时自动转义。下面的赋值在当前 DOM 中是安全的，但直接输出 `outerHTML` 并重新解析会提前闭合 Store 节点：
+
+```ts
+script.textContent = JSON.stringify({ content: '</script><p>资源正文</p>' })
+```
+
+因此，`serializeApplicationHtmlDocument()` 克隆待序列化的根节点，仅在副本中的 Store JSON 文本上执行：
+
+```ts
+store.textContent = (store.textContent ?? '').replace(/</g, '\\u003C')
+```
+
+随后只格式化 `html`、`head` 和 `body` 三层结构。`head` 的直接子元素每项一行，缩进两个空格；`body` 的直接子元素每项一行，不缩进。每个直接子元素完整输出原始 `outerHTML`，不递归格式化子树，因此脚本、JSON、插件内容和嵌套文本保持原样。构造和同步 DOM 时不插入格式化用的空白 TextNode。
+
+页面骨架保持分行，重复序列化保持相同格式，最终添加标准 HTML doctype 和文件末尾换行。这是文件序列化边界的处理，不改变当前 DOM 中的 JSON 原文，也不改变 Resource Store 或插件渲染输入。构建和导出使用相同规则，避免 `</script>`、`<!--` 和 `<script>` 等正文影响 HTML script tokenizer。
+
+Boot 读取 Store 时使用 `JSON.parse()`，因此序列化后的 `\\u003C` 会恢复为原始的 `<` 字符。测试会重新解析构建和导出的 HTML，确认完整 Store、特殊字符和无脚本资源列表均可还原。
 
 ## 10. 当前 StoreItem 示例
 

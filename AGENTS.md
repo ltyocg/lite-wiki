@@ -12,8 +12,8 @@
 ## 目录职责
 
 - `packages/core/`：Kernel 契约、Platform 实现和应用入口。
-- `packages/boot/`：Core 加载前执行的 HTML 启动入口，读取 Resource Bundle 并启动共享 Runtime。
-- `packages/runtime/`：Boot、Core 和 Preview 共用的模块运行时、Resource Layer 解析和启动桥接协议。
+- `packages/boot/`：Core 加载前执行的 HTML 启动入口，负责快照解析与校验、Bundle 展开、生效资源选择和模块别名收集，再启动共享 Runtime。
+- `packages/runtime/`：Boot、Core 和 Preview 共用的模块运行时和启动桥接协议，只接收已整理的最小资源目录，不解释快照、Bundle 或资源版本。
 - `packages/plugin-cli/`：插件检查、脚手架和独立构建工具，只运行在 Build Host，不进入浏览器运行时。
 - `scripts/`：应用构建、Manifest、内容收集和测试脚本。
 - `plugins/wiki-domain/`：文档、组件、样式等内容领域模型和工具。
@@ -27,6 +27,7 @@
 ## 依赖边界
 
 - Boot 不依赖 Core；Boot 与 Core 只能通过 Runtime Bridge 解耦。
+- 启动快照类型只属于 Boot；Runtime 不依赖 Boot、Core、插件或构建脚本。Core 使用自己的资源契约解析原始快照。
 - Core Kernel 不依赖 Core Platform、插件、React 或 Node。
 - Wiki Domain 不得依赖 Document Organization、Preview、Workspace UI 或 `scripts/`。
 - Document Organization 只能依赖 Core 和 Wiki Domain。

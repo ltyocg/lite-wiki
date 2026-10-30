@@ -1,5 +1,6 @@
-import { createResourceBundleSnapshot, type StoreItem } from '@lite-wiki/core'
+import { createResourceBundleSnapshot, type DependencyResourceBundle, type StoreItem } from '@lite-wiki/core'
 import { compileLocalCssModule, createLocalCssModuleSource } from '@lite-wiki/css-modules'
+import noscriptPlugin from '@lite-wiki/noscript'
 import { compilePreviewRequest, createPreviewCompilerCache } from '@lite-wiki/preview/preview-compiler.ts'
 import {
   collectDynamicImportDiagnostics,
@@ -13,12 +14,15 @@ import {
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
 } from '@lite-wiki/wiki-domain/component-imports.ts'
-import assert from 'node:assert/strict'
+import { JSDOM } from 'jsdom'
 import '../packages/core/src/compiler.ts'
 import '@lite-wiki/preview/preview-compiler-vendor.ts'
+import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
+import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
@@ -124,28 +128,23 @@ function testRuntimeResolutionMatrix() {
     }
   ]
   const catalog = createRecordCatalog(records, {
-    moduleAliases: { '$:/dependencies/react.js': 'react' }
+    moduleAliases: { react: '$:/dependencies/react.js', 'react/index': '$:/dependencies/react.js' },
   })
   assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
+  assert.equal(catalog.resolve('react/index'), catalog.resolve('react'))
   assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.data, 'export default 2')
   assert.throws(
     () =>
-      createRecordCatalog([
-        ...records,
-        {
-          id: '$:/dependencies/other.js',
-          content: { mimeType: 'application/javascript', data: 'export default 3' },
-          fields: {},
-          readonly: true
-        }
-      ], {
-        moduleAliases: {
-          '$:/dependencies/react.js': 'react',
-          '$:/dependencies/other.js': 'react'
-        }
-      }),
+      createRecordCatalog(
+        [
+          ...records,
+          { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } },
+        ],
+        { moduleAliases: { '@lite-wiki/core': '$:/dependencies/react.js' } },
+      ),
     /Runtime module specifier conflict/
   )
+  assert.throws(() => createRecordCatalog([records[0]!, records[0]!]), /Duplicate runtime resource id/)
 }
 
 function testResourceIdMatrix() {
@@ -171,6 +170,37 @@ function testResourceIdMatrix() {
   assert.equal(dependencyBundle.id, '$:/dependencies/react')
   assert.equal(dependencyBundle.entries.length, 2)
   assert.ok(dependencyBundle.entries.every((entry) => entry.id.startsWith('$:/dependencies/')))
+  const expectedAliases = {
+    react: '$:/dependencies/react.js',
+    'react/jsx-runtime': '$:/dependencies/react-jsx-runtime.js',
+  }
+  assert.deepEqual((dependencyBundle as DependencyResourceBundle).moduleAliases, expectedAliases)
+
+  const buildEntries = dependencyBundle.entries.map((entry) => ({
+    path: entry.id,
+    type: entry.content.mimeType,
+    data: entry.content.data,
+    moduleAlias: entry.id === expectedAliases.react ? 'react' : 'react/jsx-runtime',
+  }))
+  const builtItems = buildResourceBundleItems(buildEntries, {
+    dependencyVersions: { react: 'test' },
+    pluginDefinitions: [],
+  })
+  assert.deepEqual((builtItems[0] as DependencyResourceBundle).moduleAliases, expectedAliases)
+  const preparedResources = prepareRuntimeResources(parseRuntimeStoreItems(builtItems))
+  const builtCatalog = createRecordCatalog(preparedResources.records, {
+    moduleAliases: preparedResources.moduleAliases,
+  })
+  assert.equal(builtCatalog.resolve('react')?.id, expectedAliases.react)
+  assert.equal(builtCatalog.resolve('react/jsx-runtime')?.id, expectedAliases['react/jsx-runtime'])
+  assert.throws(
+    () =>
+      buildResourceBundleItems([...buildEntries, { ...buildEntries[0]!, path: '$:/dependencies/other.js' }], {
+        dependencyVersions: { react: 'test' },
+        pluginDefinitions: [],
+      }),
+    /Dependency module alias conflict/,
+  )
 }
 
 function testHtmlExportMatrix() {
@@ -191,16 +221,24 @@ function testHtmlExportMatrix() {
     ],
     resolveFixtureResourceBundle
   )
-  const html = buildHtml(resourceBundleSnapshot, 'console.log("boot")', '标题 <测试> & "引号"')
-  assert.match(html, /<title>标题 &lt;测试&gt; &amp; &quot;引号&quot;<\/title>/)
-  assert.match(html, /\\u003Cscript>const value/)
-  const store = html.match(/data-lite-wiki="store"[^>]*>([\s\S]*?)<\/script>/)?.[1]
-  assert.deepEqual(JSON.parse(store ?? ''), resourceBundleSnapshot)
-  const resourceList = html.match(/<noscript data-lite-wiki="noscript">([\s\S]*?)<\/noscript>/)?.[1]
-  assert.match(resourceList ?? '', /<ul>[\s\S]*<li>特殊内容<\/li>/)
-  assert.match(resourceList ?? '', /<li>\$:\/core<\/li>/)
-  assert.doesNotMatch(resourceList ?? '', /runtime\/test\.js/)
-  assert.ok(html.indexOf('data-lite-wiki="bootstrap"') < html.indexOf('data-lite-wiki="noscript"'))
+  const html = buildHtml(resourceBundleSnapshot, 'console.log("boot")', [noscriptPlugin], '标题 <测试> & "引号"')
+  const dom = new JSDOM(html)
+  try {
+    const document = dom.window.document
+    assert.equal(document.title, '标题 <测试> & "引号"')
+    const store = document.querySelector('script[data-lite-wiki="store"]')?.textContent
+    assert.deepEqual(JSON.parse(store ?? ''), resourceBundleSnapshot)
+    assert.deepEqual(
+      [...document.querySelectorAll('noscript li')].map((entry) => entry.textContent),
+      ['特殊内容', '$:/core'],
+    )
+    assert.deepEqual(
+      [...document.body.children].map((node) => node.localName),
+      ['script', 'script', 'noscript'],
+    )
+  } finally {
+    dom.window.close()
+  }
   assert.doesNotMatch(html, /application-resources|application-state|module-pack/)
 }
 

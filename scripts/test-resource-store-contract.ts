@@ -1,6 +1,7 @@
 import {
   type CoreResourceBundle,
   createResourceBundleSnapshot,
+  type DependencyResourceBundle,
   isResourceBundle,
   type Resource,
   type ResourceBundle,
@@ -32,6 +33,85 @@ const originalBundle: CoreResourceBundle = {
 }
 
 const store = new ResourceStore([originalBundle])
+const dependencyBundle: DependencyResourceBundle = {
+  id: '$:/dependencies/dep',
+  readonly: true,
+  bundleType: 'dependency',
+  title: 'dep',
+  version: 'test',
+  moduleAliases: { dep: '$:/dependencies/dep.js', 'dep/index': '$:/dependencies/dep.js' },
+  entries: [resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript')],
+}
+const dependencyStore = new ResourceStore([dependencyBundle])
+assert.equal(dependencyStore.getResource('$:/dependencies/dep.js')?.content.data, 'export default 1')
+assert.deepEqual(dependencyStore.exportItems(), [dependencyBundle])
+
+const snapshotModule = { id: '$:/core/main.ts', content: { mimeType: 'text/typescript', data: 'snapshot' } }
+const rawSnapshot = [
+  {
+    ...originalBundle,
+    entries: [snapshotModule],
+  },
+  dependencyBundle,
+  { id: 'snapshot-text', content: { mimeType: 'text/plain', data: 'loose' } },
+]
+const rawSnapshotJson = JSON.stringify(rawSnapshot)
+const snapshotStore = ResourceStore.fromSnapshot(rawSnapshot)
+assert.deepEqual(snapshotStore.getResource('$:/core/main.ts')?.fields, {})
+assert.deepEqual(snapshotStore.getResource('snapshot-text')?.fields, {})
+assert.deepEqual(snapshotStore.getBundle(dependencyBundle.id), dependencyBundle)
+assert.equal(JSON.stringify(rawSnapshot), rawSnapshotJson)
+snapshotModule.content.data = 'mutated'
+assert.equal(snapshotStore.getResource('$:/core/main.ts')?.content.data, 'snapshot')
+assert.throws(() => ResourceStore.fromSnapshot({}), /Store items must be an array/)
+assert.throws(() => ResourceStore.fromSnapshot([null]), /Invalid Store item/)
+assert.throws(() => ResourceStore.fromSnapshot([{ id: 'invalid', content: {} }]), /Invalid Resource/)
+for (const fields of [null, [], 'invalid', 1, false]) {
+  assert.throws(
+    () => ResourceStore.fromSnapshot([{ id: 'invalid', content: { mimeType: 'text/plain', data: '' }, fields }]),
+    /Invalid Resource/,
+  )
+}
+assert.throws(
+  () => ResourceStore.fromSnapshot([{ ...originalBundle, entries: [originalBundle] }]),
+  /ResourceBundle entries cannot be nested/,
+)
+assert.throws(
+  () => ResourceStore.fromSnapshot([{ ...dependencyBundle, moduleAliases: { dep: '$:/dependencies/missing.js' } }]),
+  /Dependency module alias points outside the Bundle/,
+)
+assert.throws(
+  () =>
+    createResourceBundleSnapshot(
+      [
+        resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript'),
+        resource('$:/dependencies/other.js', 'export default 2', 'application/javascript'),
+      ],
+      (entry) => ({ ...dependencyBundle, moduleAliases: { dep: entry.id }, entries: [] }),
+    ),
+  /Dependency module alias conflict/,
+)
+assert.throws(() => {
+  const invalidBundle: DependencyResourceBundle = {
+    ...dependencyBundle,
+    moduleAliases: { dep: '$:/dependencies/missing.js' },
+  }
+  return new ResourceStore([invalidBundle])
+}, /Dependency module alias points outside the Bundle/)
+assert.throws(() => {
+  const invalidBundle: DependencyResourceBundle = {
+    ...dependencyBundle,
+    moduleAliases: { ' ': '$:/dependencies/dep.js' },
+  }
+  return new ResourceStore([invalidBundle])
+}, /Dependency module alias is invalid/)
+assert.throws(() => {
+  const invalidBundle: DependencyResourceBundle = {
+    ...dependencyBundle,
+    moduleAliases: { '$:/dependencies/dep.js': 'dep' },
+  }
+  return new ResourceStore([invalidBundle])
+}, /Dependency module alias points outside the Bundle/)
 assert.equal(store.get('$:/core')?.id, '$:/core')
 assert.equal(store.getResource('$:/core/main.ts')?.content.data, 'original')
 assert.equal(store.getBundle('$:/core')?.entries[0]?.id, '$:/core/main.ts')
@@ -48,9 +128,7 @@ assert.deepEqual(
 assert.equal(store.getBundle('$:/core')?.entries[0]?.content.data, 'shadow')
 
 const rawItems = store.exportItems()
-const rawBundle = rawItems.find(
-  (item): item is ResourceBundle => isResourceBundle(item) && item.id === '$:/core'
-)
+const rawBundle = rawItems.find((item): item is ResourceBundle => isResourceBundle(item) && item.id === '$:/core')
 assert.equal(rawBundle?.entries[0]?.content.data, 'original')
 assert.equal(
   rawItems.some((item) => !isResourceBundle(item) && item.id === '$:/core/main.ts' && item.readonly !== true),

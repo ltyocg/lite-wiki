@@ -1,13 +1,10 @@
 // LiteWiki 共享 Runtime Module Loader；Boot、Core Platform 和 Preview Worker 共用。
 import {
-  isRuntimeResourceBundle,
   isTextMimeType,
+  type ModuleResource,
   type RuntimeCompiler,
   runtimeCompilerResourceId,
   type RuntimeCompilerTransformOptions,
-  type RuntimeResource,
-  type RuntimeStoreItem,
-  selectEffectiveResources,
 } from './bridge.ts'
 import { runtimeApi } from './global.ts'
 import { type ModuleRequest, rewriteDynamicImportExpressions, rewriteModuleRequests } from './module-requests.ts'
@@ -27,9 +24,9 @@ export * from './module-requests.ts'
 export * from './worker.ts'
 
 export type RuntimeResourceCatalog = {
-  list(): readonly RuntimeResource[]
-  read(id: string): RuntimeResource | null
-  resolve(specifier: string): RuntimeResource | null
+  list(): readonly ModuleResource[]
+  read(id: string): ModuleResource | null
+  resolve(specifier: string): ModuleResource | null
 }
 
 export type RuntimeModuleLoader = {
@@ -216,32 +213,30 @@ export function createRuntimeModuleLoader(
 }
 
 export function createRecordCatalog(
-  items: readonly RuntimeResource[] | readonly RuntimeStoreItem[],
+  records: readonly ModuleResource[],
   options?: { moduleAliases?: Readonly<Record<string, string>> }
 ): RuntimeResourceCatalog {
-  const hasBundles = items.some(isRuntimeResourceBundle)
-  const effectiveRecords = hasBundles
-    ? selectEffectiveResources(items as readonly RuntimeStoreItem[])
-    : [...(items as readonly RuntimeResource[])]
-  const recordsById = new Map(effectiveRecords.map((record) => [record.id, record]))
-  const recordsBySpecifier = new Map<string, RuntimeResource>()
+  const recordsById = new Map<string, ModuleResource>()
+  const recordsBySpecifier = new Map<string, ModuleResource>()
 
-  for (const record of effectiveRecords) {
+  for (const record of records) {
+    if (recordsById.has(record.id)) throw new Error('Duplicate runtime resource id: ' + record.id)
+    recordsById.set(record.id, record)
     setRecordSpecifier(recordsBySpecifier, record.id, record)
     for (const moduleSpecifier of inferApplicationModuleSpecifiers(record.id)) {
       setRecordSpecifier(recordsBySpecifier, moduleSpecifier, record)
     }
   }
 
-  const moduleAliases = options?.moduleAliases ?? collectRuntimeModuleAliases(items)
-  for (const [resourceId, moduleAlias] of Object.entries(moduleAliases)) {
+  const moduleAliases = options?.moduleAliases ?? {}
+  for (const [moduleAlias, resourceId] of Object.entries(moduleAliases)) {
     const record = recordsById.get(resourceId)
     if (record) setRecordSpecifier(recordsBySpecifier, moduleAlias, record)
   }
 
   return {
     list() {
-      return effectiveRecords
+      return records
     },
     read(id) {
       return recordsById.get(id) ?? null
@@ -252,21 +247,10 @@ export function createRecordCatalog(
   }
 }
 
-function collectRuntimeModuleAliases(items: readonly RuntimeResource[] | readonly RuntimeStoreItem[]): Record<string, string> {
-  const aliases: Record<string, string> = {}
-  for (const item of items) {
-    if (!isRuntimeResourceBundle(item)) continue
-    for (const [resourceId, moduleAlias] of Object.entries(item.moduleAliases ?? {})) {
-      aliases[resourceId] = moduleAlias
-    }
-  }
-  return aliases
-}
-
 function setRecordSpecifier(
-  recordsBySpecifier: Map<string, RuntimeResource>,
+  recordsBySpecifier: Map<string, ModuleResource>,
   specifier: string,
-  record: RuntimeResource
+  record: ModuleResource,
 ): void {
   const existing = recordsBySpecifier.get(specifier)
   if (existing && existing.id !== record.id) {
@@ -379,14 +363,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function readTextResource(catalog: RuntimeResourceCatalog, id: string): RuntimeResource {
+function readTextResource(catalog: RuntimeResourceCatalog, id: string): ModuleResource {
   const record = catalog.read(id)
   if (!record) throw new Error(`Runtime resource not found: ${id}`)
   if (!isTextMimeType(record.content.mimeType)) throw new Error(`Runtime resource is not a text resource: ${id}`)
   return record
 }
 
-function parseImportedResource(record: RuntimeResource, attributes: Readonly<Record<string, unknown>>): unknown {
+function parseImportedResource(record: ModuleResource, attributes: Readonly<Record<string, unknown>>): unknown {
   if (record.content.mimeType === 'application/json' && attributes.type === 'json') {
     try {
       return JSON.parse(record.content.data)
