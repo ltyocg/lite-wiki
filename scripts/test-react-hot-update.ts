@@ -1,23 +1,23 @@
 import { type DependencyResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
-import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
-import { createEntityPreviewCompiler } from '../plugins/preview/src/document-module-runtime.ts'
-import { compilePreviewRequest, serializePreviewDiagnostic } from '../plugins/preview/src/preview-compiler.ts'
-import type { PreviewWorkerRequest } from '../plugins/preview/src/preview-types.ts'
-import { getReactRefresh, disposeReactRefresh } from '@lite-wiki/react-refresh-transform/api'
-import { packageManifest } from './lib/plugin-fixtures.ts'
-import { instrumentReactRefresh } from '../plugins/react-refresh-transform/src/transform.ts'
+import { disposeReactRefresh, getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
 import {
   createRuntimeModuleLoader,
-  runtimeApi,
   defineSharedObjectKey,
   getOrCreateGlobalSharedObjectRegistry,
+  runtimeApi
 } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import '../packages/core/src/compiler.ts'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
+import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
+import { createEntityPreviewCompiler } from '../plugins/preview/src/document-module-runtime.ts'
+import { compilePreviewRequest, serializePreviewDiagnostic } from '../plugins/preview/src/preview-compiler.ts'
+import type { PreviewWorkerRequest } from '../plugins/preview/src/preview-types.ts'
+import { instrumentReactRefresh } from '../plugins/react-refresh-transform/src/transform.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
 import '../plugins/preview/src/preview-compiler-vendor.ts'
 
 const requirePreview = createRequire(new URL('../plugins/preview/package.json', import.meta.url))
@@ -27,10 +27,10 @@ testCompressedRefreshMarkers()
 assert.equal(
   getOrCreateGlobalSharedObjectRegistry().get(defineSharedObjectKey('lite-wiki.react-refresh-active')),
   undefined,
-  '导入入口不安装刷新服务',
+  '导入入口不安装刷新服务'
 )
 const dom = new JSDOM('<!doctype html><html><head></head><body><main></main></body></html>', {
-  pretendToBeVisual: true,
+  pretendToBeVisual: true
 })
 const descriptors = new Map<string, PropertyDescriptor | undefined>()
 for (const name of [
@@ -45,7 +45,7 @@ for (const name of [
   'CustomEvent',
   'EventTarget',
   'AbortController',
-  'MutationObserver',
+  'MutationObserver'
 ]) {
   descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
   Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
@@ -56,7 +56,7 @@ globals.__reactRefreshTest = { react: React, jsx: requirePreview('react/jsx-runt
 const module = (id: string, data: string, mimeType = 'application/javascript') => ({
   id,
   fields: {},
-  content: { mimeType, data },
+  content: { mimeType, data }
 })
 const dependency: DependencyResourceBundle = {
   id: '$:/dependencies/react',
@@ -66,7 +66,7 @@ const dependency: DependencyResourceBundle = {
   moduleAliases: { react: '$:/dependencies/react.js', 'react/jsx-runtime': '$:/dependencies/react-jsx-runtime.js' },
   entries: [
     module('$:/dependencies/react.js', 'module.exports = globalThis.__reactRefreshTest.react'),
-    module('$:/dependencies/react-jsx-runtime.js', 'module.exports = globalThis.__reactRefreshTest.jsx'),
+    module('$:/dependencies/react-jsx-runtime.js', 'module.exports = globalThis.__reactRefreshTest.jsx')
   ]
 }
 const id = '$:/core/Counter.tsx'
@@ -80,7 +80,7 @@ const counterSource = (label: string, extra = false) => `
 `
 const store = new ResourceStore([dependency, module(id, counterSource('before'), 'text/tsx')])
 const loader = createRuntimeModuleLoader(createStoreRuntimeCatalog(store), {
-  runtimeCompiler: runtimeApi.readRuntimeCompiler(),
+  runtimeCompiler: runtimeApi.readRuntimeCompiler()
 })
 runtimeInitializationApi.setRuntimeBridge(store.exportItems(), loader.catalog, loader)
 const openedDocuments: string[] = []
@@ -121,7 +121,7 @@ try {
   assert.equal(
     dom.window.document.querySelector('button')!.textContent,
     'restarted:2',
-    '插件停止再启动后仍保留组件状态',
+    '插件停止再启动后仍保留组件状态'
   )
   await React.act(async () => write(counterSource('reset', true)))
   assert.equal(dom.window.document.querySelector('button')!.textContent, 'reset:0/10', 'Hook 顺序改变会重置对应组件')
@@ -137,7 +137,7 @@ try {
   const compiler = runtimeApi.readRuntimeCompiler()
   const compiled = compiler.transform(
     instrumentReactRefresh(aliasSource('compiled'), compiler.parse(aliasSource('compiled'), { typescript: true })),
-    { filePath: id, transforms: ['typescript', 'jsx'] },
+    { filePath: id, transforms: ['typescript', 'jsx'] }
   )
   await React.act(async () => write(compiled))
   await click()
@@ -145,7 +145,7 @@ try {
   assert.equal(
     dom.window.document.querySelector('button')!.textContent,
     'edited:2',
-    '编辑带刷新标记的构建产物仍保留状态',
+    '编辑带刷新标记的构建产物仍保留状态'
   )
   const hookId = '$:/core/use-counter.ts'
   const hookSource = (offset: number, extra = false) => `
@@ -164,7 +164,7 @@ try {
   assert.equal(
     dom.window.document.querySelector('button')!.textContent,
     'custom:10',
-    '自定义 Hook 的结构变化也能正确重置状态',
+    '自定义 Hook 的结构变化也能正确重置状态'
   )
   await testNativePreviewState()
   const componentId = '$:/core/Boundary.tsx'
@@ -172,9 +172,9 @@ try {
   await React.act(async () => write('export default function Boundary() { return null }', componentId))
   await React.act(async () =>
     write(
-      'import value from \'./Boundary.tsx\'; export const inspect = () => typeof value',
+      "import value from './Boundary.tsx'; export const inspect = () => typeof value",
       consumerId,
-      'text/typescript',
+      'text/typescript'
     )
   )
   await loader.import(consumerId)
@@ -212,7 +212,7 @@ async function testNativePreviewState(): Promise<void> {
           if (!this.terminated)
             this.dispatchEvent(
               new dom.window.MessageEvent('message', {
-                data: { type: 'compiled', requestId: message.requestId, result },
+                data: { type: 'compiled', requestId: message.requestId, result }
               })
             )
         },
@@ -220,7 +220,7 @@ async function testNativePreviewState(): Promise<void> {
           if (!this.terminated)
             this.dispatchEvent(
               new dom.window.MessageEvent('message', {
-                data: { type: 'failed', requestId: message.requestId, diagnostic: serializePreviewDiagnostic(error) },
+                data: { type: 'failed', requestId: message.requestId, diagnostic: serializePreviewDiagnostic(error) }
               })
             )
         }
@@ -246,12 +246,11 @@ async function testNativePreviewState(): Promise<void> {
   Object.defineProperty(URL, 'createObjectURL', {
     configurable: true,
     value: (blob: { source: string }) =>
-      `data:application/javascript,${encodeURIComponent(blob.source).replaceAll('\'', '%27')}`
+      `data:application/javascript,${encodeURIComponent(blob.source).replaceAll("'", '%27')}`
   })
   Object.defineProperty(URL, 'revokeObjectURL', {
     configurable: true,
-    value: () => {
-    },
+    value: () => {}
   })
   const store = new ResourceStore([
     dependency,
@@ -259,7 +258,7 @@ async function testNativePreviewState(): Promise<void> {
     module('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js', ''),
     module('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js', ''),
     module('$:/plugins/@lite-wiki/preview/user.js', 'export {}'),
-    module('$:/core/compiler.js', ''),
+    module('$:/core/compiler.js', '')
   ])
   const controller = new AbortController()
   const compile = createEntityPreviewCompiler(store, {
@@ -268,7 +267,7 @@ async function testNativePreviewState(): Promise<void> {
     openDocument: (path) => {
       openedDocuments.push(path)
       return true
-    },
+    }
   })
   const compileSource = (source: string, previewSource = '') =>
     compile({
@@ -279,10 +278,10 @@ async function testNativePreviewState(): Promise<void> {
         title: 'Native counter',
         contentType: 'text/tsx',
         source,
-        previewSource,
+        previewSource
       },
       userComponents: [],
-      userStyles: [],
+      userStyles: []
     })
   try {
     const first = await compileSource(counterSource('native'))
@@ -294,7 +293,7 @@ async function testNativePreviewState(): Promise<void> {
     assert.equal(
       dom.window.document.querySelector('button')!.textContent,
       'native-updated:2',
-      '实际 Preview 编译和 Blob 模块更新也保留内部状态',
+      '实际 Preview 编译和 Blob 模块更新也保留内部状态'
     )
     await assert.rejects(compileSource('export default function Broken() { return <button/>'), /./)
     assert.equal(dom.window.document.querySelector('button')!.textContent, 'native-updated:2')
@@ -303,7 +302,7 @@ async function testNativePreviewState(): Promise<void> {
     assert.equal(
       dom.window.document.querySelector('button')!.textContent,
       'native-repaired:2',
-      '语法错误修复后继续保留之前的状态',
+      '语法错误修复后继续保留之前的状态'
     )
     const reset = await React.act(async () => compileSource(counterSource('native-reset', true)))
     await React.act(async () => root.render(React.createElement(reset.default)))
@@ -320,7 +319,7 @@ async function testNativePreviewState(): Promise<void> {
     assert.equal(
       dom.window.document.querySelector('button')!.textContent,
       'preview-props:0',
-      '预览配置不能覆盖组件的热更新身份',
+      '预览配置不能覆盖组件的热更新身份'
     )
     await click()
     const updatedProps = await React.act(async () =>
@@ -330,12 +329,12 @@ async function testNativePreviewState(): Promise<void> {
     assert.equal(
       dom.window.document.querySelector('button')!.textContent,
       'preview-props-updated:1',
-      '更新预览参数保留组件状态',
+      '更新预览参数保留组件状态'
     )
     const navigation = await React.act(async () =>
       compileSource(
-        'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigate() { const open = useOpenDocument(); return <button onClick={() => open(\'系统首页\')}>navigate</button> }',
-      ),
+        "import { useOpenDocument } from '@lite-wiki/preview/user'; export default function Navigate() { const open = useOpenDocument(); return <button onClick={() => open('系统首页')}>navigate</button> }"
+      )
     )
     await React.act(async () => root.render(React.createElement(navigation.default)))
     await click()
@@ -352,16 +351,16 @@ async function testNativePreviewState(): Promise<void> {
 
 function testCompressedRefreshMarkers(): void {
   const cases = [
-    { tag: '\'$default\'', key: '\'\'' },
+    { tag: "'$default'", key: "''" },
     { tag: '"$default"', key: '""' },
-    { tag: '`$default`', key: '``' },
+    { tag: '`$default`', key: '``' }
   ]
   for (const { tag, key } of cases) {
     const source = `function Counter(){return null}; $RefreshSig$()(Counter,${key},!1,()=>[]); $RefreshReg$(Counter,${tag}); export{Counter as default};`
     const compiler = runtimeApi.readRuntimeCompiler()
     const compiled = compiler.transform(instrumentReactRefresh(source, compiler.parse(source, {})), {
       filePath: 'compressed-counter.js',
-      transforms: ['typescript', 'jsx', 'imports'],
+      transforms: ['typescript', 'jsx', 'imports']
     })
     const module = { exports: {} }
     const tags: string[] = []
@@ -369,8 +368,7 @@ function testCompressedRefreshMarkers(): void {
       module,
       module.exports,
       (_type: unknown, id: string) => tags.push(id),
-      () => () => {
-      },
+      () => () => {}
     )
     assert.deepEqual(tags, ['$default'])
   }
@@ -380,7 +378,7 @@ function testCompressedRefreshMarkers(): void {
   assert.ok(!plain.includes('$Refresh'), 'Core 的通用编译不自动注入 React 刷新标记')
   const instrumented = compiler.transform(instrumentReactRefresh(source, compiler.parse(source, {})), {
     filePath: 'counter.js',
-    transforms: ['imports'],
+    transforms: ['imports']
   })
   const module = { exports: {} }
   new Function('module', 'exports', instrumented)(module, module.exports)

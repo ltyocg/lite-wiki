@@ -5,19 +5,19 @@ import {
   runtimeApi,
   type RuntimeModuleLoader,
   type RuntimeModuleUpdateEvent,
-  systemMainPath,
+  systemMainPath
 } from '@lite-wiki/runtime'
 import type { ApplicationHost } from './application.ts'
 import { HtmlResourceStorePersistence, pruneHtmlRuntimeNodes, saveApplicationHtml } from './html.ts'
 import { disposeLocalization, initializeLocalization, localization } from './i18n.ts'
 import {
+  assertPluginHtmlContributions,
   assertPluginId,
   assertPluginManifest,
-  assertPluginHtmlContributions,
-  type PluginManifest,
-  type PluginModule,
-  type PluginHtmlDefinition,
   PluginHost,
+  type PluginHtmlDefinition,
+  type PluginManifest,
+  type PluginModule
 } from './plugins.ts'
 import { isPluginResourceBundle, type StoreReader } from './resources.ts'
 import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
@@ -47,7 +47,7 @@ export default function startApplication(): Promise<ApplicationRuntime> {
   const state: ApplicationState = sharedObjects.get(applicationStateKey) ?? {
     restarting: false,
     shellStates: new Map(),
-    shellDisposers: new Map(),
+    shellDisposers: new Map()
   }
   sharedObjects.set(applicationStateKey, state)
   if (state.starting) return state.starting
@@ -66,7 +66,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   state.controller?.abort()
   state.controller = new AbortController()
   runtimeModuleLoader.subscribe((event) => handleApplicationUpdate(state, runtimeModuleLoader, event), {
-    signal: state.controller.signal,
+    signal: state.controller.signal
   })
   state.errorNode?.remove()
   initializeLocalization()
@@ -76,7 +76,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     definitions = await loadApplicationPlugins(resourceStore, runtimeModuleLoader)
     htmlPlugins = await loadPluginHtml(
       definitions.map((item) => item.manifest),
-      runtimeModuleLoader,
+      runtimeModuleLoader
     )
   } catch (error) {
     disposeLocalization()
@@ -112,12 +112,12 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       const worker = bundle.manifest.workers.find((item) => item.name === name)
       if (!worker) throw new Error('Plugin Worker is not declared: ' + pluginId + '/' + name)
       return structuredClone(worker)
-    },
+    }
   }
   const host = new PluginHost({
     application: applicationHost,
     requireShell: true,
-    createAbortController: () => new Controller(),
+    createAbortController: () => new Controller()
   })
   const shellController = new Controller()
   let assets: Awaited<ReturnType<typeof loadApplicationAssets>> | undefined
@@ -214,7 +214,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       host: host.access,
       signal: shellController.signal,
       state: shellState,
-      lifecycle,
+      lifecycle
     })
     if (shellCleanup) state.shellDisposers.set(shellId, shellCleanup)
     htmlPersistence.flush()
@@ -238,7 +238,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
 
 async function loadApplicationPlugins(
   resourceStore: StoreReader,
-  loader: RuntimeModuleLoader,
+  loader: RuntimeModuleLoader
 ): Promise<readonly { manifest: PluginManifest; module: PluginModule }[]> {
   const configuration = resourceStore.getResource(applicationCompositionResourceId)
   if (!configuration || configuration.content.mimeType !== 'application/json')
@@ -271,7 +271,7 @@ async function loadApplicationPlugins(
 
 async function loadPluginHtml(
   manifests: readonly PluginManifest[],
-  loader: RuntimeModuleLoader,
+  loader: RuntimeModuleLoader
 ): Promise<readonly PluginHtmlDefinition[]> {
   const definitions: PluginHtmlDefinition[] = []
   for (const manifest of manifests) {
@@ -289,7 +289,7 @@ async function loadPluginHtml(
 async function handleApplicationUpdate(
   state: ApplicationState,
   loader: RuntimeModuleLoader,
-  event: RuntimeModuleUpdateEvent,
+  event: RuntimeModuleUpdateEvent
 ): Promise<void> {
   if (event.phase === 'before') {
     const scriptChanged = state.current?.plugins.some((plugin) =>
@@ -312,7 +312,7 @@ async function handleApplicationUpdate(
       message: String(event.error),
       details: event.error,
       severity: 'error',
-      source: 'lite-wiki.runtime',
+      source: 'lite-wiki.runtime'
     })
     console.error('LiteWiki 热更新失败：', event.error)
     state.errorNode?.remove()
@@ -416,9 +416,7 @@ async function loadClassicScript(url: string, source: string, id: string): Promi
         script.remove()
         reject(new Error(`Unable to load application resource: ${id}`))
       },
-      {
-        once: true,
-      }
+      { once: true }
     )
     document.head.appendChild(script)
   })

@@ -1,14 +1,14 @@
 import { ResourceStore } from '@lite-wiki/core'
-import { connectRuntimeResourceStore } from '../packages/core/src/hot-reload.ts'
 import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
 import '../packages/core/src/compiler.ts'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import assert from 'node:assert/strict'
+import { connectRuntimeResourceStore } from '../packages/core/src/hot-reload.ts'
 
 const compiler = runtimeApi.readRuntimeCompiler()
 const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
   id,
-  content: { mimeType, data },
+  content: { mimeType, data }
 })
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
   createRuntimeModuleLoader(createRecordCatalog(records, { moduleAliases }), { runtimeCompiler: compiler })
@@ -27,14 +27,14 @@ console.log('Runtime 热更新的资源同步、依赖传播、accept/dispose、
 async function testStoreUpdates() {
   const dep = resource('$:/dependencies/dep.js', 'export default 1')
   const other = resource('$:/dependencies/other.js', 'export default 8')
-  const entry = resource('$:/core/entry.js', 'import value from \'dep\'; export default value * 2')
+  const entry = resource('$:/core/entry.js', "import value from 'dep'; export default value * 2")
   const bundle = {
     id: '$:/dependencies/dep',
     bundleType: 'dependency',
     title: 'dep',
     version: 'test',
     moduleAliases: { dep: dep.id },
-    entries: [dep, other].map((entry) => ({ ...entry, fields: {}, readonly: true })),
+    entries: [dep, other].map((entry) => ({ ...entry, fields: {}, readonly: true }))
   }
   const store = new ResourceStore([bundle, { ...entry, fields: {} }])
   const loader = makeLoader([entry, dep, other], bundle.moduleAliases)
@@ -47,7 +47,7 @@ async function testStoreUpdates() {
     assert.equal((await loader.import(entry.id)).default, 2)
     store.writeResource(dep.id, {
       content: { mimeType: 'application/javascript', data: 'export default 3' },
-      fields: {},
+      fields: {}
     })
     await connection.whenIdle()
     assert.equal((await loader.import(entry.id)).default, 6)
@@ -78,7 +78,7 @@ async function testAcceptBoundaries() {
     import.meta.hot.accept('./dep.js', (module) => { current = module?.default })
   `
   )
-  const sibling = resource('$:/core/sibling.js', 'import value from \'./dep.js\'; export default value + 10')
+  const sibling = resource('$:/core/sibling.js', "import value from './dep.js'; export default value + 10")
   const loader = makeLoader([dep, entry, sibling])
   try {
     const accepted = await loader.import(entry.id)
@@ -105,7 +105,7 @@ async function testModuleInstrumentation() {
   const entry = resource(
     '$:/core/view-consumer.ts',
     'import {render} from "./view.ts"; export default render',
-    'text/typescript',
+    'text/typescript'
   )
   const loader = makeLoader([view, entry])
   let latestView: Record<string, unknown> = {}
@@ -170,11 +170,11 @@ async function testSelfAcceptanceAndRecovery() {
     assert.equal((await loader.import(id)).loads, 2)
     assert.deepEqual(log, [
       ['dispose', 1],
-      ['accept', 2],
+      ['accept', 2]
     ])
     await assert.rejects(
       loader.update(createRecordCatalog([resource(id, 'export const broken = ;')])),
-      /Failed to compile/,
+      /Failed to compile/
     )
     await loader.update(createRecordCatalog([resource(id, source(3))]))
     assert.equal((await loader.import(id)).version, 3)
@@ -190,7 +190,7 @@ async function testScopedInstrumentation() {
   const entry = resource('$:/core/scoped-entry.js', 'import render from "./scoped-view.js"; export default render')
   const manual = resource(
     '$:/core/scoped-manual.js',
-    'export const accept = () => import.meta.hot.accept(); export default 1',
+    'export const accept = () => import.meta.hot.accept(); export default 1'
   )
   const loader = makeLoader([view, entry, manual])
   const first = new AbortController()
@@ -223,10 +223,9 @@ async function testScopedInstrumentation() {
         evaluated() {
           return false
         },
-        afterUpdate() {
-        },
+        afterUpdate() {}
       },
-      { signal: aborted.signal },
+      { signal: aborted.signal }
     )
     first.abort()
     const v2 = resource(view.id, 'export default () => "v2"')
@@ -250,15 +249,15 @@ async function testScopedInstrumentation() {
 }
 
 async function testDynamicImportsAndCycles() {
-  const a = resource('$:/core/a.js', 'import { b } from \'./b.js\'; export const a = 1; export const value = b')
-  const b = resource('$:/core/b.js', 'import { a } from \'./a.js\'; export const b = 2; export const value = a')
+  const a = resource('$:/core/a.js', "import { b } from './b.js'; export const a = 1; export const value = b")
+  const b = resource('$:/core/b.js', "import { a } from './a.js'; export const b = 2; export const value = a")
   const entry = resource('$:/core/lazy.js', 'export const read = (name) => import(`./${name}.js`)')
   const loader = makeLoader([a, b, entry])
   try {
     const lazy = await loader.import(entry.id)
     await (lazy.read as (id: string) => Promise<unknown>)('a')
     const update = await loader.update(
-      createRecordCatalog([a, resource(b.id, b.content.data.replace('b = 2', 'b = 4')), entry]),
+      createRecordCatalog([a, resource(b.id, b.content.data.replace('b = 2', 'b = 4')), entry])
     )
     assert.ok(update.invalidated.includes(a.id))
     assert.ok(update.invalidated.includes(entry.id), '运行过的动态导入参与更新传播')
@@ -282,7 +281,7 @@ async function testQueuedUpdatesAndDisposal() {
   await loader.import(id)
   await Promise.all([
     loader.update(createRecordCatalog([resource(id, 'export default 2')])),
-    loader.update(createRecordCatalog([resource(id, 'export default 3')])),
+    loader.update(createRecordCatalog([resource(id, 'export default 3')]))
   ])
   assert.deepEqual(values, [2, 3])
   const url = loader.createResourceUrl(id)
@@ -309,12 +308,11 @@ async function testCompilerReplacement() {
   })
   Object.defineProperty(URL, 'createObjectURL', {
     configurable: true,
-    value: (blob: { source: string }) => `data:application/javascript,${encodeURIComponent(blob.source)}`,
+    value: (blob: { source: string }) => `data:application/javascript,${encodeURIComponent(blob.source)}`
   })
   Object.defineProperty(URL, 'revokeObjectURL', {
     configurable: true,
-    value: () => {
-    },
+    value: () => {}
   })
   const compilerId = '$:/core/compiler.js'
   const id = '$:/core/compiler-consumer.js'
@@ -331,8 +329,8 @@ async function testCompilerReplacement() {
     await loader.update(createRecordCatalog([resource(compilerId, source(2)), consumer]))
     assert.equal((await loader.import(id)).default, 2, '编译器变更会重新编译已经加载的模块')
     await assert.rejects(
-      loader.update(createRecordCatalog([resource(compilerId, 'throw new Error(\'compiler failed\')'), consumer])),
-      /Failed to load/,
+      loader.update(createRecordCatalog([resource(compilerId, "throw new Error('compiler failed')"), consumer])),
+      /Failed to load/
     )
     await loader.update(createRecordCatalog([resource(compilerId, source(3)), consumer]))
     assert.equal((await loader.import(id)).default, 3, '编译器修复后重建之前失败的入口')

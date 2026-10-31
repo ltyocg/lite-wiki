@@ -19,7 +19,7 @@ let initializationError: unknown = null
 
 function initialize(
   records: readonly ModuleResource[],
-  moduleAliases?: Readonly<Record<string, string>>,
+  moduleAliases?: Readonly<Record<string, string>>
 ): Promise<void> {
   if (initialization) return initialization
   initialization = (async () => {

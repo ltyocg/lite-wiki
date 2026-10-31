@@ -1,4 +1,4 @@
-import { definePlugin, type ApplicationShellContext } from '@lite-wiki/core'
+import { type ApplicationShellContext, definePlugin } from '@lite-wiki/core'
 
 export default definePlugin({
   activate(context) {
@@ -8,8 +8,8 @@ export default definePlugin({
         async mount(shellContext: ApplicationShellContext) {
           const { default: mount } = await import('./layout.ts')
           mount(shellContext, { resources: application.resourceStore, localization: application.localization })
-        },
-      },
+        }
+      }
     }
-  },
+  }
 })

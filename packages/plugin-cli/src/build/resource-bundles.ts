@@ -6,11 +6,11 @@ import {
   type PluginResourceBundle,
   type Resource,
   type ResourceBundle,
-  type StoreItem,
+  type StoreItem
 } from '@lite-wiki/core'
-import { getBarePackageName } from './dependencies.ts'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { getBarePackageName } from './dependencies.ts'
 import { normalizePath } from './paths.ts'
 import type { BuildResourceEntry } from './resources.ts'
 
@@ -25,7 +25,7 @@ export async function collectPackageModuleAliases(
   packageDirectories: readonly string[],
   rootDirectory: string,
   pathMapper: (relativePath: string) => string,
-  resourceIds: ReadonlySet<string>,
+  resourceIds: ReadonlySet<string>
 ): Promise<Readonly<Record<string, string>>> {
   const aliases: Record<string, string> = {}
   for (const directory of packageDirectories) {
@@ -70,11 +70,11 @@ export function buildResourceBundleItems(
 
 function collectModuleAliases(
   entries: readonly BuildResourceEntry[],
-  moduleAliases: Readonly<Record<string, string>> = {},
+  moduleAliases: Readonly<Record<string, string>> = {}
 ): ReadonlyMap<string, Readonly<Record<string, string>>> {
   const aliasesByPackage = new Map<string, Record<string, string>>()
   const aliases: [string, string][] = entries.flatMap((entry) =>
-    entry.moduleAlias ? [[entry.moduleAlias, entry.path]] : [],
+    entry.moduleAlias ? [[entry.moduleAlias, entry.path]] : []
   )
   for (const [moduleAlias, resourceId] of [...aliases, ...Object.entries(moduleAliases)]) {
     const packageName = getBarePackageName(moduleAlias)

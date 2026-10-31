@@ -2,7 +2,7 @@ import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organ
 import type {
   LiteWikiEntityContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
+  LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
 
 export type WorkspaceSidebarMode = 'documents' | 'components'

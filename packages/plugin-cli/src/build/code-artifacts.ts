@@ -56,8 +56,8 @@ export async function buildCodeArtifacts(options: {
         // Node 使用 CJS API，浏览器编译器统一使用对应 ESM 模块以便去重和裁剪。
         alias: {
           'sucrase/dist/index.js': 'sucrase/dist/esm/index.js',
-          'sucrase/dist/parser/index.js': 'sucrase/dist/esm/parser/index.js',
-        },
+          'sucrase/dist/parser/index.js': 'sucrase/dist/esm/parser/index.js'
+        }
       },
       plugins,
       onLog(level, log, defaultHandler) {
@@ -68,7 +68,7 @@ export async function buildCodeArtifacts(options: {
       transform: {
         // 可编辑 React 运行时需要刷新接口，其余依赖继续剔除开发分支。
         define: {
-          'process.env.NODE_ENV': JSON.stringify(refreshRuntime ? 'development' : 'production'),
+          'process.env.NODE_ENV': JSON.stringify(refreshRuntime ? 'development' : 'production')
         }
       },
       output: {

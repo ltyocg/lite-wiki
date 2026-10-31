@@ -1,8 +1,8 @@
-import { definePlugin, type ApplicationShellContext } from '@lite-wiki/core'
+import { type ApplicationShellContext, definePlugin } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
+import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
-import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { createWorkspaceNavigation } from './api.ts'
 import { createWorkspaceUiActions } from './workspace-commands.ts'
 
@@ -16,7 +16,7 @@ export default definePlugin({
     const preview = createPreviewProvider(application.resourceStore, {
       signal: context.signal,
       openDocument: (path) => navigation.openDocument(path),
-      worker: application.worker('@lite-wiki/preview', 'lite-wiki-preview'),
+      worker: application.worker('@lite-wiki/preview', 'lite-wiki-preview')
     })
     const dispose = () => {
       preview.dispose()
@@ -25,7 +25,7 @@ export default definePlugin({
     context.signal.addEventListener('abort', dispose, { once: true })
     const actions = createWorkspaceUiActions({
       wikiDomain: wikiDomainServices,
-      documentOrganization: documentOrganizationServices,
+      documentOrganization: documentOrganizationServices
     })
     return {
       dispose,
@@ -38,11 +38,11 @@ export default definePlugin({
             preview,
             refresh,
             actions,
-            navigation,
+            navigation
           })
           shellContext.signal.addEventListener('abort', () => navigation.dispose(), { once: true })
-        },
-      },
+        }
+      }
     }
   }
 })

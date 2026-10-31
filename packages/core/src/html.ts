@@ -33,7 +33,7 @@ export class HtmlResourceStorePersistence {
   constructor(
     resourceStore: StoreReader & StorePersistence,
     plugins: readonly PluginHtmlDefinition[],
-    targetDocument: Document,
+    targetDocument: Document
   ) {
     this.#resourceStore = resourceStore
     this.#plugins = plugins
@@ -103,7 +103,7 @@ export function createApplicationHtmlDocument(
   resourceStore: StorePersistence,
   title: string,
   plugins: readonly PluginHtmlDefinition[],
-  sourceDocument: Document,
+  sourceDocument: Document
 ): string {
   const nextDocumentElement = sourceDocument.documentElement.cloneNode(true) as HTMLHtmlElement
   pruneHtmlRuntimeNodes(nextDocumentElement)
@@ -120,7 +120,7 @@ export function createApplicationHtmlDocument(
 export function syncApplicationHtmlDocument(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
-  plugins: readonly PluginHtmlDefinition[],
+  plugins: readonly PluginHtmlDefinition[]
 ): void {
   ensureHtmlStoreScript(root, resourceSnapshotStoreName).textContent = JSON.stringify(items)
   syncPluginHtmlContributions(root, items, plugins)
@@ -190,7 +190,7 @@ export function ensureHtmlStoreScript(root: Document | HTMLHtmlElement, storeNam
 export function syncPluginHtmlContributions(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
-  plugins: readonly PluginHtmlDefinition[],
+  plugins: readonly PluginHtmlDefinition[]
 ): void {
   const contributions = getPluginHtmlContributions(plugins)
   const ownerDocument = getHtmlOwnerDocument(root)
@@ -198,13 +198,13 @@ export function syncPluginHtmlContributions(
   if (!body) throw new Error('HTML body not found; cannot synchronize plugin HTML.')
 
   const remaining = new Set(
-    [...body.children].filter((element) => element.getAttribute(liteWikiDataAttribute) === pluginHtmlMarkerName),
+    [...body.children].filter((element) => element.getAttribute(liteWikiDataAttribute) === pluginHtmlMarkerName)
   )
   for (const { pluginId, contribution } of contributions) {
     const { tagName } = contribution
     // 同一插件的同标签节点按 DOM 顺序依次复用，每个声明消费一个现有节点。
     const existing = [...remaining].find(
-      (element) => element.getAttribute(pluginHtmlOwnerAttribute) === pluginId && element.localName === tagName,
+      (element) => element.getAttribute(pluginHtmlOwnerAttribute) === pluginId && element.localName === tagName
     )
     const element = (existing ?? ownerDocument.createElement(tagName)) as HTMLElement
     remaining.delete(element)

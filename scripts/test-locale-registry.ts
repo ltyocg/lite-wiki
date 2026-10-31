@@ -7,7 +7,7 @@ import {
   registerLocaleBundle,
   resolveSupportedLocale,
   selectInitialLocale,
-  setLocaleOrder,
+  setLocaleOrder
 } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 

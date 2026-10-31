@@ -6,12 +6,11 @@ const liteWikiDataAttribute = 'data-lite-wiki'
 const resourceStoreName = 'store'
 
 try {
-  // 先让浏览器绘制静态 HTML，再进行快照解析和模块加载。
-  await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
   await startLiteWiki()
 } catch (error) {
   renderBootstrapError(error)
 }
+
 async function startLiteWiki(): Promise<void> {
   const items = parseRuntimeStoreItems(readHtmlJsonStore(resourceStoreName))
   const { records, moduleAliases } = prepareRuntimeResources(items)
@@ -21,15 +20,14 @@ async function startLiteWiki(): Promise<void> {
   const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
   runtimeInitializationApi.setRuntimeBridge(items, catalog, runtimeModuleLoader)
 
-  const entryModule = await runtimeModuleLoader.import(systemMainPath)
-  const start = entryModule.default
+  const { default: start } = await runtimeModuleLoader.import(systemMainPath)
   if (typeof start !== 'function') {
     throw new Error('Core entry must default-export a startup function: ' + systemMainPath)
   }
   await start()
 }
 
-function renderBootstrapError(error: unknown): void {
+function renderBootstrapError(error: unknown) {
   console.error(error)
   const pre = document.createElement('pre')
   pre.setAttribute('data-lite-wiki-bootstrap-error', '')

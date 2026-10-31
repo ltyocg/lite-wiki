@@ -12,7 +12,7 @@ const unbind = navigation.bind({
   },
   save() {
     saves++
-  },
+  }
 })
 assert.equal(navigation.openDocument('首页'), true)
 navigation.save()
@@ -21,8 +21,8 @@ assert.equal(saves, 1)
 unbind()
 assert.throws(() => navigation.save(), /not mounted/)
 navigation.bind({
-  openDocument: () => false, save() {
-  },
+  openDocument: () => false,
+  save() {}
 })
 navigation.dispose()
 assert.throws(() => navigation.openDocument('首页'), /not mounted/)

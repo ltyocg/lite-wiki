@@ -4,7 +4,7 @@ import {
   type ModuleResource,
   type RuntimeCompiler,
   runtimeCompilerResourceId,
-  type RuntimeCompilerTransformOptions,
+  type RuntimeCompilerTransformOptions
 } from './bridge.ts'
 import { runtimeApi, runtimeInitializationApi } from './global.ts'
 import {
@@ -13,13 +13,13 @@ import {
   type ModuleHotState,
   planModuleUpdate,
   type RuntimeModuleUpdate,
-  type RuntimeModuleUpdateEvent,
+  type RuntimeModuleUpdateEvent
 } from './hot.ts'
 import {
   type ModuleRequest,
   rewriteDynamicImportExpressions,
   rewriteImportMetaExpressions,
-  rewriteModuleRequests,
+  rewriteModuleRequests
 } from './module-requests.ts'
 
 export * from './bridge.ts'
@@ -59,7 +59,7 @@ export type RuntimeModuleLoader = {
   update(catalog: RuntimeResourceCatalog, options?: { invalidate?: readonly string[] }): Promise<RuntimeModuleUpdate>
   subscribe(
     listener: (event: RuntimeModuleUpdateEvent) => void | Promise<void>,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal }
   ): void
 }
 
@@ -120,7 +120,7 @@ export function createRuntimeModuleLoader(
             state.selfAccepted = state.manualAccepted
           }
         },
-        { once: true },
+        { once: true }
       )
     },
     createResourceUrl,
@@ -160,7 +160,7 @@ export function createRuntimeModuleLoader(
           await finishFailedCleanups()
         } catch (cleanup) {
           throw new AggregateError([error, cleanup], `Runtime module execution and cleanup failed: ${id}`, {
-            cause: cleanup,
+            cause: cleanup
           })
         }
         throw error
@@ -168,8 +168,7 @@ export function createRuntimeModuleLoader(
     },
     update(nextCatalog, updateOptions) {
       const result = updateQueue.then(() => applyUpdate(nextCatalog, updateOptions?.invalidate))
-      updateQueue = result.catch(() => {
-      })
+      updateQueue = result.catch(() => {})
       return result
     },
     subscribe(listener, options) {
@@ -217,13 +216,13 @@ export function createRuntimeModuleLoader(
 
   async function applyUpdate(
     nextCatalog: RuntimeResourceCatalog,
-    invalidate: readonly string[] = [],
+    invalidate: readonly string[] = []
   ): Promise<RuntimeModuleUpdate> {
     assertActive()
     const changed = new Set<string>(invalidate)
     for (const id of new Set([
       ...catalog.list().map((record) => record.id),
-      ...nextCatalog.list().map((record) => record.id),
+      ...nextCatalog.list().map((record) => record.id)
     ])) {
       const before = catalog.read(id)?.content
       const after = nextCatalog.read(id)?.content
@@ -288,7 +287,7 @@ export function createRuntimeModuleLoader(
         update = {
           changed: update.changed,
           invalidated: [...update.invalidated, ...additional],
-          unaccepted: [...new Set([...update.unaccepted, ...propagation.unaccepted])],
+          unaccepted: [...new Set([...update.unaccepted, ...propagation.unaccepted])]
         }
         if (additional.length > 0 || propagation.unaccepted.length > 0) {
           await notify({ ...update, phase: 'before' })
@@ -415,7 +414,7 @@ export function createRuntimeModuleLoader(
         filename: string,
         dirname: string,
         dynamicImport: (specifier: unknown, options?: unknown) => Promise<Record<string, unknown>>,
-        meta: { url: string; hot: ReturnType<typeof createModuleHotContext> },
+        meta: { url: string; hot: ReturnType<typeof createModuleHotContext> }
       ) => void
       execute(module, module.exports, require, id, getResourceDirectory(id), dynamicImport, {
         url: id,
@@ -441,8 +440,7 @@ export function createRuntimeModuleLoader(
       for (const dispose of hotState.disposers) {
         const cleanup = Promise.resolve().then(() => dispose(hotState.data))
         failedCleanups.push(cleanup)
-        void cleanup.catch(() => {
-        })
+        void cleanup.catch(() => {})
       }
       hotStates.delete(id)
       throw error
@@ -474,7 +472,7 @@ export function createRuntimeModuleLoader(
   function resolveResourceRequest(
     request: DecodedModuleRequest,
     originId: string,
-    sourceCatalog: RuntimeResourceCatalog = catalog,
+    sourceCatalog: RuntimeResourceCatalog = catalog
   ): string | null {
     // 用户资源（with { liteWiki: 'user-resource' }）不参与模块解析，ResourceId 由调用方直接指定。
     if (request.userResourceId !== null) {
@@ -539,7 +537,7 @@ export function createRecordCatalog(
 function setRecordSpecifier(
   recordsBySpecifier: Map<string, ModuleResource>,
   specifier: string,
-  record: ModuleResource,
+  record: ModuleResource
 ): void {
   const existing = recordsBySpecifier.get(specifier)
   if (existing && existing.id !== record.id) {
@@ -580,7 +578,7 @@ function prepareRuntimeModuleSource(
   source: string,
   originId: string,
   compiler: RuntimeCompiler,
-  instrument?: RuntimeModuleInstrumentation['transform'],
+  instrument?: RuntimeModuleInstrumentation['transform']
 ): string {
   const dynamicSource = rewriteDynamicImportExpressions(
     rewriteImportMetaExpressions(source, '__liteWikiMeta'),
@@ -651,7 +649,7 @@ function resolveRelativeResourceId(
   catalog: RuntimeResourceCatalog,
   originId: string,
   specifier: string,
-  asText = false,
+  asText = false
 ): string | null {
   const explicitExtension = specifier.match(/\.(?:js|jsx|mjs|ts|tsx)$/)?.[0]
   const normalizedSpecifier = specifier.replace(/\.(?:js|jsx|mjs|ts|tsx)$/, '')

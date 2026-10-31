@@ -1,15 +1,15 @@
 import {
-  resolveDocumentReferencePath,
-  parseDocumentReference,
   type LiteWikiDocument,
+  parseDocumentReference,
+  resolveDocumentReferencePath
 } from '@lite-wiki/document-organization/helpers'
-import { createElement, type ComponentPropsWithoutRef, type MouseEvent } from 'react'
+import { type ComponentPropsWithoutRef, createElement, type MouseEvent } from 'react'
 
 export function createMdxComponents({
-                                      documents,
-                                      openDocument,
-                                      resolveResourceSrc,
-                                    }: {
+  documents,
+  openDocument,
+  resolveResourceSrc
+}: {
   documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
   openDocument: (path: string) => void
   resolveResourceSrc?: (src: string) => string | null
@@ -27,9 +27,9 @@ export function createMdxComponents({
             onClick(event: MouseEvent<HTMLAnchorElement>) {
               event.preventDefault()
               openDocument(resolvedPath)
-            },
+            }
           },
-          children,
+          children
         )
       }
       return createElement(
@@ -38,16 +38,16 @@ export function createMdxComponents({
           ...props,
           href: target,
           target: isExternalTarget(target) ? '_blank' : undefined,
-          rel: isExternalTarget(target) ? 'noreferrer' : undefined,
+          rel: isExternalTarget(target) ? 'noreferrer' : undefined
         },
-        children,
+        children
       )
     },
     img(props: ComponentPropsWithoutRef<'img'>) {
       const { src, ...rest } = props
       const target = decodeMdxTarget(src)
       return createElement('img', { ...rest, src: resolveResourceSrc?.(target) ?? target })
-    },
+    }
   }
 }
 

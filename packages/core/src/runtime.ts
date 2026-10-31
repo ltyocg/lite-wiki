@@ -2,7 +2,7 @@ import {
   defineSharedObjectKey,
   getOrCreateGlobalSharedObjectRegistry,
   runtimeApi,
-  type RuntimeModuleLoader,
+  type RuntimeModuleLoader
 } from '@lite-wiki/runtime'
 import { connectRuntimeResourceStore, type RuntimeResourceConnection } from './hot-reload.ts'
 import { ResourceStore } from './resources.ts'
@@ -15,7 +15,7 @@ export interface ApplicationRuntimeContext {
 }
 
 const applicationRuntimeContextKey = defineSharedObjectKey<ApplicationRuntimeContext>(
-  'lite-wiki.application-runtime-context',
+  'lite-wiki.application-runtime-context'
 )
 
 /** 应用级 Resource Store 与模块加载器；所有调用方共享同一个实例。 */
@@ -40,7 +40,7 @@ function getInitializedApplicationRuntimeContext(): ApplicationRuntimeContext {
   const context = {
     resourceStore,
     runtimeModuleLoader,
-    hotUpdates: connectRuntimeResourceStore(resourceStore, runtimeModuleLoader),
+    hotUpdates: connectRuntimeResourceStore(resourceStore, runtimeModuleLoader)
   }
   registry.set(applicationRuntimeContextKey, context)
   return context

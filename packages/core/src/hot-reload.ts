@@ -2,7 +2,7 @@ import {
   createRecordCatalog,
   type RuntimeModuleLoader,
   type RuntimeResourceCatalog,
-  systemMainPath,
+  systemMainPath
 } from '@lite-wiki/runtime'
 import { type StoreReader } from './resources.ts'
 
@@ -26,13 +26,13 @@ export function createStoreRuntimeCatalog(store: StoreReader): RuntimeResourceCa
   }
   return createRecordCatalog(
     store.listResources().map(({ id, content }) => ({ id, content })),
-    { moduleAliases },
+    { moduleAliases }
   )
 }
 
 export function connectRuntimeResourceStore(
   store: StoreReader,
-  loader: RuntimeModuleLoader,
+  loader: RuntimeModuleLoader
 ): RuntimeResourceConnection {
   const controller = new AbortController()
   let scheduled = false
@@ -51,8 +51,7 @@ export function connectRuntimeResourceStore(
       if (scheduled || controller.signal.aborted) return
       scheduled = true
       pending = pending
-        .catch(() => {
-        })
+        .catch(() => {})
         .then(async () => {
           scheduled = false
           if (!controller.signal.aborted) {
@@ -63,10 +62,9 @@ export function connectRuntimeResourceStore(
           }
         })
       // 自动更新的错误通过 Loader 的 error 事件报告；whenIdle 仍保留拒绝结果。
-      void pending.catch(() => {
-      })
+      void pending.catch(() => {})
     },
-    { signal: controller.signal },
+    { signal: controller.signal }
   )
   return {
     async whenIdle() {

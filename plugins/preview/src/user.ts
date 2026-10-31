@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, type ReactNode } from 'react'
+import { createContext, createElement, type ReactNode, useContext } from 'react'
 
 export { createMdxComponents } from './mdx-components.ts'
 export { previewCompilerVersion } from './preview-types.ts'
@@ -8,9 +8,9 @@ const navigationContext = createContext<OpenDocument | null>(null)
 
 /** Preview 自己的用户 API，仅接收调用方提供的文档导航函数。 */
 export function PreviewNavigationProvider({
-                                            openDocument,
-                                            children,
-                                          }: {
+  openDocument,
+  children
+}: {
   openDocument: OpenDocument
   children?: ReactNode
 }) {

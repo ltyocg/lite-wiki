@@ -22,7 +22,7 @@ ${loadingSelector} > span:first-child {
 @media (scripting: none) { ${loadingSelector} { display: none; } }
 body:has(> [data-lite-wiki-bootstrap-error], > [data-lite-wiki="runtime-error"]) ${loadingSelector} { display: none; }
 `.trim()
-    },
+    }
   },
   {
     tagName: 'div',
@@ -35,6 +35,6 @@ body:has(> [data-lite-wiki-bootstrap-error], > [data-lite-wiki="runtime-error"])
       const label = document.createElement('span')
       label.textContent = 'Loading…'
       element.append(spinner, label)
-    },
-  },
+    }
+  }
 ] satisfies readonly PluginHtmlContribution[]

@@ -11,7 +11,7 @@ export interface RuntimeHotContext {
 
   accept(
     dependencies: readonly string[],
-    callback: (modules: readonly (RuntimeModuleExports | undefined)[]) => void | Promise<void>,
+    callback: (modules: readonly (RuntimeModuleExports | undefined)[]) => void | Promise<void>
   ): void
 
   dispose(callback: (data: Record<string, unknown>) => void | Promise<void>): void
@@ -57,13 +57,13 @@ export function createModuleHotState(data: Record<string, unknown>): ModuleHotSt
     autoAccepted: false,
     manualAccepted: false,
     autoSignature: '',
-    dependencies: [],
+    dependencies: []
   }
 }
 
 export function createModuleHotContext(
   state: ModuleHotState,
-  resolve: (specifier: string) => string,
+  resolve: (specifier: string) => string
 ): RuntimeHotContext {
   return {
     data: state.data,
@@ -84,13 +84,13 @@ export function createModuleHotContext(
       }
       state.dependencies.push({
         ids: specifiers.map(resolve),
-        callback: (modules) => (single ? callback(modules[0]) : callback(modules)),
+        callback: (modules) => (single ? callback(modules[0]) : callback(modules))
       })
     },
     dispose(callback) {
       if (state.controller.signal.aborted) throw new Error('Cannot register cleanup on a disposed module.')
       state.disposers.push(callback)
-    },
+    }
   }
 }
 
@@ -99,7 +99,7 @@ export function planModuleUpdate(
   changed: readonly string[],
   dependencies: ReadonlyMap<string, ReadonlySet<string>>,
   states: ReadonlyMap<string, ModuleHotState>,
-  roots: ReadonlySet<string>,
+  roots: ReadonlySet<string>
 ): RuntimeModuleUpdate {
   const importers = new Map<string, Set<string>>()
   for (const [origin, targets] of dependencies) {

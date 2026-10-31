@@ -1,7 +1,7 @@
 import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
-  getOrCreateGlobalSharedObjectRegistry,
+  getOrCreateGlobalSharedObjectRegistry
 } from '@lite-wiki/runtime'
 
 export type PreviewCompilerDependencies = {

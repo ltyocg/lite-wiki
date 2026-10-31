@@ -1,12 +1,19 @@
 import { type Resource, ResourceStore } from '@lite-wiki/core'
-import { buildDocumentCanonicalPathMap, type LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
-import { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from '@lite-wiki/document-organization/helpers'
-import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/helpers'
+import {
+  buildDocumentCanonicalPathMap,
+  commitDocumentWorkspaceMutation,
+  deleteDocumentFromWorkspace,
+  type LiteWikiDocument
+} from '@lite-wiki/document-organization/helpers'
 import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
-import { createComponentPath } from '@lite-wiki/wiki-domain/helpers'
+import {
+  createComponentPath,
+  createInitialComponentSource,
+  getComponentExportName
+} from '@lite-wiki/wiki-domain/helpers'
+import assert from 'node:assert/strict'
 import { workspaceReducer } from '../plugins/workspace-ui/src/workspace-reducer.ts'
 import { createWorkspaceState } from '../plugins/workspace-ui/src/workspace-state.ts'
-import assert from 'node:assert/strict'
 
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({
@@ -116,7 +123,7 @@ resourceStore.deleteResource('Button.tsx')
 assert.equal(resourceStore.getResource('Button.tsx'), null)
 assert.throws(
   () => resourceStore.deleteResource('$:/platform/readonly.js'),
-  /Readonly Resource cannot be deleted directly/,
+  /Readonly Resource cannot be deleted directly/
 )
 
 const renamedDocuments = previousDocuments.map((document) =>

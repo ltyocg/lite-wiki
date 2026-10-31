@@ -4,9 +4,9 @@ import {
   iterateModuleRequests,
   runtimeApi,
   type RuntimeCompiler,
-  type RuntimeModuleLoader,
   runtimeGlobalSymbolDescription,
   type RuntimeModuleInstrumentation,
+  type RuntimeModuleLoader
 } from '@lite-wiki/runtime'
 import * as refresh from 'react-refresh/runtime'
 import { instrumentReactRefresh } from './transform.ts'
@@ -34,7 +34,7 @@ export interface ReactRefreshService {
 /** 刷新注册表属于整个 Loader 生命周期，插件宿主重建时继续使用同一组件身份。 */
 export function installReactRefresh(
   signal: AbortSignal,
-  dependencies: { loader: RuntimeModuleLoader; compiler: RuntimeCompiler },
+  dependencies: { loader: RuntimeModuleLoader; compiler: RuntimeCompiler }
 ): ReactRefreshService {
   signal.throwIfAborted()
   const { loader, compiler } = dependencies
@@ -87,13 +87,13 @@ export function installReactRefresh(
       const usesReact =
         source !== null &&
         [...iterateModuleRequests(source.content.data)].some(
-          (request) => reactIds.has(request.specifier) || reactIds.has(catalog.resolve(request.specifier)?.id ?? ''),
+          (request) => reactIds.has(request.specifier) || reactIds.has(catalog.resolve(request.specifier)?.id ?? '')
         )
       return (
         (jsx || usesReact) && values.length > 0 && values.every(([, value]) => refresh.isLikelyComponentType(value))
       )
     },
-    afterUpdate: service.perform,
+    afterUpdate: service.perform
   }
   registry.set(refreshKey, service)
   registry.set(activeRefreshKey, service)

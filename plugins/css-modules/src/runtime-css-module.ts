@@ -2,7 +2,7 @@ import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
   getOrCreateGlobalSharedObjectRegistry,
-  type SharedObjectRegistry,
+  type SharedObjectRegistry
 } from '@lite-wiki/runtime'
 import { createCssModuleClassName } from './css-module-naming.ts'
 
@@ -66,7 +66,7 @@ export function installCssModuleRuntime(signal: AbortSignal): CssModuleRuntime {
       signal.throwIfAborted()
       return cssModuleRuntime.createModule(cssText, path)
     },
-    removeModule: cssModuleRuntime.removeModule,
+    removeModule: cssModuleRuntime.removeModule
   }
   sharedObjects.set(cssModuleRuntimeKey, active)
   signal.addEventListener('abort', () => sharedObjects.delete(cssModuleRuntimeKey, active), { once: true })

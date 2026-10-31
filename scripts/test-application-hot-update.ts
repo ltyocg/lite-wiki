@@ -1,16 +1,16 @@
-import { createPluginManifest } from './lib/plugin-fixtures.ts'
 import { definePlugin, type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
-import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import { createRuntimeModuleLoader, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import startApplication, { type ApplicationRuntime } from '../packages/core/src/main.ts'
+import { applicationRuntimeContext } from '../packages/core/src/runtime.ts'
+import { createPluginManifest } from './lib/plugin-fixtures.ts'
 import '../packages/core/src/compiler.ts'
 
 const dom = new JSDOM('<!doctype html><html lang="en"><head></head><body></body></html>', {
-  url: 'https://lite-wiki.test/',
+  url: 'https://lite-wiki.test/'
 })
 const descriptors = new Map<string, PropertyDescriptor | undefined>()
 for (const name of [
@@ -22,7 +22,7 @@ for (const name of [
   'HTMLElement',
   'HTMLScriptElement',
   'HTMLStyleElement',
-  'HTMLHeadElement',
+  'HTMLHeadElement'
 ]) {
   descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
   Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
@@ -42,7 +42,7 @@ const resource = (id: string, data: string, mimeType = 'application/javascript',
   id,
   readonly,
   content: { mimeType, data },
-  fields: {},
+  fields: {}
 })
 const depId = '$:/dependencies/dep.js'
 const shellId = 'hot-fixture-shell'
@@ -71,7 +71,7 @@ const plugin = resource(
 
 `,
   'application/javascript',
-  true,
+  true
 )
 const layout = resource(
   `${prefix}layout.js`,
@@ -97,7 +97,7 @@ const layout = resource(
   }
 `,
   'application/javascript',
-  true,
+  true
 )
 const dependencyBundle: DependencyResourceBundle = {
   id: '$:/dependencies/dep',
@@ -105,12 +105,12 @@ const dependencyBundle: DependencyResourceBundle = {
   title: 'dep',
   version: '1',
   moduleAliases: { dep: depId },
-  entries: [resource(depId, 'export const version = \'v1\'', 'application/javascript', true)],
+  entries: [resource(depId, "export const version = 'v1'", 'application/javascript', true)]
 }
 const shellBundle: PluginResourceBundle = {
   manifest: createPluginManifest(shellId as string, {
     version: '1' as string,
-    assets: [{ kind: 'stylesheet', path: styleId }],
+    assets: [{ kind: 'stylesheet', path: styleId }]
   }),
   id: `$:/plugins/${shellId}`,
   bundleType: 'plugin',
@@ -135,10 +135,10 @@ const initialStore = new ResourceStore([
   resource(systemMainPath, 'export default globalThis.__liteWikiApplicationTest.start'),
   dependencyBundle,
   shellBundle,
-  resource('用户文档', '# 用户数据', 'text/mdx'),
+  resource('用户文档', '# 用户数据', 'text/mdx')
 ])
 const loader = createRuntimeModuleLoader(createStoreRuntimeCatalog(initialStore), {
-  runtimeCompiler: runtimeApi.readRuntimeCompiler(),
+  runtimeCompiler: runtimeApi.readRuntimeCompiler()
 })
 runtimeInitializationApi.setRuntimeBridge(initialStore.exportItems(), loader.catalog, loader)
 const originalError = console.error
@@ -152,7 +152,7 @@ try {
   assert.deepEqual(
     events.filter((event) => event.startsWith('ready:')),
     ['ready:v1'],
-    'Shell 挂载后才派发应用就绪事件',
+    'Shell 挂载后才派发应用就绪事件'
   )
   const store = applicationRuntimeContext.resourceStore
   const shell = () => dom.window.document.querySelector<HTMLElement>('.fixture-shell')!
@@ -162,7 +162,7 @@ try {
   const writeVersion = (version: string) =>
     store.writeResource(depId, {
       content: { mimeType: 'application/javascript', data: `export const version = '${version}'` },
-      fields: {},
+      fields: {}
     })
   writeVersion('v2')
   await applicationRuntimeContext.hotUpdates.whenIdle()
@@ -176,7 +176,7 @@ try {
   dom.window.dispatchEvent(new dom.window.Event('fixture-event'))
   assert.deepEqual(
     events.filter((event) => event.startsWith('event:')),
-    ['event:v2'],
+    ['event:v2']
   )
   const link = dom.window.document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')!
   const oldHref = link.href
@@ -186,7 +186,7 @@ try {
   assert.equal(shell().dataset.mounts, '2', '普通 stylesheet 更新不重挂 Shell')
   store.writeResource(`${prefix}fixture.module.css`, {
     content: { mimeType: 'text/css', data: '.root { color: green }' },
-    fields: {},
+    fields: {}
   })
   await applicationRuntimeContext.hotUpdates.whenIdle()
   assert.equal(shell().dataset.css, '.root { color: green }', '服务恢复之后才重新执行 CSS Module 的使用方')
@@ -196,7 +196,7 @@ try {
   assert.equal(shell().dataset.version, 'v1')
   store.writeResource(depId, {
     content: { mimeType: 'application/javascript', data: 'export const version = ;' },
-    fields: {},
+    fields: {}
   })
   await assert.rejects(applicationRuntimeContext.hotUpdates.whenIdle(), /Failed to compile/)
   assert.equal(dom.window.document.querySelectorAll('.fixture-shell').length, 0)
@@ -222,7 +222,7 @@ try {
   assert.equal(events.length, count)
   writeVersion('v6')
   await applicationRuntimeContext.hotUpdates.whenIdle()
-  assert.equal(loader.catalog.read(depId)?.content.data, 'export const version = \'v5\'', '应用释放后取消资源订阅')
+  assert.equal(loader.catalog.read(depId)?.content.data, "export const version = 'v5'", '应用释放后取消资源订阅')
   console.log('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新、失败修复和订阅回收测试通过。')
 } finally {
   await latest?.dispose()

@@ -1,10 +1,10 @@
 import { PluginHost } from '@lite-wiki/core'
 import cssModulesPlugin from '@lite-wiki/css-modules'
-import { getCssModuleRuntime, disposeCssModuleRuntime, cssModuleServices } from '@lite-wiki/css-modules/api'
-import { cssModuleRuntimeServiceKeyDescription } from '../plugins/css-modules/src/runtime-css-module.ts'
-import { packageManifest } from './lib/plugin-fixtures.ts'
+import { cssModuleServices, disposeCssModuleRuntime, getCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { defineSharedObjectKey, getOrCreateGlobalSharedObjectRegistry } from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
+import { cssModuleRuntimeServiceKeyDescription } from '../plugins/css-modules/src/runtime-css-module.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
 
 const registry = getOrCreateGlobalSharedObjectRegistry()
 const key = defineSharedObjectKey(cssModuleRuntimeServiceKeyDescription)

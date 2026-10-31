@@ -1,7 +1,6 @@
 import { type ApplicationShellContext, isTextMimeType, type StoreReader } from '@lite-wiki/core'
 import type { OrganizedDocument } from '@lite-wiki/document-organization/helpers'
-import { readWorkspaceResources } from '@lite-wiki/document-organization/helpers'
-import { createInitialWorkspace } from '@lite-wiki/document-organization/helpers'
+import { createInitialWorkspace, readWorkspaceResources } from '@lite-wiki/document-organization/helpers'
 import type { i18n as I18nInstance } from 'i18next'
 
 type Localization = Pick<I18nInstance, 'on' | 't'>
@@ -47,7 +46,7 @@ export default function mountTiddlyWikiShell(
   dependencies: {
     resources: StoreReader
     localization: I18nInstance
-  },
+  }
 ): void {
   const { resources: resourceStore, localization } = dependencies
   const container = document.createElement('div')

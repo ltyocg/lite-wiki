@@ -69,11 +69,13 @@ export function prepareRuntimeResources(items: RuntimeStoreItems): {
       moduleAliases[moduleAlias] = resourceId
     }
   }
-  const records = selectEffectiveResources(items).map((resource) => ({
-    id: resource.id,
-    content: { mimeType: resource.content.mimeType, data: resource.content.data },
-  }))
-  return { records, moduleAliases }
+  return {
+    records: selectEffectiveResources(items).map((resource) => ({
+      id: resource.id,
+      content: { mimeType: resource.content.mimeType, data: resource.content.data }
+    })),
+    moduleAliases
+  }
 }
 
 export function selectEffectiveResources(items: RuntimeStoreItems): RuntimeResource[] {
@@ -170,7 +172,7 @@ function assertRuntimeResourceBundle(value: unknown, index: number): RuntimeReso
     )
     if (entryIds.length !== 1 || entryIds[0].id !== manifest.entry) {
       throw new Error(
-        'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + result.id,
+        'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + result.id
       )
     }
   }
@@ -218,7 +220,7 @@ function assertStoreItems(items: readonly RuntimeStoreItem[]): void {
 
 function countResource(
   resources: Map<string, { readonly: number; writable: number }>,
-  resource: RuntimeResource,
+  resource: RuntimeResource
 ): void {
   const counts = resources.get(resource.id) ?? { readonly: 0, writable: 0 }
   if (resource.readonly) counts.readonly += 1

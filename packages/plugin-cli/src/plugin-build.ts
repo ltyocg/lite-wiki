@@ -1,4 +1,3 @@
-import { createBuildInstrumentation, loadPluginBuildHooks } from './build/hooks.ts'
 import { createPluginResourcePath, type PluginManifest } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -10,13 +9,14 @@ import {
   classifyPackage,
   collectDependencyBuildPlan,
   createDependencyDeclarations,
-  getThirdPartyDependencies,
+  getThirdPartyDependencies
 } from './build/dependencies.ts'
+import { createBuildInstrumentation, loadPluginBuildHooks } from './build/hooks.ts'
 import {
   type BuildPluginDefinition,
   createPluginSourcePathMapper,
   normalizePath,
-  toDependencyPath,
+  toDependencyPath
 } from './build/paths.ts'
 import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
 import { buildResourceBundleItems, collectPackageModuleAliases } from './build/resource-bundles.ts'
@@ -28,7 +28,7 @@ import {
   loadPluginPackage,
   projectPluginManifest,
   resolvePluginDirectory,
-  resolvePluginProjectRoot,
+  resolvePluginProjectRoot
 } from './plugin-package.ts'
 
 const resourceTypes = new Map<string, string>([
@@ -79,7 +79,7 @@ export async function buildPluginPackage(options: {
   )
   const buildDefinition = {
     ...createBuildDefinition(pluginPackage, projectRoot),
-    ...projectPluginManifest(pluginPackage.manifest, options.source),
+    ...projectPluginManifest(pluginPackage.manifest, options.source)
   }
   const packages = await collectPluginPackages(pluginPackage, projectRoot)
   const instrumentation = createBuildInstrumentation(await loadPluginBuildHooks(packages))
@@ -92,7 +92,7 @@ export async function buildPluginPackage(options: {
     (worker.modules ?? []).map((file) => {
       const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
       return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
-    }),
+    })
   )
   const workerPaths = new Set([...workerEntries, ...workerRuntimeEntries].map((entry) => entry.absolutePath))
   const sourceRootDirectory = projectRoot
@@ -101,13 +101,13 @@ export async function buildPluginPackage(options: {
       [
         ...pluginPackage.browserEntries,
         ...workerEntries.map((entry) => entry.absolutePath),
-        ...workerRuntimeEntries.map((entry) => entry.absolutePath),
+        ...workerRuntimeEntries.map((entry) => entry.absolutePath)
       ],
       {
         rootDirectory: projectRoot,
         packageIds: new Set([pluginPackage.manifest.id]),
-        excludedFiles: new Set(pluginPackage.buildEntry ? [pluginPackage.buildEntry] : []),
-      },
+        excludedFiles: new Set(pluginPackage.buildEntry ? [pluginPackage.buildEntry] : [])
+      }
     )
   ).filter((entry) => !workerPaths.has(entry.absolutePath))
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
@@ -123,36 +123,36 @@ export async function buildPluginPackage(options: {
   const sourceMappings = packages.map((pkg) => ({ id: pkg.manifest.id, sourceDirectory: pkg.sourceDirectory }))
   const requirePackage = createRequire(pluginPackage.packageJsonPath)
   const coreSourceDirectory = normalizePath(
-    path.relative(projectRoot, path.dirname(requirePackage.resolve('@lite-wiki/core'))),
+    path.relative(projectRoot, path.dirname(requirePackage.resolve('@lite-wiki/core')))
   )
   const sourcePathMapper = createPluginSourcePathMapper(sourceMappings, {
     preserveExtensionsForPluginIds: options.source ? new Set([buildDefinition.id]) : undefined,
-    systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }],
+    systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
   const workerPathMapper = createPluginSourcePathMapper(sourceMappings, {
-    systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }],
+    systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
   const workerArtifacts = workerEntries.length
     ? await buildCodeArtifacts({
-      distDir: outputDirectory,
-      entries: workerEntries,
-      external: [],
-      format: 'iife',
-      rootDir: projectRoot,
-      pathMapper: workerPathMapper,
-      plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })],
-    })
+        distDir: outputDirectory,
+        entries: workerEntries,
+        external: [],
+        format: 'iife',
+        rootDir: projectRoot,
+        pathMapper: workerPathMapper,
+        plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })]
+      })
     : []
   const workerRuntimeArtifacts = workerRuntimeEntries.length
     ? await buildCodeArtifacts({
-      distDir: outputDirectory,
-      entries: workerRuntimeEntries,
-      external: [],
-      format: 'es',
-      rootDir: projectRoot,
-      pathMapper: workerPathMapper,
-      plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })],
-    })
+        distDir: outputDirectory,
+        entries: workerRuntimeEntries,
+        external: [],
+        format: 'es',
+        rootDir: projectRoot,
+        pathMapper: workerPathMapper,
+        plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })]
+      })
     : []
   const sourceModuleResources = options.source
     ? await buildSourceModuleResources(moduleEntries, sourceRootDirectory, sourcePathMapper)
@@ -220,8 +220,8 @@ export async function buildPluginPackage(options: {
       [pluginPackage.directory],
       projectRoot,
       sourcePathMapper,
-      new Set(artifacts.map((entry) => entry.path)),
-    ),
+      new Set(artifacts.map((entry) => entry.path))
+    )
   })
   const manifest = createPluginBuildManifest(
     pluginPackage.manifest,
@@ -252,7 +252,7 @@ function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: 
     packageDirectory: pluginPackage.directory,
     browserEntries: pluginPackage.browserEntries,
     ...(pluginPackage.buildEntry ? { buildEntry: pluginPackage.buildEntry } : {}),
-    ...(pluginPackage.htmlEntry ? { htmlEntry: pluginPackage.htmlEntry } : {}),
+    ...(pluginPackage.htmlEntry ? { htmlEntry: pluginPackage.htmlEntry } : {})
   }
 }
 

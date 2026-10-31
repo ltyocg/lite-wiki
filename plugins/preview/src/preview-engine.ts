@@ -1,11 +1,11 @@
-import { type PluginWorker, type DependencyResourceBundle, type StoreReader } from '@lite-wiki/core'
+import { type DependencyResourceBundle, type PluginWorker, type StoreReader } from '@lite-wiki/core'
 import { createRuntimeWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
   PreviewDiagnostic,
   PreviewWorkerRequest,
-  PreviewWorkerResponse,
+  PreviewWorkerResponse
 } from './preview-types.ts'
 
 const runtimeCompilerPath = '$:/core/compiler.js'
@@ -30,7 +30,7 @@ type PendingRequest = {
 
 export function createPreviewEngine(
   resourceStore: StoreReader,
-  options: { signal?: AbortSignal; worker: PluginWorker },
+  options: { signal?: AbortSignal; worker: PluginWorker }
 ): PreviewEngine {
   options?.signal?.throwIfAborted()
   const workerDefinition = options.worker
@@ -76,7 +76,7 @@ export function createPreviewEngine(
               id.startsWith('$:/plugins/@lite-wiki/css-modules/') ||
               id.startsWith('$:/plugins/@lite-wiki/wiki-domain/')) &&
             [previous?.content.mimeType, next?.content.mimeType].some(
-              (mimeType) => mimeType === 'application/javascript' || mimeType === 'text/javascript',
+              (mimeType) => mimeType === 'application/javascript' || mimeType === 'text/javascript'
             ) &&
             (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType)
         )
@@ -87,7 +87,7 @@ export function createPreviewEngine(
       }
       aliases = nextAliases
     },
-    { signal: controller.signal },
+    { signal: controller.signal }
   )
 
   const engine: PreviewEngine = {
@@ -184,7 +184,7 @@ function createPreviewWorkerState(resourceStore: StoreReader, definition: Plugin
 
 function collectPreviewWorkerRecords(
   resourceStore: StoreReader,
-  definition: PluginWorker,
+  definition: PluginWorker
 ): {
   moduleAliases: Readonly<Record<string, string>>
   records: ModuleResource[]
@@ -218,14 +218,14 @@ function collectPreviewWorkerRecords(
     }
     if (
       !['application/javascript', 'text/javascript', 'text/typescript', 'text/ts', 'text/tsx'].includes(
-        record.content.mimeType,
+        record.content.mimeType
       )
     )
       return []
     return [
       {
         id: record.id,
-        content: { mimeType: record.content.mimeType, data: record.content.data },
+        content: { mimeType: record.content.mimeType, data: record.content.data }
       }
     ]
   })

@@ -3,7 +3,7 @@ declare module 'sucrase/dist/parser/index.js' {
     source: string,
     jsx: boolean,
     typescript: boolean,
-    flow: boolean,
+    flow: boolean
   ): import('@lite-wiki/runtime').RuntimeParsedSource
 }
 declare module 'sucrase/dist/index.js' {

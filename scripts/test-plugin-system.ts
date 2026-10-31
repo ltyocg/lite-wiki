@@ -1,5 +1,5 @@
-import { definePlugin, PluginHost, type PluginModule } from '@lite-wiki/core'
 import * as core from '@lite-wiki/core'
+import { definePlugin, PluginHost, type PluginModule } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 import { createPluginManifest } from './lib/plugin-fixtures.ts'
 
@@ -23,10 +23,10 @@ async function testLifecycle() {
         return {
           dispose() {
             log.push('stop-second')
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   add(
     host,
@@ -37,10 +37,10 @@ async function testLifecycle() {
         return {
           dispose() {
             log.push('stop-first')
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   const first = host.start()
   assert.equal(first, host.start())
@@ -60,10 +60,10 @@ async function testLifecycle() {
         return {
           dispose() {
             released = true
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   add(
     failed,
@@ -75,11 +75,11 @@ async function testLifecycle() {
           () => {
             log.push('plugin-handled-abort')
           },
-          { once: true },
+          { once: true }
         )
         throw new Error('activation failed')
-      },
-    }),
+      }
+    })
   )
   await assert.rejects(failed.start(), /activation failed/)
   assert.equal(released, true)
@@ -95,10 +95,10 @@ async function testLifecycle() {
         return {
           dispose() {
             log.push('continued-cleanup')
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   add(
     stops,
@@ -108,10 +108,10 @@ async function testLifecycle() {
         return {
           dispose() {
             throw new Error('stop error')
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   await stops.start()
   await assert.rejects(stops.stop(), /stop failed/)
@@ -131,11 +131,11 @@ async function testShell() {
           shell: {
             mount() {
               mounted = true
-            },
-          },
+            }
+          }
         }
-      },
-    }),
+      }
+    })
   )
   await host.start()
   const shell = host.requireShell()
@@ -158,12 +158,11 @@ async function testShell() {
         activate() {
           return {
             shell: {
-              mount() {
-              },
-            },
+              mount() {}
+            }
           }
-        },
-      }),
+        }
+      })
     )
   await assert.rejects(duplicate.start(), /exactly one Shell/)
 
@@ -178,10 +177,10 @@ async function testShell() {
           shell: {} as import('@lite-wiki/core').IApplicationShell,
           dispose() {
             invalidDisposed++
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   await assert.rejects(invalid.start(), /Invalid Application Shell/)
   await invalid.stop()
@@ -212,16 +211,15 @@ async function testCancellation() {
         await gate
         return {
           shell: {
-            mount() {
-            },
+            mount() {}
           },
           dispose() {
             disposed++
             stoppedLate()
-          },
+          }
         }
-      },
-    }),
+      }
+    })
   )
   const start = host.start()
   await entered
@@ -244,7 +242,7 @@ async function testBoundary() {
   assert.throws(() => add(host, 'valid', definePlugin({})), /already registered/)
   assert.throws(
     () => add(host, 'old-protocol', { consumes: {} } as unknown as PluginModule),
-    /Unsupported plugin specification field/,
+    /Unsupported plugin specification field/
   )
 
   const libraries = new PluginHost()

@@ -2,5 +2,5 @@ export type { PreviewProvider, PreviewProviderOptions } from './preview-provider
 export type {
   ComponentPreviewNotice,
   CompiledEntityPreviewModule,
-  CompileEntityForPreviewOptions,
+  CompileEntityForPreviewOptions
 } from './document-module-runtime.ts'

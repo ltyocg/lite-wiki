@@ -1,12 +1,11 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
+import type { DocumentOrganizationServices, LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
 import { getDocumentSlug } from '@lite-wiki/document-organization/helpers'
-import type { DocumentOrganizationServices } from '@lite-wiki/document-organization/helpers'
-import type { WikiDomainServices } from '@lite-wiki/wiki-domain/helpers'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
+  WikiDomainServices
 } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import {
@@ -17,7 +16,7 @@ import {
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
   normalizeComponentEditorTitle,
-  prependUniquePath,
+  prependUniquePath
 } from './workspace-helpers.ts'
 import type { WorkspaceAction } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap } from './workspace-selectors.ts'

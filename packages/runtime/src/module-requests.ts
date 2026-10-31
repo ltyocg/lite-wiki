@@ -192,7 +192,7 @@ export function rewriteModuleRequests(
   options?: {
     removeAllAttributes?: boolean
     removeAttribute?: string | ((request: ModuleRequest) => string | undefined)
-  },
+  }
 ): string {
   const edits: Array<{ end: number; replacement: string; start: number }> = []
 

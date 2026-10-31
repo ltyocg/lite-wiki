@@ -419,7 +419,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     const next = new Map(this.listResources().map((resource) => [resource.id, resource]))
     const nextBundles = new Map(this.listBundles().map((bundle) => [bundle.id, JSON.stringify(bundle)]))
     const bundleIds = [...new Set([...previousBundles.keys(), ...nextBundles.keys()])].filter(
-      (id) => previousBundles.get(id) !== nextBundles.get(id),
+      (id) => previousBundles.get(id) !== nextBundles.get(id)
     )
     this.#emitEffectiveChanges(previous, next, bundleIds)
   }
@@ -427,7 +427,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   #emitEffectiveChanges(
     previous: Map<string, Resource>,
     next: Map<string, Resource>,
-    bundleIds: readonly string[],
+    bundleIds: readonly string[]
   ): void {
     const ids = new Set([...previous.keys(), ...next.keys()])
     const changes: ResourceChange[] = []
@@ -492,7 +492,7 @@ export function createResourceBundleSnapshot(
         }
         existing.moduleAliases = {
           ...existing.moduleAliases,
-          ...selection.moduleAliases,
+          ...selection.moduleAliases
         }
       }
       existing.entries = [...existing.entries, cloneResource(resource)]
@@ -652,7 +652,7 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     )
     if (entryPaths.length !== 1)
       throw new Error(
-        'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + bundle.id,
+        'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + bundle.id
       )
     assertPluginManifest(pluginBundle.manifest)
     if (
@@ -671,8 +671,8 @@ function assertResourceBundle(bundle: ResourceBundle): void {
       ...pluginBundle.manifest.workers.flatMap((worker) => [
         worker.entry,
         ...(worker.bootstrap ?? []),
-        ...(worker.modules ?? []),
-      ]),
+        ...(worker.modules ?? [])
+      ])
     ]) {
       if (path && !ids.has(path)) throw new Error('Plugin Manifest resource is missing: ' + path)
     }

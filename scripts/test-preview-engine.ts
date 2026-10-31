@@ -1,9 +1,9 @@
 import { type DependencyResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
+import assert from 'node:assert/strict'
 import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
 import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
 import type { PreviewWorkerRequest } from '../plugins/preview/src/preview-types.ts'
 import '../packages/core/src/compiler.ts'
-import assert from 'node:assert/strict'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import '../plugins/preview/src/preview-compiler-vendor.ts'
 
@@ -78,13 +78,13 @@ const userApiResult = await compilePreviewRequest({
     contentType: 'text/tsx',
     title: 'Navigation',
     source:
-      'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open(\'test\')}>go</button> }',
-  },
+      "import { useOpenDocument } from '@lite-wiki/preview/user'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open('test')}>go</button> }"
+  }
 })
 assert.match(
   userApiResult.current.source,
   /@lite-wiki\/preview\/user/,
-  '受控用户 API 不依赖生产或源码目标的模块文件后缀',
+  '受控用户 API 不依赖生产或源码目标的模块文件后缀'
 )
 
 testWorkerResourceCatalog()
@@ -113,7 +113,7 @@ function testWorkerResourceCatalog(): void {
     id,
     readonly,
     content: { mimeType: 'application/javascript', data },
-    fields: { title: 'Metadata' },
+    fields: { title: 'Metadata' }
   })
   const dependency: DependencyResourceBundle = {
     id: '$:/dependencies/dep',
@@ -121,7 +121,7 @@ function testWorkerResourceCatalog(): void {
     title: 'dep',
     version: 'test',
     moduleAliases: { dep: '$:/dependencies/dep.js' },
-    entries: [module('$:/dependencies/dep.js', 'original')],
+    entries: [module('$:/dependencies/dep.js', 'original')]
   }
   const store = new ResourceStore([
     module('$:/plugins/@lite-wiki/preview/preview-worker.js', ''),
@@ -129,7 +129,7 @@ function testWorkerResourceCatalog(): void {
     module('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js', ''),
     module('$:/core/compiler.js', ''),
     dependency,
-    module('$:/dependencies/dep.js', 'shadow', false),
+    module('$:/dependencies/dep.js', 'shadow', false)
   ])
   try {
     const engine = createPreviewEngine(store, { worker: packageManifest('preview').workers[0] })
@@ -139,7 +139,7 @@ function testWorkerResourceCatalog(): void {
       if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
       assert.deepEqual(initialization.moduleAliases, dependency.moduleAliases)
       assert.deepEqual(initialization.records, [
-        { id: '$:/dependencies/dep.js', content: { mimeType: 'application/javascript', data: 'shadow' } },
+        { id: '$:/dependencies/dep.js', content: { mimeType: 'application/javascript', data: 'shadow' } }
       ])
     } finally {
       engine.dispose()
@@ -180,7 +180,7 @@ async function testWorkerHotUpdate(): Promise<void> {
   const resource = (id: string, data = ''): Resource => ({
     id,
     content: { mimeType: 'application/javascript', data },
-    fields: {},
+    fields: {}
   })
   const depId = '$:/dependencies/dep.js'
   const store = new ResourceStore([
@@ -188,12 +188,12 @@ async function testWorkerHotUpdate(): Promise<void> {
     resource('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js'),
     resource('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js'),
     resource('$:/core/compiler.js'),
-    resource(depId, 'original'),
+    resource(depId, 'original')
   ])
   const controller = new AbortController()
   const engine = createPreviewEngine(store, {
     signal: controller.signal,
-    worker: packageManifest('preview').workers[0],
+    worker: packageManifest('preview').workers[0]
   })
   try {
     const oldWorker = TestWorker.instances[0]!
@@ -211,12 +211,12 @@ async function testWorkerHotUpdate(): Promise<void> {
     const compile = worker.messages[1]
     if (compile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
     worker.dispatchEvent(
-      new MessageEvent('message', { data: { type: 'compiled', requestId: compile.requestId, result: firstResult } }),
+      new MessageEvent('message', { data: { type: 'compiled', requestId: compile.requestId, result: firstResult } })
     )
     assert.equal(await next, firstResult)
     store.writeResource(depId, {
       content: { mimeType: 'application/javascript', data: 'updated' },
-      fields: { title: 'metadata' },
+      fields: { title: 'metadata' }
     })
     const metadataRequest = engine.compile(request)
     assert.equal(TestWorker.instances.length, 2, '元数据变更不会重新创建 Worker')
@@ -224,7 +224,7 @@ async function testWorkerHotUpdate(): Promise<void> {
     if (metadataCompile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
     worker.dispatchEvent(
       new MessageEvent('message', {
-        data: { type: 'compiled', requestId: metadataCompile.requestId, result: firstResult },
+        data: { type: 'compiled', requestId: metadataCompile.requestId, result: firstResult }
       })
     )
     await metadataRequest

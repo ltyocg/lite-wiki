@@ -12,5 +12,5 @@ export default definePlugin({
     }
     context.signal.addEventListener('abort', dispose, { once: true })
     return { dispose }
-  },
+  }
 })

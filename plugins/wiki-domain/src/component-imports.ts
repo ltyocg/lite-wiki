@@ -8,14 +8,14 @@ import {
   type ModuleRequestAttributes,
   rewriteModuleRequests,
   rewriteModuleSpecifiers,
-  type StaticImportStatement,
+  type StaticImportStatement
 } from '@lite-wiki/runtime'
 import {
   createComponentPath,
   createLocalStylePath,
   getComponentRelativePath,
   parseComponentReference,
-  parseStyleReference,
+  parseStyleReference
 } from './wiki-paths.ts'
 
 const localCssModuleSuffix = '.module.css'

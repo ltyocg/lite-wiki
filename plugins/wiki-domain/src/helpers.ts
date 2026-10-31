@@ -13,7 +13,7 @@ export {
   rewriteComponentImportSpecifier,
   rewriteLocalStyleImportSpecifier,
   rewriteModuleRequests,
-  rewriteModuleSpecifiers,
+  rewriteModuleSpecifiers
 } from './component-imports.ts'
 export {
   type LiteWikiDocument,
@@ -23,7 +23,7 @@ export {
   type LiteWikiUserComponentEntity,
   type LiteWikiUserComponentResourceData,
   type LiteWikiUserStyleEntity,
-  type LiteWikiUserStyleResourceData,
+  type LiteWikiUserStyleResourceData
 } from './types.ts'
 export { assertDocumentId } from './document-id.ts'
 export {
@@ -33,7 +33,7 @@ export {
   getComponentFileName,
   getComponentRelativePath,
   parseComponentReference,
-  parseLocalStyleFilePath,
+  parseLocalStyleFilePath
 } from './wiki-paths.ts'
 export {
   countCharacters,
@@ -45,7 +45,7 @@ export {
   normalizeComponentContentType,
   normalizeDocumentContentType,
   normalizeStyleContentType,
-  normalizeTitle,
+  normalizeTitle
 } from './wiki-content.ts'
 export { type WikiDomainServices } from './services.ts'
 export { createInitialComponentSource, getComponentExportName } from './component-template.ts'

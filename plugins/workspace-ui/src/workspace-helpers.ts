@@ -1,14 +1,21 @@
 import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
-import { createDocumentPath, createUniqueDocumentPath } from '@lite-wiki/document-organization/helpers'
-import { suggestUntitledComponentTitle, suggestUntitledTitle } from '@lite-wiki/document-organization/helpers'
-import { createInitialComponentSource, getComponentExportName } from '@lite-wiki/wiki-domain/helpers'
+import {
+  createDocumentPath,
+  createUniqueDocumentPath,
+  suggestUntitledComponentTitle,
+  suggestUntitledTitle
+} from '@lite-wiki/document-organization/helpers'
 import type { LiteWikiUserComponentContentType, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import {
+  createComponentPath,
+  createInitialComponentSource,
   createInitialDraftBody,
+  createUniqueComponentPath,
   getComponentContentTypeExtension,
-  normalizeTitle,
+  getComponentExportName,
+  getComponentFileName,
+  normalizeTitle
 } from '@lite-wiki/wiki-domain/helpers'
-import { createComponentPath, createUniqueComponentPath, getComponentFileName } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import type { EditorState } from './workspace-state.ts'
 

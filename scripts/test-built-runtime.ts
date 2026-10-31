@@ -1,19 +1,19 @@
 import { ResourceStore } from '@lite-wiki/core'
-import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
-import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
-import type {
-  PreviewCompileRequest,
-  PreviewWorkerRequest,
-  PreviewWorkerResponse,
-} from '../plugins/preview/src/preview-types.ts'
 import { createRuntimeModuleLoader, runtimeApi, runtimeCompilerResourceId } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
-import { previewWorker } from './lib/plugin-fixtures.ts'
+import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
+import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
+import type {
+  PreviewCompileRequest,
+  PreviewWorkerRequest,
+  PreviewWorkerResponse
+} from '../plugins/preview/src/preview-types.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
+import { previewWorker } from './lib/plugin-fixtures.ts'
 
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
 const build = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html' })
@@ -24,7 +24,7 @@ const store = ResourceStore.fromSnapshot(JSON.parse(snapshot))
 assert.equal(
   store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
   false,
-  'Build Host 入口不进入应用资源目录',
+  'Build Host 入口不进入应用资源目录'
 )
 const compilerRecord = store.getResource(runtimeCompilerResourceId)
 assert.ok(compilerRecord)
@@ -37,13 +37,13 @@ const refreshBundle = store
   .find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react-refresh-transform')
 assert.equal(refreshBundle?.bundleType, 'plugin', 'React 刷新能力作为 Plugin Bundle 发布')
 assert.ok(
-  refreshBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react-refresh-transform/')),
+  refreshBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react-refresh-transform/'))
 )
 const transformRecord = catalog.read('$:/plugins/@lite-wiki/react-refresh-transform/transform.js')
 assert.ok(transformRecord)
 const transformLoader = createRuntimeModuleLoader(catalog, { runtimeCompiler: compiler })
 const { instrumentReactRefresh } = (await transformLoader.import(
-  transformRecord.id,
+  transformRecord.id
 )) as unknown as typeof import('../plugins/react-refresh-transform/src/transform.ts')
 const checked: string[] = []
 const loader = createRuntimeModuleLoader(catalog, {
@@ -60,7 +60,7 @@ const loader = createRuntimeModuleLoader(catalog, {
         '__dirname',
         '__liteWikiImport',
         '__liteWikiMeta',
-        compiled,
+        compiled
       )
       checked.push(options.filePath)
       return ''
@@ -75,14 +75,13 @@ loader.setModuleInstrumentation({
   evaluated() {
     return false
   },
-  afterUpdate() {
-  },
+  afterUpdate() {}
 })
 try {
   for (const record of loader.catalog.list()) {
     if (
       ['application/javascript', 'text/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(
-        record.content.mimeType,
+        record.content.mimeType
       )
     ) {
       await loader.import(record.id)
@@ -104,7 +103,7 @@ try {
 async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void> {
   const sources = new Map<string, string>()
   const originalDescriptors = new Map(
-    ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
+    ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   )
   const originalCreateObjectUrl = URL.createObjectURL
   const originalRevokeObjectUrl = URL.revokeObjectURL
@@ -187,7 +186,7 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
           kind: 'component',
           contentType: 'text/tsx',
           source:
-            'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Worker</button> }'
+            "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Worker</button> }"
         }
       ],
       currentEntity: {
@@ -196,11 +195,11 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
         kind: 'document',
         contentType: 'text/mdx',
         source:
-          'import Button from \'Button.tsx\' with { liteWiki: \'user-resource\' }\n\n# Worker 测试\n\n<Button />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |'
+          "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# Worker 测试\n\n<Button />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
       },
       modules: [],
       styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }],
-      variables: [],
+      variables: []
     }
     const result = await Promise.race([
       engine.compile(request),

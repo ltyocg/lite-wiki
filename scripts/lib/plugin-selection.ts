@@ -3,7 +3,7 @@ import { classifyPackage } from '../../packages/plugin-cli/src/build/dependencie
 import {
   type ApplicationPluginReference,
   availableFirstPartyPluginReferences,
-  firstPartyPluginReferences,
+  firstPartyPluginReferences
 } from './first-party-plugin-catalog.ts'
 import { getPluginDirectoryName } from './plugin-build-definition.ts'
 
@@ -15,10 +15,10 @@ const compositions: Readonly<Record<string, readonly string[]>> = {
     'document-organization',
     'react-refresh-transform',
     'preview',
-    'workspace-ui',
+    'workspace-ui'
   ],
   'minimal-shell': ['minimal-shell'],
-  'tiddlywiki-shell': ['wiki-domain', 'document-organization', 'tiddlywiki-shell'],
+  'tiddlywiki-shell': ['wiki-domain', 'document-organization', 'tiddlywiki-shell']
 }
 
 export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]): readonly PluginManifest[] {
@@ -26,7 +26,7 @@ export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]
 }
 
 export function resolveFirstPartyPluginReferences(
-  requested?: readonly string[],
+  requested?: readonly string[]
 ): readonly ApplicationPluginReference[] {
   if (!requested?.length) return firstPartyPluginReferences
   const byName = new Map<string, ApplicationPluginReference>()
@@ -50,7 +50,7 @@ export function resolveFirstPartyPluginReferences(
 
 export function collectPluginReferences(
   enabled: readonly ApplicationPluginReference[],
-  root: string,
+  root: string
 ): readonly ApplicationPluginReference[] {
   const available = new Map(availableFirstPartyPluginReferences.map((item) => [item.definition.id, item]))
   const selected = new Map<string, ApplicationPluginReference>()

@@ -4,7 +4,7 @@ import {
   createComponentPath,
   createUniqueComponentPath,
   getComponentFileName,
-  getComponentRelativePath,
+  getComponentRelativePath
 } from './wiki-paths.ts'
 
 export const wikiDomainServices = {

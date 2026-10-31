@@ -5,7 +5,7 @@ import {
   isResourceBundle,
   type Resource,
   type ResourceBundle,
-  ResourceStore,
+  ResourceStore
 } from '@lite-wiki/core'
 import assert from 'node:assert/strict'
 import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
@@ -40,7 +40,7 @@ const dependencyBundle: DependencyResourceBundle = {
   title: 'dep',
   version: 'test',
   moduleAliases: { dep: '$:/dependencies/dep.js', 'dep/index': '$:/dependencies/dep.js' },
-  entries: [resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript')],
+  entries: [resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript')]
 }
 const dependencyStore = new ResourceStore([dependencyBundle])
 assert.equal(dependencyStore.getResource('$:/dependencies/dep.js')?.content.data, 'export default 1')
@@ -50,10 +50,10 @@ const snapshotModule = { id: '$:/core/main.ts', content: { mimeType: 'text/types
 const rawSnapshot = [
   {
     ...originalBundle,
-    entries: [snapshotModule],
+    entries: [snapshotModule]
   },
   dependencyBundle,
-  { id: 'snapshot-text', content: { mimeType: 'text/plain', data: 'loose' } },
+  { id: 'snapshot-text', content: { mimeType: 'text/plain', data: 'loose' } }
 ]
 const rawSnapshotJson = JSON.stringify(rawSnapshot)
 const snapshotStore = ResourceStore.fromSnapshot(rawSnapshot)
@@ -69,46 +69,46 @@ assert.throws(() => ResourceStore.fromSnapshot([{ id: 'invalid', content: {} }])
 for (const fields of [null, [], 'invalid', 1, false]) {
   assert.throws(
     () => ResourceStore.fromSnapshot([{ id: 'invalid', content: { mimeType: 'text/plain', data: '' }, fields }]),
-    /Invalid Resource/,
+    /Invalid Resource/
   )
 }
 assert.throws(
   () => ResourceStore.fromSnapshot([{ ...originalBundle, entries: [originalBundle] }]),
-  /ResourceBundle entries cannot be nested/,
+  /ResourceBundle entries cannot be nested/
 )
 assert.throws(
   () => ResourceStore.fromSnapshot([{ ...dependencyBundle, moduleAliases: { dep: '$:/dependencies/missing.js' } }]),
-  /Module alias points outside the Bundle/,
+  /Module alias points outside the Bundle/
 )
 assert.throws(
   () =>
     createResourceBundleSnapshot(
       [
         resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript'),
-        resource('$:/dependencies/other.js', 'export default 2', 'application/javascript'),
+        resource('$:/dependencies/other.js', 'export default 2', 'application/javascript')
       ],
-      (entry) => ({ ...dependencyBundle, moduleAliases: { dep: entry.id }, entries: [] }),
+      (entry) => ({ ...dependencyBundle, moduleAliases: { dep: entry.id }, entries: [] })
     ),
-  /Module alias conflict/,
+  /Module alias conflict/
 )
 assert.throws(() => {
   const invalidBundle: DependencyResourceBundle = {
     ...dependencyBundle,
-    moduleAliases: { dep: '$:/dependencies/missing.js' },
+    moduleAliases: { dep: '$:/dependencies/missing.js' }
   }
   return new ResourceStore([invalidBundle])
 }, /Module alias points outside the Bundle/)
 assert.throws(() => {
   const invalidBundle: DependencyResourceBundle = {
     ...dependencyBundle,
-    moduleAliases: { ' ': '$:/dependencies/dep.js' },
+    moduleAliases: { ' ': '$:/dependencies/dep.js' }
   }
   return new ResourceStore([invalidBundle])
 }, /Invalid module alias/)
 assert.throws(() => {
   const invalidBundle: DependencyResourceBundle = {
     ...dependencyBundle,
-    moduleAliases: { '$:/dependencies/dep.js': 'dep' },
+    moduleAliases: { '$:/dependencies/dep.js': 'dep' }
   }
   return new ResourceStore([invalidBundle])
 }, /Module alias points outside the Bundle/)

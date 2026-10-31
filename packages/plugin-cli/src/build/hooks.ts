@@ -9,7 +9,7 @@ export interface PluginBuildHook {
 }
 
 export async function loadPluginBuildHooks(
-  packages: readonly LoadedPluginPackage[],
+  packages: readonly LoadedPluginPackage[]
 ): Promise<readonly PluginBuildHook[]> {
   const hooks: PluginBuildHook[] = []
   for (const pkg of packages) {

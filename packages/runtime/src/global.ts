@@ -1,4 +1,4 @@
-import { runtimeGlobalSymbolDescription, type ModuleResource, type RuntimeCompiler } from './bridge.ts'
+import { type ModuleResource, type RuntimeCompiler, runtimeGlobalSymbolDescription } from './bridge.ts'
 import type { RuntimeModuleLoader, RuntimeResourceCatalog } from './index.ts'
 
 declare const sharedObjectValue: unique symbol

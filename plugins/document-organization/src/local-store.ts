@@ -1,7 +1,6 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
-import { assertDocumentId } from '@lite-wiki/wiki-domain/helpers'
 import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
-import { createLocalComponentFilePath } from '@lite-wiki/wiki-domain/helpers'
+import { assertDocumentId, createLocalComponentFilePath } from '@lite-wiki/wiki-domain/helpers'
 import type { OrganizedDocument } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 
@@ -99,7 +98,7 @@ function createVariableResourceRecord(record: Resource): Resource {
   const { readonly: _readonly, ...writableRecord } = structuredClone(record)
   return {
     ...writableRecord,
-    fields: { ...record.fields, resourceType: 'variable' },
+    fields: { ...record.fields, resourceType: 'variable' }
   }
 }
 

@@ -6,7 +6,7 @@ import {
   createDocumentSlug,
   createUniqueDocumentPath,
   getDocumentSlug,
-  parseDocumentReference,
+  parseDocumentReference
 } from './document-paths.ts'
 import { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from './document-workspace.ts'
 import { readWorkspaceResources, syncWorkspaceResources } from './local-store.ts'

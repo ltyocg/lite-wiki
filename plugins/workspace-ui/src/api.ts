@@ -41,7 +41,7 @@ export function createWorkspaceNavigation(): WorkspaceNavigation {
     },
     dispose() {
       handlers = undefined
-    },
+    }
   }
 }
 

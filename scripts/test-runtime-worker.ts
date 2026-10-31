@@ -68,7 +68,7 @@ try {
   const runtimeWorker = createRuntimeWorker({
     bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
     name: 'test-runtime-worker',
-    workerSource: 'self.steps.push("worker")',
+    workerSource: 'self.steps.push("worker")'
   })
   assert.ok(runtimeWorker)
   assert.equal(TestWorker.instances[0]?.options.name, 'test-runtime-worker')
@@ -78,7 +78,7 @@ try {
     self: {},
     importScripts(...urls: string[]) {
       for (const url of urls) vm.runInContext(createdBlobs[Number(url.slice('blob:test-'.length))].source, httpContext)
-    },
+    }
   })
   vm.runInContext(createdBlobs[2].source, httpContext)
   assert.deepEqual(Array.from(httpContext.self.steps), ['shim', 'compiler', 'worker'])
@@ -97,7 +97,7 @@ try {
   const fileWorker = createRuntimeWorker({
     bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
     name: 'file-runtime-worker',
-    workerSource: 'self.steps.push("worker")',
+    workerSource: 'self.steps.push("worker")'
   })
   assert.ok(fileWorker)
   assert.equal(createdBlobs.length, 1)

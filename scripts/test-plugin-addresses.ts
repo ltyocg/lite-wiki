@@ -56,7 +56,7 @@ for (const plugin of firstPartyPluginDefinitions) {
 assert.equal(
   firstPartyPluginDefinitions.every((plugin) => plugin.version === '0.1.0'),
   true,
-  '版本从 package.json 生成',
+  '版本从 package.json 生成'
 )
 
 const sourcePathMapper = createPluginSourcePathMapper(
@@ -69,7 +69,7 @@ const sourcePathMapper = createPluginSourcePathMapper(
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
 assert.equal(
   sourcePathMapper('plugins/react-refresh-transform/src/transform.ts'),
-  '$:/plugins/@lite-wiki/react-refresh-transform/transform.js',
+  '$:/plugins/@lite-wiki/react-refresh-transform/transform.js'
 )
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
 assert.equal(sourcePathMapper('packages/core/src/application.ts'), '$:/core/application.js')

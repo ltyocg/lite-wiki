@@ -4,7 +4,7 @@ import {
   type PluginHtmlDefinition,
   serializeApplicationHtmlDocument,
   type StoreItem,
-  syncApplicationHtmlDocument,
+  syncApplicationHtmlDocument
 } from '@lite-wiki/core'
 import { JSDOM } from 'jsdom'
 
@@ -12,7 +12,7 @@ export function buildHtml(
   items: readonly StoreItem[],
   bootScript: string,
   plugins: readonly PluginHtmlDefinition[],
-  title = 'LiteWiki MVP',
+  title = 'LiteWiki MVP'
 ): string {
   const dom = new JSDOM()
   try {

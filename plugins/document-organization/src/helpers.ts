@@ -4,14 +4,14 @@ export {
   type LiteWikiDocument,
   type LiteWikiEntity,
   type OrganizedDocument,
-  buildDocumentCanonicalPathMap,
+  buildDocumentCanonicalPathMap
 } from './document-model.ts'
 export {
   createDocumentPath,
   createDocumentSlug,
   createUniqueDocumentPath,
   getDocumentSlug,
-  parseDocumentReference,
+  parseDocumentReference
 } from './document-paths.ts'
 export { createInitialWorkspace, suggestUntitledComponentTitle, suggestUntitledTitle } from './wiki-storage.ts'
 export { type DocumentOrganizationServices } from './services.ts'

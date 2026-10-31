@@ -1,7 +1,7 @@
 import type { PluginManifest } from '@lite-wiki/core'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { loadPluginPackageSync, type LoadedPluginPackage } from '../../packages/plugin-cli/src/plugin-package.ts'
+import { type LoadedPluginPackage, loadPluginPackageSync } from '../../packages/plugin-cli/src/plugin-package.ts'
 
 export type ApplicationPluginReference = {
   definition: PluginManifest
@@ -24,13 +24,13 @@ export const firstPartyPluginReferences = [
   'document-organization',
   'react-refresh-transform',
   'preview',
-  'workspace-ui',
+  'workspace-ui'
 ].map(reference)
 
 export const availableFirstPartyPluginReferences = [
   ...firstPartyPluginReferences,
   reference('minimal-shell'),
-  reference('tiddlywiki-shell'),
+  reference('tiddlywiki-shell')
 ]
 
 export const firstPartyPluginDefinitions = firstPartyPluginReferences.map((item) => item.definition)

@@ -1,10 +1,10 @@
-import assert from 'node:assert/strict'
-import fs from 'node:fs/promises'
-import path from 'node:path'
-import { createRequire } from 'node:module'
 import { ResourceStore } from '@lite-wiki/core'
 import { createRecordCatalog, createRuntimeModuleLoader, runtimeApi } from '@lite-wiki/runtime'
 import '../packages/core/src/compiler.ts'
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
 import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import { buildSourceModuleResources } from '../packages/plugin-cli/src/build/resources.ts'
@@ -48,29 +48,29 @@ try {
   packageJson.dependencies = {
     ...packageJson.dependencies,
     '@lite-wiki/react-refresh-transform': 'workspace:*',
-    react: '^19.3.1',
+    react: '^19.3.1'
   }
   packageJson.exports = {
     ...packageJson.exports,
     './refresh': './src/refresh.ts',
     './fixture': './src/fixture.jsx',
     './consumer': './src/alias-consumer.ts',
-    './provider': './src/nested/preview-provider.ts',
+    './provider': './src/nested/preview-provider.ts'
   }
   await fs.mkdir(path.join(packageDirectory, 'src', 'nested'), { recursive: true })
   await fs.writeFile(
     path.join(packageDirectory, 'src', 'nested', 'preview-provider.ts'),
     'export const answer = 42\n',
-    'utf8',
+    'utf8'
   )
   await fs.writeFile(
     path.join(packageDirectory, 'src', 'alias-consumer.ts'),
     'export async function load(request: string) { return (await import(request)).answer }\n',
-    'utf8',
+    'utf8'
   )
   await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
   const installedReact = path.dirname(
-    createRequire(new URL('../plugins/workspace-ui/package.json', import.meta.url)).resolve('react/package.json'),
+    createRequire(new URL('../plugins/workspace-ui/package.json', import.meta.url)).resolve('react/package.json')
   )
   await fs.mkdir(path.join(packageDirectory, 'node_modules'), { recursive: true })
   await fs.symlink(installedReact, path.join(packageDirectory, 'node_modules', 'react'), 'junction')
@@ -80,7 +80,7 @@ try {
     export {getReactRefresh} from '@lite-wiki/react-refresh-transform/api'
     export default function Counter() { return null }
   `,
-    'utf8',
+    'utf8'
   )
 
   const inspection = await inspectPluginPackage(packageDirectory)
@@ -105,11 +105,11 @@ try {
   await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
   const refreshArtifact = await fs.readFile(
     path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'refresh.js'),
-    'utf8',
+    'utf8'
   )
   assert.ok(
     refreshArtifact.includes('$:/plugins/@lite-wiki/react-refresh-transform/api.js'),
-    '独立构建保留依赖插件 API 的资源身份',
+    '独立构建保留依赖插件 API 的资源身份'
   )
   assert.ok(refreshArtifact.includes('$RefreshReg$'), '独立构建从项目声明的插件加载刷新转换')
   const resourceBundles = JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')) as readonly {
@@ -122,7 +122,7 @@ try {
   assert.equal(resourceBundles.filter((bundle) => bundle.bundleType === 'plugin').length, 1)
   assert.ok(
     resourceBundles.some((bundle) => bundle.bundleType === 'dependency' && bundle.title === 'react'),
-    'JSX 运行时以依赖 Bundle 交付',
+    'JSX 运行时以依赖 Bundle 交付'
   )
   assert.equal(resourceBundles[0]?.id, '$:/plugins/@acme/plugin-cli-fixture')
   assert.equal(resourceBundles[0]?.bundleType, 'plugin')
@@ -171,8 +171,8 @@ try {
   const sourceLoader = createRuntimeModuleLoader(
     createRecordCatalog(prepared.records, { moduleAliases: prepared.moduleAliases }),
     {
-      runtimeCompiler: runtimeApi.readRuntimeCompiler(),
-    },
+      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+    }
   )
   try {
     const consumer = await sourceLoader.import('$:/plugins/@acme/plugin-cli-fixture/alias-consumer.ts')
@@ -197,15 +197,15 @@ try {
   const entrySource = await fs.readFile(entryFile, 'utf8')
   await fs.writeFile(
     entryFile,
-    'if (typeof document === \'undefined\') throw new Error(\'Browser entry was evaluated by CLI\')\n' + entrySource,
-    'utf8',
+    "if (typeof document === 'undefined') throw new Error('Browser entry was evaluated by CLI')\n" + entrySource,
+    'utf8'
   )
   assert.deepEqual((await inspectPluginPackage(packageDirectory)).errors, [], 'CLI 检查不得求值浏览器入口')
   packageJson.liteWiki!.html = './src/html.ts'
   await fs.writeFile(
     path.join(packageDirectory, 'src', 'html.ts'),
-    'export default [{ tagName: \'body\', render() {} }]\n',
-    'utf8',
+    "export default [{ tagName: 'body', render() {} }]\n",
+    'utf8'
   )
   await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
   const invalidHtmlInspection = await inspectPluginPackage(packageDirectory)

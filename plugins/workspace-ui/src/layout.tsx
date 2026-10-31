@@ -4,7 +4,7 @@ import {
   type Resource,
   type ResourceQuery,
   type ResourceStore,
-  type StoreReader,
+  type StoreReader
 } from '@lite-wiki/core'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { parseDocumentReference } from '@lite-wiki/document-organization/helpers'
@@ -15,10 +15,11 @@ import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/he
 import {
   countCharacters,
   getComponentContentTypeExtension,
+  getComponentRelativePath,
   getContentTypeLabel,
   getEditorPlaceholder,
+  parseComponentReference
 } from '@lite-wiki/wiki-domain/helpers'
-import { getComponentRelativePath, parseComponentReference } from '@lite-wiki/wiki-domain/helpers'
 import * as editable from '@zag-js/editable'
 import { normalizeProps, useMachine } from '@zag-js/react'
 import * as select from '@zag-js/select'
@@ -28,14 +29,14 @@ import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useR
 import { createPortal, flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { initReactI18next, useTranslation } from 'react-i18next'
+import { type WorkspaceShellDependencies, type WorkspaceUiActions } from './api.ts'
 import LayoutSidebar, { type SidebarTreeModeOption } from './components/LayoutSidebar.tsx'
 import LayoutWorkspace, {
   type ComponentFileTypeOption,
   type DocumentParentOption,
-  type WorkspaceTab,
+  type WorkspaceTab
 } from './components/LayoutWorkspace.tsx'
 import { ensureDocumentStyles } from './document-styles.ts'
-import { type WorkspaceUiActions, type WorkspaceShellDependencies } from './api.ts'
 import {
   buildEditorState,
   buildPreviewWorkspace,
@@ -45,14 +46,14 @@ import {
   findEntityByPath,
   getDraftComponentPath,
   getEditorDisplayTitle,
-  isEditorDirty,
+  isEditorDirty
 } from './layout-helpers.ts'
 import {
   buildComponentTreeData,
   buildDocumentTreeCollection,
   iterateDocumentAncestorPaths,
   iterateTreeAncestorValues,
-  type SidebarTreeNode,
+  type SidebarTreeNode
 } from './layout-tree.ts'
 import classes from './layout.module.css'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
@@ -75,14 +76,14 @@ type RootLayoutProps = {
 
 export default async function mountWorkspaceUi(
   context: ApplicationShellContext,
-  dependencies: WorkspaceShellDependencies,
+  dependencies: WorkspaceShellDependencies
 ): Promise<void> {
   const {
     resources: resourceStore,
     preview: previewProvider,
     actions: workspaceUi,
     application,
-    navigation,
+    navigation
   } = dependencies
   const localization = application.localization
   const domain: WorkspaceDomainServices = { ...wikiDomainServices, ...documentOrganizationServices }
@@ -98,7 +99,7 @@ export default async function mountWorkspaceUi(
   updateDocumentTitle()
   localization.on('languageChanged', updateDocumentTitle)
   context.signal.addEventListener('abort', () => localization.off('languageChanged', updateDocumentTitle), {
-    once: true,
+    once: true
   })
   ensureDocumentStyles()
 
@@ -142,7 +143,7 @@ export default async function mountWorkspaceUi(
               }
             }}
           />,
-          document.body,
+          document.body
         )}
       </StrictMode>
     )
@@ -158,15 +159,15 @@ export default async function mountWorkspaceUi(
 }
 
 function RootLayout({
-                      application,
-                      navigation,
-                      previewProvider,
-                      resourceStore,
-                      resources,
-                      domain,
-                      workspaceUi,
-                      session,
-                    }: RootLayoutProps) {
+  application,
+  navigation,
+  previewProvider,
+  resourceStore,
+  resources,
+  domain,
+  workspaceUi,
+  session
+}: RootLayoutProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
     const savedWorkspace = session.read()
@@ -601,9 +602,9 @@ function RootLayout({
     () =>
       navigation.bind({
         openDocument: (path) => openDocument({ path }),
-        save: () => saveRequested(),
+        save: () => saveRequested()
       }),
-    [navigation],
+    [navigation]
   )
 
   const cancelEditing = () => {
@@ -837,7 +838,7 @@ function RootLayout({
         onPreviewSourceChange={(value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' })}
         onSaveEntry={saveEntry}
         toolbarActions={[
-          { id: 'save-html', title: t('saveWorkspace'), isSave: true, execute: () => navigation.save() },
+          { id: 'save-html', title: t('saveWorkspace'), isSave: true, execute: () => navigation.save() }
         ]}
         onSetComponentPreviewRequirement={(value) => dispatch({ type: 'preview/set-component-requirement', value })}
         onSourceChange={(value) => dispatch({ patch: { source: value }, type: 'editor/update' })}

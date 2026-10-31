@@ -1,3 +1,4 @@
+import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import {
   collectModuleSpecifiers,
   isRelativeImportSpecifier,
@@ -5,9 +6,8 @@ import {
   resolveLocalCssModuleFilePath,
   rewriteComponentImportSpecifier,
   rewriteLocalStyleImportSpecifier,
-  rewriteModuleSpecifiers,
+  rewriteModuleSpecifiers
 } from '@lite-wiki/wiki-domain/helpers'
-import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import type { OrganizedDocument } from './document-model.ts'
 
 export function renameComponentReferencesInWorkspace(options: {

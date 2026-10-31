@@ -31,7 +31,7 @@ const builtInHooks = new Set([
   'useSyncExternalStore',
   'useOptimistic',
   'useActionState',
-  'useEffectEvent',
+  'useEffectEvent'
 ])
 
 /** 构建和实时编译使用相同的注册 ID 与 Hook 签名，修改渲染代码不改变状态身份。 */
@@ -66,7 +66,7 @@ export function instrumentReactRefresh(source: string, parsed: RefreshParsedSour
     .toSorted((left, right) => left.startTokenIndex - right.startTokenIndex)
   const endOfFunction = (index: number) => {
     const nextDeclaration = tokens.findIndex(
-      (token, next) => next > index && token.scopeDepth === 0 && token.identifierRole === 2 && !token.isType,
+      (token, next) => next > index && token.scopeDepth === 0 && token.identifierRole === 2 && !token.isType
     )
     const limit = nextDeclaration < 0 ? tokens.length : nextDeclaration
     return (
@@ -128,7 +128,7 @@ export function instrumentReactRefresh(source: string, parsed: RefreshParsedSour
       while (text(start - 1) === '.' && /^[A-Za-z_$][\w$]*$/.test(text(start - 2))) start -= 2
       const root = text(start)
       const available = tokens.some(
-        (decl, next) => text(next) === root && decl.scopeDepth === 0 && [2, 9].includes(decl.identifierRole ?? -1),
+        (decl, next) => text(next) === root && decl.scopeDepth === 0 && [2, 9].includes(decl.identifierRole ?? -1)
       )
       if (available) customHooks.add(source.slice(tokens[start]!.start, token.end))
       else forceReset = true
@@ -147,7 +147,7 @@ export function instrumentReactRefresh(source: string, parsed: RefreshParsedSour
           edits.push({
             start: tag.start,
             end: tag.end,
-            value: JSON.stringify(name === defaultComponentBinding ? '$default' : name),
+            value: JSON.stringify(name === defaultComponentBinding ? '$default' : name)
           })
         }
         if (
@@ -169,7 +169,7 @@ export function instrumentReactRefresh(source: string, parsed: RefreshParsedSour
           edits.push({
             start: tokens[index + 4]!.start,
             end: tokens[end]!.start,
-            value: `${name}, ${JSON.stringify(hooks.join('|'))}, ${forceReset}, () => [${[...customHooks].join(',')}]`,
+            value: `${name}, ${JSON.stringify(hooks.join('|'))}, ${forceReset}, () => [${[...customHooks].join(',')}]`
           })
       }
       continue

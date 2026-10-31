@@ -11,6 +11,6 @@ export default [
         list.append(entry)
       }
       element.replaceChildren(list)
-    },
-  },
+    }
+  }
 ] satisfies readonly PluginHtmlContribution[]

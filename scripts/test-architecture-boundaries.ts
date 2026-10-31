@@ -16,7 +16,7 @@ const bootSnapshotNames = new Set([
   'RuntimeStoreItems',
   'RuntimeBridgeItems',
   'isRuntimeResourceBundle',
-  'selectEffectiveResources',
+  'selectEffectiveResources'
 ])
 
 type BoundaryViolation = {
@@ -41,12 +41,12 @@ const boundaryRules: readonly BoundaryRule[] = [
       specifier.startsWith('@lite-wiki/') &&
       specifier !== '@lite-wiki/core' &&
       specifier !== '@lite-wiki/wiki-domain' &&
-      !specifier.startsWith('@lite-wiki/wiki-domain/'),
+      !specifier.startsWith('@lite-wiki/wiki-domain/')
   },
   {
     name: 'DOM 模拟库只用于 Build Host 和测试，不得进入浏览器运行时',
     sourcePrefixes: ['packages/', 'plugins/'],
-    forbiddenExternal: (specifier) => /^(?:jsdom|happy-dom|linkedom)(?:\/|$)/.test(specifier),
+    forbiddenExternal: (specifier) => /^(?:jsdom|happy-dom|linkedom)(?:\/|$)/.test(specifier)
   },
   {
     name: 'Boot 与 Core 必须通过 Runtime Bridge 解耦',
@@ -112,15 +112,15 @@ const pluginPackages = await Promise.all(
       assert.equal(
         Object.keys(pkg.exports).some((key) => key.includes('*')),
         false,
-        '插件不能发布 wildcard exports：' + pkg.name,
+        '插件不能发布 wildcard exports：' + pkg.name
       )
       return {
         root,
         id: pkg.name,
         exports: pkg.exports,
-        build: pkg.liteWiki.build ? path.resolve(root, pkg.liteWiki.build) : undefined,
+        build: pkg.liteWiki.build ? path.resolve(root, pkg.liteWiki.build) : undefined
       }
-    }),
+    })
 )
 const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
 
@@ -141,7 +141,7 @@ for (const filePath of sourceFiles) {
       violations.push({
         from: relativeFrom,
         message: '启动快照类型、Bundle 展开和版本选择只属于 Boot',
-        specifier: name,
+        specifier: name
       })
     }
   }

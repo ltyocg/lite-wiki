@@ -3,17 +3,15 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserComponentResourceData,
   LiteWikiUserStyleEntity,
-  LiteWikiUserStyleResourceData,
-} from '@lite-wiki/wiki-domain/helpers'
-import {
-  normalizeComponentContentType,
-  normalizeDocumentContentType,
-  normalizeStyleContentType,
+  LiteWikiUserStyleResourceData
 } from '@lite-wiki/wiki-domain/helpers'
 import {
   getComponentRelativePath,
+  normalizeComponentContentType,
+  normalizeDocumentContentType,
+  normalizeStyleContentType,
   parseComponentReference,
-  parseLocalStyleFilePath,
+  parseLocalStyleFilePath
 } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap, type OrganizedDocument } from './document-model.ts'

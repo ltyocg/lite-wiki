@@ -3,7 +3,7 @@ import type { PreviewProvider } from '@lite-wiki/preview/provider'
 import type {
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
+  LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
 import * as editable from '@zag-js/editable'
 import * as select from '@zag-js/select'
@@ -99,7 +99,7 @@ export default function LayoutWorkspace({
   onOpenTab,
   onPreviewSourceChange,
   onSaveEntry,
-                                          toolbarActions,
+  toolbarActions,
   onSetComponentPreviewRequirement,
   onSourceChange,
   onStartEditing,
@@ -156,17 +156,17 @@ export default function LayoutWorkspace({
               className={clsx(
                 classes.primaryButton,
                 action.isSave && classes.pageSaveButton,
-                action.isSave && hasPageChanges && classes.pageSaveButtonDirty,
+                action.isSave && hasPageChanges && classes.pageSaveButtonDirty
               )}
               onClick={action.execute}
               title={action.title}
             >
-              {action.isSave ? <Download aria-hidden="true"/> : null}
+              {action.isSave ? <Download aria-hidden="true" /> : null}
               {action.isSave ? (
                 <span
                   className={clsx(
                     classes.pageSaveIndicator,
-                    hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean,
+                    hasPageChanges ? classes.pageSaveIndicatorDirty : classes.pageSaveIndicatorClean
                   )}
                   aria-hidden="true"
                 />

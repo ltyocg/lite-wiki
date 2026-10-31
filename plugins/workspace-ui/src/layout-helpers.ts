@@ -1,16 +1,18 @@
 import type { Resource } from '@lite-wiki/core'
 import {
   buildDocumentCanonicalPathMap,
+  createDocumentSlug,
+  createUniqueDocumentPath,
+  getDocumentSlug,
   type LiteWikiDocument,
   type LiteWikiEntity,
+  suggestUntitledTitle
 } from '@lite-wiki/document-organization/helpers'
-import { createDocumentSlug, createUniqueDocumentPath, getDocumentSlug } from '@lite-wiki/document-organization/helpers'
-import { suggestUntitledTitle } from '@lite-wiki/document-organization/helpers'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity,
+  LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
 import { getComponentContentTypeExtension, normalizeTitle } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'

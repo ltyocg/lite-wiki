@@ -66,7 +66,7 @@ export type PreviewCompileRequest = {
 export type PreviewWorkerRequest =
   | {
       moduleAliases?: Readonly<Record<string, string>>
-  records: readonly ModuleResource[]
+      records: readonly ModuleResource[]
       type: 'initialize'
     }
   | {

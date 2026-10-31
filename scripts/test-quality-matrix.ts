@@ -1,17 +1,11 @@
 import { createResourceBundleSnapshot, type DependencyResourceBundle, type StoreItem } from '@lite-wiki/core'
-import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
-import noscriptHtml from '../plugins/noscript/src/html.ts'
-import { packageManifest } from './lib/plugin-fixtures.ts'
-
-const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
-import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
   createRecordCatalog,
   rewriteDynamicImportExpressions,
-  rewriteModuleRequests,
+  rewriteModuleRequests
 } from '@lite-wiki/runtime'
 import { resolveComponentDependencyPath, resolveLocalCssModuleFilePath } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
@@ -24,11 +18,17 @@ import path from 'node:path'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
 import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
+import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
+import noscriptHtml from '../plugins/noscript/src/html.ts'
+import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
+import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
+
+const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
 
 testImportMatrix()
 testResourceIdMatrix()
@@ -128,30 +128,30 @@ function testRuntimeResolutionMatrix() {
     }
   ]
   const catalog = createRecordCatalog(records, {
-    moduleAliases: { react: '$:/dependencies/react.js', 'react/index': '$:/dependencies/react.js' },
+    moduleAliases: { react: '$:/dependencies/react.js', 'react/index': '$:/dependencies/react.js' }
   })
   assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
   assert.equal(catalog.resolve('react/index'), catalog.resolve('react'))
   assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.data, 'export default 2')
   const coreRecord = {
     id: '$:/core/index.js',
-    content: { mimeType: 'application/javascript', data: 'export default 3' },
+    content: { mimeType: 'application/javascript', data: 'export default 3' }
   }
   assert.equal(createRecordCatalog([coreRecord]).resolve('@lite-wiki/core'), null, 'Runtime 不按应用目录推导公开别名')
   assert.equal(
     createRecordCatalog([coreRecord], { moduleAliases: { '@lite-wiki/core': coreRecord.id } }).resolve(
-      '@lite-wiki/core',
+      '@lite-wiki/core'
     )?.id,
-    coreRecord.id,
+    coreRecord.id
   )
   assert.throws(
     () =>
       createRecordCatalog(
         [
           ...records,
-          { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } },
+          { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } }
         ],
-        { moduleAliases: { '$:/core/index.js': '$:/dependencies/react.js' } },
+        { moduleAliases: { '$:/core/index.js': '$:/dependencies/react.js' } }
       ),
     /Runtime module specifier conflict/
   )
@@ -183,7 +183,7 @@ function testResourceIdMatrix() {
   assert.ok(dependencyBundle.entries.every((entry) => entry.id.startsWith('$:/dependencies/')))
   const expectedAliases = {
     react: '$:/dependencies/react.js',
-    'react/jsx-runtime': '$:/dependencies/react-jsx-runtime.js',
+    'react/jsx-runtime': '$:/dependencies/react-jsx-runtime.js'
   }
   assert.deepEqual((dependencyBundle as DependencyResourceBundle).moduleAliases, expectedAliases)
 
@@ -191,16 +191,16 @@ function testResourceIdMatrix() {
     path: entry.id,
     type: entry.content.mimeType,
     data: entry.content.data,
-    moduleAlias: entry.id === expectedAliases.react ? 'react' : 'react/jsx-runtime',
+    moduleAlias: entry.id === expectedAliases.react ? 'react' : 'react/jsx-runtime'
   }))
   const builtItems = buildResourceBundleItems(buildEntries, {
     dependencyVersions: { react: 'test' },
-    pluginDefinitions: [],
+    pluginDefinitions: []
   })
   assert.deepEqual((builtItems[0] as DependencyResourceBundle).moduleAliases, expectedAliases)
   const preparedResources = prepareRuntimeResources(parseRuntimeStoreItems(builtItems))
   const builtCatalog = createRecordCatalog(preparedResources.records, {
-    moduleAliases: preparedResources.moduleAliases,
+    moduleAliases: preparedResources.moduleAliases
   })
   assert.equal(builtCatalog.resolve('react')?.id, expectedAliases.react)
   assert.equal(builtCatalog.resolve('react/jsx-runtime')?.id, expectedAliases['react/jsx-runtime'])
@@ -208,9 +208,9 @@ function testResourceIdMatrix() {
     () =>
       buildResourceBundleItems([...buildEntries, { ...buildEntries[0]!, path: '$:/dependencies/other.js' }], {
         dependencyVersions: { react: 'test' },
-        pluginDefinitions: [],
+        pluginDefinitions: []
       }),
-    /Module alias conflict/,
+    /Module alias conflict/
   )
 }
 
@@ -241,11 +241,11 @@ function testHtmlExportMatrix() {
     assert.deepEqual(JSON.parse(store ?? ''), resourceBundleSnapshot)
     assert.deepEqual(
       [...document.querySelectorAll('noscript li')].map((entry) => entry.textContent),
-      ['特殊内容', '$:/core'],
+      ['特殊内容', '$:/core']
     )
     assert.deepEqual(
       [...document.body.children].map((node) => node.localName),
-      ['script', 'script', 'noscript'],
+      ['script', 'script', 'noscript']
     )
   } finally {
     dom.window.close()

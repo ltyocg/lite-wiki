@@ -50,7 +50,7 @@ try {
     ),
     {
       id: '$:/data.json',
-      content: { mimeType: 'application/json', data: '{"value": 1}' },
+      content: { mimeType: 'application/json', data: '{"value": 1}' }
     },
     createModuleRecord('$:/core/dependency-consumer.js', `import value from 'dep'\nexport default value`),
     createModuleRecord('$:/dependencies/dep.js', 'export default 4'),
@@ -80,17 +80,17 @@ try {
     createModuleRecord(
       '$:/plugins/@lite-wiki/raw-shell/index.ts',
       `import { coreValue } from '@lite-wiki/core'\nimport { helperValue } from './helper.ts'\nexport default coreValue + helperValue`,
-      'text/typescript',
+      'text/typescript'
     ),
     createModuleRecord('$:/plugins/@lite-wiki/raw-shell/helper.ts', 'export const helperValue = 3', 'text/typescript'),
     createModuleRecord('$:/core/index.js', 'export const coreValue = 2')
   ]
   const loader = createRuntimeModuleLoader(
     createRecordCatalog(records, {
-      moduleAliases: { dep: '$:/dependencies/dep.js', '@lite-wiki/core': '$:/core/index.js' },
+      moduleAliases: { dep: '$:/dependencies/dep.js', '@lite-wiki/core': '$:/core/index.js' }
     }),
     {
-      runtimeCompiler: runtimeApi.readRuntimeCompiler(),
+      runtimeCompiler: runtimeApi.readRuntimeCompiler()
     }
   )
 
@@ -101,10 +101,10 @@ try {
       entries: [
         createModuleRecord(
           '$:/core/main.js',
-          'import value from \'dep\'\nexport { value }\nexport default function start() {}',
+          "import value from 'dep'\nexport { value }\nexport default function start() {}"
         ),
         createModuleRecord('$:/core/value.js', 'export default 2'),
-        { ...createModuleRecord('$:/core/metadata.js', 'export default 3'), fields: { resourceType: 'module' } },
+        { ...createModuleRecord('$:/core/metadata.js', 'export default 3'), fields: { resourceType: 'module' } }
       ]
     },
     {
@@ -113,10 +113,10 @@ try {
       title: 'dep',
       version: 'test',
       moduleAliases: { dep: '$:/dependencies/dep.js' },
-      entries: [{ ...createModuleRecord('$:/dependencies/dep.js', 'export default 4'), readonly: true }],
+      entries: [{ ...createModuleRecord('$:/dependencies/dep.js', 'export default 4'), readonly: true }]
     },
     createModuleRecord('$:/dependencies/dep.js', 'export default 11'),
-    { id: 'runtime-text', content: { mimeType: 'text/plain', data: 'text without fields' } },
+    { id: 'runtime-text', content: { mimeType: 'text/plain', data: 'text without fields' } }
   ]
   await initializeBootBridge(bridgeItems)
   assert.deepEqual(runtimeApi.readRuntimeBridge(), bridgeItems)
@@ -185,7 +185,7 @@ console.log('LiteWiki Module Runtime 的编译、缓存、循环引用、动态�
 function createModuleRecord(id: string, text: string, mimeType = 'application/javascript'): ModuleResource {
   return {
     id,
-    content: { mimeType, data: text },
+    content: { mimeType, data: text }
   }
 }
 
@@ -203,7 +203,7 @@ async function initializeBootBridge(items: unknown): Promise<void> {
   Object.defineProperty(globalThis, 'CSS', { configurable: true, value: { escape: (value: string) => value } })
   Object.defineProperty(globalThis, 'requestAnimationFrame', {
     configurable: true,
-    value: dom.window.requestAnimationFrame.bind(dom.window),
+    value: dom.window.requestAnimationFrame.bind(dom.window)
   })
   try {
     await import('../packages/boot/src/index.ts')

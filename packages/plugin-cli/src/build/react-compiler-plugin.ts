@@ -14,7 +14,7 @@ export type ReactCompilerInstrumentation = (source: string, parsed: RuntimeParse
 export function createReactCompilerPlugin(
   srcDir: string,
   sourceDirectories: readonly string[],
-  instrument?: ReactCompilerInstrumentation,
+  instrument?: ReactCompilerInstrumentation
 ): Plugin {
   return {
     name: 'react-compiler',

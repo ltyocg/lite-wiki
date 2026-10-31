@@ -1,9 +1,9 @@
 // 插件 CLI 与应用构建共用的源码收集器。
-import fs from 'node:fs/promises'
 import { existsSync, statSync } from 'node:fs'
+import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import ts from 'typescript'
 import path from 'node:path'
+import ts from 'typescript'
 import { normalizePath } from './paths.ts'
 
 export type ModuleEntry = {
@@ -82,7 +82,7 @@ async function* walkSourceFiles(
 /** 从明确的入口形成模块闭包；构建入口不进入浏览器或 Worker 目录。 */
 export async function collectModuleGraph(
   roots: readonly string[],
-  options: { rootDirectory: string; packageIds: ReadonlySet<string>; excludedFiles?: ReadonlySet<string> },
+  options: { rootDirectory: string; packageIds: ReadonlySet<string>; excludedFiles?: ReadonlySet<string> }
 ): Promise<ModuleEntry[]> {
   const files = new Set<string>()
   const visit = async (input: string): Promise<void> => {
@@ -97,7 +97,7 @@ export async function collectModuleGraph(
       source,
       ts.ScriptTarget.Latest,
       true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
     )
     const requests = new Set<string>()
     const collect = (node: ts.Node) => {
@@ -152,6 +152,6 @@ export async function collectModuleGraph(
   for (const root of roots) await visit(root)
   return [...files].sort().map((absolutePath) => ({
     absolutePath,
-    name: normalizePath(path.relative(options.rootDirectory, absolutePath)).replace(/\.(?:tsx?|jsx?)$/, ''),
+    name: normalizePath(path.relative(options.rootDirectory, absolutePath)).replace(/\.(?:tsx?|jsx?)$/, '')
   }))
 }

@@ -8,7 +8,7 @@ import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts
 
 export function resolveBuildPluginDefinitions(
   pluginReferences: readonly ApplicationPluginReference[],
-  root: string,
+  root: string
 ): readonly BuildPluginDefinition[] {
   const ids = new Set<string>()
   return pluginReferences.map((reference) => {
@@ -24,7 +24,7 @@ export function resolveBuildPluginDefinitions(
       packageDirectory: pkg.directory,
       browserEntries: pkg.browserEntries,
       ...(pkg.buildEntry ? { buildEntry: pkg.buildEntry } : {}),
-      ...(pkg.htmlEntry ? { htmlEntry: pkg.htmlEntry } : {}),
+      ...(pkg.htmlEntry ? { htmlEntry: pkg.htmlEntry } : {})
     }
   })
 }
@@ -42,7 +42,7 @@ export function getPluginDirectoryName(sourceUrl: string): string {
 }
 
 export async function loadBuildHtmlDefinitions(
-  references: readonly ApplicationPluginReference[],
+  references: readonly ApplicationPluginReference[]
 ): Promise<readonly PluginHtmlDefinition[]> {
   const definitions: PluginHtmlDefinition[] = []
   for (const reference of references) {

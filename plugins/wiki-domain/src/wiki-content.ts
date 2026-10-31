@@ -3,7 +3,7 @@ import type {
   LiteWikiDocumentContentType,
   LiteWikiEntityContentType,
   LiteWikiUserComponentContentType,
-  LiteWikiUserStyleContentType,
+  LiteWikiUserStyleContentType
 } from './types.ts'
 
 export const DEFAULT_DOCUMENT_CONTENT_TYPE: LiteWikiDocumentContentType = 'text/mdx'

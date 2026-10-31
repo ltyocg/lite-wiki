@@ -4,38 +4,38 @@ import {
   ensureHtmlStoreScript,
   findHtmlStoreScript,
   HtmlResourceStorePersistence,
-  type PluginHtmlDefinition,
   PluginHost,
+  type PluginHtmlDefinition,
   pruneHtmlRuntimeNodes,
   ResourceStore,
   serializeApplicationHtmlDocument,
   type StoreItem,
   syncApplicationHtmlDocument,
-  syncPluginHtmlContributions,
+  syncPluginHtmlContributions
 } from '@lite-wiki/core'
 import loadingModule from '@lite-wiki/loading'
+import { JSDOM } from 'jsdom'
+import assert from 'node:assert/strict'
 import loadingHtml from '../plugins/loading/src/html.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
+import { buildHtml } from './lib/html.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
+import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
 const loadingPlugin: PluginHtmlDefinition = { id: packageManifest('loading').id, html: loadingHtml }
 const noscriptPlugin: PluginHtmlDefinition = { id: packageManifest('noscript').id, html: noscriptHtml }
-import { JSDOM } from 'jsdom'
-import assert from 'node:assert/strict'
-import { buildHtml } from './lib/html.ts'
-import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
 const specialId = `文档 & <标签> "双引号" '单引号' </noscript><script>bad()</script>`
 const items: readonly StoreItem[] = Object.freeze([
   {
     id: specialId,
     content: { mimeType: 'text/plain', data: '正文 </ScRiPt><p id="injected">文本</p> <!-- <script> & \\u003C' },
-    fields: {},
+    fields: {}
   },
   {
     id: '$:/core',
     bundleType: 'core',
-    entries: [{ id: '$:/core/inner.js', content: { mimeType: 'text/javascript', data: '' }, fields: {} }],
+    entries: [{ id: '$:/core/inner.js', content: { mimeType: 'text/javascript', data: '' }, fields: {} }]
   }
 ])
 const title = `标题 <测试> & "双引号" '单引号'`
@@ -99,7 +99,7 @@ function testDomTextSerialization() {
     assert.equal(findHtmlStoreScript(document, 'store')?.textContent, rawJson)
     assert.deepEqual(
       resourceIds(document),
-      items.map(({ id }) => id),
+      items.map(({ id }) => id)
     )
     const serialized = serializeApplicationHtmlDocument(document)
     assert.equal(findHtmlStoreScript(document, 'store')?.textContent, rawJson)
@@ -110,7 +110,7 @@ function testDomTextSerialization() {
       assert.equal(safe.window.document.getElementById('injected'), null)
       assert.deepEqual(
         resourceIds(safe.window.document),
-        items.map(({ id }) => id),
+        items.map(({ id }) => id)
       )
     } finally {
       safe.window.close()
@@ -133,7 +133,7 @@ function testBuildAndReparse() {
       assert.equal(document.querySelector('meta[charset]')?.getAttribute('charset'), 'UTF-8')
       assert.equal(
         document.querySelector('meta[name="viewport"]')?.getAttribute('content'),
-        'width=device-width, initial-scale=1.0',
+        'width=device-width, initial-scale=1.0'
       )
       assert.equal(document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent, bootstrap)
       assert.deepEqual(readStore(document), items)
@@ -141,18 +141,18 @@ function testBuildAndReparse() {
       assert.equal(document.getElementById('injected'), null)
       assert.deepEqual(
         [...document.body.children].map((node) => node.localName),
-        ['script', 'script', 'section', 'footer', 'noscript'],
+        ['script', 'script', 'section', 'footer', 'noscript']
       )
       assert.equal(document.querySelector('section > p')?.textContent, '2 items')
       if (runScripts === undefined)
         assert.deepEqual(
           resourceIds(document),
-          items.map(({ id }) => id),
+          items.map(({ id }) => id)
         )
       syncApplicationHtmlDocument(document, items, [summaryPlugin, noscriptPlugin])
       assert.deepEqual(
         resourceIds(document),
-        items.map(({ id }) => id),
+        items.map(({ id }) => id)
       )
     } finally {
       dom.window.close()
@@ -226,7 +226,7 @@ function testMultiplePluginNodes() {
     assert.deepEqual(second.getAttributeNames(), ['data-lite-wiki', 'data-lite-wiki-plugin'])
     assert.deepEqual(
       [...document.querySelectorAll(selector)].map((node) => node.textContent),
-      ['first: 2', 'second: 2'],
+      ['first: 2', 'second: 2']
     )
 
     document.body.append(first.cloneNode(true))
@@ -234,7 +234,7 @@ function testMultiplePluginNodes() {
     assert.deepEqual([...document.querySelectorAll(selector)], [first, second])
     assert.deepEqual(
       [...document.querySelectorAll(selector)].map((node) => node.textContent),
-      ['first: 0', 'second: 0'],
+      ['first: 0', 'second: 0']
     )
     assert.equal(document.querySelector('section[data-lite-wiki-plugin="@example/other"]'), other)
     assert.equal(other.textContent, 'other plugin')
@@ -244,7 +244,7 @@ function testMultiplePluginNodes() {
     assert.deepEqual([...document.querySelectorAll(selector)], [first, second])
     assert.deepEqual(
       [...document.querySelectorAll(selector)].map((node) => node.textContent),
-      ['second: 2', 'first: 2'],
+      ['second: 2', 'first: 2']
     )
 
     syncApplicationHtmlDocument(document, items, [{ ...multiplePlugin, html: [multiplePlugin.html![0]] }, otherPlugin])
@@ -284,7 +284,7 @@ function testHtmlLineBreaks() {
     assert.equal(serializeApplicationHtmlDocument(document), html)
     const nextItems: StoreItem[] = [
       { id: '文档一', content: { mimeType: 'text/plain', data: '原文\n  保留缩进\n\n末尾' }, fields: {} },
-      { id: '文档二', content: { mimeType: 'text/plain', data: '' }, fields: {} },
+      { id: '文档二', content: { mimeType: 'text/plain', data: '' }, fields: {} }
     ]
     const store = new ResourceStore(nextItems)
     const exported = createApplicationHtmlDocument(store, '换行测试', [noscriptPlugin], document)
@@ -294,7 +294,7 @@ function testHtmlLineBreaks() {
       assert.deepEqual(readStore(reopened.window.document), nextItems)
       assert.equal(
         reopened.window.document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent,
-        bootScript,
+        bootScript
       )
       assert.deepEqual(resourceIds(reopened.window.document), ['文档一', '文档二'])
     } finally {
@@ -367,7 +367,7 @@ function testHtmlSerializationPreservesContent() {
       assert.deepEqual(readStore(reopened.window.document), items)
       assert.equal(
         reopened.window.document.querySelector('section')?.getAttribute('title'),
-        container.getAttribute('title'),
+        container.getAttribute('title')
       )
       assert.equal(reopened.window.document.querySelector('p')?.textContent, mixed.textContent)
       assert.equal(reopened.window.document.querySelector('pre')?.textContent, pre.textContent)
@@ -389,33 +389,30 @@ function testDeclarations() {
     {
       html: [
         {
-          render() {
-          },
-        },
+          render() {}
+        }
       ],
-      error: /invalid tag name/,
+      error: /invalid tag name/
     },
     {
       html: [
         {
           tagName: 'div onclick="bad()"',
-          render() {
-          },
-        },
+          render() {}
+        }
       ],
-      error: /invalid tag name/,
+      error: /invalid tag name/
     },
     {
       html: [
         {
           tagName: 'body',
-          render() {
-          },
-        },
+          render() {}
+        }
       ],
-      error: /invalid tag name/,
+      error: /invalid tag name/
     },
-    { html: [{ tagName: 'div', render: 'html' }], error: /must provide a render function/ },
+    { html: [{ tagName: 'div', render: 'html' }], error: /must provide a render function/ }
   ]
   for (const { html, error } of invalidDeclarations) {
     const plugin = { ...summaryPlugin, html } as unknown as PluginHtmlDefinition
@@ -424,11 +421,10 @@ function testDeclarations() {
   }
   assert.throws(() => buildHtml(items, '', [noscriptPlugin, noscriptPlugin]), /Duplicate HTML plugin ID/)
   assert.throws(() => buildHtml(items, '', [{ ...summaryPlugin, id: 'INVALID' }]), /Invalid plugin ID format/)
-  for (const render of [() => 'html', async () => {
-  }]) {
+  for (const render of [() => 'html', async () => {}]) {
     assert.throws(
       () => buildHtml(items, '', [{ ...summaryPlugin, html: [{ tagName: 'div', render }] }]),
-      /must render synchronously/,
+      /must render synchronously/
     )
   }
 }
@@ -452,13 +448,13 @@ async function testPersistenceAndExport() {
     assert.equal(document.querySelector('section')?.getAttribute('title'), '存在新增资源')
     assert.deepEqual(
       resourceIds(document),
-      store.exportItems().map(({ id }) => id),
+      store.exportItems().map(({ id }) => id)
     )
     store.deleteResource('第二个文档')
     await Promise.resolve()
     assert.deepEqual(
       resourceIds(document),
-      store.exportItems().map(({ id }) => id),
+      store.exportItems().map(({ id }) => id)
     )
 
     store.deleteResource('新增文档')
@@ -489,7 +485,7 @@ async function testPersistenceAndExport() {
       assert.deepEqual(readStore(reopened.window.document), store.exportItems())
       assert.deepEqual(
         resourceIds(reopened.window.document),
-        store.exportItems().map(({ id }) => id),
+        store.exportItems().map(({ id }) => id)
       )
       assert.equal(reopened.window.document.getElementById('runtime-shell'), null)
       assert.equal(reopened.window.document.querySelector('section > p')?.textContent, '3 items')
@@ -514,7 +510,7 @@ async function testPersistenceAndExport() {
         store,
         title,
         [{ ...noscriptPlugin, html: [{ ...noscriptPlugin.html[0], tagName: 'section' }] }],
-        document,
+        document
       )
     )
     try {
@@ -532,7 +528,7 @@ async function testPersistenceAndExport() {
     assert.deepEqual(readStore(document), store.exportItems())
     assert.deepEqual(
       resourceIds(document),
-      store.exportItems().map(({ id }) => id),
+      store.exportItems().map(({ id }) => id)
     )
     persistence.stop()
     store.writeResource('停止期间', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
@@ -579,8 +575,7 @@ async function testLoadingLifecycle() {
       moduleLoader: {} as import('@lite-wiki/runtime').RuntimeModuleLoader,
       compiler: {} as import('@lite-wiki/runtime').RuntimeCompiler,
       localization: {} as import('@lite-wiki/core').ApplicationHost['localization'],
-      saveHtml() {
-      },
+      saveHtml() {},
       worker() {
         throw new Error('No Worker')
       },
@@ -591,8 +586,8 @@ async function testLoadingLifecycle() {
         }
         options?.signal?.addEventListener('abort', stop, { once: true })
         return stop
-      },
-    },
+      }
+    }
   })
   const loading = document.getElementById('lite-wiki-loading')!
   const display = () => dom.window.getComputedStyle(loading).display
@@ -650,15 +645,15 @@ function testPluginSelection() {
   assert.ok(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id))
   assert.deepEqual(
     resolveFirstPartyPluginDefinitions(['minimal-shell', 'loading']).map(({ id }) => id),
-    ['@lite-wiki/loading', '@lite-wiki/minimal-shell'],
+    ['@lite-wiki/loading', '@lite-wiki/minimal-shell']
   )
   assert.deepEqual(
     resolveFirstPartyPluginDefinitions(['minimal-shell']).map(({ id }) => id),
-    ['@lite-wiki/minimal-shell'],
+    ['@lite-wiki/minimal-shell']
   )
   assert.deepEqual(
     resolveFirstPartyPluginDefinitions(['minimal-shell', 'noscript']).map(({ id }) => id),
-    ['@lite-wiki/noscript', '@lite-wiki/minimal-shell'],
+    ['@lite-wiki/noscript', '@lite-wiki/minimal-shell']
   )
 }
 

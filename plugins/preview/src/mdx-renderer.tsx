@@ -8,7 +8,7 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
+  useState
 } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +16,7 @@ import { createMdxComponents } from './mdx-components.ts'
 import { formatMdxError, formatMdxRuntimeError, type MdxErrorDetails } from './mdx-controlled-imports.ts'
 import {
   registerMdxPreviewErrorBoundary,
-  unregisterMdxPreviewErrorBoundary,
+  unregisterMdxPreviewErrorBoundary
 } from './preview-error-boundary-registry.ts'
 import type { PreviewProvider } from './preview-provider.ts'
 

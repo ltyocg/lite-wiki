@@ -1,5 +1,5 @@
-import type { StoreItem } from './resources.ts'
 import type { ApplicationHost, IApplicationShell } from './application.ts'
+import type { StoreItem } from './resources.ts'
 
 /** 从 package.json 生成并随 Bundle 保存的插件资源声明。 */
 export interface PluginManifest {
@@ -184,7 +184,7 @@ export class PluginHost {
       report: (diagnostic) => {
         diagnostics.push(diagnostic)
       },
-      list: () => [...diagnostics],
+      list: () => [...diagnostics]
     }
     this.access = { listPlugins: () => this.listPlugins() }
   }
@@ -218,7 +218,7 @@ export class PluginHost {
 
   requireShell(): { pluginId: string; shell: IApplicationShell } {
     const shells = this.#order.flatMap((item) =>
-      item.activation?.shell ? [{ pluginId: item.manifest.id, shell: item.activation.shell }] : [],
+      item.activation?.shell ? [{ pluginId: item.manifest.id, shell: item.activation.shell }] : []
     )
     if (shells.length !== 1) throw new Error('Application must provide exactly one Shell, found: ' + shells.length)
     return shells[0]
@@ -241,8 +241,7 @@ export class PluginHost {
       for (const item of this.#order) if (item.state === 'activating') item.controller?.abort()
     } else this.#state = 'stopping'
     this.#stop = (async () => {
-      await this.#start?.catch(() => {
-      })
+      await this.#start?.catch(() => {})
       this.#state = 'stopping'
       try {
         await this.#deactivate()
@@ -268,7 +267,7 @@ export class PluginHost {
           get application() {
             if (!options.application) throw new Error('Core Application Host is not attached.')
             return options.application
-          },
+          }
         }
         let observed = false
         const pending = Promise.resolve(item.module.activate?.(context))
@@ -280,8 +279,7 @@ export class PluginHost {
                 .catch((error) => this.#diagnose(item, 'plugin-late-stop-failed', error))
             }
           })
-          .catch(() => {
-          })
+          .catch(() => {})
         const result = await abortable(pending, controller.signal)
         if (result !== undefined) {
           if (!result || typeof result !== 'object' || Array.isArray(result))
@@ -348,7 +346,7 @@ export class PluginHost {
       message: String(error),
       severity: 'error',
       source: item?.manifest.id ?? '@lite-wiki/core',
-      details: error,
+      details: error
     })
   }
 }
@@ -366,7 +364,7 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       (error) => {
         signal.removeEventListener('abort', abort)
         reject(error)
-      },
+      }
     )
   })
 }

@@ -3,7 +3,7 @@ import {
   flattenStoreItems,
   isTextMimeType,
   type Resource,
-  type StoreItem,
+  type StoreItem
 } from '@lite-wiki/core'
 import { readFileSync } from 'node:fs'
 
@@ -53,7 +53,7 @@ export function createLiteWikiBuildReport(options: {
       'bundleType' in item &&
       item.bundleType === 'plugin' &&
       'manifest' in item &&
-      (item.manifest as { id: string }).id === previewPluginId,
+      (item.manifest as { id: string }).id === previewPluginId
   ) as import('@lite-wiki/core').PluginResourceBundle | undefined
   const previewRuntimeModuleBytes = (
     previewManifest?.manifest.workers.flatMap((worker) => worker.modules ?? []) ?? []
@@ -61,7 +61,7 @@ export function createLiteWikiBuildReport(options: {
   const previewWorkerBytes = getRecordBytesById(records, createPluginResourcePath(previewPluginId, 'preview-worker.js'))
   const previewCompilerVendorBytes = getRecordBytesById(
     records,
-    createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js'),
+    createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js')
   )
 
   return {

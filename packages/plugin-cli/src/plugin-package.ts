@@ -77,7 +77,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   if (metadata.workers !== undefined && !Array.isArray(metadata.workers))
     throw new Error('liteWiki.workers must be an array.')
   const assets = ((metadata.assets ?? []) as { kind: 'classic-script' | 'stylesheet'; path: string }[]).map(
-    (asset) => ({ kind: asset.kind, path: toResource(resolveSource(asset.path)) }),
+    (asset) => ({ kind: asset.kind, path: toResource(resolveSource(asset.path)) })
   )
   const workerSources = ((metadata.workers ?? []) as PluginWorker[]).map((worker) => ({
     name: worker.name,
@@ -87,7 +87,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
       : {}),
     ...(worker.modules
       ? { modules: worker.modules.map((file) => normalizePath(path.relative(sourceRoot, resolveSource(file)))) }
-      : {}),
+      : {})
   }))
   const manifest: PluginManifest = {
     id: packageJson.name,
@@ -102,9 +102,9 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
         : {}),
       ...(worker.modules
         ? { modules: worker.modules.map((file) => '$:/plugins/' + packageJson.name + '/' + file) }
-        : {}),
+        : {})
     })),
-    ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
+    ...(htmlEntry ? { html: toResource(htmlEntry) } : {})
   }
   assertPluginManifest(manifest)
   const browserEntries = new Set<string>([entryFile])
@@ -126,7 +126,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     workerSources,
     browserEntries: [...browserEntries],
     ...(buildEntry ? { buildEntry } : {}),
-    ...(htmlEntry ? { htmlEntry } : {}),
+    ...(htmlEntry ? { htmlEntry } : {})
   }
 }
 
@@ -146,9 +146,9 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
       ...worker,
       entry: compiled(worker.entry),
       ...(worker.bootstrap ? { bootstrap: worker.bootstrap.map(compiled) } : {}),
-      ...(worker.modules ? { modules: worker.modules.map(compiled) } : {}),
+      ...(worker.modules ? { modules: worker.modules.map(compiled) } : {})
     })),
-    ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {}),
+    ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {})
   }
 }
 
@@ -188,7 +188,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
               'html',
               'consumes',
               'provides',
-              'extensionPoints',
+              'extensionPoints'
             ].includes(property.name.getText(ast).replace(/^['"]|['"]$/g, ''))
           ) {
             errors.push('Runtime entry contains package or legacy field: ' + property.name.getText(ast))
@@ -229,7 +229,7 @@ export async function createPluginPackage(options: {
   assertPluginId(options.pluginId)
   const directory = path.resolve(
     projectRoot,
-    options.directory ?? path.join('plugins', getPluginName(options.pluginId)),
+    options.directory ?? path.join('plugins', getPluginName(options.pluginId))
   )
   const existing = await fs.readdir(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return []
@@ -244,19 +244,19 @@ export async function createPluginPackage(options: {
     exports: { '.': './src/index.ts' },
     scripts: { check: 'lite-wiki-plugin check .', build: 'lite-wiki-plugin build .' },
     dependencies: { '@lite-wiki/core': 'workspace:*' },
-    devDependencies: { '@lite-wiki/plugin-cli': '^0.1.0' },
+    devDependencies: { '@lite-wiki/plugin-cli': '^0.1.0' }
   }
   const index = options.shell
-    ? 'import { definePlugin } from \'@lite-wiki/core\'\n\nexport default definePlugin({\n  activate() {\n    return { shell: { async mount(context) {\n      const { default: mount } = await import(\'./layout.ts\')\n      mount(context)\n    } } }\n  }\n})\n'
-    : 'import { definePlugin } from \'@lite-wiki/core\'\n\nexport default definePlugin({})\n'
+    ? "import { definePlugin } from '@lite-wiki/core'\n\nexport default definePlugin({\n  activate() {\n    return { shell: { async mount(context) {\n      const { default: mount } = await import('./layout.ts')\n      mount(context)\n    } } }\n  }\n})\n"
+    : "import { definePlugin } from '@lite-wiki/core'\n\nexport default definePlugin({})\n"
   await fs.mkdir(path.join(directory, 'src'), { recursive: true })
   await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify(packageJson, null, 2) + '\n', 'utf8')
   await fs.writeFile(path.join(directory, 'src', 'index.ts'), index, 'utf8')
   if (options.shell) {
     await fs.writeFile(
       path.join(directory, 'src', 'layout.ts'),
-      'import type { ApplicationShellContext } from \'@lite-wiki/core\'\n\nexport default function mountShell({ signal }: ApplicationShellContext): void {\n  const element = document.createElement(\'main\')\n  element.textContent = \'LiteWiki Shell\'\n  document.body.append(element)\n  signal.addEventListener(\'abort\', () => element.remove(), { once: true })\n}\n',
-      'utf8',
+      "import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell({ signal }: ApplicationShellContext): void {\n  const element = document.createElement('main')\n  element.textContent = 'LiteWiki Shell'\n  document.body.append(element)\n  signal.addEventListener('abort', () => element.remove(), { once: true })\n}\n",
+      'utf8'
     )
   }
   return loadPluginPackage(directory, projectRoot)
