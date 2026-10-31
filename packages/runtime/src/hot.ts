@@ -38,9 +38,6 @@ export type ModuleHotState = {
   data: Record<string, unknown>
   disposers: Array<(data: Record<string, unknown>) => void | Promise<void>>
   selfAccepted: boolean
-  autoAccepted: boolean
-  manualAccepted: boolean
-  autoSignature: string
   selfCallback?: (module: RuntimeModuleExports | undefined) => void | Promise<void>
   dependencies: Array<{
     ids: readonly string[]
@@ -54,9 +51,6 @@ export function createModuleHotState(data: Record<string, unknown>): ModuleHotSt
     data,
     disposers: [],
     selfAccepted: false,
-    autoAccepted: false,
-    manualAccepted: false,
-    autoSignature: '',
     dependencies: []
   }
 }
@@ -72,7 +66,6 @@ export function createModuleHotContext(
       if (state.controller.signal.aborted) throw new Error('Cannot accept updates from a disposed module.')
       if (dependencies === undefined || typeof dependencies === 'function') {
         state.selfAccepted = true
-        state.manualAccepted = true
         state.selfCallback = dependencies as ModuleHotState['selfCallback']
         return
       }

@@ -20,7 +20,7 @@
     "@lite-wiki/minimal-shell": "workspace:*",
     "@lite-wiki/noscript": "workspace:*",
     "@lite-wiki/preview": "workspace:*",
-    "@lite-wiki/react-refresh-transform": "workspace:*",
+    "@lite-wiki/react": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
     "@lite-wiki/tiddlywiki-shell": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",

@@ -9,14 +9,7 @@ import { getPluginDirectoryName } from './plugin-build-definition.ts'
 
 /** 应用组合显式列出活动 provider；包的代码依赖闭包另行收集。 */
 const compositions: Readonly<Record<string, readonly string[]>> = {
-  'workspace-ui': [
-    'css-modules',
-    'wiki-domain',
-    'document-organization',
-    'react-refresh-transform',
-    'preview',
-    'workspace-ui'
-  ],
+  'workspace-ui': ['css-modules', 'wiki-domain', 'document-organization', 'react', 'preview', 'workspace-ui'],
   'minimal-shell': ['minimal-shell'],
   'tiddlywiki-shell': ['wiki-domain', 'document-organization', 'tiddlywiki-shell']
 }

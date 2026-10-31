@@ -1,8 +1,6 @@
-import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
-import clsx from 'clsx'
 import type { TFunction } from 'i18next'
-import { CheckCircle2, ChevronRight, Component, FilePlus2, FolderOpen } from 'lucide-react'
+import { Component, FilePlus2 } from 'lucide-react'
 import type { SidebarTreeNode } from '../layout-tree.ts'
 import classes from '../layout.module.css'
 import type { WorkspaceSidebarMode } from '../workspace-state.ts'
@@ -16,34 +14,30 @@ export type SidebarTreeModeOption = {
 }
 
 type LayoutSidebarProps = {
-  currentSidebarTreeModeOption?: SidebarTreeModeOption
   onCreateComponent: () => void
   onCreateComponentAtNode: (node: SidebarTreeNode) => void
   onCreateDocument: () => void
   onCreateDocumentAtNode: (node: SidebarTreeNode) => void
+  onSidebarTreeModeChange: (value: WorkspaceSidebarMode) => void
   sidebarTreeApi: tree.Api
   sidebarTreeMode: WorkspaceSidebarMode
   sidebarTreeModeOptions: SidebarTreeModeOption[]
   sidebarTreeNodes: SidebarTreeNode[]
-  sidebarTreeSelectApi: ReturnType<typeof select.connect>
   t: TFunction
 }
 
 export default function LayoutSidebar({
-  currentSidebarTreeModeOption,
   onCreateComponent,
   onCreateComponentAtNode,
   onCreateDocument,
   onCreateDocumentAtNode,
+  onSidebarTreeModeChange,
   sidebarTreeApi,
   sidebarTreeMode,
   sidebarTreeModeOptions,
   sidebarTreeNodes,
-  sidebarTreeSelectApi,
   t
 }: LayoutSidebarProps) {
-  const SidebarTreeIcon = sidebarTreeMode === 'documents' ? FolderOpen : Component
-
   return (
     <aside className={classes.sidebar}>
       <div className={classes.sidebarHeader}>
@@ -57,69 +51,18 @@ export default function LayoutSidebar({
       <div className={classes.sidebarBody}>
         <section {...sidebarTreeApi.getRootProps()} className={classes.sidebarSection}>
           <div className={classes.sidebarSectionHeader}>
-            <div {...sidebarTreeSelectApi.getRootProps()} className={classes.sidebarSectionTitleSelectRoot}>
-              <label {...sidebarTreeSelectApi.getLabelProps()} className={classes.visuallyHidden}>
-                {t('sidebarTreeLabel')}
-              </label>
-              <div {...sidebarTreeSelectApi.getControlProps()}>
-                <button
-                  {...sidebarTreeSelectApi.getTriggerProps()}
-                  className={classes.sidebarSectionTitleSelectTrigger}
-                  type="button"
-                >
-                  <span className={classes.sidebarSectionTitle}>
-                    <SidebarTreeIcon className={classes.inlineIcon} aria-hidden="true" />
-                    <span {...sidebarTreeSelectApi.getValueTextProps()}>{currentSidebarTreeModeOption?.label}</span>
-                  </span>
-                  <span
-                    {...sidebarTreeSelectApi.getIndicatorProps()}
-                    className={clsx(
-                      classes.sidebarSectionTitleSelectIndicator,
-                      sidebarTreeSelectApi.open && classes.sidebarSectionTitleSelectIndicatorOpen
-                    )}
-                  >
-                    <ChevronRight className={classes.inlineIcon} aria-hidden="true" />
-                  </span>
-                </button>
-              </div>
-              <select {...sidebarTreeSelectApi.getHiddenSelectProps()} />
-              <div
-                {...sidebarTreeSelectApi.getPositionerProps()}
-                className={classes.sidebarSectionTitleSelectPositioner}
-              >
-                <div {...sidebarTreeSelectApi.getContentProps()} className={classes.sidebarSectionTitleSelectContent}>
-                  <div {...sidebarTreeSelectApi.getListProps()}>
-                    {sidebarTreeModeOptions.map((item) => {
-                      const itemState = sidebarTreeSelectApi.getItemState({ item })
-                      const ItemIcon = item.value === 'documents' ? FolderOpen : Component
-
-                      return (
-                        <div
-                          key={item.value}
-                          {...sidebarTreeSelectApi.getItemProps({ item })}
-                          className={clsx(
-                            classes.sidebarSectionTitleSelectItem,
-                            itemState.highlighted && classes.sidebarSectionTitleSelectItemHighlighted,
-                            itemState.selected && classes.sidebarSectionTitleSelectItemSelected
-                          )}
-                        >
-                          <span className={classes.sidebarSectionTitleSelectItemLabel}>
-                            <ItemIcon className={classes.inlineIcon} aria-hidden="true" />
-                            <span {...sidebarTreeSelectApi.getItemTextProps({ item })}>{item.label}</span>
-                          </span>
-                          <span
-                            {...sidebarTreeSelectApi.getItemIndicatorProps({ item })}
-                            className={classes.sidebarSectionTitleSelectItemIndicator}
-                          >
-                            <CheckCircle2 className={classes.inlineIcon} aria-hidden="true" />
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <select
+              aria-label={t('sidebarTreeLabel')}
+              className={classes.sidebarSectionTitleSelect}
+              onChange={(event) => onSidebarTreeModeChange(event.target.value as WorkspaceSidebarMode)}
+              value={sidebarTreeMode}
+            >
+              {sidebarTreeModeOptions.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
             <Button
               className={classes.sidebarSectionMetaAction}
               onClick={sidebarTreeMode === 'documents' ? onCreateDocument : onCreateComponent}

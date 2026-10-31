@@ -18,7 +18,6 @@ const testScripts = [
   'test-runtime-loader.ts',
   'test-runtime-hot-update.ts',
   'test-application-hot-update.ts',
-  'test-react-hot-update.ts',
   'test-built-runtime.ts',
   'test-runtime-worker.ts',
   'test-wiki-domain-plugin.ts',

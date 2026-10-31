@@ -1,7 +1,7 @@
 import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/helpers'
-import { getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
+import { createReactModuleSupply, type ReactModuleSupply } from '@lite-wiki/react/module-supply'
 import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
@@ -23,7 +23,6 @@ import {
 } from '@lite-wiki/wiki-domain/helpers'
 import type { ReactNode } from 'react'
 import * as React from 'react'
-import * as jsxRuntime from 'react/jsx-runtime'
 import { createPreviewEngine } from './preview-engine.ts'
 import {
   collectPreviewRuntimeDependencies,
@@ -90,8 +89,6 @@ export type CompiledEntityPreviewModule = {
 type PreviewModuleRegistry = Record<
   string,
   {
-    jsxRuntime: Record<string, unknown>
-    react: Record<string, unknown>
     previewUser: Record<string, unknown>
   }
 >
@@ -114,7 +111,6 @@ export type CompileEntityForPreviewOptions = {
 
 export function createEntityPreviewCompiler(resourceStore: StoreReader, dependencies: PreviewProviderOptions) {
   const css = getCssModuleRuntime()
-  const refresh = getReactRefresh()
   const previewEngine = createPreviewEngine(resourceStore, { signal: dependencies.signal, worker: dependencies.worker })
 
   return async function compileEntityForPreview(
@@ -150,14 +146,10 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
     const resolvingRuntimeModules = new Set<string>()
     const auxiliaryModuleUrls = new Map<string, string>()
     const scopeId = registerPreviewScope()
-    let reactModuleUrl: string | null = null
-    let jsxRuntimeModuleUrl: string | null = null
+    let reactSupply: ReactModuleSupply | null = null
 
     try {
-      reactModuleUrl = createImportableModuleUrl(createRegistryBackedModuleSource(scopeId, 'react', React))
-      jsxRuntimeModuleUrl = createImportableModuleUrl(
-        createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime)
-      )
+      reactSupply = createReactModuleSupply()
       const compiledRuntimeModuleUrl = await createRuntimeModuleUrl(compileResult.current.source, currentComponentPath)
 
       try {
@@ -212,8 +204,6 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
 
           return React.createElement('pre', null, String(defaultExport))
         }
-        refresh.register(PreviewEntityModule, `preview:${currentEntity.kind}:${currentEntity.path}:wrapper`)
-        refresh.perform()
         return {
           default: PreviewEntityModule,
           componentHasParameters,
@@ -223,8 +213,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         URL.revokeObjectURL(compiledRuntimeModuleUrl)
       }
     } finally {
-      if (reactModuleUrl) URL.revokeObjectURL(reactModuleUrl)
-      if (jsxRuntimeModuleUrl) URL.revokeObjectURL(jsxRuntimeModuleUrl)
+      reactSupply?.dispose()
       for (const moduleUrl of moduleUrls.values()) {
         URL.revokeObjectURL(moduleUrl)
       }
@@ -264,11 +253,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
       return nextUrl
     }
 
-    async function createRuntimeModuleUrl(
-      source: string,
-      originPath?: string,
-      kind: 'module' | 'props' = 'module'
-    ): Promise<string> {
+    async function createRuntimeModuleUrl(source: string, originPath?: string): Promise<string> {
       const dependencyUrls = new Map<string, string>()
       for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
         isRuntimeModuleSpecifier(runtimeRequest, resourceStore)
@@ -288,17 +273,13 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
           ) {
             return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
           }
-          if (request.specifier === 'react') return reactModuleUrl
-          if (request.specifier === 'react/jsx-runtime') return jsxRuntimeModuleUrl
+          if (request.specifier === 'react') return reactSupply?.reactModuleUrl ?? null
+          if (request.specifier === 'react/jsx-runtime') return reactSupply?.jsxRuntimeModuleUrl ?? null
           return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
         },
         { removeAttribute: (request) => (request.attributes.type === 'text' ? 'type' : 'liteWiki') }
       )
-      // 组件和预览参数有各自的 default 导出，不能落到同一个 React Refresh family。
-      const moduleId = JSON.stringify(
-        originPath === undefined ? ['document', currentEntity.path, kind] : ['component', originPath, kind]
-      )
-      return createImportableModuleUrl(refresh.instrument(rewrittenSource, `preview:${moduleId}`))
+      return createImportableModuleUrl(rewrittenSource)
     }
 
     async function resolveDependencyModuleUrl(request: ModuleRequest, originPath?: string): Promise<string> {
@@ -535,8 +516,6 @@ function registerPreviewScope(): string {
   const scopeId = `preview-${Date.now().toString(36)}-${previewScopeCounter}`
   previewScopeCounter += 1
   getPreviewModuleRegistry()[scopeId] = {
-    jsxRuntime,
-    react: React,
     previewUser
   }
   return scopeId
@@ -570,7 +549,7 @@ function createDocumentModuleError(message: string, origin: string): LiteWikiPre
 
 async function resolveComponentPreview(options: {
   compiledPreviewSource: string | null
-  createRuntimeModuleUrl: (source: string, originPath?: string, kind?: 'module' | 'props') => Promise<string>
+  createRuntimeModuleUrl: (source: string, originPath?: string) => Promise<string>
   defaultExport: unknown
   hasParameters: boolean
   originPath: string
@@ -598,7 +577,7 @@ async function resolveComponentPreview(options: {
       notice: hasParameters ? { reason: 'invalid' } : null
     }
   }
-  const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath, 'props')
+  const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath)
   let previewExport: unknown
 
   try {

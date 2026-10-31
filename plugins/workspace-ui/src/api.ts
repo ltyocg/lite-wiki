@@ -1,6 +1,5 @@
 import type { ApplicationHost, ResourceStore } from '@lite-wiki/core'
 import type { PreviewProvider } from '@lite-wiki/preview/api'
-import type { ReactRefreshService } from '@lite-wiki/react-refresh-transform/api'
 import type { WorkspaceUiActions } from './workspace-commands.ts'
 
 export { createWorkspaceUiActions, type WorkspaceUiActions } from './workspace-commands.ts'
@@ -49,7 +48,6 @@ export interface WorkspaceShellDependencies {
   resources: ResourceStore
   application: ApplicationHost
   preview: PreviewProvider
-  refresh: ReactRefreshService
   actions: WorkspaceUiActions
   navigation: WorkspaceNavigation
 }

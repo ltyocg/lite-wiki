@@ -1,4 +1,5 @@
 import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/compiler'
+import { transpileJsxModule } from '@lite-wiki/react/jsx'
 import { iterateModuleRequests } from '@lite-wiki/runtime'
 import {
   collectDynamicImportDiagnostics,
@@ -30,7 +31,6 @@ import type {
 } from './preview-types.ts'
 import { previewCompilerVersion } from './preview-types.ts'
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
-import { transpileJsxModule } from './runtime-jsx.ts'
 
 export { previewCompilerVersion }
 

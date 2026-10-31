@@ -9,10 +9,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@babel/core": "^8.0.7",
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
-    "babel-plugin-react-compiler": "^1.0.0",
     "lightningcss": "^1.33.0",
     "rolldown": "^1.2.14",
     "sucrase": "^3.35.1",

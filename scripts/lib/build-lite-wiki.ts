@@ -13,14 +13,17 @@ import {
   collectDependencyBuildPlan,
   createDependencyDeclarations
 } from '../../packages/plugin-cli/src/build/dependencies.ts'
-import { createBuildInstrumentation, loadPluginBuildHooks } from '../../packages/plugin-cli/src/build/hooks.ts'
+import {
+  collectImplicitDependencyPlan,
+  collectModuleBuildPlugins,
+  loadPluginBuildHooks
+} from '../../packages/plugin-cli/src/build/hooks.ts'
 import {
   createPluginSourcePathMapper,
   normalizePath,
   toBootPath,
   toDependencyPath
 } from '../../packages/plugin-cli/src/build/paths.ts'
-import { createReactCompilerPlugin } from '../../packages/plugin-cli/src/build/react-compiler-plugin.ts'
 import {
   buildResourceBundleItems,
   collectPackageModuleAliases,
@@ -153,18 +156,21 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       rootDir,
       dependencyDeclarations
     )
-    const jsxImportSourceByPlugin = Object.fromEntries(
-      buildPluginDefinitions.filter((plugin) => plugin.dependencies?.react).map((plugin) => [plugin.id, 'react'])
-    )
-    const compilerRuntimeByPlugin = Object.fromEntries(
-      buildPluginDefinitions
-        .filter((plugin) => plugin.dependencies?.react)
-        .map((plugin) => [plugin.id, 'react/compiler-runtime'])
-    )
-    const reactPluginDirectories = buildPluginDefinitions
-      .filter((plugin) => plugin.dependencies?.react)
-      .map((plugin) => normalizePath(plugin.sourceDirectory))
-    const reactInstrumentation = createBuildInstrumentation(buildHooks)
+    const implicitPlan = collectImplicitDependencyPlan(buildHooks, buildPluginDefinitions)
+    const jsxImportSourceByPlugin = implicitPlan.jsxImportSourceByPlugin
+    const compilerRuntimeByPlugin = implicitPlan.compilerRuntimeByPlugin
+    const reactPluginDirectories = [
+      ...new Set(
+        Object.keys(jsxImportSourceByPlugin)
+          .map((id) => buildPluginDefinitions.find((plugin) => plugin.id === id))
+          .filter((plugin): plugin is (typeof buildPluginDefinitions)[number] => plugin !== undefined)
+          .map((plugin) => normalizePath(plugin.sourceDirectory))
+      )
+    ]
+    const moduleBuildPlugins = collectModuleBuildPlugins(buildHooks, {
+      srcDir: sourceRootDir,
+      sourceDirectories: reactPluginDirectories
+    })
     const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, rootDir, {
       compilerRuntimeByPlugin,
       dependencyDeclarations,
@@ -207,7 +213,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       external: dependencyBuildPlan.specifiers,
       pathMapper: sourcePathMapper,
       plugins: [
-        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories, reactInstrumentation),
+        ...moduleBuildPlugins,
         createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
           externalSpecifiers: new Set(dependencyBuildPlan.specifiers)
         })
@@ -221,7 +227,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       format: 'es',
       pathMapper: sourcePathMapper,
       plugins: [
-        createReactCompilerPlugin(sourceRootDir, reactPluginDirectories, reactInstrumentation),
+        ...moduleBuildPlugins,
         createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {
           externalizeInternalModules: true,
           externalSpecifiers: new Set(dependencyBuildPlan.specifiers)

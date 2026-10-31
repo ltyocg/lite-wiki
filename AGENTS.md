@@ -21,6 +21,7 @@
 - `plugins/preview/`：MDX/TSX/CSS Module 编译和预览运行时。
 - `plugins/workspace-ui/`：React Shell、Workspace 状态和编辑交互，通过 Core 公开 API 和插件宿主接口协作。
 - `plugins/css-modules/`：CSS Module 服务。
+- `plugins/react/`：React 聚合插件——React Compiler 构建贡献（PluginBuildHook）、预览编译产物的 React 模块供给与 JSX 转换。
 - `plugins/minimal-shell/`、`plugins/tiddlywiki-shell/`：独立 Application Shell 插件。
 - `content/`：随应用发布的内容，由构建脚本转换为 Resource Bundle；不是运行时权威数据。
 
@@ -31,7 +32,7 @@
 - Core Kernel 不依赖 Core Platform、插件、React 或 Node。
 - Wiki Domain 不得依赖 Document Organization、Preview、Workspace UI 或 `scripts/`。
 - Document Organization 只能依赖 Core 和 Wiki Domain。
-- Preview 不得依赖 Workspace UI 或 `scripts/`；它可以使用 Core、Wiki Domain、Document Organization 和 CSS Modules 提供的能力。
+- Preview 不得依赖 Workspace UI 或 `scripts/`；它可以使用 Core、Wiki Domain、Document Organization、CSS Modules 和 React 插件提供的能力。
 - Workspace UI 不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Core 公开 API 和 Application Host 接口使用它们。
 - 插件之间通过各插件自行定义的公开 API 协作，不直接访问其他插件的内部实现。
 

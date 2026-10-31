@@ -11,14 +11,13 @@ import {
   createDependencyDeclarations,
   getThirdPartyDependencies
 } from './build/dependencies.ts'
-import { createBuildInstrumentation, loadPluginBuildHooks } from './build/hooks.ts'
+import { collectImplicitDependencyPlan, collectModuleBuildPlugins, loadPluginBuildHooks } from './build/hooks.ts'
 import {
   type BuildPluginDefinition,
   createPluginSourcePathMapper,
   normalizePath,
   toDependencyPath
 } from './build/paths.ts'
-import { createReactCompilerPlugin } from './build/react-compiler-plugin.ts'
 import { buildResourceBundleItems, collectPackageModuleAliases } from './build/resource-bundles.ts'
 import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
@@ -82,7 +81,7 @@ export async function buildPluginPackage(options: {
     ...projectPluginManifest(pluginPackage.manifest, options.source)
   }
   const packages = await collectPluginPackages(pluginPackage, projectRoot)
-  const instrumentation = createBuildInstrumentation(await loadPluginBuildHooks(packages))
+  const buildHooks = await loadPluginBuildHooks(packages)
   const workerFiles = pluginPackage.workerSources.flatMap((worker) => [worker.entry, ...(worker.bootstrap ?? [])])
   const workerEntries = workerFiles.map((file) => {
     const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
@@ -111,14 +110,13 @@ export async function buildPluginPackage(options: {
     )
   ).filter((entry) => !workerPaths.has(entry.absolutePath))
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
-  const hasReact = Boolean(buildDefinition.dependencies?.react)
-  const instrument = hasReact && !options.source ? instrumentation : undefined
+  const implicitPlan = collectImplicitDependencyPlan(buildHooks, [buildDefinition])
   await assertDependencyDeclarations(moduleEntries, projectRoot, dependencyDeclarations)
-  // 只有声明了 react 的插件才注入 JSX/Compiler 运行时，避免给无 React 插件塞进无关依赖。
+  // 只有 Build Hook 标记的插件才注入 JSX/Compiler 运行时，避免给无 React 插件塞进无关依赖。
   const dependencyBuildPlan = await collectDependencyBuildPlan(moduleEntries, projectRoot, {
-    compilerRuntimeByPlugin: hasReact ? { [buildDefinition.id]: 'react/compiler-runtime' } : {},
+    compilerRuntimeByPlugin: implicitPlan.compilerRuntimeByPlugin,
     dependencyDeclarations,
-    jsxImportSourceByPlugin: hasReact ? { [buildDefinition.id]: 'react' } : {}
+    jsxImportSourceByPlugin: implicitPlan.jsxImportSourceByPlugin
   })
   const sourceMappings = packages.map((pkg) => ({ id: pkg.manifest.id, sourceDirectory: pkg.sourceDirectory }))
   const requirePackage = createRequire(pluginPackage.packageJsonPath)
@@ -165,9 +163,10 @@ export async function buildPluginPackage(options: {
         external: dependencyBuildPlan.specifiers,
         pathMapper: sourcePathMapper,
         plugins: [
-          ...(hasReact
-            ? [createReactCompilerPlugin(sourceRootDirectory, [buildDefinition.sourceDirectory], instrument)]
-            : []),
+          ...collectModuleBuildPlugins(buildHooks, {
+            srcDir: sourceRootDirectory,
+            sourceDirectories: [buildDefinition.sourceDirectory]
+          }),
           createLiteWikiBuildPlugin(sourceRootDirectory, sourcePathMapper)
         ],
         rootDir: projectRoot

@@ -15,8 +15,6 @@ const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, st
 
 await testStoreUpdates()
 await testAcceptBoundaries()
-await testModuleInstrumentation()
-await testScopedInstrumentation()
 await testSelfAcceptanceAndRecovery()
 await testDynamicImportsAndCycles()
 await testQueuedUpdatesAndDisposal()
@@ -100,46 +98,6 @@ async function testAcceptBoundaries() {
   }
 }
 
-async function testModuleInstrumentation() {
-  const view = resource('$:/core/view.ts', 'export const render = () => pluginLabel + "before"', 'text/typescript')
-  const entry = resource(
-    '$:/core/view-consumer.ts',
-    'import {render} from "./view.ts"; export default render',
-    'text/typescript'
-  )
-  const loader = makeLoader([view, entry])
-  let latestView: Record<string, unknown> = {}
-  let output: unknown
-  loader.setModuleInstrumentation({
-    transform(source, id) {
-      return id === view.id ? `const pluginLabel = "view:";\n${source}` : source
-    },
-    evaluated(id, exports) {
-      if (id !== view.id) return false
-      latestView = exports
-      return typeof exports.render === 'function'
-    },
-    afterUpdate() {
-      if (typeof latestView.render === 'function') output = latestView.render()
-    }
-  })
-  try {
-    const consumer = await loader.import(entry.id)
-    assert.equal((consumer.default as () => string)(), 'view:before', '插件通过通用源码转换注入自己的执行上下文')
-    const updated = resource(view.id, view.content.data.replace('before', 'after'), 'text/typescript')
-    const first = await loader.update(createRecordCatalog([updated, entry]))
-    assert.deepEqual(first.unaccepted, [], '插件定义的自动更新边界可停止依赖传播')
-    assert.equal(await loader.import(entry.id), consumer)
-    assert.equal(output, 'view:after', '插件在模块执行后应用新导出')
-    const changed = resource(view.id, 'export const render = 1', 'text/typescript')
-    const second = await loader.update(createRecordCatalog([changed, entry]))
-    assert.deepEqual(second.unaccepted, [entry.id], '插件的自动边界失效后继续传播')
-    assert.equal((await loader.import(entry.id)).default, 1)
-  } finally {
-    await loader.dispose()
-  }
-}
-
 async function testSelfAcceptanceAndRecovery() {
   const key = '__liteWikiHotTest'
   const globals = globalThis as unknown as Record<string, unknown>
@@ -182,69 +140,6 @@ async function testSelfAcceptanceAndRecovery() {
   } finally {
     await loader.dispose()
     delete globals[key]
-  }
-}
-
-async function testScopedInstrumentation() {
-  const view = resource('$:/core/scoped-view.js', 'export default () => "v1"')
-  const entry = resource('$:/core/scoped-entry.js', 'import render from "./scoped-view.js"; export default render')
-  const manual = resource(
-    '$:/core/scoped-manual.js',
-    'export const accept = () => import.meta.hot.accept(); export default 1'
-  )
-  const loader = makeLoader([view, entry, manual])
-  const first = new AbortController()
-  const second = new AbortController()
-  const aborted = new AbortController()
-  aborted.abort()
-  let refreshes = 0
-  const adapter = () => ({
-    transform(source: string) {
-      return source.replace('"v2"', '"scoped:v2"')
-    },
-    evaluated(id: string) {
-      return id === view.id || id === manual.id
-    },
-    afterUpdate() {
-      refreshes++
-    }
-  })
-  loader.setModuleInstrumentation(adapter(), { signal: first.signal })
-  try {
-    await loader.import(entry.id)
-    const manualModule = await loader.import(manual.id)
-    ;(manualModule.accept as () => void)()
-    loader.setModuleInstrumentation(adapter(), { signal: second.signal })
-    loader.setModuleInstrumentation(
-      {
-        transform() {
-          throw new Error('aborted adapter must not run')
-        },
-        evaluated() {
-          return false
-        },
-        afterUpdate() {}
-      },
-      { signal: aborted.signal }
-    )
-    first.abort()
-    const v2 = resource(view.id, 'export default () => "v2"')
-    const updated = await loader.update(createRecordCatalog([v2, entry, manual]))
-    assert.deepEqual(updated.unaccepted, [], '旧插件停止和已停止的插件都不会撤销新插件的插桩')
-    assert.equal(refreshes, 1)
-    second.abort()
-    const v3 = resource(view.id, 'export default () => "v3"')
-    const detached = await loader.update(createRecordCatalog([v3, entry, manual]))
-    assert.deepEqual(detached.unaccepted, [entry.id], '插件停止会撤销已加载模块的自动边界')
-    assert.equal(((await loader.import(entry.id)).default as () => string)(), 'v3')
-    assert.equal(refreshes, 1, '插件停止后不再执行插桩的更新回调')
-    const nextManual = resource(manual.id, 'import.meta.hot.accept(); export default 2')
-    const explicit = await loader.update(createRecordCatalog([v3, entry, nextManual]))
-    assert.deepEqual(explicit.unaccepted, [], '撤销自动边界不会撤销模块显式 accept')
-  } finally {
-    await loader.dispose()
-    first.abort()
-    second.abort()
   }
 }
 
@@ -319,7 +214,7 @@ async function testCompilerReplacement() {
   const consumer = resource(id, 'export default 1')
   const source = (value: number) => `
     const runtime = globalThis[Symbol.for('lite-wiki.runtime')]
-    runtime.publishRuntimeCompiler({ parse() { return { tokens: [], scopes: [] } }, transform(source) {
+    runtime.publishRuntimeCompiler({ transform(source) {
       return source.replace('export default 1', 'module.exports.default = ${value}')
     } })
   `

@@ -37,13 +37,6 @@ export * from './module-requests.ts'
 export * from './worker.ts'
 export * from './hot.ts'
 
-/** 调用方提供源码转换和自动更新边界，Runtime 不解释框架协议。 */
-export type RuntimeModuleInstrumentation = {
-  transform(source: string, id: string): string
-  evaluated(id: string, exports: Record<string, unknown>): boolean
-  afterUpdate(): void | Promise<void>
-}
-
 export type RuntimeResourceCatalog = {
   list(): readonly ModuleResource[]
   read(id: string): ModuleResource | null
@@ -52,7 +45,6 @@ export type RuntimeResourceCatalog = {
 
 export type RuntimeModuleLoader = {
   readonly catalog: RuntimeResourceCatalog
-  setModuleInstrumentation(instrumentation: RuntimeModuleInstrumentation, options?: { signal?: AbortSignal }): void
   createResourceUrl(id: string): string
   dispose(): Promise<void>
   import(id: string): Promise<Record<string, unknown>>
@@ -98,30 +90,12 @@ export function createRuntimeModuleLoader(
   const failedCleanups: Promise<void>[] = []
   let updateQueue: Promise<unknown> = Promise.resolve()
   let disposed = false
-  let instrumentation: RuntimeModuleInstrumentation | undefined
   let runtimeCompiler = options.runtimeCompiler
   let runtimeCompilerPromise: Promise<void> | undefined
 
   return {
     get catalog() {
       return catalog
-    },
-    setModuleInstrumentation(value, options) {
-      assertActive()
-      if (options?.signal?.aborted) return
-      instrumentation = value
-      options?.signal?.addEventListener(
-        'abort',
-        () => {
-          if (instrumentation !== value) return
-          instrumentation = undefined
-          for (const state of [...hotStates.values(), ...failedHotStates.values()]) {
-            state.autoAccepted = false
-            state.selfAccepted = state.manualAccepted
-          }
-        },
-        { once: true }
-      )
     },
     createResourceUrl,
     async dispose() {
@@ -144,7 +118,6 @@ export function createRuntimeModuleLoader(
       requests.clear()
       roots.clear()
       listeners.clear()
-      instrumentation = undefined
       if (cleanupError) throw cleanupError
     },
     async import(id) {
@@ -241,7 +214,7 @@ export function createRuntimeModuleLoader(
       for (const id of new Set([...moduleInstances.keys(), ...failedHotStates.keys(), ...roots])) changed.add(id)
     }
     const previousStates = new Map([...failedHotStates, ...hotStates])
-    let update = planModuleUpdate([...changed], dependencies, previousStates, roots)
+    const update = planModuleUpdate([...changed], dependencies, previousStates, roots)
     catalog = nextCatalog
     for (const id of changed) {
       const url = resourceUrls.get(id)
@@ -266,38 +239,6 @@ export function createRuntimeModuleLoader(
           executeModule(id, moduleAttributes.get(id))
         }
       }
-      // 插桩提供的自动边界失效时，继续向上寻找接收边界。
-      const lostBoundaries = update.invalidated.filter((id) => {
-        const previous = previousStates.get(id)
-        const next = hotStates.get(id)
-        return (
-          previous?.autoAccepted &&
-          !previous.manualAccepted &&
-          (!next?.autoAccepted || previous.autoSignature !== next.autoSignature)
-        )
-      })
-      if (lostBoundaries.length > 0) {
-        const states = new Map([...previousStates, ...hotStates])
-        for (const id of lostBoundaries) {
-          const entry = states.get(id)
-          if (entry) states.set(id, { ...entry, selfAccepted: false })
-        }
-        const propagation = planModuleUpdate(lostBoundaries, dependencies, states, roots)
-        const additional = propagation.invalidated.filter((id) => !update.invalidated.includes(id))
-        update = {
-          changed: update.changed,
-          invalidated: [...update.invalidated, ...additional],
-          unaccepted: [...new Set([...update.unaccepted, ...propagation.unaccepted])]
-        }
-        if (additional.length > 0 || propagation.unaccepted.length > 0) {
-          await notify({ ...update, phase: 'before' })
-          await disposeModuleInstances([...propagation.invalidated].reverse())
-          await notify({ ...update, phase: 'reload' })
-          for (const id of propagation.invalidated)
-            if ((roots.has(id) || previousStates.get(id)?.selfAccepted) && catalog.read(id))
-              executeModule(id, moduleAttributes.get(id))
-        }
-      }
       for (const [id, state] of previousStates) {
         if (update.invalidated.includes(id)) {
           if (state.selfAccepted && state.selfCallback) await state.selfCallback(moduleInstances.get(id)?.exports)
@@ -311,7 +252,6 @@ export function createRuntimeModuleLoader(
           await accepted.callback(modules)
         }
       }
-      await instrumentation?.afterUpdate()
       await finishFailedCleanups()
       await notify({ ...update, phase: 'after' })
       failedHotStates.clear()
@@ -394,7 +334,7 @@ export function createRuntimeModuleLoader(
         instance.state = 'loaded'
         return instance.exports
       }
-      const source = prepareRuntimeModuleSource(record.content.data, id, runtimeCompiler!, instrumentation?.transform)
+      const source = prepareRuntimeModuleSource(record.content.data, id, runtimeCompiler!)
       const module = { exports: instance.exports }
       const require = (specifier: unknown, options?: unknown) => requireModule(specifier, options, id)
       const dynamicImport = (specifier: unknown, options?: unknown) => importModule(specifier, options, id)
@@ -425,12 +365,6 @@ export function createRuntimeModuleLoader(
         })
       })
       instance.exports = module.exports
-      hotState.autoAccepted = instrumentation?.evaluated(id, instance.exports) === true
-      hotState.autoSignature = Object.keys(instance.exports)
-        .filter((name) => name !== '__esModule')
-        .sort()
-        .join('|')
-      hotState.selfAccepted ||= hotState.autoAccepted
       instance.state = 'loaded'
       return instance.exports
     } catch (error) {
@@ -574,12 +508,7 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
   }
 }
 
-function prepareRuntimeModuleSource(
-  source: string,
-  originId: string,
-  compiler: RuntimeCompiler,
-  instrument?: RuntimeModuleInstrumentation['transform']
-): string {
+function prepareRuntimeModuleSource(source: string, originId: string, compiler: RuntimeCompiler): string {
   const dynamicSource = rewriteDynamicImportExpressions(
     rewriteImportMetaExpressions(source, '__liteWikiMeta'),
     (expression) => {
@@ -599,7 +528,7 @@ function prepareRuntimeModuleSource(
       production: true,
       transforms: ['typescript', 'jsx', 'imports']
     }
-    return compiler.transform(instrument ? instrument(normalizedAttributes, originId) : normalizedAttributes, options)
+    return compiler.transform(normalizedAttributes, options)
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`Failed to compile runtime module: ${originId}\n${detail}`, { cause: error })

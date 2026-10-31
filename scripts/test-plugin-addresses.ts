@@ -43,7 +43,7 @@ assert.equal(
 assert.equal(classifyPackage('@lite-wiki/core', process.cwd()), 'core')
 assert.equal(classifyPackage('@lite-wiki/css-modules', process.cwd()), 'plugin')
 assert.equal(classifyPackage('@lite-wiki/preview', process.cwd()), 'plugin')
-assert.equal(classifyPackage('@lite-wiki/react-refresh-transform', process.cwd()), 'plugin')
+assert.equal(classifyPackage('@lite-wiki/react', process.cwd()), 'plugin')
 assert.equal(classifyPackage('react', process.cwd()), 'external')
 
 assert.equal(firstPartyPluginDefinitions.length, firstPartyPluginReferences.length)
@@ -67,10 +67,7 @@ const sourcePathMapper = createPluginSourcePathMapper(
   }
 )
 assert.equal(sourcePathMapper('plugins/preview/src/index.ts'), '$:/plugins/@lite-wiki/preview/index.js')
-assert.equal(
-  sourcePathMapper('plugins/react-refresh-transform/src/transform.ts'),
-  '$:/plugins/@lite-wiki/react-refresh-transform/transform.js'
-)
+assert.equal(sourcePathMapper('plugins/react/src/jsx.ts'), '$:/plugins/@lite-wiki/react/jsx.js')
 assert.equal(sourcePathMapper('packages/core/src/main.ts'), '$:/core/main.js')
 assert.equal(sourcePathMapper('packages/core/src/application.ts'), '$:/core/application.js')
 

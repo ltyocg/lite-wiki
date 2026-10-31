@@ -5,11 +5,10 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
-import * as editable from '@zag-js/editable'
-import * as select from '@zag-js/select'
 import clsx from 'clsx'
 import type { TFunction } from 'i18next'
 import { CheckCircle2, ChevronRight, Download, FileCode2, type LucideIcon, Trash2, X } from 'lucide-react'
+import { useId } from 'react'
 import { CodeEditor } from '../code-editor.tsx'
 import classes from '../layout.module.css'
 import type { EditorState } from '../workspace-state.ts'
@@ -41,9 +40,7 @@ export type WorkspaceTab = {
 type LayoutWorkspaceProps = {
   componentExtension: string | null
   componentFileTypeOptions: ComponentFileTypeOption[]
-  componentFileTypeSelectApi: ReturnType<typeof select.connect>
   componentPreviewRequirement: boolean | null
-  currentComponentFileTypeOption?: ComponentFileTypeOption
   currentEntityKindLabel: string
   currentTitle: string
   CurrentEntityIcon: PageMetaItem['icon']
@@ -53,6 +50,7 @@ type LayoutWorkspaceProps = {
   hasPageChanges: boolean
   isEditing: boolean
   onCancelEditing: () => void
+  onComponentFileTypeChange: (value: ComponentFileTypeOption['value']) => void
   onDocumentParentChange: (parentId: string | null) => void
   onDeleteEntity: () => void
   onOpenEntity: (path: string) => void
@@ -63,6 +61,7 @@ type LayoutWorkspaceProps = {
   onSetComponentPreviewRequirement: (value: boolean | null) => void
   onSourceChange: (value: string) => void
   onStartEditing: () => void
+  onTitleChange: (value: string) => void
   openTabs: WorkspaceTab[]
   pageMetaItems: PageMetaItem[]
   previewPlaceholder: string
@@ -74,16 +73,13 @@ type LayoutWorkspaceProps = {
     userStyles: LiteWikiUserStyleEntity[]
   }
   t: TFunction
-  titleEditable: ReturnType<typeof editable.connect>
   workspaceStatusLabel: string
 }
 
 export default function LayoutWorkspace({
   componentExtension,
   componentFileTypeOptions,
-  componentFileTypeSelectApi,
   componentPreviewRequirement,
-  currentComponentFileTypeOption,
   currentEntityKindLabel,
   currentTitle,
   CurrentEntityIcon,
@@ -93,6 +89,7 @@ export default function LayoutWorkspace({
   hasPageChanges,
   isEditing,
   onCancelEditing,
+  onComponentFileTypeChange,
   onDocumentParentChange,
   onDeleteEntity,
   onOpenEntity,
@@ -103,15 +100,17 @@ export default function LayoutWorkspace({
   onSetComponentPreviewRequirement,
   onSourceChange,
   onStartEditing,
+  onTitleChange,
   openTabs,
   pageMetaItems,
   previewPlaceholder,
   previewProvider,
   previewWorkspace,
   t,
-  titleEditable,
   workspaceStatusLabel
 }: LayoutWorkspaceProps) {
+  const titleInputId = useId()
+
   return (
     <section className={classes.workspace}>
       <header className={classes.topbar}>
@@ -183,11 +182,11 @@ export default function LayoutWorkspace({
           <div className={classes.pageHero}>
             <div className={classes.pageHeroCopy}>
               {isEditing ? (
-                <div {...titleEditable.getRootProps()} className={classes.titleField}>
-                  <label {...titleEditable.getLabelProps()} className={classes.visuallyHidden}>
+                <div className={classes.titleField}>
+                  <label className={classes.visuallyHidden} htmlFor={titleInputId}>
                     {editorState.kind === 'component' ? t('componentNameLabel') : t('titleLabel')}
                   </label>
-                  <div {...titleEditable.getAreaProps()} className={classes.titleFieldRow}>
+                  <div className={classes.titleFieldRow}>
                     <div
                       className={clsx(
                         classes.pageTitleInlineGroup,
@@ -195,11 +194,13 @@ export default function LayoutWorkspace({
                       )}
                     >
                       <input
-                        {...titleEditable.getInputProps()}
                         className={clsx(
                           classes.pageTitleInput,
                           editorState.kind === 'component' && classes.pageTitleInputWithSuffix
                         )}
+                        id={titleInputId}
+                        onChange={(event) => onTitleChange(event.target.value)}
+                        value={editorState.title}
                       />
                       {editorState.kind === 'component' ? (
                         <span className={clsx(classes.pageTitleSuffix, classes.pageTitleSuffixWithField)}>
@@ -263,69 +264,24 @@ export default function LayoutWorkspace({
             ) : null}
             {pageMetaItems.map(({ icon: Icon, key, label }) =>
               key === 'content-type' && editorState.kind === 'component' && isEditing ? (
-                <div
-                  key={key}
-                  {...componentFileTypeSelectApi.getRootProps()}
-                  className={clsx(classes.metaPill, classes.metaPillSelectRoot)}
-                >
-                  <label {...componentFileTypeSelectApi.getLabelProps()} className={classes.visuallyHidden}>
-                    {t('componentFileTypeLabel')}
-                  </label>
-                  <div {...componentFileTypeSelectApi.getControlProps()}>
-                    <button
-                      {...componentFileTypeSelectApi.getTriggerProps()}
-                      className={classes.metaPillSelectTrigger}
-                      type="button"
-                    >
-                      <Icon className={classes.inlineIcon} aria-hidden="true" />
-                      <span {...componentFileTypeSelectApi.getValueTextProps()}>
-                        {currentComponentFileTypeOption?.label ?? label}
-                      </span>
-                      <span
-                        {...componentFileTypeSelectApi.getIndicatorProps()}
-                        className={clsx(
-                          classes.metaPillSelectIndicator,
-                          componentFileTypeSelectApi.open && classes.metaPillSelectIndicatorOpen
-                        )}
-                      >
-                        <ChevronRight className={classes.inlineIcon} aria-hidden="true" />
-                      </span>
-                    </button>
-                  </div>
-                  <select {...componentFileTypeSelectApi.getHiddenSelectProps()} />
-                  <div
-                    {...componentFileTypeSelectApi.getPositionerProps()}
-                    className={classes.metaPillSelectPositioner}
+                <label key={key} className={clsx(classes.metaPill, classes.metaPillSelectControl)}>
+                  <Icon className={classes.inlineIcon} aria-hidden="true" />
+                  <span className={classes.visuallyHidden}>{t('componentFileTypeLabel')}</span>
+                  <select
+                    aria-label={t('componentFileTypeLabel')}
+                    className={classes.metaPillSelectField}
+                    onChange={(event) =>
+                      onComponentFileTypeChange(event.target.value as ComponentFileTypeOption['value'])
+                    }
+                    value={editorState.contentType}
                   >
-                    <div {...componentFileTypeSelectApi.getContentProps()} className={classes.metaPillSelectContent}>
-                      <div {...componentFileTypeSelectApi.getListProps()}>
-                        {componentFileTypeOptions.map((item) => {
-                          const itemState = componentFileTypeSelectApi.getItemState({ item })
-
-                          return (
-                            <div
-                              key={item.value}
-                              {...componentFileTypeSelectApi.getItemProps({ item })}
-                              className={clsx(
-                                classes.metaPillSelectItem,
-                                itemState.highlighted && classes.metaPillSelectItemHighlighted,
-                                itemState.selected && classes.metaPillSelectItemSelected
-                              )}
-                            >
-                              <span {...componentFileTypeSelectApi.getItemTextProps({ item })}>{item.label}</span>
-                              <span
-                                {...componentFileTypeSelectApi.getItemIndicatorProps({ item })}
-                                className={classes.metaPillSelectItemIndicator}
-                              >
-                                <CheckCircle2 className={classes.inlineIcon} aria-hidden="true" />
-                              </span>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                    {componentFileTypeOptions.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               ) : (
                 <span key={key} className={classes.metaPill}>
                   <Icon className={classes.inlineIcon} aria-hidden="true" />

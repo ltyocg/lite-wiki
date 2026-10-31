@@ -20,9 +20,7 @@ import {
   getEditorPlaceholder,
   parseComponentReference
 } from '@lite-wiki/wiki-domain/helpers'
-import * as editable from '@zag-js/editable'
 import { normalizeProps, useMachine } from '@zag-js/react'
-import * as select from '@zag-js/select'
 import * as tree from '@zag-js/tree-view'
 import { Component, FileCode2, FileText, Folder, HardDrive, Type } from 'lucide-react'
 import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState } from 'react'
@@ -59,7 +57,7 @@ import classes from './layout.module.css'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
 import { type WorkspaceAction, workspaceReducer } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
-import { createWorkspaceState, type WorkspaceSidebarMode, type WorkspaceState } from './workspace-state.ts'
+import { createWorkspaceState, type WorkspaceState } from './workspace-state.ts'
 
 const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
 
@@ -123,7 +121,6 @@ export default async function mountWorkspaceUi(
       delete context.state.reactRoot
     }
   })
-  dependencies.refresh.perform()
   flushSync(() =>
     root.render(
       <StrictMode>
@@ -293,23 +290,8 @@ function RootLayout({
         ? t('entityKindStyle')
         : t('entityKindDocument')
   const currentEntitySourceLabel = activeEntity?.system ? t('systemEntity') : t('localEntity')
-  const titleEditableId = useId()
   const documentTreeId = useId()
   const componentTreeId = useId()
-  const componentFileTypeSelectId = useId()
-  const sidebarTreeSelectId = useId()
-  const titleEditable = editable.connect(
-    useMachine(editable.machine, {
-      id: titleEditableId,
-      activationMode: 'none',
-      edit: true,
-      selectOnFocus: false,
-      submitMode: 'none',
-      value: editorState.title,
-      onValueChange: ({ value }) => dispatch({ patch: { title: value }, type: 'editor/update' })
-    }),
-    normalizeProps
-  )
   const documentTreeCollection = useMemo(() => buildDocumentTreeCollection(sidebarDocuments, t), [sidebarDocuments, t])
   const componentTreeData = useMemo(
     () => buildComponentTreeData(sidebarUserComponents, sidebarUserStyles),
@@ -322,15 +304,6 @@ function RootLayout({
     ],
     [t]
   )
-  const sidebarTreeModeCollection = useMemo(
-    () =>
-      select.collection<SidebarTreeModeOption>({
-        items: sidebarTreeModeOptions,
-        itemToString: (item) => item.label,
-        itemToValue: (item) => item.value
-      }),
-    [sidebarTreeModeOptions]
-  )
   const componentFileTypeOptions = useMemo<ComponentFileTypeOption[]>(
     () => [
       { label: getContentTypeLabel(t, 'text/tsx'), value: 'text/tsx' },
@@ -338,21 +311,6 @@ function RootLayout({
     ],
     [t]
   )
-  const componentFileTypeCollection = useMemo(
-    () =>
-      select.collection<ComponentFileTypeOption>({
-        items: componentFileTypeOptions,
-        itemToString: (item) => item.label,
-        itemToValue: (item) => item.value
-      }),
-    [componentFileTypeOptions]
-  )
-  const currentSidebarTreeModeOption =
-    sidebarTreeModeOptions.find((item) => item.value === sidebarTreeMode) ?? sidebarTreeModeOptions[0]
-  const currentComponentFileTypeOption =
-    componentFileTypeOptions.find(
-      (item) => item.value === (editorState.contentType as LiteWikiUserComponentContentType)
-    ) ?? componentFileTypeOptions[0]
   const [expandedDocumentPaths, setExpandedDocumentPaths] = useState<string[]>(() =>
     documentTreeCollection.getBranchValues()
   )
@@ -752,45 +710,6 @@ function RootLayout({
     }),
     normalizeProps
   )
-  const sidebarTreeSelectApi = select.connect(
-    useMachine(select.machine, {
-      id: sidebarTreeSelectId,
-      collection: sidebarTreeModeCollection,
-      closeOnSelect: true,
-      value: [sidebarTreeMode],
-      positioning: {
-        placement: 'bottom-start',
-        sameWidth: true
-      },
-      onValueChange: ({ value }) => {
-        const nextMode = value[0] as WorkspaceSidebarMode | undefined
-        if (nextMode) {
-          dispatch({ type: 'session/set-sidebar-mode', value: nextMode })
-        }
-      }
-    }),
-    normalizeProps
-  )
-  const componentFileTypeSelectApi = select.connect(
-    useMachine(select.machine, {
-      id: componentFileTypeSelectId,
-      collection: componentFileTypeCollection,
-      closeOnSelect: true,
-      loopFocus: false,
-      positioning: {
-        placement: 'bottom-start'
-      },
-      value:
-        editorState.kind === 'component' ? [editorState.contentType as LiteWikiUserComponentContentType] : ['text/tsx'],
-      onValueChange: ({ value }) => {
-        const nextValue = value[0] as LiteWikiUserComponentContentType | undefined
-        if (!nextValue) return
-
-        dispatch({ patch: { contentType: nextValue }, type: 'editor/update' })
-      }
-    }),
-    normalizeProps
-  )
   const documentTreeNodes = documentTreeCollection.getNodeChildren(documentTreeCollection.rootNode) as SidebarTreeNode[]
   const componentTreeNodes = componentTreeData.collection.getNodeChildren(
     componentTreeData.collection.rootNode
@@ -804,24 +723,21 @@ function RootLayout({
   return (
     <main className={classes.main}>
       <LayoutSidebar
-        currentSidebarTreeModeOption={currentSidebarTreeModeOption}
         onCreateComponent={createComponent}
         onCreateComponentAtNode={createComponentAtNode}
         onCreateDocument={() => createDocument()}
         onCreateDocumentAtNode={createDocumentAtNode}
+        onSidebarTreeModeChange={(value) => dispatch({ type: 'session/set-sidebar-mode', value })}
         sidebarTreeApi={sidebarTreeApi}
         sidebarTreeMode={sidebarTreeMode}
         sidebarTreeModeOptions={sidebarTreeModeOptions}
         sidebarTreeNodes={sidebarTreeNodes}
-        sidebarTreeSelectApi={sidebarTreeSelectApi}
         t={t}
       />
       <LayoutWorkspace
         componentExtension={componentExtension}
         componentFileTypeOptions={componentFileTypeOptions}
-        componentFileTypeSelectApi={componentFileTypeSelectApi}
         componentPreviewRequirement={componentPreviewRequirement}
-        currentComponentFileTypeOption={currentComponentFileTypeOption}
         currentEntityKindLabel={currentEntityKindLabel}
         currentTitle={currentTitle}
         CurrentEntityIcon={CurrentEntityIcon}
@@ -830,6 +746,7 @@ function RootLayout({
         hasPageChanges={hasPageChanges}
         isEditing={isEditing}
         onCancelEditing={cancelEditing}
+        onComponentFileTypeChange={(value) => dispatch({ patch: { contentType: value }, type: 'editor/update' })}
         documentParentOptions={documentParentOptions}
         onDeleteEntity={deleteEntity}
         onOpenEntity={openEntity}
@@ -841,6 +758,7 @@ function RootLayout({
           { id: 'save-html', title: t('saveWorkspace'), isSave: true, execute: () => navigation.save() }
         ]}
         onSetComponentPreviewRequirement={(value) => dispatch({ type: 'preview/set-component-requirement', value })}
+        onTitleChange={(value) => dispatch({ patch: { title: value }, type: 'editor/update' })}
         onSourceChange={(value) => dispatch({ patch: { source: value }, type: 'editor/update' })}
         onStartEditing={() => dispatch({ type: 'session/set-editing', value: true })}
         openTabs={workspaceTabs}
@@ -849,7 +767,6 @@ function RootLayout({
         previewProvider={previewProvider}
         previewWorkspace={previewWorkspace}
         t={t}
-        titleEditable={titleEditable}
         workspaceStatusLabel={workspaceStatusLabel}
       />
     </main>

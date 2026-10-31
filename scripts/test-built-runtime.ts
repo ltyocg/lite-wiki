@@ -32,23 +32,12 @@ runtimeInitializationApi.clearRuntimeCompiler()
 vm.runInThisContext(compilerRecord.content.data, { filename: runtimeCompilerResourceId })
 const compiler = runtimeApi.readRuntimeCompiler()
 const catalog = createStoreRuntimeCatalog(store)
-const refreshBundle = store
-  .listBundles()
-  .find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react-refresh-transform')
-assert.equal(refreshBundle?.bundleType, 'plugin', 'React 刷新能力作为 Plugin Bundle 发布')
-assert.ok(
-  refreshBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react-refresh-transform/'))
-)
-const transformRecord = catalog.read('$:/plugins/@lite-wiki/react-refresh-transform/transform.js')
-assert.ok(transformRecord)
-const transformLoader = createRuntimeModuleLoader(catalog, { runtimeCompiler: compiler })
-const { instrumentReactRefresh } = (await transformLoader.import(
-  transformRecord.id
-)) as unknown as typeof import('../plugins/react-refresh-transform/src/transform.ts')
+const reactBundle = store.listBundles().find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react')
+assert.equal(reactBundle?.bundleType, 'plugin', 'React 设施作为 Plugin Bundle 发布')
+assert.ok(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/')))
 const checked: string[] = []
 const loader = createRuntimeModuleLoader(catalog, {
   runtimeCompiler: {
-    parse: compiler.parse,
     transform(source, options) {
       const compiled = compiler.transform(source, options)
       // 校验 Loader 真正使用的函数包装语法，不执行模块的 DOM 和全局副作用。
@@ -67,16 +56,6 @@ const loader = createRuntimeModuleLoader(catalog, {
     }
   }
 })
-loader.setModuleInstrumentation({
-  transform(source, id) {
-    if (id.startsWith('$:/dependencies/')) return source
-    return instrumentReactRefresh(source, compiler.parse(source, { jsx: true, typescript: true }))
-  },
-  evaluated() {
-    return false
-  },
-  afterUpdate() {}
-})
 try {
   for (const record of loader.catalog.list()) {
     if (
@@ -92,10 +71,9 @@ try {
   assert.ok(checked.length > 50)
   await testBuiltPreviewWorker('http:')
   await testBuiltPreviewWorker('file:')
-  console.log(`HTML 内嵌编译器、刷新插桩与函数包装测试通过：检查 ${checked.length} 个实际构建模块。`)
+  console.log(`HTML 内嵌编译器与函数包装测试通过：检查 ${checked.length} 个实际构建模块。`)
 } finally {
   await loader.dispose()
-  await transformLoader.dispose()
   dom.window.close()
 }
 

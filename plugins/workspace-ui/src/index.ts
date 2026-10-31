@@ -1,7 +1,6 @@
 import { type ApplicationShellContext, definePlugin } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
-import { getReactRefresh } from '@lite-wiki/react-refresh-transform/api'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import { createWorkspaceNavigation } from './api.ts'
 import { createWorkspaceUiActions } from './workspace-commands.ts'
@@ -10,7 +9,6 @@ export default definePlugin({
   async activate(context) {
     const application = context.application
     getCssModuleRuntime()
-    const refresh = getReactRefresh()
     const navigation = createWorkspaceNavigation()
     const { createPreviewProvider } = await import('@lite-wiki/preview/provider')
     const preview = createPreviewProvider(application.resourceStore, {
@@ -36,7 +34,6 @@ export default definePlugin({
             application,
             resources: application.resourceStore,
             preview,
-            refresh,
             actions,
             navigation
           })

@@ -32,9 +32,9 @@ importers:
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:plugins/preview
-      '@lite-wiki/react-refresh-transform':
+      '@lite-wiki/react':
         specifier: workspace:*
-        version: link:plugins/react-refresh-transform
+        version: link:plugins/react
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:packages/runtime
@@ -101,18 +101,12 @@ importers:
 
   packages/plugin-cli:
     dependencies:
-      '@babel/core':
-        specifier: ^8.0.7
-        version: 8.0.7
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../core
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:../runtime
-      babel-plugin-react-compiler:
-        specifier: ^1.0.0
-        version: 1.0.0
       lightningcss:
         specifier: ^1.33.0
         version: 1.33.0
@@ -198,9 +192,9 @@ importers:
       '@lite-wiki/document-organization':
         specifier: workspace:*
         version: link:../document-organization
-      '@lite-wiki/react-refresh-transform':
+      '@lite-wiki/react':
         specifier: workspace:*
-        version: link:../react-refresh-transform
+        version: link:../react
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -227,7 +221,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/plugin-cli
 
-  plugins/react-refresh-transform:
+  plugins/react:
     dependencies:
       '@lite-wiki/core':
         specifier: workspace:*
@@ -235,16 +229,25 @@ importers:
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
-      react-refresh:
-        specifier: ^0.19.0
-        version: 0.19.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
     devDependencies:
+      '@babel/core':
+        specifier: ^8.0.7
+        version: 8.0.7
       '@lite-wiki/plugin-cli':
         specifier: workspace:*
         version: link:../../packages/plugin-cli
-      '@types/react-refresh':
-        specifier: ^0.14.7
-        version: 0.14.7
+      '@types/react':
+        specifier: ^19.3.0
+        version: 19.3.0
+      babel-plugin-react-compiler:
+        specifier: ^1.0.0
+        version: 1.0.0
+      rolldown:
+        specifier: ^1.2.14
+        version: 1.2.14
 
   plugins/tiddlywiki-shell:
     dependencies:
@@ -295,24 +298,18 @@ importers:
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:../preview
-      '@lite-wiki/react-refresh-transform':
+      '@lite-wiki/react':
         specifier: workspace:*
-        version: link:../react-refresh-transform
+        version: link:../react
       '@lite-wiki/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
       '@lite-wiki/wiki-domain':
         specifier: workspace:*
         version: link:../wiki-domain
-      '@zag-js/editable':
-        specifier: ^1.46.0
-        version: 1.46.0
       '@zag-js/react':
         specifier: ^1.46.0
         version: 1.46.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@zag-js/select':
-        specifier: ^1.46.0
-        version: 1.46.0
       '@zag-js/tree-view':
         specifier: ^1.46.0
         version: 1.46.0
@@ -579,15 +576,6 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
-
-  '@floating-ui/core@1.8.0':
-    resolution: {integrity: sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ==}
-
-  '@floating-ui/dom@1.8.0':
-    resolution: {integrity: sha512-yXSrzeHZBTZadLOlfyhCkJHNeLJnHRnRInwdZ40L7ZiaAtrBwoYlsDrX3v5zB1Utk7CLfzcOVnVVWoXEky7Ceg==}
-
-  '@floating-ui/utils@0.2.12':
-    resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -864,18 +852,6 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@types/babel__core@7.20.5':
-    resolution: {integrity: sha512-qoQprZvz5wQFJwMDqeseRXWv3rqMvhgpbXFfVyWhbx9X47POIA6i/+dXefEmZKoAgOaTdaIgNSMqMIU61yRyzA==}
-
-  '@types/babel__generator@7.27.0':
-    resolution: {integrity: sha512-ufFd2Xi92OAVPYsy+P4n7/U7e68fex0+Ee8gSG9KX7eo084CWiQ4sdxktvdl0bOPupXtVJPY19zk6EwWqUQ8lg==}
-
-  '@types/babel__template@7.4.4':
-    resolution: {integrity: sha512-h/NUaSyG5EyxBIp8YRxo4RMe2/qQgvyowRwVMzhYhBCONbW8PUsg4lkFMrhgZhUe5z3L3MiLDuvyJ/CaPa2A8A==}
-
-  '@types/babel__traverse@7.28.0':
-    resolution: {integrity: sha512-8PvcXf70gTDZBgt9ptxJ8elBeBjcLOAcOtoO/mPJjtji1+CdGbHgm77om1GrsPxsiE+uXIpNSK64UYaIwQXd4Q==}
-
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
 
@@ -919,9 +895,6 @@ packages:
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
     peerDependencies:
       '@types/react': ^19.3.0
-
-  '@types/react-refresh@0.14.7':
-    resolution: {integrity: sha512-XIdFxBMm9VdO49M+Nn4Ud3eVwRub6vhJjCzd7g09kUF5NKsITGoCEwCXE1YupIRPo7A6JGc5fUV2Y5l31OYxcA==}
 
   '@types/react@19.3.0':
     resolution: {integrity: sha512-N0rFCuH9YoxG9/m61l9MfpJKfmLOVU0em7ipIz6TRgSSkvReLB9vL85GB+yr8Bs5leqpvg96JSwF4ZS1s4viQg==}
@@ -1006,32 +979,14 @@ packages:
   '@zag-js/core@1.46.0':
     resolution: {integrity: sha512-zwiTDz9iBi1a/CyzdaeI8TlBADmeLCDNONh930a7x32TpduN8LiY26X58zrgimvCowOu7YIFNzI/vqW7Wp1phA==}
 
-  '@zag-js/dismissable@1.46.0':
-    resolution: {integrity: sha512-HramN58RwrpuSEdrN7XecL7g5wvwck3HJE81s7zli2qP/kIaVLodE5qbzR/PW4715daM1rO+Ptsd96dkeBzICQ==}
-
   '@zag-js/dom-query@1.46.0':
     resolution: {integrity: sha512-ibkO0VkQ2rLaclrO/O7kunvvwK8ZiW2L78arxsPYOEWmTqdNM6eQh721l9jGREUggh8nGsydNaoJH7lP3z1DUg==}
-
-  '@zag-js/editable@1.46.0':
-    resolution: {integrity: sha512-XW89dp3EdjVX0QpP+NrznML+t0Un56vYuLxY0+FEx/0JFdw762mAdggdiBlwtZDUoRdwYLv5pDZTj2xLSrqfVA==}
-
-  '@zag-js/focus-visible@1.46.0':
-    resolution: {integrity: sha512-H/npFbU9yRLWhzPud/uuGKxwtsh/FcMaL5IisBJxo3txqotbfcgPNN9VvqQY2BuSbJi2gg01u9ngwBIZPVaUmQ==}
-
-  '@zag-js/interact-outside@1.46.0':
-    resolution: {integrity: sha512-gzOj8zNvZzrF8l7ikYcYmdOlhLXEBGm7Qsp++hE/in47Nhi1uHWlamW21orqYdNF8Y250qrK24vIr0ZW4xTPcw==}
-
-  '@zag-js/popper@1.46.0':
-    resolution: {integrity: sha512-tpTOiwWY8FRQHzKycKbj+aJbhMpjvTsH871XXQdB2H+56eJ7sgffECCJZTByq3qsC+d2g/WCJqAfLJqgtYagww==}
 
   '@zag-js/react@1.46.0':
     resolution: {integrity: sha512-x13nWlS/lwvK81gTJKhe4SUvyxgPCAzjkE8n+0vVtN7q4xi1zFPwhdSAu8EZGPGvQ4UWJt6ENLpm4sxWyey7Yg==}
     peerDependencies:
       react: '>=18.0.0'
       react-dom: '>=18.0.0'
-
-  '@zag-js/select@1.46.0':
-    resolution: {integrity: sha512-Qjq4b1aPDVm/XsLRKPryWnyFMzUWdSK4Qt9mWogk0G+E9WhMKQEtqWgyRch9NQNqtlmY3e1rn3H+LJlUREuV0Q==}
 
   '@zag-js/store@1.46.0':
     resolution: {integrity: sha512-NXjE6pITQaORVDxSX5nriNMtIBJGpq92ni3YvcZ1f37CZO2qXumOnYzyWWJNSwDMpfqEmPh83cW0Nxse7AUILA==}
@@ -1848,10 +1803,6 @@ packages:
       typescript:
         optional: true
 
-  react-refresh@0.19.0:
-    resolution: {integrity: sha512-5HdstYgoJBbBofjapO5qCPcovECJCBfvjLb+iTcsmqDFVMRdqy0qs7iiInBJTUXmIFc2bjoc5b2HVLp2zRtYhQ==}
-    engines: {node: '>=0.10.0'}
-
   react@19.3.1:
     resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
     engines: {node: '>=0.10.0'}
@@ -2386,17 +2337,6 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@floating-ui/core@1.8.0':
-    dependencies:
-      '@floating-ui/utils': 0.2.12
-
-  '@floating-ui/dom@1.8.0':
-    dependencies:
-      '@floating-ui/core': 1.8.0
-      '@floating-ui/utils': 0.2.12
-
-  '@floating-ui/utils@0.2.12': {}
-
   '@humanfs/core@0.19.2':
     dependencies:
       '@humanfs/types': 0.15.0
@@ -2581,27 +2521,6 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@types/babel__core@7.20.5':
-    dependencies:
-      '@babel/parser': 7.29.9
-      '@babel/types': 7.29.8
-      '@types/babel__generator': 7.27.0
-      '@types/babel__template': 7.4.4
-      '@types/babel__traverse': 7.28.0
-
-  '@types/babel__generator@7.27.0':
-    dependencies:
-      '@babel/types': 7.29.8
-
-  '@types/babel__template@7.4.4':
-    dependencies:
-      '@babel/parser': 7.29.9
-      '@babel/types': 7.29.8
-
-  '@types/babel__traverse@7.28.0':
-    dependencies:
-      '@babel/types': 7.29.8
-
   '@types/debug@4.1.13':
     dependencies:
       '@types/ms': 2.1.0
@@ -2646,11 +2565,6 @@ snapshots:
   '@types/react-dom@19.3.0(@types/react@19.3.0)':
     dependencies:
       '@types/react': 19.3.0
-
-  '@types/react-refresh@0.14.7':
-    dependencies:
-      '@types/babel__core': 7.20.5
-      csstype: 3.2.3
 
   '@types/react@19.3.0':
     dependencies:
@@ -2766,39 +2680,9 @@ snapshots:
       '@zag-js/dom-query': 1.46.0
       '@zag-js/utils': 1.46.0
 
-  '@zag-js/dismissable@1.46.0':
-    dependencies:
-      '@zag-js/dom-query': 1.46.0
-      '@zag-js/interact-outside': 1.46.0
-      '@zag-js/utils': 1.46.0
-
   '@zag-js/dom-query@1.46.0':
     dependencies:
       '@zag-js/types': 1.46.0
-
-  '@zag-js/editable@1.46.0':
-    dependencies:
-      '@zag-js/anatomy': 1.46.0
-      '@zag-js/core': 1.46.0
-      '@zag-js/dom-query': 1.46.0
-      '@zag-js/interact-outside': 1.46.0
-      '@zag-js/types': 1.46.0
-      '@zag-js/utils': 1.46.0
-
-  '@zag-js/focus-visible@1.46.0':
-    dependencies:
-      '@zag-js/dom-query': 1.46.0
-
-  '@zag-js/interact-outside@1.46.0':
-    dependencies:
-      '@zag-js/dom-query': 1.46.0
-      '@zag-js/utils': 1.46.0
-
-  '@zag-js/popper@1.46.0':
-    dependencies:
-      '@floating-ui/dom': 1.8.0
-      '@zag-js/dom-query': 1.46.0
-      '@zag-js/utils': 1.46.0
 
   '@zag-js/react@1.46.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -2808,18 +2692,6 @@ snapshots:
       '@zag-js/utils': 1.46.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-
-  '@zag-js/select@1.46.0':
-    dependencies:
-      '@zag-js/anatomy': 1.46.0
-      '@zag-js/collection': 1.46.0
-      '@zag-js/core': 1.46.0
-      '@zag-js/dismissable': 1.46.0
-      '@zag-js/dom-query': 1.46.0
-      '@zag-js/focus-visible': 1.46.0
-      '@zag-js/popper': 1.46.0
-      '@zag-js/types': 1.46.0
-      '@zag-js/utils': 1.46.0
 
   '@zag-js/store@1.46.0':
     dependencies:
@@ -3908,8 +3780,6 @@ snapshots:
     optionalDependencies:
       react-dom: 19.3.1(react@19.3.1)
       typescript: 6.0.3
-
-  react-refresh@0.19.0: {}
 
   react@19.3.1: {}
 

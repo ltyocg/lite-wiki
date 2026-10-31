@@ -208,12 +208,7 @@ function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializat
 }
 
 function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
-  return (
-    Boolean(value) &&
-    typeof value === 'object' &&
-    typeof (value as RuntimeCompiler).parse === 'function' &&
-    typeof (value as RuntimeCompiler).transform === 'function'
-  )
+  return Boolean(value) && typeof value === 'object' && typeof (value as RuntimeCompiler).transform === 'function'
 }
 
 function isRuntimeLoader(value: unknown): value is RuntimeModuleLoader {

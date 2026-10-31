@@ -281,7 +281,8 @@ function createKnownCommonJsResourceModule(
   },
   dependencyResourceIds: Readonly<Record<string, string>>
 ): string | null {
-  // 保留支持组件刷新的 React CJS 构建，并把 require 指向共享的 Resource。
+  // React 系 CJS 构建内联为 Resource 模块，并把 require 指向共享的 Resource，
+  // 保证 react-dom 的 require('react') 与 ESM import 拿到同一实例。
   const runtimePath = resolveKnownRuntimePath(request.specifier, request.resolvedPath)
   if (!runtimePath || !fs.existsSync(runtimePath)) return null
 
@@ -325,16 +326,14 @@ export default exportsObject`
 
 function resolveKnownRuntimePath(specifier: string, resolvedPath: string): string | null {
   const packageDirectory = path.dirname(resolvedPath)
-  if (specifier === 'react') return path.join(packageDirectory, 'cjs', 'react.development.js')
+  if (specifier === 'react') return path.join(packageDirectory, 'cjs', 'react.production.js')
   if (specifier === 'react/compiler-runtime') {
-    return path.join(packageDirectory, 'cjs', 'react-compiler-runtime.development.js')
+    return path.join(packageDirectory, 'cjs', 'react-compiler-runtime.production.js')
   }
-  if (specifier === 'react/jsx-runtime') return path.join(packageDirectory, 'cjs', 'react-jsx-runtime.development.js')
-  if (specifier === 'react-dom') return path.join(packageDirectory, 'cjs', 'react-dom.development.js')
-  if (specifier === 'react-dom/client') return path.join(packageDirectory, 'cjs', 'react-dom-client.development.js')
-  if (specifier === 'react-refresh/runtime')
-    return path.join(packageDirectory, 'cjs', 'react-refresh-runtime.development.js')
-  if (specifier === 'scheduler') return path.join(packageDirectory, 'cjs', 'scheduler.development.js')
+  if (specifier === 'react/jsx-runtime') return path.join(packageDirectory, 'cjs', 'react-jsx-runtime.production.js')
+  if (specifier === 'react-dom') return path.join(packageDirectory, 'cjs', 'react-dom.production.js')
+  if (specifier === 'react-dom/client') return path.join(packageDirectory, 'cjs', 'react-dom-client.production.js')
+  if (specifier === 'scheduler') return path.join(packageDirectory, 'cjs', 'scheduler.production.js')
   return null
 }
 

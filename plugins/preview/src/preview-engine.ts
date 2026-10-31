@@ -189,6 +189,8 @@ function collectPreviewWorkerRecords(
   moduleAliases: Readonly<Record<string, string>>
   records: ModuleResource[]
 } {
+  // preview-compiler 构建为自包含单文件（external: []、codeSplitting: false），
+  // @lite-wiki/react/jsx 等跨插件导入会内联进产物，因此前缀表无需包含 react 插件。
   const prefixes = [
     '$:/core/',
     '$:/plugins/@lite-wiki/css-modules/',

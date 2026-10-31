@@ -73,118 +73,18 @@
     z-index: 1;
   }
 
-  .sidebarSectionTitleSelectRoot {
-    position: relative;
+  .sidebarSectionTitleSelect {
     min-width: 0;
     flex: 1 1 auto;
-    isolation: isolate;
-  }
-
-  .sidebarSectionTitleSelectTrigger {
-    width: 100%;
-    min-width: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lw-space-2);
     margin: 0;
     padding: 0;
     border: 0;
     background: transparent;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .sidebarSectionTitle {
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lw-space-2);
     color: var(--lw-muted);
     font-size: var(--lw-font-xs);
     font-weight: var(--lw-title-weight);
     letter-spacing: var(--lw-tracking-tight);
-  }
-
-  .sidebarSectionTitleSelectIndicator {
-    width: 0.95rem;
-    height: 0.95rem;
-    flex: none;
-    color: var(--lw-subtle);
-    transition:
-      transform 150ms var(--lw-ease),
-      color 150ms var(--lw-ease);
-  }
-
-  .sidebarSectionTitleSelectIndicatorOpen {
-    transform: rotate(90deg);
-    color: var(--lw-text);
-  }
-
-  .sidebarSectionTitleSelectPositioner {
-    z-index: 10;
-  }
-
-  .sidebarSectionTitleSelectPositioner[hidden],
-  .sidebarSectionTitleSelectContent[hidden] {
-    display: none;
-  }
-
-  .sidebarSectionTitleSelectContent {
-    margin-top: var(--lw-space-2);
-    padding: calc(var(--lw-space-2) - 1px);
-    border: 1px solid var(--lw-border);
-    border-radius: var(--lw-radius-2);
-    background: var(--lw-bg);
-    box-shadow: var(--lw-shadow-menu);
-  }
-
-  .sidebarSectionTitleSelectItem {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lw-space-3);
-    min-height: calc(var(--lw-space-5) + 2px);
-    padding: calc(var(--lw-space-2) - 2px) var(--lw-space-2);
-    border-radius: var(--lw-radius-1);
-    color: var(--lw-muted);
     cursor: pointer;
-    user-select: none;
-    transition:
-      background-color 150ms var(--lw-ease),
-      color 150ms var(--lw-ease);
-  }
-
-  .sidebarSectionTitleSelectItemHighlighted {
-    color: var(--lw-text);
-    background: var(--lw-bg-muted);
-  }
-
-  .sidebarSectionTitleSelectItemSelected {
-    color: var(--lw-text);
-  }
-
-  .sidebarSectionTitleSelectItemLabel,
-  .sidebarSectionTitleSelectItemIndicator {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lw-space-2);
-  }
-
-  .sidebarSectionTitleSelectItemIndicator {
-    width: 1rem;
-    justify-content: center;
-    color: var(--lw-accent);
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 150ms var(--lw-ease),
-      visibility 150ms var(--lw-ease);
-  }
-
-  .sidebarSectionTitleSelectItemSelected .sidebarSectionTitleSelectItemIndicator {
-    opacity: 1;
-    visibility: visible;
   }
 
   .sidebarSectionMeta {
@@ -238,100 +138,17 @@
     background: transparent;
   }
 
-  .metaPillSelectRoot {
-    position: relative;
-    padding-inline-end: var(--lw-space-2);
+  .metaPillSelectControl {
+    padding-inline-end: var(--lw-space-1);
   }
 
-  .metaPillSelectTrigger {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--lw-space-2) - 2px);
+  .metaPillSelectField {
     margin: 0;
-    padding: 0;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     cursor: pointer;
-  }
-
-  .metaPillSelectIndicator {
-    display: inline-flex;
-    align-items: center;
-    width: 0.875rem;
-    height: 0.875rem;
-    flex: none;
-    color: var(--lw-subtle);
-    transition:
-      transform 150ms var(--lw-ease),
-      color 150ms var(--lw-ease);
-  }
-
-  .metaPillSelectIndicatorOpen {
-    transform: rotate(90deg);
-    color: var(--lw-text);
-  }
-
-  .metaPillSelectPositioner {
-    z-index: 3;
-  }
-
-  .metaPillSelectPositioner[hidden],
-  .metaPillSelectContent[hidden] {
-    display: none;
-  }
-
-  .metaPillSelectContent {
-    margin-top: var(--lw-space-2);
-    padding: calc(var(--lw-space-2) - 1px);
-    border: 1px solid var(--lw-border);
-    border-radius: var(--lw-radius-2);
-    background: var(--lw-bg);
-    box-shadow: var(--lw-shadow-menu);
-  }
-
-  .metaPillSelectItem {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lw-space-3);
-    min-height: calc(var(--lw-space-5) + 2px);
-    padding: calc(var(--lw-space-2) - 2px) var(--lw-space-2);
-    border-radius: var(--lw-radius-1);
-    color: var(--lw-muted);
-    cursor: pointer;
-    user-select: none;
-    transition:
-      background-color 150ms var(--lw-ease),
-      color 150ms var(--lw-ease);
-  }
-
-  .metaPillSelectItemHighlighted {
-    color: var(--lw-text);
-    background: var(--lw-bg-muted);
-  }
-
-  .metaPillSelectItemSelected {
-    color: var(--lw-text);
-  }
-
-  .metaPillSelectItemIndicator {
-    display: inline-flex;
-    align-items: center;
-    width: 1rem;
-    justify-content: center;
-    color: var(--lw-accent);
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 150ms var(--lw-ease),
-      visibility 150ms var(--lw-ease);
-  }
-
-  .metaPillSelectItemSelected .metaPillSelectItemIndicator {
-    opacity: 1;
-    visibility: visible;
   }
 
   .primaryButton,

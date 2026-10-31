@@ -1,7 +1,6 @@
 // 插件 CLI 与应用构建共用的代码产物构建器。
 import { build, type MinifyOptions, type Plugin, type RolldownLog } from 'rolldown'
 import type { ModuleEntry } from './collect.ts'
-import { parseVirtualDependencyId } from './dependencies.ts'
 import { toSourcePath } from './paths.ts'
 import type { BuildResourceEntry } from './resources.ts'
 
@@ -42,10 +41,6 @@ export async function buildCodeArtifacts(options: {
   const outputMinify = format === 'es' && minify === true ? esmMinifyOptions : minify
   const artifacts: BuiltCodeArtifact[] = []
   for (const entry of entries) {
-    const dependency = parseVirtualDependencyId(entry.absolutePath)?.specifier
-    const refreshRuntime =
-      dependency !== undefined &&
-      /^(?:react(?:\/|$)|react-dom(?:\/|$)|react-refresh(?:\/|$)|scheduler$)/.test(dependency)
     const result = await build({
       input: { [entry.name]: entry.absolutePath },
       cwd: rootDir,
@@ -66,9 +61,8 @@ export async function buildCodeArtifacts(options: {
         defaultHandler(level, log)
       },
       transform: {
-        // 可编辑 React 运行时需要刷新接口，其余依赖继续剔除开发分支。
         define: {
-          'process.env.NODE_ENV': JSON.stringify(refreshRuntime ? 'development' : 'production')
+          'process.env.NODE_ENV': JSON.stringify('production')
         }
       },
       output: {

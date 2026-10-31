@@ -1,4 +1,4 @@
-import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
+import { runtimeApi } from '@lite-wiki/runtime'
 
 const runtimeModuleFileName = 'lite-wiki-runtime-module.jsx'
 
@@ -10,9 +10,11 @@ export function transpileJsxModule(
   }
 ): string {
   try {
-    return getPreviewCompilerDependencies().transformJsx(source, {
-      fileName: options?.fileName ?? runtimeModuleFileName,
-      typescript: options?.typescript
+    return runtimeApi.readRuntimeCompiler().transform(source, {
+      filePath: options?.fileName ?? runtimeModuleFileName,
+      jsxRuntime: 'automatic',
+      production: true,
+      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx']
     })
   } catch (error) {
     throw createJsxTranspileError(error)

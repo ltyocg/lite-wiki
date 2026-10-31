@@ -47,12 +47,12 @@ try {
   assert.equal(packageJson.scripts?.build, 'lite-wiki-plugin build .')
   packageJson.dependencies = {
     ...packageJson.dependencies,
-    '@lite-wiki/react-refresh-transform': 'workspace:*',
+    '@lite-wiki/react': 'workspace:*',
     react: '^19.3.1'
   }
   packageJson.exports = {
     ...packageJson.exports,
-    './refresh': './src/refresh.ts',
+    './jsx': './src/jsx-reexport.ts',
     './fixture': './src/fixture.jsx',
     './consumer': './src/alias-consumer.ts',
     './provider': './src/nested/preview-provider.ts'
@@ -75,10 +75,9 @@ try {
   await fs.mkdir(path.join(packageDirectory, 'node_modules'), { recursive: true })
   await fs.symlink(installedReact, path.join(packageDirectory, 'node_modules', 'react'), 'junction')
   await fs.writeFile(
-    path.join(packageDirectory, 'src', 'refresh.ts'),
+    path.join(packageDirectory, 'src', 'jsx-reexport.ts'),
     `
-    export {getReactRefresh} from '@lite-wiki/react-refresh-transform/api'
-    export default function Counter() { return null }
+    export { transpileJsxModule } from '@lite-wiki/react/jsx'
   `,
     'utf8'
   )
@@ -103,15 +102,11 @@ try {
   assert.equal(manifest.resourceBundles, 'resource-bundles.json')
   assert.ok(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js')))
   await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
-  const refreshArtifact = await fs.readFile(
-    path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'refresh.js'),
+  const jsxArtifact = await fs.readFile(
+    path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'jsx-reexport.js'),
     'utf8'
   )
-  assert.ok(
-    refreshArtifact.includes('$:/plugins/@lite-wiki/react-refresh-transform/api.js'),
-    '独立构建保留依赖插件 API 的资源身份'
-  )
-  assert.ok(refreshArtifact.includes('$RefreshReg$'), '独立构建从项目声明的插件加载刷新转换')
+  assert.ok(jsxArtifact.includes('$:/plugins/@lite-wiki/react/jsx.js'), '独立构建保留依赖插件 API 的资源身份')
   const resourceBundles = JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')) as readonly {
     id: string
     bundleType: string

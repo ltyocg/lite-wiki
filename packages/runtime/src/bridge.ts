@@ -28,20 +28,7 @@ export type RuntimeCompilerTransformOptions = {
   transforms: readonly ('typescript' | 'jsx' | 'imports')[]
 }
 
-/** 通用语法分析结果，供调用方实现自己的源码转换。 */
-export type RuntimeParsedSource = {
-  tokens: readonly {
-    start: number
-    end: number
-    scopeDepth: number
-    isType: boolean
-    identifierRole: number | null
-  }[]
-  scopes: readonly { startTokenIndex: number; endTokenIndex: number; isFunctionScope: boolean }[]
-}
-
 export type RuntimeCompiler = {
-  parse(source: string, options: { jsx?: boolean; typescript?: boolean }): RuntimeParsedSource
   transform(source: string, options: RuntimeCompilerTransformOptions): string
 }
 

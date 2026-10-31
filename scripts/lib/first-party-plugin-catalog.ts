@@ -22,7 +22,7 @@ export const firstPartyPluginReferences = [
   'css-modules',
   'wiki-domain',
   'document-organization',
-  'react-refresh-transform',
+  'react',
   'preview',
   'workspace-ui'
 ].map(reference)

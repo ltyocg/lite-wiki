@@ -1,21 +1,25 @@
-// 插件 CLI 与应用构建共用的 React Compiler 插件。
 import { transformSync } from '@babel/core'
-import type { RuntimeParsedSource } from '@lite-wiki/runtime'
+import type { PluginBuildHook } from '@lite-wiki/plugin-cli'
 import reactCompiler from 'babel-plugin-react-compiler'
 import path from 'node:path'
 import { type Plugin } from 'rolldown'
-import { parse } from 'sucrase/dist/parser/index.js'
-import { normalizePath } from './paths.ts'
 
 const supportedExtensions = new Set(['.js', '.jsx', '.ts', '.tsx'])
 
-export type ReactCompilerInstrumentation = (source: string, parsed: RuntimeParsedSource) => string
+export default {
+  planImplicitDependencies(plugins) {
+    const reactPlugins = plugins.filter((plugin) => plugin.dependencies?.react)
+    return {
+      compilerRuntimeByPlugin: Object.fromEntries(reactPlugins.map((plugin) => [plugin.id, 'react/compiler-runtime'])),
+      jsxImportSourceByPlugin: Object.fromEntries(reactPlugins.map((plugin) => [plugin.id, 'react']))
+    }
+  },
+  createModulePlugins({ srcDir, sourceDirectories }) {
+    return [createReactCompilerPlugin(srcDir, sourceDirectories)]
+  }
+} satisfies PluginBuildHook
 
-export function createReactCompilerPlugin(
-  srcDir: string,
-  sourceDirectories: readonly string[],
-  instrument?: ReactCompilerInstrumentation
-): Plugin {
+function createReactCompilerPlugin(srcDir: string, sourceDirectories: readonly string[]): Plugin {
   return {
     name: 'react-compiler',
     resolveId(source) {
@@ -40,7 +44,7 @@ export function createReactCompilerPlugin(
       })
       if (!result?.code) return null
       return {
-        code: instrument ? instrument(result.code, parse(result.code, true, true, false)) : result.code,
+        code: result.code,
         map: null
       }
     }
@@ -60,4 +64,8 @@ function shouldCompileWithReactCompiler(id: string, srcDir: string, sourceDirect
     sourceDirectories.some((directory) => relativeId.startsWith(`${normalizePath(directory)}/`)) &&
     supportedExtensions.has(path.posix.extname(normalizedId))
   )
+}
+
+function normalizePath(filePath: string): string {
+  return filePath.split(path.sep).join('/')
 }

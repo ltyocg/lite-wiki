@@ -18,4 +18,12 @@ export {
 } from './plugin-package.ts'
 export { buildResourceBundleItems, toResources, type ResourceBundleBuildOptions } from './build/resource-bundles.ts'
 
-export { type PluginBuildHook, loadPluginBuildHooks, createBuildInstrumentation } from './build/hooks.ts'
+export {
+  collectImplicitDependencyPlan,
+  collectModuleBuildPlugins,
+  loadPluginBuildHooks,
+  type PluginBuildHook,
+  type PluginDependencyPlanInput,
+  type PluginImplicitDependencyPlan,
+  type PluginModulePluginOptions
+} from './build/hooks.ts'

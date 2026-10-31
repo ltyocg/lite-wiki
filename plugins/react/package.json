@@ -1,10 +1,11 @@
 {
-  "name": "@lite-wiki/react-refresh-transform",
+  "name": "@lite-wiki/react",
   "version": "0.1.0",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts"
+    "./jsx": "./src/jsx.ts",
+    "./module-supply": "./src/module-supply.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",
@@ -13,11 +14,14 @@
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
-    "react-refresh": "^0.19.0"
+    "react": "^19.3.1"
   },
   "devDependencies": {
+    "@babel/core": "^8.0.7",
     "@lite-wiki/plugin-cli": "workspace:*",
-    "@types/react-refresh": "^0.14.7"
+    "@types/react": "^19.3.0",
+    "babel-plugin-react-compiler": "^1.0.0",
+    "rolldown": "^1.2.14"
   },
   "liteWiki": {
     "kind": "plugin",

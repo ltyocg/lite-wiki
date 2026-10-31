@@ -1,9 +1,6 @@
-import { runtimeApi } from '@lite-wiki/runtime'
 import { compile } from '@mdx-js/mdx'
 import remarkGfm from 'remark-gfm'
 import { installPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
-
-const runtimeCompiler = runtimeApi.readRuntimeCompiler()
 
 installPreviewCompilerDependencies({
   async compileMdx(source, format) {
@@ -15,13 +12,5 @@ installPreviewCompilerDependencies({
         remarkPlugins: [remarkGfm]
       })
     )
-  },
-  transformJsx(source, options) {
-    return runtimeCompiler.transform(source, {
-      filePath: options?.fileName ?? 'lite-wiki-runtime-module.jsx',
-      jsxRuntime: 'automatic',
-      production: true,
-      transforms: options?.typescript ? ['typescript', 'jsx'] : ['jsx']
-    })
   }
 })

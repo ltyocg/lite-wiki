@@ -26,8 +26,8 @@
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="light dark">
   <head>
-    <meta charset="UTF-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>LiteWiki MVP</title>
   </head>
   <body>
@@ -49,7 +49,7 @@
 默认构建包含 `@lite-wiki/noscript` 插件，节点由同一个 `data-lite-wiki` 属性区分：
 
 | 节点           | 标记值        | 内容和用途                                                                   |
-|----------------|---------------|------------------------------------------------------------------------------|
+| -------------- | ------------- | ---------------------------------------------------------------------------- |
 | Store 数据     | `store`       | `StoreItem[]` 的 JSON，是应用资源数据的持久化入口。                          |
 | Boot           | `bootstrap`   | 浏览器加载后首先执行的内联 ES Module。                                       |
 | 插件 HTML 输出 | `plugin-html` | 插件根据当前 Store 生成的静态内容；`data-lite-wiki-plugin` 标识所属插件 ID。 |
@@ -145,7 +145,7 @@ interface DependencyResourceBundle extends ResourceBundle {
 ### 2.1 Resource 字段
 
 | 字段               | 含义                                                                                   |
-|--------------------|----------------------------------------------------------------------------------------|
+| ------------------ | -------------------------------------------------------------------------------------- |
 | `id`               | 全局资源身份。资源 ID 直接使用字符串，路径部分按业务约定解释。                         |
 | `readonly`         | 物理资源是否只读。省略时等同于可写。                                                   |
 | `content.mimeType` | 内容的 MIME 类型。Runtime 根据它决定按模块、JSON、文本或其他资源处理。                 |
@@ -161,7 +161,7 @@ Bundle 是资源的物理组织方式，不是另一种资源内容格式。Bund
 常见 Bundle ID 为：
 
 | Bundle 类型 | Bundle ID                        | 主要元数据                          |
-|-------------|----------------------------------|-------------------------------------|
+| ----------- | -------------------------------- | ----------------------------------- |
 | Core        | `$:/core`                        | `bundleType: "core"`                |
 | 插件        | `$:/plugins/<plugin-id>`         | `title`、`version`、`manifest`      |
 | 第三方依赖  | `$:/dependencies/<package-name>` | `title`、`version`、`moduleAliases` |
@@ -189,7 +189,7 @@ Bundle 是资源的物理组织方式，不是另一种资源内容格式。Bund
 当前实现不再使用 `variant: "original" | "shadow"` 或 `editable` 字段。资源覆盖关系由同一个 ID 下的只读版本和可写版本表达：
 
 | 物理版本             | effective 资源 |
-|----------------------|----------------|
+| -------------------- | -------------- |
 | 只有只读版本         | 只读版本       |
 | 只有可写版本         | 可写版本       |
 | 同时有只读和可写版本 | 可写版本       |
@@ -210,7 +210,7 @@ StoreItem[]
 ### 4.1 ResourceStore 的读接口
 
 | API                          | 语义                                                                                    |
-|------------------------------|-----------------------------------------------------------------------------------------|
+| ---------------------------- | --------------------------------------------------------------------------------------- |
 | `get(id)`                    | 返回资源或 Bundle；资源 ID 与 Bundle ID 不允许冲突。                                    |
 | `getResource(id)`            | 返回 effective `Resource` 的副本。                                                      |
 | `getBundle(id)`              | 返回 Bundle 的副本，其 `entries` 会按当前 effective 资源解析。                          |
@@ -256,7 +256,7 @@ Store 对读取结果和导出结果都会做结构化克隆，调用方直接�
 JavaScript、TypeScript 和 JSX 资源会在 Runtime Module Loader 中按 MIME 类型编译或执行：
 
 | MIME 类型                | 典型用途                                                                     |
-|--------------------------|------------------------------------------------------------------------------|
+| ------------------------ | ---------------------------------------------------------------------------- |
 | `application/javascript` | 已构建的 JavaScript 模块或运行时模块                                         |
 | `text/javascript`        | JavaScript 源模块                                                            |
 | `text/typescript`        | TypeScript 源模块                                                            |
@@ -273,7 +273,7 @@ JavaScript、TypeScript 和 JSX 资源会在 Runtime Module Loader 中按 MIME �
 `fields` 是开放字典，Core 不把它定义成固定的全局联合类型。当前应用和插件常用的 `resourceType` 包括：
 
 | `fields.resourceType` | 用途                     | 常见字段                                                           |
-|-----------------------|--------------------------|--------------------------------------------------------------------|
+| --------------------- | ------------------------ | ------------------------------------------------------------------ |
 | `document`            | Markdown 或 MDX 文档     | `contentType`、`documentId`、`parentId`、`slug`、`title`、`system` |
 | `component`           | 用户组件                 | `previewSource`                                                    |
 | `style`               | CSS 或 CSS Module 源样式 | `cssModuleSource`（运行时包装模块使用）                            |
