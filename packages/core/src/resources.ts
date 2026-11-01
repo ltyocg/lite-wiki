@@ -662,7 +662,6 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     const ids = new Set(bundle.entries.map((entry) => entry.id))
     for (const path of [
       pluginBundle.manifest.html,
-      ...pluginBundle.manifest.assets.map((asset) => asset.path),
       ...pluginBundle.manifest.workers.flatMap((worker) => [
         worker.entry,
         ...(worker.bootstrap ?? []),

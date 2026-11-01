@@ -1,4 +1,4 @@
-import { definePlugin } from '@lite-wiki/core'
+import { adoptStyleSheet, definePlugin, removeAdoptedStyleSheet } from '@lite-wiki/core'
 
 export default definePlugin({
   activate(context) {
@@ -10,10 +10,10 @@ export default definePlugin({
     // 用 adoptedStyleSheets 而不是 style 元素承载运行时状态，天然不进入文档序列化。
     sheet.replaceSync(`body > [data-lite-wiki-plugin="${context.pluginId}"] { display: none; }`)
     const hide = () => {
-      application.document.adoptedStyleSheets = [...application.document.adoptedStyleSheets, sheet]
+      adoptStyleSheet(application.document, sheet)
     }
     const show = () => {
-      application.document.adoptedStyleSheets = application.document.adoptedStyleSheets.filter((item) => item !== sheet)
+      removeAdoptedStyleSheet(application.document, sheet)
     }
     const unsubscribe = application.onReady(hide, { signal: context.signal })
     const dispose = () => {

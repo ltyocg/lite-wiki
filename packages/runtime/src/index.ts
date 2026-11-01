@@ -81,6 +81,7 @@ export function createRuntimeModuleLoader(
 ): RuntimeModuleLoader {
   const moduleInstances = new Map<string, RuntimeModuleInstance>()
   const resourceUrls = new Map<string, string>()
+  const stylesheetModules = new Map<string, CSSStyleSheet>()
   const roots = new Set<string>()
   const dependencies = new Map<string, Set<string>>()
   const requests = new Map<string, Map<string, { request: DecodedModuleRequest; target: string | null }>>()
@@ -119,6 +120,7 @@ export function createRuntimeModuleLoader(
       dependencies.clear()
       requests.clear()
       roots.clear()
+      stylesheetModules.clear()
       listeners.clear()
       if (cleanupError) throw cleanupError
     },
@@ -331,6 +333,18 @@ export function createRuntimeModuleLoader(
 
     try {
       if (!isJavaScriptModule(record.content.mimeType)) {
+        if (attributes.type === 'css') {
+          if (record.content.mimeType !== 'text/css') {
+            throw new Error(`Runtime resource is not a CSS stylesheet: ${id}`)
+          }
+          // 样式表模块自接收更新：文本变更只原地 replaceSync，不失效依赖方。
+          hotState.selfAccepted = true
+          hotState.disposers.push(() => blankStylesheetModule(id))
+          instance.exports.__esModule = true
+          instance.exports.default = createStylesheetModule(id, record.content.data)
+          instance.state = 'loaded'
+          return instance.exports
+        }
         instance.exports.__esModule = true
         instance.exports.default = parseImportedResource(record, attributes)
         instance.state = 'loaded'
@@ -381,6 +395,23 @@ export function createRuntimeModuleLoader(
       hotStates.delete(id)
       throw error
     }
+  }
+
+  /** text/css 资源以 with { type: 'css' } 导入时作为样式表模块执行；同一资源始终复用同一份样式表，由使用方以 adoptedStyleSheets 挂载。 */
+  function createStylesheetModule(id: string, cssText: string): CSSStyleSheet {
+    let stylesheet = stylesheetModules.get(id)
+    if (!(stylesheet instanceof CSSStyleSheet)) {
+      stylesheet = new CSSStyleSheet()
+      stylesheetModules.set(id, stylesheet)
+    }
+    stylesheet.replaceSync(cssText)
+    return stylesheet
+  }
+
+  /** 失效或删除时清空内容，使用方挂载的引用随之失去样式；对象身份保持稳定，热更新重执行时原地刷新。 */
+  function blankStylesheetModule(id: string): void {
+    const stylesheet = stylesheetModules.get(id)
+    if (stylesheet instanceof CSSStyleSheet) stylesheet.replaceSync('')
   }
 
   function requireModule(specifierValue: unknown, optionsValue: unknown, originId: string): Record<string, unknown> {

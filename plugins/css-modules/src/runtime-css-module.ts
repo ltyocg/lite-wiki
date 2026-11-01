@@ -1,3 +1,4 @@
+import { adoptStyleSheet, removeAdoptedStyleSheet } from '@lite-wiki/core'
 import {
   defineSharedObjectKey,
   getGlobalSharedObjectRegistry,
@@ -16,7 +17,6 @@ const localCssModuleRegistryKey = defineSharedObjectKey<
 const localCssModuleSheetMapKey = defineSharedObjectKey<Map<string, CSSStyleSheet>>(
   'lite-wiki.local-css-module-sheet-map'
 )
-const localCssModuleStyleAttribute = 'data-lite-wiki-local-css-module'
 
 export type CompiledLocalCssModule = {
   classes: Record<string, string>
@@ -49,11 +49,8 @@ export const cssModuleRuntime: CssModuleRuntime = {
     const sheets = sharedObjects.get(localCssModuleSheetMapKey)
     const sheet = sheets?.get(modulePath)
     if (sheet) {
-      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((candidate) => candidate !== sheet)
+      removeAdoptedStyleSheet(document, sheet)
       sheets?.delete(modulePath)
-    }
-    for (const element of document.querySelectorAll<HTMLElement>(`style[${localCssModuleStyleAttribute}]`)) {
-      if (element.dataset.liteWikiLocalCssModule === modulePath) element.remove()
     }
   }
 }
@@ -74,35 +71,15 @@ export function installCssModuleRuntime(signal: AbortSignal): CssModuleRuntime {
 }
 
 function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void {
-  if (supportsConstructableStylesheets()) {
-    const sharedObjects = getCssModuleSharedObjects()
-    const sheets = getOrCreateLocalCssModuleSheetMap(sharedObjects)
-    let stylesheet = sheets.get(modulePath)
-    if (!(stylesheet instanceof CSSStyleSheet)) {
-      stylesheet = new CSSStyleSheet()
-      sheets.set(modulePath, stylesheet)
-    }
-    stylesheet.replaceSync(cssText)
-    if (!document.adoptedStyleSheets.includes(stylesheet)) {
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, stylesheet]
-    }
-    return
+  const sharedObjects = getCssModuleSharedObjects()
+  const sheets = getOrCreateLocalCssModuleSheetMap(sharedObjects)
+  let stylesheet = sheets.get(modulePath)
+  if (!(stylesheet instanceof CSSStyleSheet)) {
+    stylesheet = new CSSStyleSheet()
+    sheets.set(modulePath, stylesheet)
   }
-  let styleElement = null
-  for (const candidate of document.querySelectorAll(`style[${localCssModuleStyleAttribute}]`)) {
-    if (candidate instanceof HTMLStyleElement && candidate.dataset.liteWikiLocalCssModule === modulePath) {
-      styleElement = candidate
-      break
-    }
-  }
-  if (!(styleElement instanceof HTMLStyleElement)) {
-    styleElement = document.createElement('style')
-    styleElement.dataset.liteWikiLocalCssModule = modulePath
-    document.head.append(styleElement)
-  }
-  if (styleElement.textContent !== cssText) {
-    styleElement.textContent = cssText
-  }
+  stylesheet.replaceSync(cssText)
+  adoptStyleSheet(document, stylesheet)
 }
 
 function getCssModuleSharedObjects() {
@@ -125,10 +102,6 @@ function getOrCreateLocalCssModuleSheetMap(sharedObjects: SharedObjectRegistry):
   const sheets = new Map<string, CSSStyleSheet>()
   sharedObjects.set(localCssModuleSheetMapKey, sheets)
   return sheets
-}
-
-function supportsConstructableStylesheets(): boolean {
-  return 'replaceSync' in CSSStyleSheet.prototype && Array.isArray(document.adoptedStyleSheets)
 }
 
 export function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {

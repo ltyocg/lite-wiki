@@ -1,4 +1,5 @@
 import {
+  adoptStyleSheet,
   assertPluginHtmlDefinition,
   createApplicationHtmlDocument,
   definePluginHtml,
@@ -9,6 +10,7 @@ import {
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   pruneHtmlRuntimeNodes,
+  removeAdoptedStyleSheet,
   ResourceStore,
   serializeApplicationHtmlDocument,
   type StoreItem,
@@ -661,6 +663,53 @@ function testPluginSelection() {
     resolveFirstPartyPluginDefinitions(['minimal-shell', 'noscript']).map(({ id }) => id),
     ['@lite-wiki/noscript', '@lite-wiki/minimal-shell']
   )
+}
+
+// Core 样式表操作集：能力探测、幂等挂载、移除和中止清理。
+{
+  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
+  const descriptors = new Map<string, PropertyDescriptor | undefined>()
+  for (const name of ['document', 'CSSStyleSheet']) {
+    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+    Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
+  }
+  // jsdom 缺少 adoptedStyleSheets；提供可读写的桩，使挂载状态可以被断言。
+  const adoptedStyleSheets: CSSStyleSheet[] = []
+  Object.defineProperty(dom.window.document, 'adoptedStyleSheets', {
+    configurable: true,
+    get: () => adoptedStyleSheets,
+    set: (sheets: readonly CSSStyleSheet[]) => {
+      adoptedStyleSheets.length = 0
+      adoptedStyleSheets.push(...sheets)
+    }
+  })
+  try {
+    const document = dom.window.document
+    const sheet = new CSSStyleSheet()
+
+    adoptStyleSheet(document, sheet)
+    adoptStyleSheet(document, sheet)
+    assert.deepEqual(document.adoptedStyleSheets, [sheet], '挂载幂等')
+
+    removeAdoptedStyleSheet(document, sheet)
+    removeAdoptedStyleSheet(document, sheet)
+    assert.deepEqual(document.adoptedStyleSheets, [], '移除幂等')
+
+    const controller = new AbortController()
+    adoptStyleSheet(document, sheet, controller.signal)
+    assert.deepEqual(document.adoptedStyleSheets, [sheet], '随生命周期挂载')
+    controller.abort()
+    assert.deepEqual(document.adoptedStyleSheets, [], 'signal 中止时移除')
+
+    adoptStyleSheet(document, sheet, AbortSignal.abort())
+    assert.deepEqual(document.adoptedStyleSheets, [], '已中止的 signal 不再挂载')
+  } finally {
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+      else Reflect.deleteProperty(globalThis, name)
+    }
+    dom.window.close()
+  }
 }
 
 function resourceIds(root: ParentNode): string[] {

@@ -2,7 +2,7 @@ import type { PluginManifest, PluginWorker, StoreReader } from '@lite-wiki/core'
 import { loadPluginPackageSync, projectPluginManifest } from '../../packages/plugin-cli/src/plugin-package.ts'
 
 export function createPluginManifest(id: string, options: Partial<PluginManifest> = {}): PluginManifest {
-  return { id, version: '1.0.0', entry: '$:/plugins/' + id + '/index.js', assets: [], workers: [], ...options }
+  return { id, version: '1.0.0', entry: '$:/plugins/' + id + '/index.js', workers: [], ...options }
 }
 
 export function packageManifest(directory: string): PluginManifest {

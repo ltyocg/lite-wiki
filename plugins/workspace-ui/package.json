@@ -33,12 +33,6 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin",
-    "assets": [
-      {
-        "kind": "stylesheet",
-        "path": "./src/main.css"
-      }
-    ]
+    "kind": "plugin"
   }
 }

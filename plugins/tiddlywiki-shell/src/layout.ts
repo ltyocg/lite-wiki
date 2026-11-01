@@ -1,7 +1,8 @@
-import { type ApplicationShellContext, isTextMimeType, type StoreReader } from '@lite-wiki/core'
+import { adoptStyleSheet, type ApplicationShellContext, isTextMimeType, type StoreReader } from '@lite-wiki/core'
 import type { LiteWikiDocument } from '@lite-wiki/wiki-domain/helpers'
 import { createInitialWorkspace, readWorkspaceResources } from '@lite-wiki/wiki-domain/helpers'
 import type { i18n as I18nInstance } from 'i18next'
+import sheet from './main.css' with { type: 'css' }
 
 type Localization = Pick<I18nInstance, 'on' | 't'>
 
@@ -49,6 +50,7 @@ export default function mountTiddlyWikiShell(
   }
 ): void {
   const { resources: resourceStore, localization } = dependencies
+  adoptStyleSheet(document, sheet, signal)
   const container = document.createElement('div')
   document.body.append(container)
   signal.addEventListener('abort', () => container.remove(), { once: true })

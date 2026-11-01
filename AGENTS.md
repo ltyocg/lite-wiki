@@ -37,7 +37,7 @@
 ## 插件与资源身份
 
 - 每个 `plugins/*/` 目录是独立 workspace plugin package，入口为 `src/index.ts`，并在 `package.json` 声明 `liteWiki.kind: "plugin"`。
-- 包的 `name/version` 是插件身份和版本的唯一手写来源；入口默认导出 `definePlugin` 纯描述，接入 Core 的副作用在 `activate` 中发生，普通 API 的初始化由插件自己定义。HTML、assets、Worker 和 Build Host 入口在 `liteWiki` 声明，由构建生成 Manifest。
+- 包的 `name/version` 是插件身份和版本的唯一手写来源；入口默认导出 `definePlugin` 纯描述，接入 Core 的副作用在 `activate` 中发生，普通 API 的初始化由插件自己定义。HTML、Worker 和 Build Host 入口在 `liteWiki` 声明，由构建生成 Manifest；插件样式在代码里以 `import sheet from '...' with { type: 'css' }` 导入并用 `document.adoptedStyleSheets` 挂载，不做清单声明。
 - Core 插件规范只描述 Core 实际消费的扩展（例如 Shell、HTML）与启动/停止通知。插件自己的服务、命令、事件、注册设施和 API 形状由插件自由定义，使用方通过公开文件直接 import；不进入 Core 服务容器或领域注册表。
 - 插件内部对象由插件或创建者负责初始化和释放。Core 只通知停止并调用插件的 dispose，不为自定义对象登记档案或推导服务就绪依赖；模块级 API 可以用 import.meta.hot.dispose 管理自己的生命周期。
 - 插件包必须使用明确的 `exports`，不发布 wildcard；跨插件导入只能使用公开子路径，Build Host 模块不得进入 Browser 或 Worker 目录。
@@ -48,6 +48,7 @@
 - `$:/core/`、`$:/plugins/<plugin-id>/` 和 `$:/dependencies/` 是 ResourceId 的保留命名空间前缀；普通 ResourceId 的路径部分仍按不透明字符串处理。Core 只认识平台自身的 `core`/`plugin`/`dependency` 三种 bundleType，不定义内容 Bundle。
 - 内容 Bundle 是 Wiki Domain 的领域约定：用户文档存入 `$:/documents`（bundleType: `documents`），组件和样式存入 `$:/components`（bundleType: `components`），两个 Bundle 及其条目可写；条目 id 是纯 UUID；组件/样式的完整文件路径存于 `fields.title`，父路径段不能是文件（`.jsx/.tsx/.module.css` 结尾）。`with { bundle: '<名称>' }` 导入属性的 `bundle` key 由 Runtime 作为协议保留 key 剥离，值 `components`/`documents` 由 Wiki Domain 校验。
 - 资源没有通用 layer 概念；每个 ResourceId 最多有一个 `original` 和一个 `shadow`，effective 资源固定为 `shadow ?? original`。`editable` 只表达 original 是否可以直接修改，不表达资源来源。资源命名空间由 ResourceId 前缀表达，业务元数据放在 fields 中。
+- text/css 资源以 `with { type: 'css' }` 导入时由 Runtime 作为样式表模块执行：默认导出构造样式表，同一资源始终复用同一对象，文本热更新原地 replaceSync 不失效使用方。挂载由使用方以 `document.adoptedStyleSheets` 承接（原生 CSS Module 语义）；不绑定默认导出的裸副作用导入拿不到样式表引用，自然无作用。`with { type: 'text' }` 仍读取原始文本，`.module.css` 走 CSS Module 包装模块。
 
 ## 开发与验证
 

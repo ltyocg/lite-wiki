@@ -12,10 +12,21 @@ import '../packages/core/src/compiler.ts'
 const dom = new JSDOM('<!doctype html><html lang="en"><head></head><body></body></html>', {
   url: 'https://lite-wiki.test/'
 })
+// jsdom 缺少 adoptedStyleSheets；提供可读写的桩，使样式表挂载状态可以被断言。
+const adoptedStyleSheets: CSSStyleSheet[] = []
+Object.defineProperty(dom.window.document, 'adoptedStyleSheets', {
+  configurable: true,
+  get: () => adoptedStyleSheets,
+  set: (sheets: readonly CSSStyleSheet[]) => {
+    adoptedStyleSheets.length = 0
+    adoptedStyleSheets.push(...sheets)
+  }
+})
 const descriptors = new Map<string, PropertyDescriptor | undefined>()
 for (const name of [
   'window',
   'document',
+  'CSSStyleSheet',
   'navigator',
   'location',
   'MutationObserver',
@@ -77,8 +88,15 @@ const layout = resource(
   `${prefix}layout.js`,
   `
   import { version } from 'dep'
+  import sheet from './main.css' with { type: 'css' }
   import styleInfo from './styles.js'
   export default ({ signal, state }, services) => {
+    if (sheet && !document.adoptedStyleSheets.includes(sheet)) {
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+      signal.addEventListener('abort', () => {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter((candidate) => candidate !== sheet)
+      }, { once: true })
+    }
     state.mounts = (state.mounts ?? 0) + 1
     const element = document.createElement('main')
     element.className = 'fixture-shell'
@@ -109,8 +127,7 @@ const dependencyBundle: DependencyResourceBundle = {
 }
 const shellBundle: PluginResourceBundle = {
   manifest: createPluginManifest(shellId as string, {
-    version: '1' as string,
-    assets: [{ kind: 'stylesheet', path: styleId }]
+    version: '1' as string
   }),
   id: `$:/plugins/${shellId}`,
   bundleType: 'plugin',
@@ -177,11 +194,12 @@ try {
     events.filter((event) => event.startsWith('event:')),
     ['event:v2']
   )
-  const link = dom.window.document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')!
-  const oldHref = link.href
+  const stylesheet = dom.window.document.adoptedStyleSheets[0]!
+  assert.match(stylesheet.cssRules[0]?.cssText ?? '', /red/)
   store.writeResource(styleId, { content: { mimeType: 'text/css', data: 'body { color: blue }' }, fields: {} })
   await applicationRuntimeContext.hotUpdates.whenIdle()
-  assert.notEqual(link.href, oldHref)
+  assert.match(stylesheet.cssRules[0]?.cssText ?? '', /blue/)
+  assert.equal(dom.window.document.adoptedStyleSheets[0], stylesheet, '热更新复用同一份样式表')
   assert.equal(shell().dataset.mounts, '2', '普通 stylesheet 更新不重挂 Shell')
   store.writeResource(`${prefix}fixture.module.css`, {
     content: { mimeType: 'text/css', data: '.root { color: green }' },
@@ -215,7 +233,7 @@ try {
   assert.equal(events.filter((event) => event.startsWith('ready:')).at(-1), 'ready:v5', '重挂 Shell 后再次派发就绪事件')
   await latest!.dispose()
   assert.equal(dom.window.document.querySelectorAll('.fixture-shell').length, 0)
-  assert.equal(dom.window.document.querySelectorAll('link[rel="stylesheet"]').length, 0)
+  assert.equal(dom.window.document.adoptedStyleSheets.length, 0, '应用释放后样式表随 Shell 卸载移除')
   const count = events.length
   dom.window.dispatchEvent(new dom.window.Event('fixture-event'))
   assert.equal(events.length, count)

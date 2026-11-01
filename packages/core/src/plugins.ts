@@ -6,14 +6,8 @@ export interface PluginManifest {
   id: string
   version: string
   entry: string
-  assets: readonly PluginAsset[]
   workers: readonly PluginWorker[]
   html?: string
-}
-
-export interface PluginAsset {
-  kind: 'classic-script' | 'stylesheet'
-  path: string
 }
 
 export interface PluginWorker {
@@ -66,13 +60,8 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
   if (!/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
     throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
   }
-  if (!Array.isArray(manifest.assets) || !Array.isArray(manifest.workers)) {
-    throw new Error('Plugin Manifest assets and workers must be arrays: ' + manifest.id)
-  }
-  for (const asset of manifest.assets) {
-    if (!asset || !['classic-script', 'stylesheet'].includes(asset.kind))
-      throw new Error('Invalid plugin asset: ' + manifest.id)
-    assertPath(asset.path)
+  if (!Array.isArray(manifest.workers)) {
+    throw new Error('Plugin Manifest workers must be an array: ' + manifest.id)
   }
   const names = new Set<string>()
   for (const worker of manifest.workers) {

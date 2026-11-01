@@ -180,7 +180,109 @@ try {
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeObjectUrl })
 }
 
-console.log('LiteWiki Module Runtime 的编译、缓存、循环引用、动态导入和 dependency 适配测试通过。')
+// 样式表模块：with { type: 'css' } 把 text/css 资源当模块执行，由使用方以 adoptedStyleSheets 挂载。
+{
+  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
+  // jsdom 缺少 adoptedStyleSheets；提供可读写的桩，使样式表挂载状态可以被断言。
+  const adoptedStyleSheets: CSSStyleSheet[] = []
+  Object.defineProperty(dom.window.document, 'adoptedStyleSheets', {
+    configurable: true,
+    get: () => adoptedStyleSheets,
+    set: (sheets: readonly CSSStyleSheet[]) => {
+      adoptedStyleSheets.length = 0
+      adoptedStyleSheets.push(...sheets)
+    }
+  })
+  const descriptors = new Map<string, PropertyDescriptor | undefined>()
+  for (const name of ['document', 'CSSStyleSheet']) {
+    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
+    Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
+  }
+  try {
+    const cssRecords: ModuleResource[] = [
+      { id: '$:/core/main.css', content: { mimeType: 'text/css', data: 'body { color: red }' } },
+      { id: '$:/core/other.css', content: { mimeType: 'text/css', data: 'body { margin: 0 }' } },
+      { id: '$:/core/bare.css', content: { mimeType: 'text/css', data: 'body { padding: 0 }' } },
+      createModuleRecord(
+        '$:/core/style-consumer.js',
+        `import sheet from '$:/core/main.css' with { type: 'css' }
+if (sheet && !document.adoptedStyleSheets.includes(sheet)) {
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+}
+export default sheet`
+      ),
+      createModuleRecord(
+        '$:/core/bare-css-import.js',
+        `import '$:/core/bare.css' with { type: 'css' }\nexport default 'ok'`
+      ),
+      createModuleRecord(
+        '$:/core/style-text-reader.js',
+        `import text from '$:/core/other.css' with { type: 'text' }\nexport default text`
+      ),
+      createModuleRecord(
+        '$:/core/style-without-attribute.js',
+        `import text from '$:/core/untyped.css'\nexport default text`
+      ),
+      { id: '$:/core/untyped.css', content: { mimeType: 'text/css', data: 'body { padding: 0 }' } },
+      { id: '$:/data.json', content: { mimeType: 'application/json', data: '{"value": 1}' } },
+      createModuleRecord(
+        '$:/core/style-attribute-mismatch.js',
+        `import value from '$:/data.json' with { type: 'css' }\nexport default value`
+      )
+    ]
+    const cssLoader = createRuntimeModuleLoader(createRecordCatalog(cssRecords), {
+      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+    })
+    const consumer = await cssLoader.import('$:/core/style-consumer.js')
+    const sheet = consumer.default as CSSStyleSheet
+    assert.equal(adoptedStyleSheets.length, 1, '使用方以 adoptedStyleSheets 承接样式表')
+    assert.equal(adoptedStyleSheets[0], sheet)
+    assert.match(sheet.cssRules[0]?.cssText ?? '', /red/)
+
+    const cached = await cssLoader.import('$:/core/style-consumer.js')
+    assert.equal(cached.default, sheet, '重复导入复用同一份样式表')
+    assert.equal(adoptedStyleSheets.length, 1)
+
+    // 裸副作用导入拿不到样式表引用，静默无作用。
+    const bare = await cssLoader.import('$:/core/bare-css-import.js')
+    assert.equal(bare.default, 'ok')
+    assert.equal(adoptedStyleSheets.length, 1, '裸导入不挂载样式表')
+
+    const textReader = await cssLoader.import('$:/core/style-text-reader.js')
+    assert.equal(textReader.default, 'body { margin: 0 }', 'with { type: text } 仍读取 CSS 原始文本')
+
+    await assert.rejects(cssLoader.import('$:/core/style-without-attribute.js'), /missing a supported import attribute/)
+    await assert.rejects(cssLoader.import('$:/core/style-attribute-mismatch.js'), /not a CSS stylesheet/)
+
+    const update = await cssLoader.update(
+      createRecordCatalog(
+        cssRecords.map((record) =>
+          record.id === '$:/core/main.css'
+            ? { ...record, content: { mimeType: 'text/css', data: 'body { color: blue }' } }
+            : record
+        )
+      )
+    )
+    assert.ok(update.invalidated.includes('$:/core/main.css'))
+    assert.equal(update.invalidated.includes('$:/core/style-consumer.js'), false, '样式表模块自接收更新，不失效使用方')
+    assert.equal((await cssLoader.import('$:/core/style-consumer.js')).default, sheet, '更新后仍复用同一对象')
+    assert.match(sheet.cssRules[0]?.cssText ?? '', /blue/)
+    assert.equal(adoptedStyleSheets.length, 1)
+
+    await cssLoader.update(createRecordCatalog(cssRecords.filter((record) => record.id !== '$:/core/main.css')))
+    assert.equal(sheet.cssRules.length, 0, '资源删除后样式表内容被清空')
+
+    await cssLoader.dispose()
+  } finally {
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
+      else Reflect.deleteProperty(globalThis, name)
+    }
+    dom.window.close()
+  }
+}
+
+console.log('LiteWiki Module Runtime 的编译、缓存、循环引用、动态导入、dependency 适配和样式表模块测试通过。')
 
 function createModuleRecord(id: string, text: string, mimeType = 'application/javascript'): ModuleResource {
   return {

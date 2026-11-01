@@ -10,11 +10,23 @@ import '../packages/core/src/compiler.ts'
 
 const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-hot-'))
 const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
+// jsdom 缺少 adoptedStyleSheets；提供可读写的桩，使样式表挂载状态可以被断言。
+const adoptedStyleSheets: CSSStyleSheet[] = []
+Object.defineProperty(dom.window.document, 'adoptedStyleSheets', {
+  configurable: true,
+  get: () => adoptedStyleSheets,
+  set: (sheets: readonly CSSStyleSheet[]) => {
+    adoptedStyleSheets.length = 0
+    adoptedStyleSheets.push(...sheets)
+  }
+})
 const descriptors = new Map<string, PropertyDescriptor | undefined>()
-for (const name of ['document', 'CSSStyleSheet', 'HTMLElement', 'HTMLStyleElement']) {
+for (const name of ['document', 'CSSStyleSheet']) {
   descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
   Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
 }
+const adoptedRuleText = () =>
+  dom.window.document.adoptedStyleSheets.map((sheet) => sheet.cssRules[0]?.cssText ?? '').join('\n')
 const cssController = new AbortController()
 installCssModuleRuntime(cssController.signal)
 try {
@@ -44,7 +56,7 @@ try {
   try {
     const initial = await loader.import(entry.id)
     assert.equal(typeof initial.default, 'string')
-    assert.match(dom.window.document.querySelector('style')!.textContent!, /red/)
+    assert.match(adoptedRuleText(), /red/)
     const next = records.map((record) =>
       record.id === source.id
         ? {
@@ -55,17 +67,17 @@ try {
     )
     const update = await loader.update(createRecordCatalog(next))
     assert.ok(update.invalidated.includes(entry.id), '源码模式 CSS 导入通过生成的 JS 模块连接到原始文本')
-    assert.match(dom.window.document.querySelector('style')!.textContent!, /blue/)
-    assert.equal(dom.window.document.querySelectorAll('style').length, 1)
+    assert.match(adoptedRuleText(), /blue/)
+    assert.equal(dom.window.document.adoptedStyleSheets.length, 1)
     await assert.rejects(
       loader.update(createRecordCatalog(next.filter((record) => record.id !== source.id))),
       /not found/
     )
-    assert.equal(dom.window.document.querySelectorAll('style').length, 0)
+    assert.equal(dom.window.document.adoptedStyleSheets.length, 0)
     await loader.update(createRecordCatalog(next))
-    assert.match(dom.window.document.querySelector('style')!.textContent!, /blue/)
+    assert.match(adoptedRuleText(), /blue/)
     cssModuleRuntime.removeModule(source.id)
-    assert.equal(dom.window.document.querySelectorAll('style').length, 0)
+    assert.equal(dom.window.document.adoptedStyleSheets.length, 0)
   } finally {
     await loader.dispose()
   }

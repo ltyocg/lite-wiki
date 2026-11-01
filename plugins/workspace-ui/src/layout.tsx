@@ -1,4 +1,5 @@
 import {
+  adoptStyleSheet,
   type ApplicationShellContext,
   isTextMimeType,
   type Resource,
@@ -33,7 +34,6 @@ import LayoutWorkspace, {
   type DocumentParentOption,
   type WorkspaceTab
 } from './components/LayoutWorkspace.tsx'
-import { ensureDocumentStyles } from './document-styles.ts'
 import {
   buildEditorState,
   buildPreviewWorkspace,
@@ -53,6 +53,7 @@ import {
   type SidebarTreeNode
 } from './layout-tree.ts'
 import classes from './layout.module.css'
+import sheet from './main.css' with { type: 'css' }
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
 import { type WorkspaceAction, workspaceReducer } from './workspace-reducer.ts'
 import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
@@ -98,7 +99,7 @@ export default async function mountWorkspaceUi(
   context.signal.addEventListener('abort', () => localization.off('languageChanged', updateDocumentTitle), {
     once: true
   })
-  ensureDocumentStyles()
+  adoptStyleSheet(document, sheet, context.signal)
 
   let rootState = context.state.reactRoot as { root: Root; createRoot: typeof createRoot } | undefined
   if (rootState && rootState.createRoot !== createRoot) {

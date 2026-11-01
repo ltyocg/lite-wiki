@@ -12,7 +12,6 @@ export type LiteWikiPackageJson = {
     kind?: unknown
     html?: unknown
     build?: unknown
-    assets?: unknown
     workers?: unknown
   }
   name?: unknown
@@ -72,13 +71,8 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const metadata = packageJson.liteWiki
   const buildEntry = metadata.build === undefined ? undefined : resolveSource(metadata.build)
   const htmlEntry = metadata.html === undefined ? undefined : resolveSource(metadata.html)
-  if (metadata.assets !== undefined && !Array.isArray(metadata.assets))
-    throw new Error('liteWiki.assets must be an array.')
   if (metadata.workers !== undefined && !Array.isArray(metadata.workers))
     throw new Error('liteWiki.workers must be an array.')
-  const assets = ((metadata.assets ?? []) as { kind: 'classic-script' | 'stylesheet'; path: string }[]).map(
-    (asset) => ({ kind: asset.kind, path: toResource(resolveSource(asset.path)) })
-  )
   const workerSources = ((metadata.workers ?? []) as PluginWorker[]).map((worker) => ({
     name: worker.name,
     entry: normalizePath(path.relative(sourceRoot, resolveSource(worker.entry))),
@@ -93,7 +87,6 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     id: packageJson.name,
     version: packageJson.version,
     entry: toResource(entryFile),
-    assets,
     workers: workerSources.map((worker) => ({
       name: worker.name,
       entry: '$:/plugins/' + packageJson.name + '/' + worker.entry,
@@ -141,7 +134,6 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
   return {
     ...structuredClone(manifest),
     entry: sourceMode ? manifest.entry : compiled(manifest.entry),
-    assets: manifest.assets.map((asset) => ({ ...asset, path: sourceMode ? asset.path : compiled(asset.path) })),
     workers: manifest.workers.map((worker) => ({
       ...worker,
       entry: compiled(worker.entry),

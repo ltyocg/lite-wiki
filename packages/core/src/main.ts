@@ -1,7 +1,6 @@
 import {
   defineSharedObjectKey,
   getOrCreateGlobalSharedObjectRegistry,
-  isTextMimeType,
   runtimeApi,
   type RuntimeModuleLoader,
   type RuntimeModuleUpdateEvent,
@@ -26,7 +25,6 @@ export type ApplicationRuntime = {
   host: PluginHost
   plugins: readonly PluginManifest[]
   dispose(): Promise<void>
-  refreshStyles(ids: readonly string[]): void
 }
 
 type ApplicationState = {
@@ -120,7 +118,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     createAbortController: () => new Controller()
   })
   const shellController = new Controller()
-  let assets: Awaited<ReturnType<typeof loadApplicationAssets>> | undefined
   let disposed = false
   let shellCleanup: (() => void) | undefined
   const lifecycle: import('./application.ts').ApplicationShellContext['lifecycle'] = {
@@ -132,7 +129,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   const runtime: ApplicationRuntime & { unmount(preserveState?: boolean): Promise<void> } = {
     host,
     plugins,
-    refreshStyles: (ids) => assets?.refreshStyles(ids),
     async dispose() {
       const errors: unknown[] = []
       try {
@@ -187,7 +183,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       } catch (error) {
         errors.push(error)
       }
-      assets?.dispose()
       disposeLocalization()
       if (errors.length) throw new AggregateError(errors, 'Application unmount failed.')
     }
@@ -195,7 +190,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   state.current = runtime
   try {
     htmlPersistence.start()
-    assets = await loadApplicationAssets(plugins, resourceStore, runtimeModuleLoader)
     for (const definition of definitions) host.register(definition.manifest, definition.module)
     await host.start()
     const { pluginId: shellId, shell } = host.requireShell()
@@ -292,14 +286,8 @@ async function handleApplicationUpdate(
   event: RuntimeModuleUpdateEvent
 ): Promise<void> {
   if (event.phase === 'before') {
-    const scriptChanged = state.current?.plugins.some((plugin) =>
-      plugin.assets?.some((asset) => asset.kind === 'classic-script' && event.changed.includes(asset.path))
-    )
     state.restarting =
-      state.restarting ||
-      event.unaccepted.length > 0 ||
-      scriptChanged === true ||
-      event.changed.includes(applicationCompositionResourceId)
+      state.restarting || event.unaccepted.length > 0 || event.changed.includes(applicationCompositionResourceId)
     if (state.restarting) {
       await state.current?.unmount(true)
       state.current = undefined
@@ -336,88 +324,6 @@ async function handleApplicationUpdate(
       const entry = await loader.import(systemMainPath)
       await (entry.default as typeof startApplication)()
     }
-    state.current?.refreshStyles(event.changed)
     state.errorNode?.remove()
   }
-}
-
-async function loadApplicationAssets(
-  plugins: readonly PluginManifest[],
-  resourceStore: StoreReader,
-  runtimeModuleLoader: RuntimeModuleLoader
-): Promise<{ dispose(): void; refreshStyles(ids: readonly string[]): void }> {
-  const nodes: HTMLElement[] = []
-  const styles = new Map<string, HTMLLinkElement>()
-  try {
-    for (const plugin of plugins) {
-      for (const asset of plugin.assets ?? []) {
-        const pluginPrefix = `$:/plugins/${plugin.id}/`
-        if (!asset.path.startsWith(pluginPrefix)) {
-          throw new Error(`Asset does not belong to plugin ${plugin.id}: ${asset.path}`)
-        }
-        const record = resourceStore.getResource(asset.path)
-        if (!record || !isTextMimeType(record.content.mimeType))
-          throw new Error(`Application resource not found: ${asset.path}`)
-        const url = runtimeModuleLoader.createResourceUrl(asset.path)
-
-        if (asset.kind === 'stylesheet') {
-          const link = document.createElement('link')
-          link.rel = 'stylesheet'
-          link.href = url
-          document.head.appendChild(link)
-          nodes.push(link)
-          styles.set(asset.path, link)
-          continue
-        }
-
-        nodes.push(await loadClassicScript(url, record.content.data, asset.path))
-      }
-    }
-  } catch (error) {
-    for (const node of nodes) node.remove()
-    throw error
-  }
-  return {
-    dispose() {
-      for (const node of nodes) node.remove()
-    },
-    refreshStyles(ids) {
-      for (const id of ids) {
-        const link = styles.get(id)
-        if (!link) continue
-        if (resourceStore.getResource(id)) {
-          link.href = runtimeModuleLoader.createResourceUrl(id)
-          if (!link.isConnected) document.head.append(link)
-        } else link.remove()
-      }
-    }
-  }
-}
-
-async function loadClassicScript(url: string, source: string, id: string): Promise<HTMLScriptElement> {
-  return await new Promise<HTMLScriptElement>((resolve, reject) => {
-    const script = document.createElement('script')
-    // file: 协议下外链 blob: 脚本可能被浏览器拦截，改为内联源码执行。
-    if (location.protocol === 'file:') {
-      if (!source) {
-        reject(new Error(`Unable to read application resource source: ${id}`))
-        return
-      }
-      script.textContent = source
-      document.head.appendChild(script)
-      resolve(script)
-      return
-    }
-    script.src = url
-    script.addEventListener('load', () => resolve(script), { once: true })
-    script.addEventListener(
-      'error',
-      () => {
-        script.remove()
-        reject(new Error(`Unable to load application resource: ${id}`))
-      },
-      { once: true }
-    )
-    document.head.appendChild(script)
-  })
 }

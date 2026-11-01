@@ -49,9 +49,6 @@ assert.equal(classifyPackage('react', process.cwd()), 'external')
 assert.equal(firstPartyPluginDefinitions.length, firstPartyPluginReferences.length)
 for (const plugin of firstPartyPluginDefinitions) {
   assert.equal(isPluginId(plugin.id), true)
-  for (const asset of plugin.assets ?? []) {
-    assert.equal(asset.path.startsWith(`$:/plugins/${plugin.id}/`), true)
-  }
 }
 assert.equal(
   firstPartyPluginDefinitions.every((plugin) => plugin.version === '0.1.0'),
