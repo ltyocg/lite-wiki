@@ -45,7 +45,6 @@ export interface PluginResourceBundle extends ResourceBundle {
   bundleType: 'plugin'
   title: string
   description?: string
-  version: string
   manifest: PluginManifest
 }
 
@@ -640,9 +639,6 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     if (typeof pluginBundle.title !== 'string' || pluginBundle.title.trim() === '') {
       throw new Error('Plugin ResourceBundle title must be a non-empty string: ' + bundle.id)
     }
-    if (typeof pluginBundle.version !== 'string' || pluginBundle.version.trim() === '') {
-      throw new Error('Plugin ResourceBundle version must be a non-empty string: ' + bundle.id)
-    }
     assertPluginId(pluginBundle.title)
     const entryPaths = bundle.entries.filter(
       (entry) =>
@@ -657,7 +653,6 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     assertPluginManifest(pluginBundle.manifest)
     if (
       pluginBundle.manifest.id !== pluginBundle.title ||
-      pluginBundle.manifest.version !== pluginBundle.version ||
       (bundle.id !== 'bundle-write' && bundle.id !== '$:/plugins/' + pluginBundle.manifest.id)
     ) {
       throw new Error('Plugin Bundle identity does not match Manifest: ' + bundle.id)

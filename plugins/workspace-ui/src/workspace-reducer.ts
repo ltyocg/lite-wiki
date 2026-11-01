@@ -1,5 +1,8 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
+import type {
+  LiteWikiDocument,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity
+} from '@lite-wiki/wiki-domain/helpers'
 import type { EditorState, WorkspaceSidebarMode, WorkspaceState } from './workspace-state.ts'
 
 export type WorkspaceAction =
@@ -34,9 +37,6 @@ export type WorkspaceAction =
   | {
       type: 'preview/set-component-requirement'
       value: boolean | null
-    }
-  | {
-      type: 'runtime/variables-changed'
     }
   | {
       type: 'session/cancel'
@@ -154,15 +154,6 @@ export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction)
         preview: {
           ...state.preview,
           componentPreviewRequirement: action.value
-        }
-      }
-
-    case 'runtime/variables-changed':
-      return {
-        ...state,
-        persistence: {
-          ...state.persistence,
-          varFilesVersion: state.persistence.varFilesVersion + 1
         }
       }
 

@@ -1,5 +1,8 @@
-import type { LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
+import type {
+  LiteWikiDocument,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity
+} from '@lite-wiki/wiki-domain/helpers'
 import {
   type ReactNode,
   startTransition,
@@ -22,6 +25,11 @@ import type { PreviewProvider } from './preview-provider.ts'
 
 type MdxContentComponent = (props: { components?: Record<string, unknown> }) => ReactNode
 
+type MdxRendererDocument = Pick<
+  LiteWikiDocument,
+  'canonicalPath' | 'contentType' | 'id' | 'parentId' | 'slug' | 'source' | 'title'
+>
+
 type MdxRendererState =
   | { status: 'idle' | 'loading'; Content: MdxContentComponent | null }
   | { status: 'ready'; Content: MdxContentComponent }
@@ -39,7 +47,7 @@ export function MdxRenderer({
   path,
   title
 }: {
-  documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
+  documents: MdxRendererDocument[]
   format?: 'jsx' | 'md' | 'mdx'
   loadingLabel?: string
   openDocument: (path: string) => void
@@ -91,6 +99,8 @@ export function MdxRenderer({
             source: deferredSource,
             title
           },
+          documents,
+          mdxComponents: components,
           userComponents,
           userStyles,
           previewProvider,
@@ -122,7 +132,7 @@ export function MdxRenderer({
     return () => {
       controller.abort()
     }
-  }, [components, deferredSource, format, path, previewProvider, t, title, userComponents, userStyles])
+  }, [components, deferredSource, documents, format, path, previewProvider, t, title, userComponents, userStyles])
 
   if (deferredSource.trim() === '') {
     return <p>{t('@lite-wiki/preview:emptyEntry')}</p>
@@ -191,6 +201,8 @@ function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleO
 
 async function compileMarkup(options: {
   currentDocument: Pick<LiteWikiDocument, 'canonicalPath' | 'contentType' | 'source' | 'title'>
+  documents: MdxRendererDocument[]
+  mdxComponents: Record<string, unknown>
   previewProvider: PreviewProvider
   signal?: AbortSignal
   userComponents: LiteWikiUserComponentEntity[]
@@ -204,8 +216,16 @@ async function compileMarkup(options: {
       source: options.currentDocument.source,
       title: options.currentDocument.title
     },
+    mdxComponents: options.mdxComponents,
     signal: options.signal,
     userComponents: options.userComponents,
+    userDocuments: options.documents.map((document) => ({
+      contentType: document.contentType,
+      kind: 'document' as const,
+      path: document.canonicalPath,
+      source: document.source,
+      title: document.title
+    })),
     userStyles: options.userStyles
   })
 }

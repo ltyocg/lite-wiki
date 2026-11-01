@@ -10,6 +10,7 @@ import {
   rewriteModuleSpecifiers,
   type StaticImportStatement
 } from '@lite-wiki/runtime'
+import { isLiteWikiBundleName, liteWikiBundleNames, type LiteWikiResourceBundleName } from './content-bundles.ts'
 import {
   createComponentPath,
   createLocalStylePath,
@@ -19,7 +20,7 @@ import {
 } from './wiki-paths.ts'
 
 const localCssModuleSuffix = '.module.css'
-const liteWikiUserResourceSpecifierPrefix = 'litewiki-user:'
+const liteWikiBundleResourceSpecifierPrefix = 'litewiki-bundle:'
 
 export {
   collectDynamicImportDiagnostics,
@@ -32,11 +33,19 @@ export {
 export type { ModuleRequest, ModuleRequestAttributes, StaticImportStatement }
 
 export function normalizeLiteWikiImportAttributes(source: string): string {
+  for (const request of collectModuleRequests(source)) {
+    const bundleName = request.attributes.bundle
+    if (bundleName !== undefined && !isLiteWikiBundleName(bundleName)) {
+      throw createInvalidBundleAttributeError(bundleName)
+    }
+  }
   return rewriteModuleRequests(
     source,
     (request) =>
-      request.attributes.liteWiki === 'user-resource' ? createLiteWikiUserResourceSpecifier(request.specifier) : null,
-    { removeAttribute: 'liteWiki' }
+      isLiteWikiBundleName(request.attributes.bundle)
+        ? createLiteWikiBundleResourceSpecifier(request.attributes.bundle, request.specifier)
+        : null,
+    { removeAttribute: 'bundle' }
   )
 }
 
@@ -93,17 +102,34 @@ export function restoreModuleAttributesAfterCompiler(source: string): string {
   return restoredSource
 }
 
-export function createLiteWikiUserResourceSpecifier(resourceId: string): string {
-  return `${liteWikiUserResourceSpecifierPrefix}${encodeURIComponent(resourceId)}`
+export function createLiteWikiBundleResourceSpecifier(bundle: LiteWikiResourceBundleName, resourceId: string): string {
+  return `${liteWikiBundleResourceSpecifierPrefix}${bundle}:${encodeURIComponent(resourceId)}`
 }
 
-export function parseLiteWikiUserResourceSpecifier(specifier: string): string | null {
-  if (!specifier.startsWith(liteWikiUserResourceSpecifierPrefix)) return null
+export function parseLiteWikiBundleResourceSpecifier(specifier: string): {
+  bundle: LiteWikiResourceBundleName
+  resourceId: string
+} | null {
+  if (!specifier.startsWith(liteWikiBundleResourceSpecifierPrefix)) return null
+  const separatedAt = specifier.indexOf(':', liteWikiBundleResourceSpecifierPrefix.length)
+  if (separatedAt === -1) return null
+  const bundle = specifier.slice(liteWikiBundleResourceSpecifierPrefix.length, separatedAt)
+  if (!isLiteWikiBundleName(bundle)) return null
   try {
-    return decodeURIComponent(specifier.slice(liteWikiUserResourceSpecifierPrefix.length))
+    return { bundle, resourceId: decodeURIComponent(specifier.slice(separatedAt + 1)) }
   } catch {
     return null
   }
+}
+
+/** 错误字段与预览诊断形状一致（origin/code/reason），供错误卡片直接消费。 */
+function createInvalidBundleAttributeError(bundleName: string): Error {
+  const message = `不支持的 bundle 导入属性值：${bundleName}（可用值：${liteWikiBundleNames.join('、')}）`
+  const error = new Error(message) as Error & { code?: string; origin?: string; reason?: string }
+  error.code = 'invalid-bundle-value'
+  error.origin = 'lite-wiki:bundle-import'
+  error.reason = message
+  return error
 }
 
 export function resolveComponentDependencyPath(specifier: string, originPath?: string): string | null {

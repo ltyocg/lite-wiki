@@ -1,5 +1,5 @@
 import { type DependencyResourceBundle, type PluginWorker, type StoreReader } from '@lite-wiki/core'
-import { createRuntimeWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
+import { createRuntimeModuleWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
@@ -76,7 +76,7 @@ export function createPreviewEngine(
               id.startsWith('$:/plugins/@lite-wiki/css-modules/') ||
               id.startsWith('$:/plugins/@lite-wiki/wiki-domain/')) &&
             [previous?.content.mimeType, next?.content.mimeType].some(
-              (mimeType) => mimeType === 'application/javascript' || mimeType === 'text/javascript'
+              (mimeType) => mimeType === 'application/javascript'
             ) &&
             (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType)
         )
@@ -162,24 +162,13 @@ function createPreviewWorkerState(resourceStore: StoreReader, definition: Plugin
   const workerContent = requireTextResource(resourceStore, definition.entry)
   const bootstrap = (definition.bootstrap ?? []).map((id) => ({ source: requireTextResource(resourceStore, id) }))
   const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerPath)
-  let runtimeWorker: RuntimeWorker | undefined
-  try {
-    runtimeWorker = createRuntimeWorker({
-      bootstrapScripts: [...bootstrap.slice(0, 1), { source: runtimeCompilerContent }, ...bootstrap.slice(1)],
-      name: definition.name,
-      workerSource: workerContent
-    })
-    const workerResources = collectPreviewWorkerRecords(resourceStore, definition)
-    runtimeWorker.worker.postMessage({
-      moduleAliases: workerResources.moduleAliases,
-      records: workerResources.records,
-      type: 'initialize'
-    } satisfies PreviewWorkerRequest)
-    return runtimeWorker
-  } catch (error) {
-    runtimeWorker?.dispose()
-    throw error
-  }
+  const workerResources = collectPreviewWorkerRecords(resourceStore, definition)
+  return createRuntimeModuleWorker({
+    bootstrapScripts: [...bootstrap.slice(0, 1), { source: runtimeCompilerContent }, ...bootstrap.slice(1)],
+    initialization: { moduleAliases: workerResources.moduleAliases, records: workerResources.records },
+    name: definition.name,
+    workerSource: workerContent
+  })
 }
 
 function collectPreviewWorkerRecords(
@@ -218,11 +207,7 @@ function collectPreviewWorkerRecords(
     ) {
       return []
     }
-    if (
-      !['application/javascript', 'text/javascript', 'text/typescript', 'text/ts', 'text/tsx'].includes(
-        record.content.mimeType
-      )
-    )
+    if (!['application/javascript', 'text/typescript', 'text/ts', 'text/tsx'].includes(record.content.mimeType))
       return []
     return [
       {

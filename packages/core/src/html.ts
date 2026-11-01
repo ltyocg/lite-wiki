@@ -1,4 +1,4 @@
-import { assertPluginHtmlContributions, assertPluginId, type PluginHtmlDefinition } from './plugins.ts'
+import { assertPluginHtmlDefinition, assertPluginId, type PluginHtmlDefinition } from './plugins.ts'
 import type { StoreItem, StorePersistence, StoreReader } from './resources.ts'
 
 /** HTML 运行时节点使用的统一标记属性。 */
@@ -123,7 +123,7 @@ export function syncApplicationHtmlDocument(
   plugins: readonly PluginHtmlDefinition[]
 ): void {
   ensureHtmlStoreScript(root, resourceSnapshotStoreName).textContent = JSON.stringify(items)
-  syncPluginHtmlContributions(root, items, plugins)
+  syncPluginHtmlNodes(root, items, plugins)
 }
 
 /** 序列化为可重新打开的 HTML；script 的原始文本需要在此边界单独处理。 */
@@ -149,18 +149,18 @@ function serializeHtmlContainer(element: Element, children: readonly string[]): 
   return [shell.slice(0, closingOffset), ...children, shell.slice(closingOffset)].join('\n')
 }
 
-function getPluginHtmlContributions(plugins: readonly PluginHtmlDefinition[]) {
+function getPluginHtmlRenderers(plugins: readonly PluginHtmlDefinition[]) {
   const pluginIds = new Set<string>()
   for (const plugin of plugins) {
     assertPluginId(plugin.id)
     if (pluginIds.has(plugin.id)) throw new Error(`Duplicate HTML plugin ID: ${plugin.id}`)
     pluginIds.add(plugin.id)
-    assertPluginHtmlContributions(plugin)
+    assertPluginHtmlDefinition(plugin)
   }
   // 入口发现顺序和 Build Host 的选择顺序可能不同；按 ID 排序使各环境输出顺序一致。
   return plugins
     .toSorted((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
-    .flatMap((plugin) => (plugin.html ?? []).map((contribution) => ({ pluginId: plugin.id, contribution })))
+    .map((plugin) => ({ pluginId: plugin.id, render: plugin.html }))
 }
 
 export function findHtmlStoreScript(root: ParentNode, storeName: string): HTMLScriptElement | null {
@@ -186,41 +186,38 @@ export function ensureHtmlStoreScript(root: Document | HTMLHtmlElement, storeNam
   return script
 }
 
-/** 使用宿主文档创建和更新插件节点，并清理失效归属。 */
-export function syncPluginHtmlContributions(
+/** 使用宿主文档重建插件节点，并清理失效归属。 */
+export function syncPluginHtmlNodes(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
   plugins: readonly PluginHtmlDefinition[]
 ): void {
-  const contributions = getPluginHtmlContributions(plugins)
+  const renderers = getPluginHtmlRenderers(plugins)
   const ownerDocument = getHtmlOwnerDocument(root)
   const body = root.querySelector('body')
   if (!body) throw new Error('HTML body not found; cannot synchronize plugin HTML.')
 
-  const remaining = new Set(
-    [...body.children].filter((element) => element.getAttribute(liteWikiDataAttribute) === pluginHtmlMarkerName)
-  )
-  for (const { pluginId, contribution } of contributions) {
-    const { tagName } = contribution
-    // 同一插件的同标签节点按 DOM 顺序依次复用，每个声明消费一个现有节点。
-    const existing = [...remaining].find(
-      (element) => element.getAttribute(pluginHtmlOwnerAttribute) === pluginId && element.localName === tagName
-    )
-    const element = (existing ?? ownerDocument.createElement(tagName)) as HTMLElement
-    remaining.delete(element)
-    // 渲染器每次从空节点状态开始，避免旧属性使同步结果与首次构建不同。
-    for (const attribute of [...element.attributes]) element.removeAttribute(attribute.name)
-    element.replaceChildren()
-    const result = contribution.render({ items, document: ownerDocument }, element)
-    if (result !== undefined) {
-      throw new Error(`PluginHtmlDefinition ${pluginId} HTML contribution must render synchronously into its element.`)
+  // 渲染器每次返回全新节点；旧节点连同多余或失效归属的节点统一移除后重建。
+  for (const element of [...body.children].filter(
+    (element) => element.getAttribute(liteWikiDataAttribute) === pluginHtmlMarkerName
+  ))
+    element.remove()
+
+  for (const { pluginId, render } of renderers) {
+    const elements = render(items)
+    // 拒绝非数组返回值、非元素值和文档结构标签，保证序列化结果始终可以重新解析。
+    if (!Array.isArray(elements))
+      throw new Error(`Plugin ${pluginId} HTML renderer must return an array of HTMLElements.`)
+    for (const element of elements) {
+      if (!element || element.nodeType !== 1 || ['html', 'head', 'body'].includes(element.localName))
+        throw new Error(`Plugin ${pluginId} HTML renderer must return an array of HTMLElements.`)
+      // 渲染器用全局 document 创建节点；外来文档的节点收养进宿主文档后再挂载。
+      const adopted = ownerDocument.adoptNode(element) as HTMLElement
+      adopted.setAttribute(liteWikiDataAttribute, pluginHtmlMarkerName)
+      adopted.setAttribute(pluginHtmlOwnerAttribute, pluginId)
+      body.append(adopted)
     }
-    element.setAttribute(liteWikiDataAttribute, pluginHtmlMarkerName)
-    element.setAttribute(pluginHtmlOwnerAttribute, pluginId)
-    body.append(element)
   }
-  // 删除不再由当前插件声明的节点，也清理同一归属的重复节点。
-  for (const element of remaining) element.remove()
 }
 
 function getHtmlOwnerDocument(root: Document | HTMLHtmlElement): Document {

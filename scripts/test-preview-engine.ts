@@ -12,21 +12,27 @@ const request = {
   components: [
     {
       contentType: 'text/tsx' as const,
-      id: 'Button.tsx',
       kind: 'component' as const,
       path: 'Button.tsx',
       source:
         "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
-      title: 'Button'
+      title: 'Button.tsx'
     }
   ],
   currentEntity: {
     contentType: 'text/mdx' as const,
     kind: 'document' as const,
     path: '测试',
-    source: "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# 测试\n\n<Button />",
+    source: "import Button from 'Button.tsx' with { bundle: 'components' }\n\n# 测试\n\n<Button />",
     title: '测试'
   },
+  documents: [] as Array<{
+    contentType: 'text/markdown' | 'text/mdx'
+    kind: 'document'
+    path: string
+    source: string
+    title: string
+  }>,
   modules: [],
   styles: [
     {
@@ -34,8 +40,7 @@ const request = {
       text: '.root { color: red; }',
       type: 'text/css'
     }
-  ],
-  variables: []
+  ]
 }
 
 const firstResult = await compilePreviewRequest(request, { cache })
@@ -54,7 +59,6 @@ await assert.rejects(
       ...request,
       currentEntity: {
         contentType: 'text/tsx',
-        id: 'Broken.tsx',
         kind: 'component',
         path: 'Broken.tsx',
         source: '<div />',

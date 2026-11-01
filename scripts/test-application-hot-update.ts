@@ -115,7 +115,6 @@ const shellBundle: PluginResourceBundle = {
   id: `$:/plugins/${shellId}`,
   bundleType: 'plugin',
   title: shellId,
-  version: '1',
   entries: [
     plugin,
     layout,

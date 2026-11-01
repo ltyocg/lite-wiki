@@ -23,20 +23,13 @@ export interface PluginWorker {
   modules?: readonly string[]
 }
 
-export interface PluginHtmlRenderContext {
-  items: readonly StoreItem[]
-  document: Document
-}
-
-export interface PluginHtmlContribution {
-  tagName: string
-  render(context: PluginHtmlRenderContext, element: HTMLElement): void
-}
+/** 插件 HTML 渲染器；返回数组而不是单个元素，Promise 无法匹配该返回类型，async 实现在编译期即被拒绝。 */
+export type PluginHtmlRenderer = (items: readonly StoreItem[]) => readonly HTMLElement[]
 
 /** HTML 生成和运行时激活是独立协议。 */
 export interface PluginHtmlDefinition {
   id: string
-  html: readonly PluginHtmlContribution[]
+  html: PluginHtmlRenderer
 }
 
 const pluginIdMaxLength = 214
@@ -94,20 +87,10 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
   if (manifest.html !== undefined) assertPath(manifest.html)
 }
 
-export function assertPluginHtmlContributions(plugin: PluginHtmlDefinition): void {
+export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition): void {
   assertPluginId(plugin.id)
-  if (!Array.isArray(plugin.html)) throw new Error('Plugin ' + plugin.id + ' HTML contributions must be an array.')
-  for (const contribution of plugin.html) {
-    if (
-      !contribution ||
-      typeof contribution.tagName !== 'string' ||
-      !/^[a-z][a-z0-9-]*$/.test(contribution.tagName) ||
-      ['html', 'head', 'body'].includes(contribution.tagName)
-    )
-      throw new Error('Plugin ' + plugin.id + ' HTML contribution has an invalid tag name.')
-    if (typeof contribution.render !== 'function') {
-      throw new Error('Plugin ' + plugin.id + ' HTML contribution must provide a render function.')
-    }
+  if (typeof plugin.html !== 'function') {
+    throw new Error('Plugin ' + plugin.id + ' HTML renderer must be a function.')
   }
 }
 
@@ -143,6 +126,12 @@ export interface PluginModule {
 
 export function definePlugin(module: PluginModule): PluginModule {
   return Object.freeze({ ...module })
+}
+
+/** 包装插件 HTML 渲染器；与 definePlugin 一样是纯描述入口，接入 Core 的校验和挂载发生在同步时。 */
+export function definePluginHtml(render: PluginHtmlRenderer): PluginHtmlRenderer {
+  if (typeof render !== 'function') throw new Error('Plugin HTML renderer must be a function.')
+  return Object.freeze(render)
 }
 
 export type PluginState = 'registered' | 'activating' | 'active' | 'stopped' | 'failed'

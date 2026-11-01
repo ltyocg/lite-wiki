@@ -1,20 +1,20 @@
-import type { Resource } from '@lite-wiki/core'
-import {
-  buildDocumentCanonicalPathMap,
-  createDocumentSlug,
-  createUniqueDocumentPath,
-  getDocumentSlug,
-  type LiteWikiDocument,
-  type LiteWikiEntity,
-  suggestUntitledTitle
-} from '@lite-wiki/document-organization/helpers'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
-import { getComponentContentTypeExtension, normalizeTitle } from '@lite-wiki/wiki-domain/helpers'
+import {
+  buildDocumentCanonicalPathMap,
+  createDocumentSlug,
+  createUniqueDocumentPath,
+  getComponentContentTypeExtension,
+  getDocumentSlug,
+  type LiteWikiDocument,
+  type LiteWikiEntity,
+  normalizeTitle,
+  suggestUntitledTitle
+} from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import { createDraftComponentPath, normalizeComponentEditorTitle } from './workspace-helpers.ts'
 import type { EditorState } from './workspace-state.ts'
@@ -34,7 +34,6 @@ export function createPageSnapshotSignature(options: {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
-  varFiles: Resource[]
 }): string {
   return JSON.stringify({
     documents: options.documents.map((document) => ({
@@ -49,7 +48,7 @@ export function createPageSnapshotSignature(options: {
     })),
     userComponents: options.userComponents.map((component) => ({
       contentType: component.contentType,
-      parent: component.parent ?? null,
+      id: component.id,
       path: component.path,
       previewSource: component.previewSource,
       source: component.source,
@@ -58,16 +57,11 @@ export function createPageSnapshotSignature(options: {
     })),
     userStyles: options.userStyles.map((style) => ({
       contentType: style.contentType,
-      parent: style.parent,
+      id: style.id,
       path: style.path,
       source: style.source,
       system: style.system === true,
       title: style.title
-    })),
-    varFiles: options.varFiles.map((file) => ({
-      id: file.id,
-      content: file.content,
-      fields: file.fields
     }))
   })
 }
@@ -147,10 +141,9 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
       createdAt: now,
       id: editorState.id,
       kind: 'style',
-      parent: null,
       path: editorState.path,
       source: editorState.source,
-      title,
+      title: editorState.path,
       updatedAt: now
     }
   }
@@ -160,11 +153,10 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
     createdAt: now,
     id: editorState.id,
     kind: 'component',
-    parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
     path: editorState.path as LiteWikiUserComponentEntity['path'],
     previewSource: editorState.previewSource,
     source: editorState.source,
-    title,
+    title: editorState.path as LiteWikiUserComponentEntity['path'],
     updatedAt: now
   }
 }
@@ -195,7 +187,7 @@ export function getDraftComponentPath(
 export function isEditorDirty(editorState: EditorState, activeEntity: LiteWikiEntity | null): boolean {
   if (editorState.mode === 'new') return true
   if (!activeEntity) return false
-  const activeParent = activeEntity.kind === 'document' ? activeEntity.parentId : activeEntity.parent
+  const activeParent = activeEntity.kind === 'document' ? activeEntity.parentId : null
   return (
     editorState.parent !== activeParent ||
     editorState.title !== activeEntity.title ||

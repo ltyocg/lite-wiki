@@ -40,7 +40,7 @@ try {
   const records: ModuleResource[] = [
     createModuleRecord(
       '$:/core/entry.js',
-      `import value from '$:/core/value.js'\nimport user from 'user-value' with { liteWiki: 'user-resource' }\nexport default value + user`
+      `import value from '$:/core/value.js'\nimport user from 'user-value' with { bundle: 'components' }\nexport default value + user`
     ),
     createModuleRecord('$:/core/value.js', 'export default 2'),
     createModuleRecord('user-value', 'export default 3'),
@@ -64,7 +64,7 @@ try {
     ),
     createModuleRecord(
       '$:/core/dynamic-expression.js',
-      `export default (resourceName) => import(resourceName, { with: { liteWiki: 'user-resource' } })`
+      `export default (resourceName) => import(resourceName, { with: { bundle: 'components' } })`
     ),
     createModuleRecord(
       '$:/core/template-expression.js',
@@ -165,7 +165,7 @@ try {
 
   const nativeUrlImport = await loader.import('$:/core/native-url-import.js')
   const nativeUrlResult = await (nativeUrlImport.default as (url: string) => Promise<{ default: number }>)(
-    'data:text/javascript,export default 9'
+    'data:application/javascript,export default 9'
   )
   assert.equal(nativeUrlResult.default, 9)
 

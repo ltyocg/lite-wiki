@@ -3,10 +3,11 @@ export {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
+  createLiteWikiBundleResourceSpecifier,
   isRelativeImportSpecifier,
   normalizeLiteWikiImportAttributes,
   normalizeModuleAttributesForCompiler,
-  parseLiteWikiUserResourceSpecifier,
+  parseLiteWikiBundleResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   restoreModuleAttributesAfterCompiler,
@@ -18,22 +19,31 @@ export {
 export {
   type LiteWikiDocument,
   type LiteWikiDocumentContentType,
+  type LiteWikiEntity,
   type LiteWikiEntityContentType,
   type LiteWikiUserComponentContentType,
   type LiteWikiUserComponentEntity,
-  type LiteWikiUserComponentResourceData,
-  type LiteWikiUserStyleEntity,
-  type LiteWikiUserStyleResourceData
+  type LiteWikiUserStyleContentType,
+  type LiteWikiUserStyleEntity
 } from './types.ts'
-export { assertDocumentId } from './document-id.ts'
 export {
+  type LiteWikiResourceBundleName,
+  componentsBundle,
+  componentsBundleId,
+  documentsBundle,
+  documentsBundleId,
+  isLiteWikiBundleName,
+  liteWikiBundleNames
+} from './content-bundles.ts'
+export { assertWikiEntityId, createWikiEntityId } from './entity-id.ts'
+export {
+  assertUniqueContentPaths,
   createComponentPath,
-  createLocalComponentFilePath,
   createUniqueComponentPath,
   getComponentFileName,
   getComponentRelativePath,
   parseComponentReference,
-  parseLocalStyleFilePath
+  parseStyleReference
 } from './wiki-paths.ts'
 export {
   countCharacters,
@@ -49,3 +59,25 @@ export {
 } from './wiki-content.ts'
 export { type WikiDomainServices } from './services.ts'
 export { createInitialComponentSource, getComponentExportName } from './component-template.ts'
+export { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
+export {
+  createDocumentPath,
+  createDocumentSlug,
+  createUniqueDocumentPath,
+  getDocumentSlug,
+  parseDocumentReference
+} from './document-paths.ts'
+export {
+  readComponentResourceRecord,
+  readStyleResourceRecord,
+  readWorkspaceResources,
+  syncWorkspaceResources
+} from './local-store.ts'
+export { resolveDocumentReferencePath } from './document-links.ts'
+export {
+  createInitialWorkspace,
+  readWorkspaceDocuments,
+  suggestUntitledComponentTitle,
+  suggestUntitledTitle
+} from './wiki-storage.ts'
+export { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from './document-workspace.ts'

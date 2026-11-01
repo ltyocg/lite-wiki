@@ -5,29 +5,10 @@ export type LiteWikiEntityContentType =
   | LiteWikiDocumentContentType
   | LiteWikiUserComponentContentType
   | LiteWikiUserStyleContentType
-type LiteWikiBaseResourceData = {
-  createdAt: string
-  source: string
-  system?: boolean
-  title: string
-  updatedAt: string
-}
-
-export type LiteWikiUserComponentResourceData = LiteWikiBaseResourceData & {
-  contentType?: string
-  parent: string | null
-  path: string
-  previewSource?: string
-}
-
-export type LiteWikiUserStyleResourceData = LiteWikiBaseResourceData & {
-  contentType?: string
-  parent: null
-  path: string
-}
 
 type LiteWikiBaseEntity = {
   createdAt: string
+  /** 纯 UUID，是条目在 ResourceBundle 中的 ResourceId。 */
   id: string
   source: string
   system?: boolean
@@ -36,14 +17,17 @@ type LiteWikiBaseEntity = {
 }
 
 export type LiteWikiDocument = LiteWikiBaseEntity & {
+  canonicalPath: string
   contentType: LiteWikiDocumentContentType
   kind: 'document'
+  parentId: string | null
+  slug: string
 }
 
 export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
   contentType: LiteWikiUserComponentContentType
   kind: 'component'
-  parent: string | null
+  /** 组件路径；与 title 一致，层级由路径段派生。 */
   path: string
   previewSource: string
 }
@@ -51,7 +35,7 @@ export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
 export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
   contentType: LiteWikiUserStyleContentType
   kind: 'style'
-  parent: null
+  /** 样式路径；与 title 一致，层级由路径段派生。 */
   path: string
 }
 

@@ -1,4 +1,4 @@
-import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource } from '@lite-wiki/runtime'
+import { createRuntimeModuleWorkerRuntime } from '@lite-wiki/runtime'
 import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
 
 const workerScope = globalThis as unknown as {
@@ -14,44 +14,25 @@ let compilerModule: Pick<
   'compilePreviewRequest' | 'createPreviewCompilerCache' | 'serializePreviewDiagnostic'
 > | null = null
 let cache: ReturnType<PreviewCompilerModule['createPreviewCompilerCache']> | null = null
-let initialization: Promise<void> | null = null
-let initializationError: unknown = null
-
-function initialize(
-  records: readonly ModuleResource[],
-  moduleAliases?: Readonly<Record<string, string>>
-): Promise<void> {
-  if (initialization) return initialization
-  initialization = (async () => {
-    const loader = createRuntimeModuleLoader(createRecordCatalog(records, { moduleAliases }))
-    const module = (await loader.import(previewCompilerPath)) as unknown as PreviewCompilerModule
-    if (
-      !module ||
-      typeof module.compilePreviewRequest !== 'function' ||
-      typeof module.createPreviewCompilerCache !== 'function' ||
-      typeof module.serializePreviewDiagnostic !== 'function'
-    ) {
-      throw new Error(`Preview 编译器没有提供有效的运行时模块：${previewCompilerPath}`)
-    }
-    compilerModule = module
-    cache = module.createPreviewCompilerCache()
-  })().catch((error) => {
-    initializationError = error
-  })
-  return initialization
-}
-
-async function requireInitialized(): Promise<void> {
-  if (!initialization) throw new Error('Preview Worker 尚未初始化。')
-  await initialization
-  if (initializationError) throw initializationError
-}
+const moduleWorker = createRuntimeModuleWorkerRuntime()
 
 workerScope.addEventListener('message', (event) => {
   const message = event.data
 
   if (message.type === 'initialize') {
-    void initialize(message.records, message.moduleAliases)
+    moduleWorker.initialize(message, async (loader) => {
+      const module = (await loader.import(previewCompilerPath)) as unknown as PreviewCompilerModule
+      if (
+        !module ||
+        typeof module.compilePreviewRequest !== 'function' ||
+        typeof module.createPreviewCompilerCache !== 'function' ||
+        typeof module.serializePreviewDiagnostic !== 'function'
+      ) {
+        throw new Error(`Preview 编译器没有提供有效的运行时模块：${previewCompilerPath}`)
+      }
+      compilerModule = module
+      cache = module.createPreviewCompilerCache()
+    })
     return
   }
 
@@ -71,7 +52,7 @@ workerScope.addEventListener('message', (event) => {
 
 async function invalidatePreviewCache(paths: readonly string[]): Promise<void> {
   try {
-    await requireInitialized()
+    await moduleWorker.requireInitialized()
     const previewCache = cache!
     const invalidatedPaths = new Set(paths)
     for (const [key, entry] of previewCache.modules) {
@@ -87,7 +68,7 @@ async function invalidatePreviewCache(paths: readonly string[]): Promise<void> {
 
 async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'compile' }>): Promise<void> {
   try {
-    await requireInitialized()
+    await moduleWorker.requireInitialized()
     const compiler = compilerModule!
     const previewCache = cache!
     const result = await compiler.compilePreviewRequest(message.request, {

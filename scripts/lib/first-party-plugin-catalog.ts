@@ -21,7 +21,6 @@ export const firstPartyPluginReferences = [
   'noscript',
   'css-modules',
   'wiki-domain',
-  'document-organization',
   'react',
   'preview',
   'workspace-ui'

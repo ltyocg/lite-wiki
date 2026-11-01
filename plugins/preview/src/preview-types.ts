@@ -1,9 +1,8 @@
-import type { ModuleResource } from '@lite-wiki/runtime'
+import type { RuntimeModuleWorkerInitializeMessage } from '@lite-wiki/runtime'
 import type { LiteWikiEntityContentType } from '@lite-wiki/wiki-domain/helpers'
 
 export type PreviewCompileEntity = {
   contentType: LiteWikiEntityContentType
-  id?: string
   kind: 'component' | 'document'
   path: string
   previewSource?: string
@@ -29,9 +28,14 @@ export type PreviewDiagnostic = {
   title?: string
 }
 
+export type PreviewModuleDependency = {
+  bundle: 'components' | 'documents'
+  path: string
+}
+
 export type CompiledPreviewModule = {
   cacheKey: string
-  dependencies: string[]
+  dependencies: PreviewModuleDependency[]
   path: string
   source: string
 }
@@ -50,25 +54,21 @@ export type PreviewCompileResult = {
   components: Record<string, CompiledPreviewModule>
   current: CompiledPreviewModule
   diagnostics: PreviewDiagnostic[]
+  documents: Record<string, CompiledPreviewModule>
   previewSource: string | null
   styles: Record<string, CompiledPreviewResource>
-  variables: Record<string, CompiledPreviewResource>
 }
 
 export type PreviewCompileRequest = {
   components: PreviewCompileEntity[]
   currentEntity: PreviewCompileEntity
+  documents: PreviewCompileEntity[]
   modules: PreviewCompileResource[]
   styles: PreviewCompileResource[]
-  variables: PreviewCompileResource[]
 }
 
 export type PreviewWorkerRequest =
-  | {
-      moduleAliases?: Readonly<Record<string, string>>
-      records: readonly ModuleResource[]
-      type: 'initialize'
-    }
+  | RuntimeModuleWorkerInitializeMessage
   | {
       request: PreviewCompileRequest
       requestId: number

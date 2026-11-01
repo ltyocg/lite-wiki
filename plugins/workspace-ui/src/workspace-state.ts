@@ -1,5 +1,6 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
 import type {
+  LiteWikiDocument,
+  LiteWikiEntity,
   LiteWikiEntityContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity
@@ -45,7 +46,6 @@ export type WorkspacePreviewState = {
 
 export type WorkspacePersistenceState = {
   savedPageSignature: string
-  varFilesVersion: number
 }
 
 export type WorkspaceState = {
@@ -73,8 +73,7 @@ export function createWorkspaceState(options: {
       userStyles: options.userStyles
     },
     persistence: {
-      savedPageSignature: options.savedPageSignature,
-      varFilesVersion: 0
+      savedPageSignature: options.savedPageSignature
     },
     preview: {
       componentPreviewRequirement: null

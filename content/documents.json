@@ -2,7 +2,7 @@
   "format": "lite-wiki",
   "documents": [
     {
-      "id": "doc_7a9f3d4e8c1b4f2a9d6e0c5b7a1f3e8d",
+      "id": "7a9f3d4e-8c1b-4f2a-9d6e-0c5b7a1f3e8d",
       "title": "系统首页",
       "slug": "系统首页",
       "contentType": "text/markdown",
@@ -10,51 +10,51 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 现在把文档、组件、样式和变量都作为统一的 Resource Record。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 示例图片\n\n二进制资源（如图片）以 base64 存进单 HTML 文件，通过资源 ID 引用：\n\n![用户头像](assets/user-avatar.jpg)\n\n## 当前约束\n\n- 用户内容使用普通 ResourceId\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/...` 保留名称\n- 第三方依赖通过裸模块别名解析\n"
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 把文档、组件和样式分别存入两个内容 ResourceBundle（`$:/documents` 与 `$:/components`），条目 id 均为 UUID。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 示例图片\n\n二进制资源（如图片）以 base64 存进单 HTML 文件，通过资源 ID 引用：\n\n![用户头像](assets/user-avatar.jpg)\n\n## 当前约束\n\n- 文档和组件/样式分别存入 `$:/documents`、`$:/components` 两个可写 Bundle\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/...` 保留名称\n- 第三方依赖通过裸模块别名解析\n"
     },
     {
-      "id": "doc_3c5e8a1f7b2d4e6c9a0f1b3d5e7c9a2b",
+      "id": "3c5e8a1f-7b2d-4e6c-9a0f-1b3d5e7c9a2b",
       "title": "写作说明",
       "slug": "写作说明",
       "contentType": "text/markdown",
-      "parentId": "doc_7a9f3d4e8c1b4f2a9d6e0c5b7a1f3e8d",
+      "parentId": "7a9f3d4e-8c1b-4f2a-9d6e-0c5b7a1f3e8d",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 写作说明\n\nLiteWiki 使用统一的 Resource Record 保存文档、组件、样式和变量。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](系统首页/写作说明)` 建立内部文档链接\n- 使用 `import Callout from 'Callout.tsx' with { liteWiki: 'user-resource' }` 导入用户组件\n- 使用 `import theme from 'theme.json' with { liteWiki: 'user-resource' }` 导入用户变量\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [查看 MDX 示例](系统首页/写作说明/MDX 示例)\n- [查看运行时说明](系统首页/运行时说明)\n"
+      "source": "# 写作说明\n\nLiteWiki 使用统一的 Resource Record 保存文档、组件和样式。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](系统首页/写作说明)` 建立内部文档链接\n- 使用 `import Callout from 'Callout.tsx' with { bundle: 'components' }` 导入用户组件\n- 使用 `import RuntimeNotes from '系统首页/运行时说明' with { bundle: 'documents' }` 在正文嵌入其他文档\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [查看 MDX 示例](系统首页/写作说明/MDX 示例)\n- [查看运行时说明](系统首页/运行时说明)\n"
     },
     {
-      "id": "doc_9e2a6c4f8b1d3e5a7c0f2b4d6e8a1c3f",
+      "id": "9e2a6c4f-8b1d-3e5a-7c0f-2b4d6e8a1c3f",
       "title": "GFM 测试页",
       "slug": "GFM 测试页",
       "contentType": "text/markdown",
-      "parentId": "doc_3c5e8a1f7b2d4e6c9a0f1b3d5e7c9a2b",
+      "parentId": "3c5e8a1f-7b2d-4e6c-9a0f-1b3d5e7c9a2b",
       "createdAt": "2026-06-28T00:00:00.000Z",
       "updatedAt": "2026-06-28T00:00:00.000Z",
       "system": true,
       "source": "# GFM 测试页\n\n这页用来检查 LiteWiki 当前对 GitHub Flavored Markdown 的实际支持情况。\n\n## 预计支持\n\n### 删除线\n\n这里有一段 ~~已经删除~~ 的文字。\n\n### 任务列表\n\n- [x] 表格渲染\n- [x] 任务列表渲染\n- [ ] GitHub Alerts 是否额外支持\n\n### 表格\n\n| 语法 | 示例 | 预期 |\n| --- | --- | --- |\n| 删除线 | `~~text~~` | 显示删除线 |\n| 脚注 | `[^1]` | 能跳转到文末 |\n| 自动链接 | 直接写 URL | 变成可点击链接 |\n\n### 自动链接\n\n- https://github.com\n- mailto:hello@example.com\n\n### 脚注\n\nLiteWiki 当前的 Markdown 编译链路挂了 GFM 插件。[^gfm]\n\n[^gfm]: 如果脚注标记和这里的说明都正常显示，说明脚注支持已打开。\n\n## 可能不支持或不完全等同 GitHub 页面\n\n### GitHub Alerts\n\n> [!NOTE]\n> 如果这里看起来只是普通引用块，而不是 GitHub 那种带标题的提示框，就说明当前还没有把 Alerts 语法完整做出来。\n\n> [!WARNING]\n> 这一段同样可以顺手检查警告样式是否被特殊处理。\n\n### 提及与 Issue 自动识别\n\n- @octocat\n- #123\n- GH-456\n\n如果这些内容只是普通文本，说明当前没有接 GitHub 站内那层自动链接能力。\n\n## 普通引用块对照\n\n> 这是一个普通 blockquote。\n>\n> 如果它和上面的 Alerts 看起来几乎一样，就能说明 Alerts 还没有单独增强。\n\n## 返回\n\n- [返回写作说明](系统首页/写作说明)\n- [返回首页](系统首页)\n"
     },
     {
-      "id": "doc_1b4d6f8a0c2e5a7d9f1b3c6e8a0d2f4b",
+      "id": "1b4d6f8a-0c2e-5a7d-9f1b-3c6e8a0d2f4b",
       "title": "MDX 示例",
       "slug": "MDX 示例",
       "contentType": "text/mdx",
-      "parentId": "doc_3c5e8a1f7b2d4e6c9a0f1b3d5e7c9a2b",
+      "parentId": "3c5e8a1f-7b2d-4e6c-9a0f-1b3d5e7c9a2b",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "import Callout from 'Callout.tsx' with { liteWiki: 'user-resource' }\nimport StoryLink from 'StoryLink.tsx' with { liteWiki: 'user-resource' }\nimport TwoColumns from 'TwoColumns.tsx' with { liteWiki: 'user-resource' }\nimport Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# MDX 示例\n\n<div>\n  <p>MDX / ResourceId / $:/plugins / $:/dependencies</p>\n  <h2>资源地址已经统一</h2>\n  <p>文档、用户组件、样式和运行时变量都通过统一的 Resource Record 引用。</p>\n  <div>\n    <div>\n      <div>Document Link</div>\n      <div>[写作说明](系统首页/写作说明)</div>\n    </div>\n    <div>\n      <div>Component ResourceId</div>\n      <div>StoryLink.tsx</div>\n    </div>\n    <div>\n      <div>Variable ResourceId</div>\n      <div>theme.json</div>\n    </div>\n  </div>\n</div>\n\n<Button />\n\n<TwoColumns>\n  <Callout title=\"内部链接\">\n    <span>\n      <StoryLink path=\"系统首页/运行时说明\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"返回导航\">\n    <span>\n      <StoryLink path=\"系统首页\">回到系统首页</StoryLink>\n    </span>\n  </Callout>\n</TwoColumns>\n"
+      "source": "import Callout from 'Callout.tsx' with { bundle: 'components' }\nimport StoryLink from 'StoryLink.tsx' with { bundle: 'components' }\nimport TwoColumns from 'TwoColumns.tsx' with { bundle: 'components' }\nimport Button from 'Button.tsx' with { bundle: 'components' }\nimport RuntimeNotes from '系统首页/运行时说明' with { bundle: 'documents' }\n\n# MDX 示例\n\n<div>\n  <p>MDX / ResourceId / $:/plugins / $:/dependencies</p>\n  <h2>资源地址已经统一</h2>\n  <p>文档、用户组件和样式都通过统一的 Resource Record 引用。</p>\n  <div>\n    <div>\n      <div>Document Link</div>\n      <div>[写作说明](系统首页/写作说明)</div>\n    </div>\n    <div>\n      <div>Component Bundle</div>\n      <div>StoryLink.tsx</div>\n    </div>\n    <div>\n      <div>Document Import</div>\n      <div>系统首页/运行时说明</div>\n    </div>\n  </div>\n</div>\n\n<Button />\n\n<RuntimeNotes />\n\n<TwoColumns>\n  <Callout title=\"内部链接\">\n    <span>\n      <StoryLink path=\"系统首页/运行时说明\">打开运行时说明</StoryLink>\n    </span>\n  </Callout>\n  <Callout title=\"返回导航\">\n    <span>\n      <StoryLink path=\"系统首页\">回到系统首页</StoryLink>\n    </span>\n  </Callout>\n</TwoColumns>\n"
     },
     {
-      "id": "doc_4f7a9c1e3b5d7f0a2c4e6b8d1f3a5c7e",
+      "id": "4f7a9c1e-3b5d-7f0a-2c4e-6b8d1f3a5c7e",
       "title": "运行时说明",
       "slug": "运行时说明",
       "contentType": "text/markdown",
-      "parentId": "doc_7a9f3d4e8c1b4f2a9d6e0c5b7a1f3e8d",
+      "parentId": "7a9f3d4e-8c1b-4f2a-9d6e-0c5b7a1f3e8d",
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 当前运行时说明\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。用户内容使用普通 ResourceId，构建器内部的框架模块使用 `$:/...` 保留名称。\n\n- 文档、组件、样式和变量都是 Resource Record\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/core/...`、`$:/plugins/...`\n- 第三方依赖使用 `$:/dependencies/...` 记录和裸模块别名\n\n[返回首页](系统首页)\n"
+      "source": "# 当前运行时说明\n\n界面仍然运行在 LiteWiki 的单 HTML 架构上。文档存入 `$:/documents` Bundle，组件和样式存入 `$:/components` Bundle，构建器内部的框架模块使用 `$:/...` 保留名称。\n\n- 文档、组件和样式都是 Resource Record\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/core/...`、`$:/plugins/...`\n- 第三方依赖使用 `$:/dependencies/...` 记录和裸模块别名\n\n[返回首页](系统首页)\n"
     }
   ]
 }

@@ -17,9 +17,6 @@ importers:
       '@lite-wiki/css-modules':
         specifier: workspace:*
         version: link:plugins/css-modules
-      '@lite-wiki/document-organization':
-        specifier: workspace:*
-        version: link:plugins/document-organization
       '@lite-wiki/loading':
         specifier: workspace:*
         version: link:plugins/loading
@@ -135,22 +132,6 @@ importers:
         specifier: workspace:*
         version: link:../../packages/plugin-cli
 
-  plugins/document-organization:
-    dependencies:
-      '@lite-wiki/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@lite-wiki/wiki-domain':
-        specifier: workspace:*
-        version: link:../wiki-domain
-      i18next:
-        specifier: ^26.5.2
-        version: 26.5.2(typescript@6.0.3)
-    devDependencies:
-      '@lite-wiki/plugin-cli':
-        specifier: workspace:*
-        version: link:../../packages/plugin-cli
-
   plugins/loading:
     dependencies:
       '@lite-wiki/core':
@@ -189,9 +170,6 @@ importers:
       '@lite-wiki/css-modules':
         specifier: workspace:*
         version: link:../css-modules
-      '@lite-wiki/document-organization':
-        specifier: workspace:*
-        version: link:../document-organization
       '@lite-wiki/react':
         specifier: workspace:*
         version: link:../react
@@ -254,9 +232,6 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@lite-wiki/document-organization':
-        specifier: workspace:*
-        version: link:../document-organization
       '@lite-wiki/wiki-domain':
         specifier: workspace:*
         version: link:../wiki-domain
@@ -292,9 +267,6 @@ importers:
       '@lite-wiki/css-modules':
         specifier: workspace:*
         version: link:../css-modules
-      '@lite-wiki/document-organization':
-        specifier: workspace:*
-        version: link:../document-organization
       '@lite-wiki/preview':
         specifier: workspace:*
         version: link:../preview

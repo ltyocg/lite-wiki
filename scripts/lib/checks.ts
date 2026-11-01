@@ -25,7 +25,6 @@ export function assertRuntimeResourceReferences(records: readonly Resource[]): v
 function isJavaScriptMimeType(mimeType: string): boolean {
   return (
     mimeType === 'application/javascript' ||
-    mimeType === 'text/javascript' ||
     mimeType === 'text/typescript' ||
     mimeType === 'text/tsx' ||
     mimeType === 'text/jsx'

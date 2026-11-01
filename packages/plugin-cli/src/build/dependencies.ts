@@ -305,7 +305,7 @@ function collectBareModuleUsages(sourceText: string, fileName: string): Map<stri
   const collectImports = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const specifier = node.moduleSpecifier.text
-      if (!isBareModuleSpecifier(specifier) || node.importClause?.isTypeOnly) {
+      if (!isBareModuleSpecifier(specifier) || node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) {
         return
       }
 

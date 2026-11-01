@@ -1,4 +1,4 @@
-import { assertPluginHtmlContributions, type PluginHtmlDefinition } from '@lite-wiki/core'
+import { assertPluginHtmlDefinition, type PluginHtmlDefinition } from '@lite-wiki/core'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
@@ -49,7 +49,7 @@ export async function loadBuildHtmlDefinitions(
     if (!reference.package.htmlEntry) continue
     const module = await import(pathToFileURL(reference.package.htmlEntry).href + '?html=' + Date.now())
     const definition = { id: reference.definition.id, html: module.default }
-    assertPluginHtmlContributions(definition)
+    assertPluginHtmlDefinition(definition)
     definitions.push(definition)
   }
   return definitions

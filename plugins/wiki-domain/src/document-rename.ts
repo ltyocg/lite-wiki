@@ -1,13 +1,12 @@
-import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
-import type { OrganizedDocument } from './document-model.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
 
 export function renameDocumentReferencesInWorkspace(options: {
-  documents: OrganizedDocument[]
-  previousDocuments: OrganizedDocument[]
+  documents: LiteWikiDocument[]
+  previousDocuments: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   updatedAt: string
 }): {
-  documents: OrganizedDocument[]
+  documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
 } {
   const nextPathById = new Map(options.documents.map((document) => [document.id, document.canonicalPath] as const))

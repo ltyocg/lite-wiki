@@ -58,11 +58,7 @@ const loader = createRuntimeModuleLoader(catalog, {
 })
 try {
   for (const record of loader.catalog.list()) {
-    if (
-      ['application/javascript', 'text/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(
-        record.content.mimeType
-      )
-    ) {
+    if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
       await loader.import(record.id)
     }
   }
@@ -158,7 +154,6 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
     const request: PreviewCompileRequest = {
       components: [
         {
-          id: 'Button.tsx',
           path: 'Button.tsx',
           title: 'Button',
           kind: 'component',
@@ -173,11 +168,19 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
         kind: 'document',
         contentType: 'text/mdx',
         source:
-          "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n# Worker 测试\n\n<Button />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
+          "import Button from 'Button.tsx' with { bundle: 'components' }\nimport RuntimeNotes from '运行时说明' with { bundle: 'documents' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
       },
+      documents: [
+        {
+          path: '运行时说明',
+          title: '运行时说明',
+          kind: 'document',
+          contentType: 'text/markdown',
+          source: '# 运行时说明\n\n[返回首页](Worker 测试)'
+        }
+      ],
       modules: [],
-      styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }],
-      variables: []
+      styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }]
     }
     const result = await Promise.race([
       engine.compile(request),
@@ -187,8 +190,12 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
     ])
     assert.match(result.current.source, /react\/jsx-runtime/)
     assert.match(result.current.source, /table/)
-    assert.deepEqual(result.current.dependencies, ['Button.tsx'])
+    assert.deepEqual(result.current.dependencies, [
+      { bundle: 'components', path: 'Button.tsx' },
+      { bundle: 'documents', path: '运行时说明' }
+    ])
     assert.match(result.components['Button.tsx'].source, /react\/jsx-runtime/)
+    assert.match(result.documents['运行时说明'].source, /react\/jsx-runtime/)
     assert.ok(result.styles['Button.module.css'])
     const cached = await engine.compile(request)
     assert.ok(cached.cache.hits >= 3)

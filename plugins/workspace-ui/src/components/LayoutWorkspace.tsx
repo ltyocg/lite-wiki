@@ -1,6 +1,7 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
 import type { PreviewProvider } from '@lite-wiki/preview/provider'
 import type {
+  LiteWikiDocument,
+  LiteWikiEntity,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity

@@ -2,7 +2,7 @@ import {
   type LiteWikiDocument,
   parseDocumentReference,
   resolveDocumentReferencePath
-} from '@lite-wiki/document-organization/helpers'
+} from '@lite-wiki/wiki-domain/helpers'
 import { type ComponentPropsWithoutRef, createElement, type MouseEvent } from 'react'
 
 export function createMdxComponents({

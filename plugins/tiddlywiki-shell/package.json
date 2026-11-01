@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
-    "@lite-wiki/document-organization": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",
     "i18next": "^26.5.2"
   },

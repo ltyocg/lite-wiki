@@ -1,10 +1,11 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
-import { assertDocumentId, createLocalComponentFilePath } from '@lite-wiki/wiki-domain/helpers'
-import type { OrganizedDocument } from './document-model.ts'
+import { componentsBundleId, documentsBundleId } from './content-bundles.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
+import { assertWikiEntityId } from './entity-id.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from './types.ts'
+import { assertUniqueContentPaths, createComponentPath, createLocalStylePath } from './wiki-paths.ts'
 
-const managedResourceTypes = new Set(['document', 'component', 'style', 'variable'])
+const managedResourceTypes = new Set(['document', 'component', 'style'])
 
 export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
   return resourceStore
@@ -19,40 +20,77 @@ export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
 export function syncWorkspaceResources(
   resourceStore: StoreReader & StoreWriter,
   options: {
-    documents: readonly OrganizedDocument[]
+    documents: readonly LiteWikiDocument[]
     userComponents: readonly LiteWikiUserComponentEntity[]
     userStyles: readonly LiteWikiUserStyleEntity[]
-    varFiles: readonly Resource[]
   }
 ): void {
-  const nextRecords = [
-    ...options.documents.map(createDocumentResourceRecord),
-    ...options.userComponents.map(createComponentResourceRecord),
-    ...options.userStyles.map(createStyleResourceRecord),
-    ...options.varFiles.map(createVariableResourceRecord)
-  ]
-  const currentWorkspaceIds = new Set(readWorkspaceResources(resourceStore).map((record) => record.id))
+  assertUniqueContentPaths([
+    ...options.userComponents.map((component) => component.path),
+    ...options.userStyles.map((style) => style.path)
+  ])
+  syncManagedBundle(
+    resourceStore,
+    documentsBundleId,
+    'documents',
+    ['document'],
+    options.documents.map(createDocumentResourceRecord)
+  )
+  syncManagedBundle(
+    resourceStore,
+    componentsBundleId,
+    'components',
+    ['component', 'style'],
+    [...options.userComponents.map(createComponentResourceRecord), ...options.userStyles.map(createStyleResourceRecord)]
+  )
+}
+
+function syncManagedBundle(
+  resourceStore: StoreReader & StoreWriter,
+  bundleId: string,
+  bundleType: string,
+  resourceTypes: readonly string[],
+  nextRecords: Resource[]
+): void {
+  if (nextRecords.length > 0 && resourceStore.getBundle(bundleId) === null) {
+    resourceStore.writeBundle(bundleId, { bundleType, entries: [] })
+  }
   const nextIds = new Set(nextRecords.map((record) => record.id))
-  for (const id of currentWorkspaceIds) {
+  const currentIds = resourceStore
+    .listResources()
+    .filter(
+      (record) => typeof record.fields.resourceType === 'string' && resourceTypes.includes(record.fields.resourceType)
+    )
+    .map((record) => record.id)
+  for (const id of currentIds) {
     if (!nextIds.has(id)) resourceStore.deleteResource(id)
   }
   for (const record of nextRecords) {
-    resourceStore.writeResource(record.id, {
-      content: record.content,
-      fields: record.fields,
-      ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-      ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
-    })
+    if (resourceStore.getResourceVersions(record.id).length > 0) {
+      resourceStore.writeResource(record.id, {
+        content: record.content,
+        fields: record.fields,
+        ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
+        ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
+      })
+    } else {
+      resourceStore.addResourceToBundle(bundleId, {
+        id: record.id,
+        content: record.content,
+        fields: record.fields,
+        ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
+        ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
+      })
+    }
   }
 }
 
-function createDocumentResourceRecord(document: OrganizedDocument): Resource {
+function createDocumentResourceRecord(document: LiteWikiDocument): Resource {
   return {
     id: document.id,
     content: { mimeType: document.contentType, data: document.source },
     fields: {
       contentType: document.contentType,
-      documentId: document.id,
       parentId: document.parentId,
       resourceType: 'document',
       slug: document.slug,
@@ -66,13 +104,13 @@ function createDocumentResourceRecord(document: OrganizedDocument): Resource {
 
 function createComponentResourceRecord(component: LiteWikiUserComponentEntity): Resource {
   return {
-    id: createLocalComponentFilePath(component.path),
+    id: component.id,
     content: { mimeType: component.contentType, data: component.source },
     fields: {
       resourceType: 'component',
       ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
       ...(component.system ? { system: true } : {}),
-      title: component.title
+      title: component.path
     },
     createdAt: component.createdAt,
     updatedAt: component.updatedAt
@@ -81,40 +119,35 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
 
 function createStyleResourceRecord(style: LiteWikiUserStyleEntity): Resource {
   return {
-    id: style.path,
+    id: style.id,
     content: { mimeType: style.contentType, data: style.source },
     fields: {
       resourceType: 'style',
       ...(style.system ? { system: true } : {}),
-      title: style.title
+      title: style.path
     },
     createdAt: style.createdAt,
     updatedAt: style.updatedAt
   }
 }
 
-function createVariableResourceRecord(record: Resource): Resource {
-  if (!isTextMimeType(record.content.mimeType)) throw new Error(`变量资源必须是文本：${record.id}`)
-  const { readonly: _readonly, ...writableRecord } = structuredClone(record)
-  return {
-    ...writableRecord,
-    fields: { ...record.fields, resourceType: 'variable' }
-  }
-}
-
-export function readDocumentResourceRecord(record: Resource, index = 0) {
+export function readDocumentResourceRecord(
+  record: Resource,
+  index = 0
+): Omit<LiteWikiDocument, 'canonicalPath'> | null {
   if (!isTextMimeType(record.content.mimeType) || record.fields.resourceType !== 'document') return null
-  assertDocumentId(record.id, `文档资源[${index}]`)
+  assertWikiEntityId(record.id, `文档资源[${index}]`)
   const title = typeof record.fields.title === 'string' ? normalizeDocumentTitle(record.fields.title) : null
   const slug = typeof record.fields.slug === 'string' ? createDocumentSlug(record.fields.slug) : null
   const parentId =
     record.fields.parentId === null || typeof record.fields.parentId === 'string' ? record.fields.parentId : undefined
   if (!title || !slug || parentId === undefined) throw new Error(`文档资源[${index}] 缺少 title、slug 或 parentId。`)
-  if (parentId !== null) assertDocumentId(parentId, `文档资源[${index}].parentId`)
+  if (parentId !== null) assertWikiEntityId(parentId, `文档资源[${index}].parentId`)
   return {
     contentType: record.content.mimeType === 'text/mdx' ? 'text/mdx' : 'text/markdown',
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     id: record.id,
+    kind: 'document',
     parentId,
     source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
@@ -124,47 +157,54 @@ export function readDocumentResourceRecord(record: Resource, index = 0) {
   }
 }
 
-export function readComponentResourceRecord(record: Resource) {
+export function readComponentResourceRecord(record: Resource): LiteWikiUserComponentEntity | null {
   if (!isTextMimeType(record.content.mimeType) || record.fields.resourceType !== 'component') return null
-  if (!/\.(jsx|tsx)$/i.test(record.id)) return null
+  const path = typeof record.fields.title === 'string' ? parseValidPath(record.fields.title, createComponentPath) : null
+  if (!path) return null
   return {
     contentType:
       record.content.mimeType === 'text/jsx' || record.content.mimeType === 'text/tsx'
         ? record.content.mimeType
         : 'text/tsx',
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
-    parent: null,
-    path: record.id,
+    id: record.id,
+    kind: 'component',
+    path,
     previewSource: typeof record.fields.previewSource === 'string' ? record.fields.previewSource : '',
     source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
-    title:
-      typeof record.fields.title === 'string' && record.fields.title.trim() !== ''
-        ? record.fields.title
-        : record.id
-            .split('/')
-            .at(-1)!
-            .replace(/\.(jsx|tsx)$/i, ''),
+    title: path,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
   }
 }
 
-export function readStyleResourceRecord(record: Resource) {
+export function readStyleResourceRecord(record: Resource): LiteWikiUserStyleEntity | null {
   if (
     !isTextMimeType(record.content.mimeType) ||
     record.fields.resourceType !== 'style' ||
     record.content.mimeType !== 'text/css'
   )
     return null
-  if (!record.id.endsWith('.module.css')) return null
+  const path =
+    typeof record.fields.title === 'string' ? parseValidPath(record.fields.title, createLocalStylePath) : null
+  if (!path) return null
   return {
     contentType: 'text/css' as const,
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
-    parent: null,
-    path: record.id,
+    id: record.id,
+    kind: 'style',
+    path,
     source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
-    title: record.id.split('/').at(-1) ?? record.id,
+    title: path,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
+  }
+}
+
+function parseValidPath(value: string, create: (path: string) => string): string | null {
+  try {
+    return create(value)
+  } catch {
+    return null
   }
 }

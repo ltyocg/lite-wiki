@@ -61,8 +61,7 @@ async function* walkSourceFiles(
   const relativeDirectory = normalizePath(path.relative(rootDirectory, directory))
   if (options?.ignoredRelativeDirectories?.has(relativeDirectory)) return
 
-  const entries = await fs.readdir(directory, { withFileTypes: true })
-  for (const entry of entries) {
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
     const absolutePath = path.join(directory, entry.name)
     if (entry.isDirectory()) {
       if (options?.ignoredDirectories?.has(entry.name)) continue
@@ -72,10 +71,7 @@ async function* walkSourceFiles(
     if (!entry.isFile()) continue
     // 类型声明没有运行时代码，进入产物只会增加体积。
     if (entry.name.endsWith('.d.ts')) continue
-    const extension = path.extname(entry.name)
-    if (allowedExtensions.has(extension)) {
-      yield path.normalize(absolutePath)
-    }
+    if (allowedExtensions.has(path.extname(entry.name))) yield path.normalize(absolutePath)
   }
 }
 
@@ -108,7 +104,7 @@ export async function collectModuleGraph(
       ) {
         if (
           node.moduleSpecifier.text.startsWith('node:') &&
-          !(ts.isImportDeclaration(node) && node.importClause?.isTypeOnly)
+          !(ts.isImportDeclaration(node) && node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword)
         ) {
           throw new Error('Node dependency leaked into runtime target: ' + file)
         }

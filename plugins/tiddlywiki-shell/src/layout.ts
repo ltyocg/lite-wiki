@@ -1,6 +1,6 @@
 import { type ApplicationShellContext, isTextMimeType, type StoreReader } from '@lite-wiki/core'
-import type { OrganizedDocument } from '@lite-wiki/document-organization/helpers'
-import { createInitialWorkspace, readWorkspaceResources } from '@lite-wiki/document-organization/helpers'
+import type { LiteWikiDocument } from '@lite-wiki/wiki-domain/helpers'
+import { createInitialWorkspace, readWorkspaceResources } from '@lite-wiki/wiki-domain/helpers'
 import type { i18n as I18nInstance } from 'i18next'
 
 type Localization = Pick<I18nInstance, 'on' | 't'>
@@ -474,7 +474,7 @@ function appendInlineMarkdown(
   appendText(container, source.slice(lastIndex))
 }
 
-function readTiddlers(resourceStore: StoreReader, documents: readonly OrganizedDocument[]): Tiddler[] {
+function readTiddlers(resourceStore: StoreReader, documents: readonly LiteWikiDocument[]): Tiddler[] {
   return documents
     .map((document) => {
       const resource = resourceStore.getResource(document.id)

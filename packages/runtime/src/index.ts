@@ -19,8 +19,10 @@ import {
   type ModuleRequest,
   rewriteDynamicImportExpressions,
   rewriteImportMetaExpressions,
-  rewriteModuleRequests
+  rewriteModuleRequests,
+  runtimeBundleAttributeKey
 } from './module-requests.ts'
+import { createRuntimeWorker, type RuntimeWorker, type RuntimeWorkerBootstrapScript } from './worker.ts'
 
 export * from './bridge.ts'
 export {
@@ -66,8 +68,8 @@ type RuntimeModuleInstance = {
 
 type DecodedModuleRequest = {
   attributes: Readonly<Record<string, unknown>>
+  bundleResourceId: string | null
   specifier: string
-  userResourceId: string | null
 }
 
 // 构建期把 import attributes 编码进 specifier：运行时 require 只有一个字符串参数，请求上下文只能随字符串传递。
@@ -397,7 +399,7 @@ export function createRuntimeModuleLoader(
     originId: string
   ): Promise<Record<string, unknown>> {
     const request = decodeModuleRequest(specifierValue, optionsValue)
-    if (request.userResourceId === null && isNativeModuleUrl(request.specifier)) {
+    if (request.bundleResourceId === null && isNativeModuleUrl(request.specifier)) {
       return (await import(request.specifier)) as Record<string, unknown>
     }
     return requireModule(specifierValue, optionsValue, originId)
@@ -408,9 +410,9 @@ export function createRuntimeModuleLoader(
     originId: string,
     sourceCatalog: RuntimeResourceCatalog = catalog
   ): string | null {
-    // 用户资源（with { liteWiki: 'user-resource' }）不参与模块解析，ResourceId 由调用方直接指定。
-    if (request.userResourceId !== null) {
-      return request.userResourceId
+    // 内容 Bundle 资源（with { bundle: 'components' | 'documents' }）不参与模块解析，ResourceId 由调用方直接指定。
+    if (request.bundleResourceId !== null) {
+      return request.bundleResourceId
     }
 
     if (request.specifier.startsWith('$:/')) {
@@ -468,6 +470,70 @@ export function createRecordCatalog(
   }
 }
 
+/** 主线程随 Worker 启动下发的模块目录；Worker 据此构建资源目录和模块加载器。 */
+export type RuntimeModuleWorkerInitialization = {
+  moduleAliases?: Readonly<Record<string, string>>
+  records: readonly ModuleResource[]
+}
+
+export type RuntimeModuleWorkerInitializeMessage = RuntimeModuleWorkerInitialization & {
+  type: 'initialize'
+}
+
+/** 主线程使用：创建模块 Worker 并在入口执行前原子地下发初始化消息，失败时清理已创建的 Worker。 */
+export function createRuntimeModuleWorker(options: {
+  bootstrapScripts?: readonly RuntimeWorkerBootstrapScript[]
+  initialization: RuntimeModuleWorkerInitialization
+  name: string
+  workerSource: string
+}): RuntimeWorker {
+  const runtimeWorker = createRuntimeWorker(options)
+  try {
+    runtimeWorker.worker.postMessage({
+      ...options.initialization,
+      type: 'initialize'
+    } satisfies RuntimeModuleWorkerInitializeMessage)
+  } catch (error) {
+    runtimeWorker.dispose()
+    throw error
+  }
+  return runtimeWorker
+}
+
+/** Worker 侧使用：接收初始化消息并管理模块加载器的就绪状态。 */
+export type RuntimeModuleWorkerRuntime = {
+  /** 幂等初始化：构建目录和加载器后执行一次 setup，失败记为初始化错误。 */
+  initialize(
+    initialization: RuntimeModuleWorkerInitialization,
+    setup: (loader: RuntimeModuleLoader) => Promise<void> | void
+  ): void
+  /** 未初始化时抛错；初始化失败时重复抛出同一错误。 */
+  requireInitialized(): Promise<void>
+}
+
+export function createRuntimeModuleWorkerRuntime(): RuntimeModuleWorkerRuntime {
+  let initializationPromise: Promise<void> | null = null
+  let initializationError: unknown = null
+  return {
+    initialize(initialization, setup) {
+      if (initializationPromise) return
+      initializationPromise = (async () => {
+        const loader = createRuntimeModuleLoader(
+          createRecordCatalog(initialization.records, { moduleAliases: initialization.moduleAliases })
+        )
+        await setup(loader)
+      })().catch((error: unknown) => {
+        initializationError = error
+      })
+    },
+    async requireInitialized() {
+      if (!initializationPromise) throw new Error('Runtime module worker 尚未初始化。')
+      await initializationPromise
+      if (initializationError) throw initializationError
+    }
+  }
+}
+
 function setRecordSpecifier(
   recordsBySpecifier: Map<string, ModuleResource>,
   specifier: string,
@@ -491,9 +557,11 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
       const attributes = isRecord(request.attributes) ? request.attributes : {}
       return {
         attributes,
-        specifier: typeof request.specifier === 'string' ? request.specifier : specifier,
-        userResourceId:
-          attributes.liteWiki === 'user-resource' && typeof request.specifier === 'string' ? request.specifier : null
+        bundleResourceId:
+          typeof attributes[runtimeBundleAttributeKey] === 'string' && typeof request.specifier === 'string'
+            ? request.specifier
+            : null,
+        specifier: typeof request.specifier === 'string' ? request.specifier : specifier
       }
     } catch {
       throw new Error(`Invalid LiteWiki module request encoding: ${specifier}`)
@@ -503,8 +571,8 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
   const attributes = readImportAttributes(optionsValue)
   return {
     attributes,
-    specifier,
-    userResourceId: attributes.liteWiki === 'user-resource' ? specifier : null
+    bundleResourceId: typeof attributes[runtimeBundleAttributeKey] === 'string' ? specifier : null,
+    specifier
   }
 }
 
@@ -629,7 +697,6 @@ function isNativeModuleUrl(specifier: string): boolean {
 function isJavaScriptModule(mimeType: string): boolean {
   return (
     mimeType === 'application/javascript' ||
-    mimeType === 'text/javascript' ||
     mimeType === 'text/typescript' ||
     mimeType === 'text/tsx' ||
     mimeType === 'text/jsx'

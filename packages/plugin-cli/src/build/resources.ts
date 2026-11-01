@@ -17,6 +17,10 @@ export type BuildResourceEntry = {
   /** 文本格式的资源原文；二进制资源为 base64 编码，与 ResourceContent 的 data 约定一致。 */
   data: string
   updatedAt?: string
+  /** 用户内容条目可写；默认构建产物只读。 */
+  writable?: boolean
+  /** 条目显式声明所属的 ResourceBundle；构建器按此归组，不解释领域分类。 */
+  bundle?: { id: string; bundleType: string }
 }
 
 /**

@@ -1,0 +1,94 @@
+import type { Resource } from '@lite-wiki/core'
+import type { TFunction } from 'i18next'
+import { buildDocumentCanonicalPathMap } from './document-model.ts'
+import { readComponentResourceRecord, readDocumentResourceRecord, readStyleResourceRecord } from './local-store.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from './types.ts'
+import { assertUniqueContentPaths } from './wiki-paths.ts'
+
+type OrganizationWorkspaceState = {
+  activeEntityPath: string | null
+  documents: LiteWikiDocument[]
+  openEntityPaths: string[]
+  userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
+}
+
+export function createInitialWorkspace(resources: readonly Resource[]): OrganizationWorkspaceState {
+  const workspace = buildResourceWorkspace(resources)
+  const initialActiveEntityPath =
+    workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
+  const openEntityPaths = getInitialOpenEntityPaths(
+    workspace.documents,
+    workspace.userComponents,
+    workspace.userStyles,
+    initialActiveEntityPath
+  )
+
+  return {
+    activeEntityPath: initialActiveEntityPath,
+    documents: workspace.documents,
+    openEntityPaths,
+    userComponents: workspace.userComponents,
+    userStyles: workspace.userStyles
+  }
+}
+export function suggestUntitledTitle(t: TFunction): string {
+  return t('@lite-wiki/wiki-domain:newEntryTitleBase')
+}
+
+export function suggestUntitledComponentTitle(): string {
+  return 'UserComponent'
+}
+
+/** 读取文档集合：记录过滤 + 校验 + canonicalPath 派生。 */
+export function readWorkspaceDocuments(resources: readonly Resource[]): LiteWikiDocument[] {
+  const documentResources = resources
+    .map((record, index) => readDocumentResourceRecord(record, index))
+    .filter((resource): resource is NonNullable<ReturnType<typeof readDocumentResourceRecord>> => resource !== null)
+  const canonicalPathById = buildDocumentCanonicalPathMap(documentResources)
+  return documentResources.map((resource) => ({
+    ...resource,
+    canonicalPath: canonicalPathById.get(resource.id) as string
+  }))
+}
+
+function buildResourceWorkspace(resources: readonly Resource[]): {
+  documents: LiteWikiDocument[]
+  userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
+} {
+  const userComponents = resources
+    .map(readComponentResourceRecord)
+    .filter((resource): resource is LiteWikiUserComponentEntity => resource !== null)
+  const userStyles = resources
+    .map(readStyleResourceRecord)
+    .filter((resource): resource is LiteWikiUserStyleEntity => resource !== null)
+  assertUniqueContentPaths([
+    ...userComponents.map((component) => component.path),
+    ...userStyles.map((style) => style.path)
+  ])
+
+  return {
+    documents: readWorkspaceDocuments(resources),
+    userComponents,
+    userStyles
+  }
+}
+
+function getInitialOpenEntityPaths(
+  documents: LiteWikiDocument[],
+  userComponents: LiteWikiUserComponentEntity[],
+  userStyles: LiteWikiUserStyleEntity[],
+  initialActiveEntityPath: string | null
+): string[] {
+  const recentEntityPaths = [...documents, ...userComponents, ...userStyles]
+    .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+    .slice(0, 2)
+    .map((entity) => (entity.kind === 'document' ? entity.canonicalPath : entity.path))
+
+  if (!initialActiveEntityPath) {
+    return recentEntityPaths
+  }
+
+  return [initialActiveEntityPath, ...recentEntityPaths.filter((path) => path !== initialActiveEntityPath)].slice(0, 2)
+}

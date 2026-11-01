@@ -34,7 +34,15 @@ export function buildHtml(
     bootstrap.type = 'module'
     bootstrap.textContent = bootScript.trim()
     document.body.append(bootstrap)
-    syncApplicationHtmlDocument(document, items, plugins)
+    // 渲染器通过全局 document 创建节点；构建宿主在渲染期间注入当前 JSDOM 文档，结束后恢复。
+    const previousDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+    Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
+    try {
+      syncApplicationHtmlDocument(document, items, plugins)
+    } finally {
+      if (previousDescriptor) Object.defineProperty(globalThis, 'document', previousDescriptor)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
     return serializeApplicationHtmlDocument(document)
   } finally {
     dom.window.close()

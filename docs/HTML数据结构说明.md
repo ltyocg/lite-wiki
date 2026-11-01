@@ -56,30 +56,27 @@
 
 `noscript` 插件列出的是顶层 Store Item 的 ID：普通资源的 ID 或 Bundle 根的 ID；Bundle 内的 `entries` 不会逐条展开到这个列表中。显式选择插件时可以省略它，例如 `pnpm build --plugins minimal-shell` 不生成降级列表，`pnpm build --plugins minimal-shell,noscript` 则生成列表。
 
-插件在 `package.json.liteWiki.html` 声明独立的 `src/html.ts` 模块，默认导出一个或多个 `body` 直接子节点。运行入口 `src/index.ts` 只负责服务契约与激活，不参与 HTML 生成：
+插件在 `package.json.liteWiki.html` 声明独立的 `src/html.ts` 模块，默认导出一个渲染函数，返回若干 `body` 直接子节点。运行入口 `src/index.ts` 只负责服务契约与激活，不参与 HTML 生成：
 
 ```ts
-export default [
-  {
-    tagName: 'noscript',
-    render({ items, document }, element) {
-      const list = document.createElement('ul')
-      for (const item of items) {
-        const entry = document.createElement('li')
-        entry.textContent = item.id
-        list.append(entry)
-      }
-      element.replaceChildren(list)
-    }
+import { definePluginHtml } from '@lite-wiki/core'
+
+export default definePluginHtml((items) => {
+  const element = document.createElement('noscript')
+  const list = document.createElement('ul')
+  for (const item of items) {
+    const entry = document.createElement('li')
+    entry.textContent = item.id
+    list.append(entry)
   }
-]
+  element.append(list)
+  return [element]
+})
 ```
 
-`render()` 接收当前 `StoreItem[]`、宿主提供的 `Document` 和宿主创建的目标 `HTMLElement`，同步填充节点，不返回字符串或 Promise。渲染器使用传入文档的 DOM API，不依赖全局 `document`、Node 模块、React 或插件注册和激活状态。构建、运行时同步和导出使用同一渲染器，按插件 ID 排序，再按插件内声明顺序输出。每项声明只包含
-`tagName` 和 `render`；标签必须是小写标签名，不能使用 `html`、`head` 或 `body`。void element 可以通过渲染器设置属性。Build Host、插件 CLI 和运行时宿主都会校验声明。
+`definePluginHtml` 包装渲染函数并冻结，与 `definePlugin` 一样是纯描述入口。渲染函数接收当前 `StoreItem[]`，用全局 `document` 创建节点并同步返回 `readonly HTMLElement[]`；返回类型本身在编译期拒绝 async 实现。浏览器运行时天然存在全局 `document`；Build Host 在渲染期间把当前 JSDOM 文档注入为全局 `document`，结束后恢复。渲染器不依赖 Node 模块、React 或插件注册和激活状态。构建、运行时同步和导出使用同一渲染器，按插件 ID 排序输出。返回值不能是 `html`、`head` 或 `body`；运行时同步会校验并拒绝非法值。
 
-Core 负责创建节点、设置 `data-lite-wiki="plugin-html"` 和 `data-lite-wiki-plugin="<plugin-id>"`、同步内容，以及清理不再声明的节点和多余节点。同一插件的同标签节点按 DOM 顺序依次复用，每项声明消费一个现有节点，允许一个插件声明多个相同标签的节点。渲染器通过 `createElement()`、`textContent`、`setAttribute()` 和
-`replaceChildren()` 操作 DOM，不再拼接 HTML 或向 `innerHTML` 写入字符串。`noscript` 插件用 `li.textContent` 写入资源 ID，普通元素的文本和属性转义由 DOM 序列化处理。
+Core 负责把返回的节点收养进宿主文档（跨文档创建的节点通过 `adoptNode` 迁移归属）、设置 `data-lite-wiki="plugin-html"` 和 `data-lite-wiki-plugin="<plugin-id>"`、挂载到 `body`，以及每次同步前清理旧的插件节点（含多余或失效归属的节点）。渲染器每次返回全新节点，通过 `createElement()`、`textContent` 和 `setAttribute()` 操作 DOM，不拼接 HTML 或向 `innerHTML` 写入字符串。`noscript` 插件用 `li.textContent` 写入资源 ID，普通元素的文本和属性转义由 DOM 序列化处理。
 
 Build Host 在 `scripts/lib/html.ts` 中创建 jsdom 文档，页面骨架、元数据、Store 和 Boot 节点都用 DOM API 创建，并调用 Core 共用的 `syncApplicationHtmlDocument()` 和 `serializeApplicationHtmlDocument()`。jsdom 及其类型包仅作为根项目开发依赖，用于构建和测试；Core、Boot、Runtime 和插件不会导入它。浏览器使用原生
 DOM，两端通过显式传入 `Document` 共用同一套逻辑。
@@ -128,7 +125,6 @@ interface PluginResourceBundle extends ResourceBundle {
   bundleType: 'plugin'
   title: string
   description?: string
-  version: string
   /** 从包声明生成，包含入口、HTML、静态资源和 Worker。 */
   manifest: PluginManifest
 }
@@ -163,7 +159,7 @@ Bundle 是资源的物理组织方式，不是另一种资源内容格式。Bund
 | Bundle 类型 | Bundle ID                        | 主要元数据                          |
 | ----------- | -------------------------------- | ----------------------------------- |
 | Core        | `$:/core`                        | `bundleType: "core"`                |
-| 插件        | `$:/plugins/<plugin-id>`         | `title`、`version`、`manifest`      |
+| 插件        | `$:/plugins/<plugin-id>`         | `title`、`manifest`                 |
 | 第三方依赖  | `$:/dependencies/<package-name>` | `title`、`version`、`moduleAliases` |
 
 普通用户资源通常直接作为顶层 `Resource` 保存，不需要人为创建 Bundle。应用也允许通过 `ResourceStore.writeBundle()` 创建可写的通用 Bundle。
@@ -257,8 +253,7 @@ JavaScript、TypeScript 和 JSX 资源会在 Runtime Module Loader 中按 MIME �
 
 | MIME 类型                | 典型用途                                                                     |
 | ------------------------ | ---------------------------------------------------------------------------- |
-| `application/javascript` | 已构建的 JavaScript 模块或运行时模块                                         |
-| `text/javascript`        | JavaScript 源模块                                                            |
+| `application/javascript` | JavaScript 模块（已构建或源码）                                              |
 | `text/typescript`        | TypeScript 源模块                                                            |
 | `text/tsx`               | TSX 源模块                                                                   |
 | `text/jsx`               | JSX 源模块                                                                   |
@@ -272,14 +267,13 @@ JavaScript、TypeScript 和 JSX 资源会在 Runtime Module Loader 中按 MIME �
 
 `fields` 是开放字典，Core 不把它定义成固定的全局联合类型。当前应用和插件常用的 `resourceType` 包括：
 
-| `fields.resourceType` | 用途                     | 常见字段                                                           |
-| --------------------- | ------------------------ | ------------------------------------------------------------------ |
-| `document`            | Markdown 或 MDX 文档     | `contentType`、`documentId`、`parentId`、`slug`、`title`、`system` |
-| `component`           | 用户组件                 | `previewSource`                                                    |
-| `style`               | CSS 或 CSS Module 源样式 | `cssModuleSource`（运行时包装模块使用）                            |
-| `variable`            | Workspace 管理的文本变量 | 由变量资源自身的字段决定                                           |
-| `module`              | 可被 Runtime 加载的模块  | `sourceLanguage`、`moduleAlias`、`cssModuleSource`                 |
-| `asset`               | 图片等二进制资源         | 通常没有额外字段                                                   |
+| `fields.resourceType` | 用途                     | 常见字段                                                     |
+| --------------------- | ------------------------ | ------------------------------------------------------------ |
+| `document`            | Markdown 或 MDX 文档     | `contentType`、`parentId`、`slug`、`title`、`system`         |
+| `component`           | 用户组件                 | `title`（完整路径）、`previewSource`                         |
+| `style`               | CSS 或 CSS Module 源样式 | `title`（完整路径）、`cssModuleSource`（运行时包装模块使用） |
+| `module`              | 可被 Runtime 加载的模块  | `sourceLanguage`、`moduleAlias`、`cssModuleSource`           |
+| `asset`               | 图片等二进制资源         | 通常没有额外字段                                             |
 
 例如，构建得到的文档资源会把正文放在 `content.data`，把文档组织信息放在 `fields`：
 
@@ -318,7 +312,7 @@ $:/dependencies/...         -> Bundle $:/dependencies/<package-name>
 分组后的 Bundle 具有以下当前语义：
 
 - Core Bundle 的 `bundleType` 是 `core`，ID 为 `$:/core`。
-- 插件 Bundle 的 `bundleType` 是 `plugin`；`title`、`version` 和 `manifest.id/version` 自动来自包的 `name/version`。运行时模块不重复维护身份、版本或构建字段。
+- 插件 Bundle 的 `bundleType` 是 `plugin`；`title` 和 `manifest.id/version` 自动来自包的 `name/version`。运行时模块不重复维护身份、版本或构建字段。
 - `manifest` 包含 `entry`、`assets`、`workers` 和可选 `html`。Worker 的 `entry/bootstrap/modules` 都是包内资源 ID；`modules` 声明该 Worker 需要的独立运行时模块入口。
 - 插件 Bundle 必须包含且只包含 `manifest.entry` 指向的 `index.js`、`index.ts` 或 `index.tsx` 入口；Manifest 中列出的 HTML、assets 和 Worker 资源必须存在，且都属于该插件命名空间。
 - 依赖 Bundle 的 `bundleType` 是 `dependency`，`title` 是包名，`version` 来自依赖构建计划。
@@ -408,7 +402,7 @@ Runtime Loader 支持：
 - 解析相对模块路径，并按 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt` 顺序尝试扩展名。
 - 通过调用方提供的 `moduleAliases` 映射解析 Core、插件和第三方裸模块说明符，不推导插件身份或公开文件名。
 - 对 `text/typescript`、`text/tsx` 和 `text/jsx` 在运行时执行类型擦除、JSX 和 import 转换。
-- 对带 `with { liteWiki: 'user-resource' }` 的导入按调用方给出的资源 ID 直接读取。
+- 对带 `with { bundle: 'components' | 'documents' }` 的导入按调用方给出的资源 ID 直接读取。
 - 对 JSON 和纯文本资源按 import attributes 解析。
 
 如果 Runtime Compiler 尚未通过全局 Runtime API 发布，Loader 会先加载 `$:/core/compiler.js`，执行后读取 Compiler，再继续执行应用模块。

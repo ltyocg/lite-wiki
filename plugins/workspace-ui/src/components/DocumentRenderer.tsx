@@ -1,8 +1,12 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
 import type { ComponentPreviewNotice } from '@lite-wiki/preview/api'
 import type { PreviewProvider } from '@lite-wiki/preview/provider'
 import { formatMdxError, formatMdxRuntimeError, type MdxErrorDetails, MdxRenderer } from '@lite-wiki/preview/view'
-import type { LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from '@lite-wiki/wiki-domain/helpers'
+import type {
+  LiteWikiDocument,
+  LiteWikiEntity,
+  LiteWikiUserComponentEntity,
+  LiteWikiUserStyleEntity
+} from '@lite-wiki/wiki-domain/helpers'
 import { getLoadingLabel } from '@lite-wiki/wiki-domain/helpers'
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
@@ -151,6 +155,7 @@ function ComponentRenderer({
             title: componentTitle
           },
           userComponents,
+          userDocuments: [],
           userStyles,
           signal: controller.signal
         })

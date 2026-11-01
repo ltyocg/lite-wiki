@@ -11,7 +11,7 @@ import type { ApplicationHost } from './application.ts'
 import { HtmlResourceStorePersistence, pruneHtmlRuntimeNodes, saveApplicationHtml } from './html.ts'
 import { disposeLocalization, initializeLocalization, localization } from './i18n.ts'
 import {
-  assertPluginHtmlContributions,
+  assertPluginHtmlDefinition,
   assertPluginId,
   assertPluginManifest,
   PluginHost,
@@ -277,10 +277,10 @@ async function loadPluginHtml(
   for (const manifest of manifests) {
     if (!manifest.html) continue
     const module = (await loader.import(manifest.html)) as {
-      default: readonly import('./plugins.ts').PluginHtmlContribution[]
+      default: import('./plugins.ts').PluginHtmlRenderer
     }
     const definition = { id: manifest.id, html: module.default }
-    assertPluginHtmlContributions(definition)
+    assertPluginHtmlDefinition(definition)
     definitions.push(definition)
   }
   return definitions

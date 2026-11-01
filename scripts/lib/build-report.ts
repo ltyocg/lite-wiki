@@ -30,7 +30,6 @@ export type LiteWikiBuildReport = {
   userComponentCount: number
   userDocumentCount: number
   userStyleCount: number
-  variableCount: number
   vendorBytes: number
 }
 
@@ -80,7 +79,6 @@ export function createLiteWikiBuildReport(options: {
     userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
     userDocumentCount: countDocumentBundles(records),
     userStyleCount: records.filter((record) => record.fields.resourceType === 'style').length,
-    variableCount: records.filter((record) => record.fields.resourceType === 'variable').length,
     vendorBytes: sumBytes(records.filter((record) => record.id.startsWith('$:/dependencies/')))
   }
 }
@@ -110,7 +108,7 @@ function isApplicationModule(record: Resource): boolean {
 }
 
 function isExecutableModuleMimeType(mimeType: string): boolean {
-  return ['application/javascript', 'text/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(mimeType)
+  return ['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(mimeType)
 }
 
 function isBuiltInResource(record: Resource): boolean {
@@ -118,7 +116,7 @@ function isBuiltInResource(record: Resource): boolean {
 }
 
 function isContentBundle(record: Resource): boolean {
-  return ['component', 'document', 'style', 'variable'].includes(String(record.fields.resourceType ?? ''))
+  return ['component', 'document', 'style'].includes(String(record.fields.resourceType ?? ''))
 }
 
 function countDocumentBundles(records: readonly Resource[]): number {

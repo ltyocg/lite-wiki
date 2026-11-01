@@ -1,6 +1,12 @@
-import { createRuntimeWorker } from '@lite-wiki/runtime'
+import {
+  createRuntimeModuleWorker,
+  createRuntimeModuleWorkerRuntime,
+  createRuntimeWorker,
+  type RuntimeModuleWorkerInitialization
+} from '@lite-wiki/runtime'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import '../packages/core/src/compiler.ts'
 
 type TestBlob = {
   mimeType: string
@@ -9,6 +15,7 @@ type TestBlob = {
 
 class TestWorker {
   static instances: TestWorker[] = []
+  messages: unknown[] = []
   terminated = false
   readonly url: string
   readonly options: WorkerOptions
@@ -17,6 +24,10 @@ class TestWorker {
     this.url = url
     this.options = options
     TestWorker.instances.push(this)
+  }
+
+  postMessage(message: unknown): void {
+    this.messages.push(message)
   }
 
   terminate(): void {
@@ -105,6 +116,73 @@ try {
   vm.runInContext(createdBlobs[0].source, fileContext)
   assert.deepEqual(Array.from(fileContext.self.steps), ['shim', 'compiler', 'worker'])
   fileWorker.dispose()
+
+  const initialization: RuntimeModuleWorkerInitialization = {
+    moduleAliases: { dep: '$:/dep.js' },
+    records: [
+      {
+        id: '$:/dep.js',
+        content: { mimeType: 'application/javascript', data: 'export const value = 41' }
+      }
+    ]
+  }
+
+  // 主线程：创建即下发初始化消息。
+  createdBlobs.length = 0
+  revokedUrls.length = 0
+  TestWorker.instances.length = 0
+  const moduleWorker = createRuntimeModuleWorker({
+    bootstrapScripts: [{ source: '/* bootstrap */' }],
+    initialization,
+    name: 'test-module-worker',
+    workerSource: '/* worker */'
+  })
+  const moduleWorkerInstance = TestWorker.instances[0]!
+  assert.deepEqual(moduleWorkerInstance.messages, [{ ...initialization, type: 'initialize' }])
+  moduleWorker.dispose()
+  assert.equal(moduleWorkerInstance.terminated, true)
+
+  // 主线程：初始化消息发送失败时终止 Worker 并回收 blob URL。
+  createdBlobs.length = 0
+  revokedUrls.length = 0
+  TestWorker.instances.length = 0
+  const originalPostMessage = TestWorker.prototype.postMessage
+  TestWorker.prototype.postMessage = (): void => {
+    throw new Error('postMessage 失败')
+  }
+  try {
+    assert.throws(
+      () => createRuntimeModuleWorker({ initialization, name: 'unreachable', workerSource: '/* worker */' }),
+      /postMessage 失败/
+    )
+    assert.equal(TestWorker.instances[0]?.terminated, true)
+    assert.equal(revokedUrls.length, 1)
+  } finally {
+    TestWorker.prototype.postMessage = originalPostMessage
+  }
+
+  // Worker 侧：未初始化抛错，初始化幂等且 setup 拿到可用的模块加载器。
+  const moduleWorkerRuntime = createRuntimeModuleWorkerRuntime()
+  await assert.rejects(() => moduleWorkerRuntime.requireInitialized(), /尚未初始化/)
+  let setups = 0
+  moduleWorkerRuntime.initialize(initialization, async (loader) => {
+    setups += 1
+    const moduleExports = await loader.import('$:/dep.js')
+    assert.equal((moduleExports as { value?: number }).value, 41)
+  })
+  moduleWorkerRuntime.initialize(initialization, () => {
+    setups += 1
+  })
+  await moduleWorkerRuntime.requireInitialized()
+  assert.equal(setups, 1)
+
+  // Worker 侧：setup 失败记为初始化错误，requireInitialized 重复抛出同一错误。
+  const failingRuntime = createRuntimeModuleWorkerRuntime()
+  failingRuntime.initialize({ records: [] }, () => {
+    throw new Error('module worker setup failed')
+  })
+  await assert.rejects(() => failingRuntime.requireInitialized(), /module worker setup failed/)
+  await assert.rejects(() => failingRuntime.requireInitialized(), /module worker setup failed/)
 } finally {
   Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
   Object.defineProperty(globalThis, 'Worker', { configurable: true, value: originalWorker })
@@ -114,4 +192,4 @@ try {
   else Reflect.deleteProperty(globalThis, 'location')
 }
 
-console.log('通用 Runtime Worker 创建、Bootstrap 注入、file 协议和生命周期测试通过。')
+console.log('通用 Runtime Worker 创建、Bootstrap 注入、file 协议、Module Worker 协议和生命周期测试通过。')

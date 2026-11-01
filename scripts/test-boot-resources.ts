@@ -24,8 +24,6 @@ const shadow: RuntimeResource = {
 const dependency: RuntimeResourceBundle = {
   id: '$:/dependencies/dep',
   bundleType: 'dependency',
-  title: 'dep',
-  version: 'test',
   moduleAliases: { dep: original.id, 'dep/index': original.id },
   entries: [original]
 }
@@ -62,13 +60,6 @@ for (const fields of [null, [], '', 1, false]) {
   assert.throws(() => parseRuntimeStoreItems([{ ...loose, fields }]), /Invalid Store Resource/)
 }
 assert.throws(() => parseRuntimeStoreItems([{ ...dependency, entries: [dependency] }]), /Nested ResourceBundle entry/)
-assert.throws(() => parseRuntimeStoreItems([dependency, dependency]), /Duplicate ResourceBundle id/)
-assert.throws(() => parseRuntimeStoreItems([dependency, original]), /Duplicate Resource version/)
-assert.throws(() => parseRuntimeStoreItems([shadow, { ...shadow, readonly: undefined }]), /Duplicate Resource version/)
-assert.throws(
-  () => parseRuntimeStoreItems([dependency, { ...loose, id: dependency.id }]),
-  /Resource id is occupied by a ResourceBundle/
-)
 for (const moduleAliases of [{ dep: 'missing' }, { ' ': original.id }, { dep: 1 }]) {
   assert.throws(() => parseRuntimeStoreItems([{ ...dependency, moduleAliases }]), /moduleAliases is invalid/)
 }
@@ -76,7 +67,6 @@ for (const moduleAliases of [{ dep: 'missing' }, { ' ': original.id }, { dep: 1 
 const conflictingDependency = {
   ...dependency,
   id: '$:/dependencies/other',
-  title: 'other',
   moduleAliases: { dep: '$:/dependencies/other.js' },
   entries: [{ ...original, id: '$:/dependencies/other.js' }]
 }

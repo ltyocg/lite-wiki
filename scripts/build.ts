@@ -1,14 +1,19 @@
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
+import { availableFirstPartyPluginReferences } from './lib/first-party-plugin-catalog.ts'
+import { getPluginDirectoryName } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPluginReferences } from './lib/plugin-selection.ts'
 
-const { outputFileName, pluginNames, source } = parseBuildOptions(process.argv.slice(2))
+const { outputFileName, pluginNames, source, sourcePluginNames } = parseBuildOptions(process.argv.slice(2))
 const pluginReferences = resolveFirstPartyPluginReferences(pluginNames)
 const pluginDefinitions = pluginReferences.map(({ definition }) => definition)
+const sourcePluginIds = source
+  ? pluginDefinitions.map((plugin) => plugin.id)
+  : resolveSourcePluginIds(sourcePluginNames, pluginReferences)
 const result = await buildLiteWiki({
   outputFileName,
   pluginDefinitions,
   pluginReferences,
-  ...(source ? { sourcePlugins: pluginDefinitions.map((plugin) => plugin.id) } : {})
+  ...(sourcePluginIds.length > 0 ? { sourcePlugins: sourcePluginIds } : {})
 })
 
 console.log(`生成完成: ${result.outputFile}`)
@@ -24,38 +29,46 @@ function parseBuildOptions(args: readonly string[]): {
   outputFileName?: string
   pluginNames?: string[]
   source?: boolean
+  sourcePluginNames?: string[]
 } {
   const normalizedArgs = args[0] === '--' ? args.slice(1) : args
   if (normalizedArgs.length === 0) return {}
 
   const names: string[] = []
+  const sourceNames: string[] = []
   let pluginsSpecified = false
+  let sourcePluginsSpecified = false
   let outputFileName: string | undefined
   let source = false
-  for (let index = 0; index < normalizedArgs.length; index += 1) {
-    const argument = normalizedArgs[index]
-    if (argument === '--plugins') {
-      pluginsSpecified = true
+  let index: number
+
+  function parseNameList(argument: string, target: 'plugins' | 'source-plugins'): string[] {
+    if (argument === `--${target}`) {
       const value = normalizedArgs[index + 1]
-      if (!value || value.startsWith('--')) throw new Error('--plugins 后面必须提供插件名称。')
-      names.push(
-        ...value
-          .split(',')
-          .map((name) => name.trim())
-          .filter(Boolean)
-      )
+      if (!value || value.startsWith('--')) throw new Error(`--${target} 后面必须提供插件名称。`)
       index += 1
+      return value
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+    }
+    return argument
+      .slice(`--${target}=`.length)
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+  }
+
+  for (index = 0; index < normalizedArgs.length; index += 1) {
+    const argument = normalizedArgs[index]
+    if (argument === '--plugins' || argument.startsWith('--plugins=')) {
+      pluginsSpecified = true
+      names.push(...parseNameList(argument, 'plugins'))
       continue
     }
-    if (argument.startsWith('--plugins=')) {
-      pluginsSpecified = true
-      names.push(
-        ...argument
-          .slice('--plugins='.length)
-          .split(',')
-          .map((name) => name.trim())
-          .filter(Boolean)
-      )
+    if (argument === '--source-plugins' || argument.startsWith('--source-plugins=')) {
+      sourcePluginsSpecified = true
+      sourceNames.push(...parseNameList(argument, 'source-plugins'))
       continue
     }
     if (argument === '--output') {
@@ -77,15 +90,40 @@ function parseBuildOptions(args: readonly string[]): {
       continue
     }
     throw new Error(
-      `未知构建选项：${argument}。当前支持：--plugins <plugin-a,plugin-b>、--output <file.html>、--source`
+      `未知构建选项：${argument}。当前支持：--plugins <plugin-a,plugin-b>、--source-plugins <plugin-a,plugin-b>、--output <file.html>、--source`
     )
   }
 
   if (pluginsSpecified && names.length === 0) throw new Error('--plugins 后面必须至少提供一个插件名称。')
+  if (sourcePluginsSpecified && sourceNames.length === 0)
+    throw new Error('--source-plugins 后面必须至少提供一个插件名称。')
+  if (source && sourcePluginsSpecified) throw new Error('--source 与 --source-plugins 不能同时使用。')
 
   return {
     ...(names.length > 0 ? { pluginNames: names } : {}),
     ...(outputFileName !== undefined ? { outputFileName } : {}),
-    ...(source ? { source: true } : {})
+    ...(source ? { source: true } : {}),
+    ...(sourceNames.length > 0 ? { sourcePluginNames: sourceNames } : {})
   }
+}
+
+function resolveSourcePluginIds(
+  names: readonly string[] | undefined,
+  references: readonly { definition: { id: string }; sourceUrl: string }[]
+): string[] {
+  if (!names?.length) return []
+  const byName = new Map<string, string>()
+  for (const reference of availableFirstPartyPluginReferences) {
+    byName.set(reference.definition.id, reference.definition.id)
+    byName.set(getPluginDirectoryName(reference.sourceUrl), reference.definition.id)
+  }
+  const selected = new Set<string>()
+  const enabledIds = new Set(references.map((item) => item.definition.id))
+  for (const name of names) {
+    const id = byName.get(name.trim())
+    if (!id) throw new Error('未知插件：' + name)
+    if (!enabledIds.has(id)) throw new Error(`源码模式指定了未选择的插件：${id}`)
+    selected.add(id)
+  }
+  return [...selected]
 }

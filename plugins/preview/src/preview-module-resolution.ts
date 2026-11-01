@@ -2,7 +2,7 @@ import {
   collectModuleRequests,
   isRelativeImportSpecifier,
   type ModuleRequest,
-  parseLiteWikiUserResourceSpecifier,
+  parseLiteWikiBundleResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath
 } from '@lite-wiki/wiki-domain/helpers'
@@ -13,16 +13,6 @@ export function createPreviewModuleRequestKey(request: ModuleRequest): string {
   return `${request.specifier}\0${JSON.stringify(Object.entries(request.attributes).toSorted())}`
 }
 
-export function isPreviewVariableFileSpecifier(request: ModuleRequest): boolean {
-  const specifier = request.specifier
-  return (
-    request.attributes.liteWiki === 'user-resource' &&
-    !specifier.startsWith('$:/') &&
-    !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(specifier) &&
-    specifier.endsWith('.json')
-  )
-}
-
 export function collectPreviewRuntimeDependencies(
   source: string,
   originPath: string | undefined,
@@ -31,11 +21,10 @@ export function collectPreviewRuntimeDependencies(
   return collectModuleRequests(source).filter((request) => {
     const specifier = request.specifier
     return (
-      parseLiteWikiUserResourceSpecifier(specifier) !== null ||
-      request.attributes.liteWiki === 'user-resource' ||
+      parseLiteWikiBundleResourceSpecifier(specifier) !== null ||
+      request.attributes.bundle !== undefined ||
       (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
       (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
-      isPreviewVariableFileSpecifier(request) ||
       isPreviewRuntimeModuleSpecifier(request, isRuntimeModule)
     )
   })

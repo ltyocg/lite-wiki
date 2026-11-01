@@ -1,6 +1,5 @@
 import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
-import { readComponentResourceRecord, readStyleResourceRecord } from '@lite-wiki/document-organization/helpers'
 import { createReactModuleSupply, type ReactModuleSupply } from '@lite-wiki/react/module-supply'
 import {
   defineSharedObjectKey,
@@ -16,7 +15,10 @@ import type {
 import {
   isRelativeImportSpecifier,
   type ModuleRequest,
-  parseLiteWikiUserResourceSpecifier,
+  parseLiteWikiBundleResourceSpecifier,
+  readComponentResourceRecord,
+  readStyleResourceRecord,
+  readWorkspaceDocuments,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   rewriteModuleRequests
@@ -24,13 +26,9 @@ import {
 import type { ReactNode } from 'react'
 import * as React from 'react'
 import { createPreviewEngine } from './preview-engine.ts'
-import {
-  collectPreviewRuntimeDependencies,
-  createPreviewModuleRequestKey,
-  isPreviewVariableFileSpecifier
-} from './preview-module-resolution.ts'
+import { collectPreviewRuntimeDependencies, createPreviewModuleRequestKey } from './preview-module-resolution.ts'
 import type { PreviewProviderOptions } from './preview-provider.ts'
-import type { PreviewCompileEntity } from './preview-types.ts'
+import type { PreviewCompileEntity, PreviewModuleDependency } from './preview-types.ts'
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 import * as previewUser from './user.ts'
 
@@ -89,6 +87,7 @@ export type CompiledEntityPreviewModule = {
 type PreviewModuleRegistry = Record<
   string,
   {
+    defaultComponents?: Record<string, unknown>
     previewUser: Record<string, unknown>
   }
 >
@@ -104,8 +103,11 @@ let previewScopeCounter = 0
 
 export type CompileEntityForPreviewOptions = {
   currentEntity: PreviewEntity
+  /** 渲染层注入的 MDX 组件；被导入文档经共享注册表读取作为默认 components。 */
+  mdxComponents?: Record<string, unknown>
   signal?: AbortSignal
   userComponents: PreviewComponent[]
+  userDocuments: PreviewDocument[]
   userStyles: PreviewStyle[]
 }
 
@@ -116,23 +118,24 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
   return async function compileEntityForPreview(
     options: CompileEntityForPreviewOptions
   ): Promise<CompiledEntityPreviewModule> {
-    const { currentEntity, userComponents, userStyles } = options
+    const { currentEntity, userComponents, userDocuments, userStyles } = options
     dependencies.signal?.throwIfAborted()
     const availableComponents = mergePreviewComponents(resourceStore, userComponents)
     const availableStyles = mergePreviewStyles(resourceStore, userStyles)
+    const availableDocuments = mergePreviewDocuments(resourceStore, userDocuments)
     const currentComponentPath = currentEntity.kind === 'component' ? currentEntity.path : undefined
     const compileResult = await previewEngine.compile(
       {
         components: availableComponents.map(toPreviewCompileEntity),
         currentEntity: toPreviewCompileEntity(currentEntity),
+        documents: availableDocuments.map(toPreviewCompileEntity),
         modules: listRuntimeModuleResources(resourceStore),
-        styles: availableStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType })),
-        variables: listVariableResources(resourceStore)
+        styles: availableStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType }))
       },
       { signal: options.signal }
     )
     dependencies.signal?.throwIfAborted()
-    const compiledModuleCache = new Map<string, { dependencies: string[]; source: string }>(
+    const compiledModuleCache = new Map<string, { dependencies: PreviewModuleDependency[]; source: string }>(
       Object.entries(compileResult.components).map(([path, module]) => [
         path,
         {
@@ -141,11 +144,14 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         }
       ])
     )
+    const compiledDocuments = compileResult.documents
     const moduleUrls = new Map<string, string>()
+    const documentUrls = new Map<string, string>()
+    const documentInnerUrls = new Map<string, string>()
     const runtimeModuleUrls = new Map<string, string>()
     const resolvingRuntimeModules = new Set<string>()
     const auxiliaryModuleUrls = new Map<string, string>()
-    const scopeId = registerPreviewScope()
+    const scopeId = registerPreviewScope(options.mdxComponents)
     let reactSupply: ReactModuleSupply | null = null
 
     try {
@@ -217,6 +223,12 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
       for (const moduleUrl of moduleUrls.values()) {
         URL.revokeObjectURL(moduleUrl)
       }
+      for (const moduleUrl of documentUrls.values()) {
+        URL.revokeObjectURL(moduleUrl)
+      }
+      for (const moduleUrl of documentInnerUrls.values()) {
+        URL.revokeObjectURL(moduleUrl)
+      }
       for (const moduleUrl of auxiliaryModuleUrls.values()) {
         URL.revokeObjectURL(moduleUrl)
       }
@@ -229,7 +241,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
     async function ensureCompiledComponent(
       path: string,
       stack: string[]
-    ): Promise<{ dependencies: string[]; source: string }> {
+    ): Promise<{ dependencies: PreviewModuleDependency[]; source: string }> {
       if (stack.includes(path)) {
         throw createDocumentModuleError(
           `暂不支持循环组件导入：${[...stack, path].join(' -> ')}`,
@@ -253,6 +265,23 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
       return nextUrl
     }
 
+    async function createDocumentModuleUrl(path: string): Promise<string> {
+      const existingUrl = documentUrls.get(path)
+      if (existingUrl) return existingUrl
+
+      const compiled = compiledDocuments[path]
+      if (!compiled) {
+        throw createDocumentModuleError(`未找到可导入的文档“${path}”。`, 'lite-wiki:document-import')
+      }
+
+      // 文档编译产物 originPath 恒为 undefined；外层包装模块补上默认 components。
+      const innerUrl = await createRuntimeModuleUrl(compiled.source, undefined)
+      documentInnerUrls.set(path, innerUrl)
+      const nextUrl = createImportableModuleUrl(createImportedDocumentModuleSource(scopeId, innerUrl))
+      documentUrls.set(path, nextUrl)
+      return nextUrl
+    }
+
     async function createRuntimeModuleUrl(source: string, originPath?: string): Promise<string> {
       const dependencyUrls = new Map<string, string>()
       for (const request of collectPreviewRuntimeDependencies(source, originPath, (runtimeRequest) =>
@@ -268,8 +297,8 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         source,
         (request) => {
           if (
-            request.attributes.liteWiki === 'user-resource' ||
-            parseLiteWikiUserResourceSpecifier(request.specifier) !== null
+            request.attributes.bundle !== undefined ||
+            parseLiteWikiBundleResourceSpecifier(request.specifier) !== null
           ) {
             return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
           }
@@ -277,22 +306,23 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
           if (request.specifier === 'react/jsx-runtime') return reactSupply?.jsxRuntimeModuleUrl ?? null
           return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
         },
-        { removeAttribute: (request) => (request.attributes.type === 'text' ? 'type' : 'liteWiki') }
+        { removeAttribute: (request) => (request.attributes.type === 'text' ? 'type' : 'bundle') }
       )
       return createImportableModuleUrl(rewrittenSource)
     }
 
     async function resolveDependencyModuleUrl(request: ModuleRequest, originPath?: string): Promise<string> {
       const specifier = request.specifier
-      const userResourceId = parseLiteWikiUserResourceSpecifier(specifier)
-      if (userResourceId !== null) {
-        if (compiledModuleCache.has(userResourceId)) {
-          return createComponentModuleUrl(userResourceId)
+      const bundleResource = parseLiteWikiBundleResourceSpecifier(specifier)
+      if (bundleResource !== null) {
+        if (bundleResource.bundle === 'documents') {
+          return createDocumentModuleUrl(bundleResource.resourceId)
         }
-        const directStyle = compileResult.styles[userResourceId]
-        if (directStyle) return createAuxiliaryModuleUrl(userResourceId, directStyle.source)
-        const directVariable = compileResult.variables[userResourceId]
-        if (directVariable) return createAuxiliaryModuleUrl(userResourceId, directVariable.source)
+        if (compiledModuleCache.has(bundleResource.resourceId)) {
+          return createComponentModuleUrl(bundleResource.resourceId)
+        }
+        const directStyle = compileResult.styles[bundleResource.resourceId]
+        if (directStyle) return createAuxiliaryModuleUrl(bundleResource.resourceId, directStyle.source)
       }
 
       const componentPath = isRelativeImportSpecifier(specifier)
@@ -314,14 +344,6 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         }
         return createAuxiliaryModuleUrl(localCssModuleFilePath, compiledStyle.source)
       }
-      if (isPreviewVariableFileSpecifier(request)) {
-        const compiledVariable = compileResult.variables[specifier]
-        if (!compiledVariable) {
-          throw createDocumentModuleError(`未找到可导入的变量文件“${specifier}”。`, 'lite-wiki:var-import')
-        }
-        return createAuxiliaryModuleUrl(specifier, compiledVariable.source)
-      }
-
       if (
         specifier === '@lite-wiki/preview' ||
         specifier === '@lite-wiki/preview/user' ||
@@ -367,9 +389,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
 
       let nextSource = source
       if (compileResult.styles[specifier]) {
-        const original =
-          availableStyles.find((style) => style.path === specifier)?.source ??
-          resourceStore.getResource(specifier)?.content.data
+        const original = availableStyles.find((style) => style.path === specifier)?.source
         if (original === undefined)
           throw createDocumentModuleError('CSS Module source is missing: ' + specifier, 'lite-wiki:preview-import')
         nextSource = 'export default ' + JSON.stringify(css.createModule(original, specifier))
@@ -392,7 +412,6 @@ function mergePreviewComponents(
     components.set(component.path, {
       ...component,
       contentType: component.contentType as PreviewComponent['contentType'],
-      id: component.path,
       kind: 'component'
     })
   }
@@ -414,17 +433,22 @@ function mergePreviewStyles(resourceStore: StoreReader, currentStyles: readonly 
   return [...styles.values()]
 }
 
-function listVariableResources(resourceStore: StoreReader) {
-  return resourceStore.listResources({ resourceType: 'variable' }).flatMap((record) => {
-    if (!isTextMimeType(record.content.mimeType)) return []
-    return [
-      {
-        path: record.id,
-        text: record.content.data,
-        type: record.content.mimeType
-      }
-    ]
-  })
+function mergePreviewDocuments(
+  resourceStore: StoreReader,
+  currentDocuments: readonly PreviewDocument[]
+): PreviewDocument[] {
+  const documents = new Map<string, PreviewDocument>()
+  for (const document of readWorkspaceDocuments(resourceStore.listResources({ resourceType: 'document' }))) {
+    documents.set(document.canonicalPath, {
+      contentType: document.contentType,
+      kind: 'document',
+      path: document.canonicalPath,
+      source: document.source,
+      title: document.title
+    })
+  }
+  for (const document of currentDocuments) documents.set(document.path, document)
+  return [...documents.values()]
 }
 
 function listRuntimeModuleResources(resourceStore: StoreReader) {
@@ -460,7 +484,7 @@ function findRuntimeModuleRecord(resourceStore: StoreReader, specifier: string) 
 }
 
 function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: StoreReader): boolean {
-  if (request.attributes.liteWiki === 'user-resource') return false
+  if (request.attributes.bundle !== undefined) return false
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return false
   if (resolvePublicRuntimeModuleId(request.specifier) !== null) return true
   if (request.specifier.startsWith('$:/')) {
@@ -489,7 +513,21 @@ function getDependencyModuleAliases(resourceStore: StoreReader): Map<string, str
 }
 
 function createImportableModuleUrl(source: string): string {
-  return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+  return URL.createObjectURL(new Blob([source], { type: 'application/javascript' }))
+}
+
+/** 被导入文档的包装模块：从共享注册表读取本编译作用域的默认 components，透传其余 props。 */
+function createImportedDocumentModuleSource(scopeId: string, innerModuleUrl: string): string {
+  return `import __liteWikiDocument from ${JSON.stringify(innerModuleUrl)}
+const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
+const sharedObjects = runtime.getGlobalSharedObjectRegistry()
+const registry = sharedObjects.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
+const scope = registry[${JSON.stringify(scopeId)}]
+if (!scope) throw new Error('未找到 LiteWiki 预览模块作用域。')
+const defaultComponents = scope.defaultComponents ?? {}
+export default function LiteWikiImportedDocument(props = {}) {
+  return __liteWikiDocument({ ...props, components: props.components ?? defaultComponents })
+}`
 }
 
 function createRegistryBackedModuleSource(
@@ -512,10 +550,11 @@ const exportsObject = scope[${JSON.stringify(registryField)}] ?? {}${
 export default exportsObject`
 }
 
-function registerPreviewScope(): string {
+function registerPreviewScope(defaultComponents?: Record<string, unknown>): string {
   const scopeId = `preview-${Date.now().toString(36)}-${previewScopeCounter}`
   previewScopeCounter += 1
   getPreviewModuleRegistry()[scopeId] = {
+    ...(defaultComponents ? { defaultComponents } : {}),
     previewUser
   }
   return scopeId
@@ -627,7 +666,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function toPreviewCompileEntity(entity: PreviewEntity): PreviewCompileEntity {
   return {
     contentType: entity.contentType,
-    ...(entity.kind === 'component' ? { id: entity.id, previewSource: entity.previewSource } : {}),
+    ...(entity.kind === 'component' ? { previewSource: entity.previewSource } : {}),
     kind: entity.kind,
     path: entity.path,
     source: entity.source,

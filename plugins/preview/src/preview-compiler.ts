@@ -8,7 +8,7 @@ import {
   type ModuleRequest,
   normalizeLiteWikiImportAttributes,
   normalizeModuleAttributesForCompiler,
-  parseLiteWikiUserResourceSpecifier,
+  parseLiteWikiBundleResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   restoreModuleAttributesAfterCompiler
@@ -17,8 +17,7 @@ import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.
 import {
   collectPreviewRuntimeDependencies,
   createPreviewModuleRequestKey,
-  isPreviewRuntimeModuleSpecifier,
-  isPreviewVariableFileSpecifier
+  isPreviewRuntimeModuleSpecifier
 } from './preview-module-resolution.ts'
 import type {
   CompiledPreviewModule,
@@ -27,7 +26,8 @@ import type {
   PreviewCompileRequest,
   PreviewCompileResource,
   PreviewCompileResult,
-  PreviewDiagnostic
+  PreviewDiagnostic,
+  PreviewModuleDependency
 } from './preview-types.ts'
 import { previewCompilerVersion } from './preview-types.ts'
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
@@ -61,22 +61,25 @@ export async function compilePreviewRequest(
   const cache = options.cache ?? createPreviewCompilerCache()
   const stats = { hits: 0, misses: 0 }
   const componentMap = new Map<string, PreviewCompileEntity>()
+  const documentMap = new Map<string, PreviewCompileEntity>()
   const styleMap = new Map<string, PreviewCompileResource>()
-  const variableMap = new Map<string, PreviewCompileResource>()
   const moduleIds = new Set(request.modules.map((module) => module.path))
   const moduleAliases = new Set(request.modules.flatMap((module) => (module.moduleAlias ? [module.moduleAlias] : [])))
 
   for (const component of request.components) {
     if (component.kind === 'component') componentMap.set(component.path, component)
   }
+  for (const document of request.documents) {
+    if (document.kind === 'document') documentMap.set(document.path, document)
+  }
   for (const style of request.styles) styleMap.set(style.path, style)
-  for (const variable of request.variables) variableMap.set(variable.path, variable)
 
   const compiledComponents = new Map<string, CompiledPreviewModule>()
+  const compiledDocuments = new Map<string, CompiledPreviewModule>()
   const compiledStyles = new Map<string, CompiledPreviewResource>()
-  const compiledVariables = new Map<string, CompiledPreviewResource>()
   const current = await compileEntity(request.currentEntity)
   const componentStack: string[] = []
+  const documentStack: string[] = []
 
   if (request.currentEntity.kind === 'component') {
     compiledComponents.set(request.currentEntity.path, current)
@@ -90,7 +93,12 @@ export async function compilePreviewRequest(
       componentStack.pop()
     }
   } else {
-    await ensureDependencies(current)
+    documentStack.push(request.currentEntity.path)
+    try {
+      await ensureDependencies(current)
+    } finally {
+      documentStack.pop()
+    }
   }
 
   let previewSource: string | null = null
@@ -105,6 +113,10 @@ export async function compilePreviewRequest(
     },
     ...[...compiledComponents.values()].map((module) => ({
       originPath: module.path,
+      source: module.source
+    })),
+    ...[...compiledDocuments.values()].map((module) => ({
+      originPath: undefined,
       source: module.source
     })),
     ...(previewSource && request.currentEntity.kind === 'component'
@@ -122,51 +134,27 @@ export async function compilePreviewRequest(
 
   for (const { originPath, request } of runtimeDependencies.values()) {
     const specifier = request.specifier
-    const userResourceId = parseLiteWikiUserResourceSpecifier(specifier)
-    if (request.attributes.liteWiki === 'user-resource') {
-      const directStyle = styleMap.get(userResourceId ?? specifier)
+    const bundleResource = parseLiteWikiBundleResourceSpecifier(specifier)
+    if (bundleResource?.bundle === 'components') {
+      const directStyle = styleMap.get(bundleResource.resourceId)
       if (directStyle) {
         const compiledStyle = getCachedResource(
           cache,
           'style',
-          userResourceId ?? specifier,
+          bundleResource.resourceId,
           directStyle.type,
           directStyle.text,
           () => ({
-            cacheKey: createPreviewCacheKey('style', userResourceId ?? specifier, directStyle.type, directStyle.text),
-            path: userResourceId ?? specifier,
+            cacheKey: createPreviewCacheKey('style', bundleResource.resourceId, directStyle.type, directStyle.text),
+            path: bundleResource.resourceId,
             source: (options.cssModuleServices ?? cssModuleServices).createRuntimeModuleSource(
               directStyle.text,
-              userResourceId ?? specifier
+              bundleResource.resourceId
             )
           }),
           stats
         )
-        compiledStyles.set(userResourceId ?? specifier, compiledStyle)
-        continue
-      }
-
-      const directVariable = variableMap.get(userResourceId ?? specifier)
-      if (directVariable) {
-        const compiledVariable = getCachedResource(
-          cache,
-          'variable',
-          userResourceId ?? specifier,
-          directVariable.type,
-          directVariable.text,
-          () => ({
-            cacheKey: createPreviewCacheKey(
-              'variable',
-              userResourceId ?? specifier,
-              directVariable.type,
-              directVariable.text
-            ),
-            path: userResourceId ?? specifier,
-            source: createVarModuleSource(userResourceId ?? specifier, directVariable)
-          }),
-          stats
-        )
-        compiledVariables.set(userResourceId ?? specifier, compiledVariable)
+        compiledStyles.set(bundleResource.resourceId, compiledStyle)
         continue
       }
     }
@@ -194,29 +182,6 @@ export async function compilePreviewRequest(
         stats
       )
       compiledStyles.set(stylePath, compiledStyle)
-      continue
-    }
-
-    if (isPreviewVariableFileSpecifier(request)) {
-      const variablePath = canonicalVariablePath(specifier)
-      const variable = variableMap.get(variablePath)
-      if (!variable) {
-        throw createPreviewCompileError(`未找到可导入的变量文件“${specifier}”。`, 'lite-wiki:var-import')
-      }
-      const compiledVariable = getCachedResource(
-        cache,
-        'variable',
-        variablePath,
-        variable.type,
-        variable.text,
-        () => ({
-          cacheKey: createPreviewCacheKey('variable', variablePath, variable.type, variable.text),
-          path: specifier,
-          source: createVarModuleSource(specifier, variable)
-        }),
-        stats
-      )
-      compiledVariables.set(specifier, compiledVariable)
     }
   }
 
@@ -225,9 +190,9 @@ export async function compilePreviewRequest(
     components: Object.fromEntries(compiledComponents),
     current,
     diagnostics: [],
+    documents: Object.fromEntries(compiledDocuments),
     previewSource,
-    styles: Object.fromEntries(compiledStyles),
-    variables: Object.fromEntries(compiledVariables)
+    styles: Object.fromEntries(compiledStyles)
   }
 
   async function compileEntity(entity: PreviewCompileEntity): Promise<CompiledPreviewModule> {
@@ -244,7 +209,7 @@ export async function compilePreviewRequest(
             : await compileDocumentSource(entity, moduleIds, moduleAliases)
         return {
           cacheKey,
-          dependencies: collectComponentDependencies(source, entity.kind === 'component' ? entity.path : undefined),
+          dependencies: collectEntityDependencies(source, entity.kind === 'component' ? entity.path : undefined),
           path: entity.path,
           source
         }
@@ -255,7 +220,41 @@ export async function compilePreviewRequest(
 
   async function ensureDependencies(module: CompiledPreviewModule) {
     assertNotCancelled()
-    await Promise.all(module.dependencies.map((dependency) => ensureCompiledComponent(dependency)))
+    await Promise.all(
+      module.dependencies.map((dependency) =>
+        dependency.bundle === 'documents'
+          ? ensureCompiledDocument(dependency.path)
+          : ensureCompiledComponent(dependency.path)
+      )
+    )
+  }
+
+  async function ensureCompiledDocument(path: string) {
+    assertNotCancelled()
+    if (documentStack.includes(path)) {
+      throw createPreviewCompileError(
+        `暂不支持循环文档导入：${[...documentStack, path].join(' -> ')}`,
+        'lite-wiki:document-import'
+      )
+    }
+
+    const existing = compiledDocuments.get(path)
+    if (existing) return existing
+
+    const document = documentMap.get(path)
+    if (!document) {
+      throw createPreviewCompileError(`未找到可导入的文档“${path}”。`, 'lite-wiki:document-import')
+    }
+
+    documentStack.push(path)
+    try {
+      const compiled = await compileEntity(document)
+      compiledDocuments.set(path, compiled)
+      await ensureDependencies(compiled)
+      return compiled
+    } finally {
+      documentStack.pop()
+    }
   }
 
   async function ensureCompiledComponent(path: string) {
@@ -392,7 +391,7 @@ function compileComponentSource(
   validateJsxModuleSource(normalizedSource)
   const source = restoreModuleAttributesAfterCompiler(
     transpileJsxModule(normalizedSource, {
-      fileName: entity.id ?? entity.path,
+      fileName: entity.path,
       typescript: entity.contentType === 'text/tsx'
     })
   )
@@ -411,7 +410,7 @@ function compileComponentPreviewSource(
   validatePreviewModuleSource(previewSource)
   const source = restoreModuleAttributesAfterCompiler(
     transpileJsxModule(previewSource, {
-      fileName: `${entity.id ?? entity.path}.preview`,
+      fileName: `${entity.path}.preview`,
       typescript: entity.contentType === 'text/tsx'
     })
   )
@@ -419,18 +418,20 @@ function compileComponentPreviewSource(
   return source
 }
 
-function collectComponentDependencies(source: string, originPath: string | undefined): string[] {
-  return collectModuleRequests(source)
-    .map((request) => {
-      const userResourceId = parseLiteWikiUserResourceSpecifier(request.specifier)
-      if (userResourceId !== null) {
-        return userResourceId
-      }
-      return isRelativeImportSpecifier(request.specifier)
-        ? resolveComponentDependencyPath(request.specifier, originPath)
-        : null
-    })
-    .filter((path): path is string => Boolean(path))
+function collectEntityDependencies(source: string, originPath: string | undefined): PreviewModuleDependency[] {
+  const dependencies: PreviewModuleDependency[] = []
+  for (const request of collectModuleRequests(source)) {
+    const bundleResource = parseLiteWikiBundleResourceSpecifier(request.specifier)
+    if (bundleResource !== null) {
+      dependencies.push({ bundle: bundleResource.bundle, path: bundleResource.resourceId })
+      continue
+    }
+    if (isRelativeImportSpecifier(request.specifier)) {
+      const componentPath = resolveComponentDependencyPath(request.specifier, originPath)
+      if (componentPath) dependencies.push({ bundle: 'components', path: componentPath })
+    }
+  }
+  return dependencies
 }
 
 function validateSupportedImports(
@@ -463,12 +464,11 @@ function isSupportedSpecifier(
 ): boolean {
   const specifier = request.specifier
   return (
-    parseLiteWikiUserResourceSpecifier(specifier) !== null ||
+    parseLiteWikiBundleResourceSpecifier(specifier) !== null ||
     specifier === 'react' ||
     specifier === 'react/jsx-runtime' ||
     (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
     (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
-    isPreviewVariableFileSpecifier(request) ||
     isPreviewRuntimeModuleSpecifier(request, (runtimeRequest) =>
       isRuntimeModuleSpecifier(runtimeRequest, moduleIds, moduleAliases)
     ) ||
@@ -488,28 +488,6 @@ function isRuntimeModuleSpecifier(
   if (publicRuntimeModuleId) return moduleIds.has(publicRuntimeModuleId)
   if (request.specifier.startsWith('$:/')) return moduleIds.has(request.specifier)
   return moduleAliases.has(request.specifier)
-}
-
-function canonicalVariablePath(specifier: string): string {
-  if (!specifier.endsWith('.json')) {
-    throw createPreviewCompileError(`不是有效的变量资源 ID：${specifier}`, 'lite-wiki:var-import')
-  }
-  return specifier
-}
-
-function createVarModuleSource(specifier: string, file: PreviewCompileResource): string {
-  if (file.type === 'application/json' || specifier.endsWith('.json')) {
-    try {
-      return `export default ${JSON.stringify(JSON.parse(file.text))}`
-    } catch (error) {
-      throw createPreviewCompileError(
-        `变量文件 ${specifier} 不是有效的 JSON：${error instanceof Error ? error.message : String(error)}`,
-        'lite-wiki:var-import',
-        'invalid-json'
-      )
-    }
-  }
-  return `export default ${JSON.stringify(file.text)}`
 }
 
 function validatePreviewModuleSource(source: string) {

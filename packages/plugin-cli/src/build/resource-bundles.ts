@@ -51,7 +51,7 @@ export function toResources(entries: readonly BuildResourceEntry[]): Resource[] 
     id: entry.path,
     content: { mimeType: entry.type, data: entry.data },
     fields: { ...(entry.fields ?? {}) },
-    readonly: true,
+    readonly: entry.writable === true ? undefined : true,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt
   }))
@@ -63,8 +63,23 @@ export function buildResourceBundleItems(
 ): StoreItem[] {
   const resources = toResources(entries)
   const dependencyAliases = collectModuleAliases(entries, options.moduleAliases)
+  const declaredBundles = new Map<string, NonNullable<BuildResourceEntry['bundle']>>()
+  for (const entry of entries) {
+    if (!entry.bundle) continue
+    const existing = declaredBundles.get(entry.path)
+    if (existing && (existing.id !== entry.bundle.id || existing.bundleType !== entry.bundle.bundleType)) {
+      throw new Error('Declared bundle conflict: ' + entry.path)
+    }
+    declaredBundles.set(entry.path, entry.bundle)
+  }
   return createResourceBundleSnapshot(resources, (resource) =>
-    resolveResourceBundle(resource, options.pluginDefinitions, dependencyAliases, options.dependencyVersions)
+    resolveResourceBundle(
+      resource,
+      declaredBundles,
+      options.pluginDefinitions,
+      dependencyAliases,
+      options.dependencyVersions
+    )
   )
 }
 
@@ -91,6 +106,7 @@ function collectModuleAliases(
 
 function resolveResourceBundle(
   resource: Resource,
+  declaredBundles: ReadonlyMap<string, NonNullable<BuildResourceEntry['bundle']>>,
   pluginDefinitions: readonly PluginManifest[],
   dependencyAliases: ReadonlyMap<string, Readonly<Record<string, string>>>,
   dependencyVersions: Readonly<Record<string, string>>
@@ -112,7 +128,6 @@ function resolveResourceBundle(
       readonly: true,
       bundleType: 'plugin',
       title: plugin.id,
-      version: plugin.version,
       manifest: structuredClone(plugin),
       ...(dependencyAliases.has(plugin.id) ? { moduleAliases: dependencyAliases.get(plugin.id) } : {}),
       entries: []
@@ -137,6 +152,12 @@ function resolveResourceBundle(
         entries: []
       } as DependencyResourceBundle
     }
+  }
+
+  // 内容 Bundle 由条目显式声明；构建器不解释条目的领域分类。
+  const declaredBundle = declaredBundles.get(resource.id)
+  if (declaredBundle) {
+    return { ...declaredBundle, entries: [] }
   }
 
   return null

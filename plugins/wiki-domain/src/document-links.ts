@@ -1,7 +1,7 @@
-import type { OrganizedDocument } from './document-model.ts'
 import { createDocumentPath } from './document-paths.ts'
+import type { LiteWikiDocument } from './types.ts'
 
-type DocumentPathNode = Pick<OrganizedDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
+type DocumentPathNode = Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 
 export function createAbsoluteDocumentReferencePath(path: string, documents: DocumentPathNode[]): string {
   return documents.find((document) => document.canonicalPath === path)?.canonicalPath ?? path

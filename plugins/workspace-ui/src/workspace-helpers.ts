@@ -1,27 +1,29 @@
-import type { LiteWikiDocument, LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
-import {
-  createDocumentPath,
-  createUniqueDocumentPath,
-  suggestUntitledComponentTitle,
-  suggestUntitledTitle
-} from '@lite-wiki/document-organization/helpers'
-import type { LiteWikiUserComponentContentType, LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
+import type {
+  LiteWikiDocument,
+  LiteWikiEntity,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserComponentEntity
+} from '@lite-wiki/wiki-domain/helpers'
 import {
   createComponentPath,
+  createDocumentPath,
   createInitialComponentSource,
   createInitialDraftBody,
   createUniqueComponentPath,
+  createUniqueDocumentPath,
   getComponentContentTypeExtension,
   getComponentExportName,
   getComponentFileName,
-  normalizeTitle
+  normalizeTitle,
+  suggestUntitledComponentTitle,
+  suggestUntitledTitle
 } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import type { EditorState } from './workspace-state.ts'
 
 export function buildEditorState(entity: LiteWikiEntity): EditorState {
   const path = entity.kind === 'document' ? entity.canonicalPath : entity.path
-  const parent = entity.kind === 'document' ? entity.parentId : entity.parent
+  const parent = entity.kind === 'document' ? entity.parentId : null
 
   return {
     contentType: entity.contentType,
@@ -51,6 +53,10 @@ export function createNewEditorState(options: {
         (options.kind === 'component' ? suggestUntitledComponentTitle() : suggestUntitledTitle(options.t))
     ) || options.t('untitledEntry')
 
+  if (options.kind !== 'document' && options.path === undefined) {
+    throw new Error('组件和样式草稿必须显式提供路径。')
+  }
+
   return {
     contentType: options.kind === 'component' ? 'text/tsx' : options.kind === 'style' ? 'text/css' : 'text/mdx',
     id: options.id,
@@ -58,13 +64,7 @@ export function createNewEditorState(options: {
     mode: 'new',
     originalPath: null,
     parent: options.parent ?? null,
-    path:
-      options.path ??
-      (options.kind === 'component'
-        ? createComponentPath(options.id)
-        : options.kind === 'style'
-          ? options.id
-          : createDocumentPath(title)),
+    path: options.path ?? createDocumentPath(title),
     previewSource: '',
     source:
       options.kind === 'component'

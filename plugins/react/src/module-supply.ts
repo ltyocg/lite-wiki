@@ -47,7 +47,7 @@ export function createReactModuleSupply(): ReactModuleSupply {
 }
 
 function createImportableModuleUrl(source: string): string {
-  return URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+  return URL.createObjectURL(new Blob([source], { type: 'application/javascript' }))
 }
 
 function createRegistryBackedModuleSource(

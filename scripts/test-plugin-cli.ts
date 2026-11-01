@@ -111,7 +111,7 @@ try {
     id: string
     bundleType: string
     title?: string
-    version?: string
+    manifest?: { version?: string }
     entries: readonly { id: string }[]
   }[]
   assert.equal(resourceBundles.filter((bundle) => bundle.bundleType === 'plugin').length, 1)
@@ -122,7 +122,7 @@ try {
   assert.equal(resourceBundles[0]?.id, '$:/plugins/@acme/plugin-cli-fixture')
   assert.equal(resourceBundles[0]?.bundleType, 'plugin')
   assert.equal(resourceBundles[0]?.title, '@acme/plugin-cli-fixture')
-  assert.equal(resourceBundles[0]?.version, '0.1.0')
+  assert.equal(resourceBundles[0]?.manifest?.version, '0.1.0')
   assert.ok(resourceBundles[0]?.entries.some(({ id }) => id.endsWith('/index.js')))
 
   const sourceBuild = await buildPluginPackage({
@@ -199,13 +199,17 @@ try {
   packageJson.liteWiki!.html = './src/html.ts'
   await fs.writeFile(
     path.join(packageDirectory, 'src', 'html.ts'),
-    "export default [{ tagName: 'body', render() {} }]\n",
+    "import { definePluginHtml } from '@lite-wiki/core'\n\nexport default definePluginHtml(() => [document.createElement('noscript')])\n",
     'utf8'
   )
   await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
-  const invalidHtmlInspection = await inspectPluginPackage(packageDirectory)
-  assert.ok(invalidHtmlInspection.errors.some((error) => /HTML contribution has an invalid tag name/.test(error)))
-  await assert.rejects(() => buildPluginPackage({ outputDirectory, packageDirectory }), /invalid tag name/)
+  assert.deepEqual((await inspectPluginPackage(packageDirectory)).errors, [])
+  const htmlOutputDirectory = path.join(projectRoot, 'dist', '.plugin-cli-fixture-html')
+  const htmlBuild = await buildPluginPackage({ outputDirectory: htmlOutputDirectory, packageDirectory })
+  const htmlManifest = JSON.parse(await fs.readFile(htmlBuild.manifestFile, 'utf8')) as {
+    files: readonly { path: string }[]
+  }
+  assert.ok(htmlManifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/html.js')))
 
   console.log('插件脚手架和 HTML 输出声明检查测试通过。')
 } finally {
@@ -213,4 +217,5 @@ try {
   await fs.rm(packageDirectory, { recursive: true, force: true })
   await fs.rm(outputDirectory, { recursive: true, force: true })
   await fs.rm(sourceOutputDirectory, { recursive: true, force: true })
+  await fs.rm(path.join(projectRoot, 'dist', '.plugin-cli-fixture-html'), { recursive: true, force: true })
 }

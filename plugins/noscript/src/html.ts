@@ -1,16 +1,13 @@
-import type { PluginHtmlContribution } from '@lite-wiki/core'
+import { definePluginHtml } from '@lite-wiki/core'
 
-export default [
-  {
-    tagName: 'noscript',
-    render({ items, document }, element) {
-      const list = document.createElement('ul')
-      for (const item of items) {
-        const entry = document.createElement('li')
-        entry.textContent = item.id
-        list.append(entry)
-      }
-      element.replaceChildren(list)
-    }
+export default definePluginHtml((items) => {
+  const element = document.createElement('noscript')
+  const list = document.createElement('ul')
+  for (const item of items) {
+    const entry = document.createElement('li')
+    entry.textContent = item.id
+    list.append(entry)
   }
-] satisfies readonly PluginHtmlContribution[]
+  element.append(list)
+  return [element]
+})

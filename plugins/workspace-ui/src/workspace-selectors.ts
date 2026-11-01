@@ -1,4 +1,4 @@
-import type { LiteWikiEntity } from '@lite-wiki/document-organization/helpers'
+import type { LiteWikiEntity } from '@lite-wiki/wiki-domain/helpers'
 import type { WorkspaceState } from './workspace-state.ts'
 
 export function getActiveDraft(state: WorkspaceState) {

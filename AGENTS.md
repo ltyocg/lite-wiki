@@ -16,8 +16,7 @@
 - `packages/runtime/`：Boot、Core 和 Preview 共用的模块运行时和启动桥接协议，只接收已整理的最小资源目录，不解释快照、Bundle 或资源版本。
 - `packages/plugin-cli/`：插件检查、脚手架和独立构建工具，只运行在 Build Host，不进入浏览器运行时。
 - `scripts/`：应用构建、Manifest、内容收集和测试脚本。
-- `plugins/wiki-domain/`：文档、组件、样式等内容领域模型和工具。
-- `plugins/document-organization/`：文档路径、父子关系、链接解析和工作区组织服务。
+- `plugins/wiki-domain/`：文档、组件、样式等内容领域模型和工具，包含文档路径、父子关系、链接解析和工作区组织服务。
 - `plugins/preview/`：MDX/TSX/CSS Module 编译和预览运行时。
 - `plugins/workspace-ui/`：React Shell、Workspace 状态和编辑交互，通过 Core 公开 API 和插件宿主接口协作。
 - `plugins/css-modules/`：CSS Module 服务。
@@ -30,9 +29,8 @@
 - Boot 不依赖 Core；Boot 与 Core 只能通过 Runtime Bridge 解耦。
 - 启动快照类型只属于 Boot；Runtime 不依赖 Boot、Core、插件或构建脚本。Core 使用自己的资源契约解析原始快照。
 - Core Kernel 不依赖 Core Platform、插件、React 或 Node。
-- Wiki Domain 不得依赖 Document Organization、Preview、Workspace UI 或 `scripts/`。
-- Document Organization 只能依赖 Core 和 Wiki Domain。
-- Preview 不得依赖 Workspace UI 或 `scripts/`；它可以使用 Core、Wiki Domain、Document Organization、CSS Modules 和 React 插件提供的能力。
+- Wiki Domain 不得依赖 Preview、Workspace UI 或 `scripts/`。
+- Preview 不得依赖 Workspace UI 或 `scripts/`；它可以使用 Core、Wiki Domain、CSS Modules 和 React 插件提供的能力。
 - Workspace UI 不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Core 公开 API 和 Application Host 接口使用它们。
 - 插件之间通过各插件自行定义的公开 API 协作，不直接访问其他插件的内部实现。
 
@@ -47,7 +45,8 @@
 - 插件 `id` 是全局唯一身份，也是 `$:/plugins/<plugin-id>/...` 的资源前缀；不再维护额外的 `resourceNamespace`。
 - 插件 ID 使用 npm 包名格式：`name` 或 `@scope/name`，只能包含小写 ASCII 字母、数字、点号、下划线和连字符，最长 214 个字符；构建期和运行时都必须拒绝非法或重复 ID。
 - `@lite-wiki/core` 是唯一 Core 包，不能根据 npm scope 判断插件身份。
-- `$:/core/`、`$:/plugins/<plugin-id>/` 和 `$:/dependencies/` 是 ResourceId 的保留命名空间前缀；普通 ResourceId 的路径部分仍按不透明字符串处理。
+- `$:/core/`、`$:/plugins/<plugin-id>/` 和 `$:/dependencies/` 是 ResourceId 的保留命名空间前缀；普通 ResourceId 的路径部分仍按不透明字符串处理。Core 只认识平台自身的 `core`/`plugin`/`dependency` 三种 bundleType，不定义内容 Bundle。
+- 内容 Bundle 是 Wiki Domain 的领域约定：用户文档存入 `$:/documents`（bundleType: `documents`），组件和样式存入 `$:/components`（bundleType: `components`），两个 Bundle 及其条目可写；条目 id 是纯 UUID；组件/样式的完整文件路径存于 `fields.title`，父路径段不能是文件（`.jsx/.tsx/.module.css` 结尾）。`with { bundle: '<名称>' }` 导入属性的 `bundle` key 由 Runtime 作为协议保留 key 剥离，值 `components`/`documents` 由 Wiki Domain 校验。
 - 资源没有通用 layer 概念；每个 ResourceId 最多有一个 `original` 和一个 `shadow`，effective 资源固定为 `shadow ?? original`。`editable` 只表达 original 是否可以直接修改，不表达资源来源。资源命名空间由 ResourceId 前缀表达，业务元数据放在 fields 中。
 
 ## 开发与验证

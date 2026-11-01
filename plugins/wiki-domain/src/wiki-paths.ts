@@ -1,29 +1,21 @@
 const localStyleSuffix = '.module.css'
+const fileLikeSegmentPattern = /\.(jsx|tsx|module\.css)$/i
 
-/** 创建组件资源 ID；ResourceId 中的斜杠只是名称的一部分，不产生目录资源。 */
-export function createComponentPath(resourceId: string): string {
-  const value = resourceId.trim()
+/**
+ * 创建组件路径；路径即条目 title，层级由路径段派生。
+ * 任何父路径段都不能是文件（.jsx/.tsx/.module.css 结尾），文件不能当目录。
+ */
+export function createComponentPath(path: string): string {
+  const value = path.trim()
   assertComponentResourceId(value)
   return value
 }
 
-export function createLocalComponentFilePath(resourceId: string): string {
-  return getComponentRelativePath(resourceId)
-}
-
-/** 创建 CSS Module 资源 ID；ResourceId 中的斜杠只是名称的一部分。 */
-export function createLocalStylePath(resourceId: string): string {
-  const value = resourceId.trim()
+/** 创建 CSS Module 路径；路径即条目 title，层级由路径段派生。 */
+export function createLocalStylePath(path: string): string {
+  const value = path.trim()
   assertStyleResourceId(value)
   return value
-}
-
-export function parseLocalComponentFilePath(value: string): { path: string; relativePath: string } | null {
-  return parseComponentReference(value)
-}
-
-export function parseLocalStyleFilePath(value: string): { path: string; relativePath: string } | null {
-  return parseStyleReference(value)
 }
 
 export function parseComponentReference(value: string): { path: string; relativePath: string } | null {
@@ -44,8 +36,8 @@ export function parseStyleReference(value: string): { path: string; relativePath
   }
 }
 
-export function getComponentFileName(resourceId: string): string {
-  return getComponentRelativePath(resourceId).split('/').at(-1) ?? 'Component.tsx'
+export function getComponentFileName(path: string): string {
+  return getComponentRelativePath(path).split('/').at(-1) ?? 'Component.tsx'
 }
 
 export function createUniqueComponentPath(
@@ -64,21 +56,46 @@ export function createUniqueComponentPath(
   return createComponentPath(candidate)
 }
 
-export function getComponentRelativePath(resourceId: string): string {
-  assertComponentResourceId(resourceId)
-  return resourceId
+export function getComponentRelativePath(path: string): string {
+  assertComponentResourceId(path)
+  return path
+}
+
+/** 组件/样式路径全局唯一；文档 title 不参与（唯一性由 canonicalPath 体系保证）。 */
+export function assertUniqueContentPaths(paths: Iterable<string>): void {
+  const seenPaths = new Set<string>()
+  for (const path of paths) {
+    if (seenPaths.has(path)) {
+      throw new Error(`发现重复的内容路径：${path}`)
+    }
+    seenPaths.add(path)
+  }
 }
 
 function assertComponentResourceId(value: string): void {
   if (value === '') throw new Error('组件资源名称不能为空。')
   if (/[\r\n]/.test(value)) throw new Error(`组件资源名称不能包含换行：${value}`)
   if (!/\.(jsx|tsx)$/i.test(value)) throw new Error(`组件资源名称必须以 .jsx 或 .tsx 结尾：${value}`)
+  assertParentSegmentsAreDirectories(value)
 }
 
 function assertStyleResourceId(value: string): void {
   if (value === '') throw new Error('样式资源名称不能为空。')
   if (/[\r\n]/.test(value)) throw new Error(`样式资源名称不能包含换行：${value}`)
   if (!value.endsWith(localStyleSuffix)) throw new Error(`样式资源名称必须以 ${localStyleSuffix} 结尾：${value}`)
+  assertParentSegmentsAreDirectories(value)
+}
+
+function assertParentSegmentsAreDirectories(value: string): void {
+  const segments = value.split('/')
+  if (segments.some((segment) => segment === '')) {
+    throw new Error(`资源路径不能包含空路径段：${value}`)
+  }
+  for (const segment of segments.slice(0, -1)) {
+    if (fileLikeSegmentPattern.test(segment)) {
+      throw new Error(`资源路径的父段不能是文件：${value}`)
+    }
+  }
 }
 
 function sanitizeComponentFileStem(value: string): string {

@@ -1,21 +1,5 @@
-import type {
-  LiteWikiDocument as WikiContentDocument,
-  LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity
-} from '@lite-wiki/wiki-domain/helpers'
-import { assertDocumentId } from '@lite-wiki/wiki-domain/helpers'
 import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
-
-export type OrganizedDocument = WikiContentDocument & {
-  canonicalPath: string
-  parentId: string | null
-  slug: string
-}
-
-export type OrganizedEntity = OrganizedDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
-
-export type LiteWikiDocument = OrganizedDocument
-export type LiteWikiEntity = OrganizedEntity
+import { assertWikiEntityId } from './entity-id.ts'
 
 export type DocumentPathNode = {
   id: string
@@ -26,7 +10,7 @@ export type DocumentPathNode = {
 export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNode[]): Map<string, string> {
   const documentById = new Map<string, DocumentPathNode>()
   for (const document of documents) {
-    assertDocumentId(document.id)
+    assertWikiEntityId(document.id)
     if (documentById.has(document.id)) {
       throw new Error(`发现重复的文档 id：${document.id}`)
     }

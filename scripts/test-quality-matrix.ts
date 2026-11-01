@@ -60,25 +60,25 @@ function testImportMatrix() {
   }
 
   const attributedSource =
-    `import UserReact from 'react' with { liteWiki: 'user-resource' }\n` +
+    `import UserReact from 'react' with { bundle: 'components' }\n` +
     `import JsonData from 'data.json' with { type: 'json' }\n` +
-    `const load = () => import('lazy', { with: { liteWiki: 'user-resource' } })`
+    `const load = () => import('lazy', { with: { bundle: 'documents' } })`
   assert.deepEqual(
     collectModuleRequests(attributedSource).map((request) => ({
       attributes: request.attributes,
       specifier: request.specifier
     })),
     [
-      { attributes: { liteWiki: 'user-resource' }, specifier: 'react' },
+      { attributes: { bundle: 'components' }, specifier: 'react' },
       { attributes: { type: 'json' }, specifier: 'data.json' },
-      { attributes: { liteWiki: 'user-resource' }, specifier: 'lazy' }
+      { attributes: { bundle: 'documents' }, specifier: 'lazy' }
     ]
   )
   assert.equal(
     rewriteModuleRequests(
       attributedSource,
-      (request) => (request.attributes.liteWiki === 'user-resource' ? `blob:${request.specifier}` : null),
-      { removeAttribute: 'liteWiki' }
+      (request) => (request.attributes.bundle !== undefined ? `blob:${request.specifier}` : null),
+      { removeAttribute: 'bundle' }
     ),
     `import UserReact from 'blob:react'\nimport JsonData from 'data.json' with { type: 'json' }\n` +
       `const load = () => import('blob:lazy')`
@@ -99,10 +99,11 @@ function testImportMatrix() {
     'const load = () => __liteWikiImport()'
   )
   assert.equal(
-    rewriteModuleRequests(`import value from 'data' with { liteWiki: 'other' }`, () => 'blob:data', {
-      removeAttribute: 'liteWiki'
+    rewriteModuleRequests(`import value from 'data' with { bundle: 'other' }`, () => 'blob:data', {
+      removeAttribute: 'bundle'
     }),
-    `import value from 'blob:data' with { liteWiki: 'other' }`
+    // bundle 是运行时协议保留 key：任何值都随改写剥离，值的合法性由领域层校验。
+    `import value from 'blob:data'`
   )
 
   assert.equal(resolveComponentDependencyPath('../shared/Button.tsx', 'forms/Panel.tsx' as never), 'shared/Button.tsx')
@@ -333,13 +334,19 @@ async function testPreviewMatrix() {
     components: [
       {
         contentType: 'text/tsx' as const,
-        id: 'Button.tsx',
         kind: 'component' as const,
         path: 'Button.tsx',
         source: 'export default function Button() { return <button>Button</button> }',
-        title: 'Button'
+        title: 'Button.tsx'
       }
     ],
+    documents: [] as Array<{
+      contentType: 'text/markdown' | 'text/mdx'
+      kind: 'document'
+      path: string
+      source: string
+      title: string
+    }>,
     modules: [
       {
         moduleAlias: 'demo-dependency',
@@ -363,8 +370,7 @@ async function testPreviewMatrix() {
         type: 'application/javascript'
       }
     ],
-    styles: [],
-    variables: []
+    styles: []
   }
   const markdown = await compilePreviewRequest({
     ...baseRequest,
@@ -384,11 +390,11 @@ async function testPreviewMatrix() {
       contentType: 'text/mdx',
       kind: 'document',
       path: 'MDX',
-      source: "import Button from 'Button.tsx' with { liteWiki: 'user-resource' }\n\n<Button />",
+      source: "import Button from 'Button.tsx' with { bundle: 'components' }\n\n<Button />",
       title: 'MDX'
     }
   })
-  assert.deepEqual(mdx.current.dependencies, ['Button.tsx'])
+  assert.deepEqual(mdx.current.dependencies, [{ bundle: 'components', path: 'Button.tsx' }])
 
   const dependency = await compilePreviewRequest({
     ...baseRequest,
@@ -449,6 +455,115 @@ async function testPreviewMatrix() {
   )
   assert.ok(first.cache.misses > 0)
   assert.ok(second.cache.hits > 0)
+
+  const runtimeNotes: { contentType: 'text/markdown'; kind: 'document'; path: string; source: string; title: string } =
+    {
+      contentType: 'text/markdown',
+      kind: 'document',
+      path: '系统首页/运行时说明',
+      source: '# 运行时说明\n\n[返回首页](系统首页)',
+      title: '运行时说明'
+    }
+  const documentImport = await compilePreviewRequest({
+    ...baseRequest,
+    documents: [runtimeNotes],
+    currentEntity: {
+      contentType: 'text/mdx',
+      kind: 'document',
+      path: '系统首页/写作说明/MDX 示例',
+      source:
+        "import RuntimeNotes from '系统首页/运行时说明' with { bundle: 'documents' }\n\n# MDX 示例\n\n<RuntimeNotes />",
+      title: 'MDX 示例'
+    }
+  })
+  assert.deepEqual(documentImport.current.dependencies, [{ bundle: 'documents', path: '系统首页/运行时说明' }])
+  assert.match(documentImport.documents['系统首页/运行时说明']!.source, /react\/jsx-runtime/)
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        documents: [
+          runtimeNotes,
+          {
+            contentType: 'text/mdx',
+            kind: 'document',
+            path: 'A',
+            source: "import B from 'B' with { bundle: 'documents' }\n\n# A",
+            title: 'A'
+          },
+          {
+            contentType: 'text/mdx',
+            kind: 'document',
+            path: 'B',
+            source: "import A from 'A' with { bundle: 'documents' }\n\n# B",
+            title: 'B'
+          }
+        ],
+        currentEntity: {
+          contentType: 'text/mdx',
+          kind: 'document',
+          path: 'A',
+          source: "import B from 'B' with { bundle: 'documents' }\n\n# A",
+          title: 'A'
+        }
+      }),
+    /循环文档导入/
+  )
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        documents: [
+          {
+            contentType: 'text/mdx',
+            kind: 'document',
+            path: 'Self',
+            source: "import Self from 'Self' with { bundle: 'documents' }\n\n# Self",
+            title: 'Self'
+          }
+        ],
+        currentEntity: {
+          contentType: 'text/mdx',
+          kind: 'document',
+          path: 'Self',
+          source: "import Self from 'Self' with { bundle: 'documents' }\n\n# Self",
+          title: 'Self'
+        }
+      }),
+    /循环文档导入/
+  )
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        currentEntity: {
+          contentType: 'text/mdx',
+          kind: 'document',
+          path: 'InvalidBundle',
+          source: "import Broken from 'Broken.tsx' with { bundle: 'foo' }\n\n# Invalid",
+          title: 'InvalidBundle'
+        }
+      }),
+    /不支持的 bundle 导入属性值/
+  )
+
+  await assert.rejects(
+    () =>
+      compilePreviewRequest({
+        ...baseRequest,
+        currentEntity: {
+          contentType: 'text/mdx',
+          kind: 'document',
+          path: 'MissingDocument',
+          source: "import Missing from '不存在的文档' with { bundle: 'documents' }\n\n# Missing",
+          title: 'MissingDocument'
+        }
+      }),
+    /未找到可导入的文档/
+  )
 }
 
 function testPerformanceBudgetMatrix() {
@@ -461,15 +576,15 @@ function testPerformanceBudgetMatrix() {
         readonly: true
       },
       {
-        id: 'doc_test',
+        id: '3f1a2b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c',
         content: { mimeType: 'text/markdown', data: 'x'.repeat(50) },
         fields: { resourceType: 'document' },
         readonly: true
       },
       {
-        id: 'Button.tsx',
+        id: '7c8d9e0f-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
         content: { mimeType: 'text/tsx', data: 'x'.repeat(20) },
-        fields: { resourceType: 'component' },
+        fields: { resourceType: 'component', title: 'Button.tsx' },
         readonly: true
       },
       {

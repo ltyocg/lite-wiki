@@ -35,15 +35,6 @@ type BoundaryRule = {
 
 const boundaryRules: readonly BoundaryRule[] = [
   {
-    name: 'Document Organization 只能依赖 Core 和 Wiki Domain',
-    sourcePrefixes: ['plugins/document-organization/src/'],
-    forbiddenExternal: (specifier) =>
-      specifier.startsWith('@lite-wiki/') &&
-      specifier !== '@lite-wiki/core' &&
-      specifier !== '@lite-wiki/wiki-domain' &&
-      !specifier.startsWith('@lite-wiki/wiki-domain/')
-  },
-  {
     name: 'DOM 模拟库只用于 Build Host 和测试，不得进入浏览器运行时',
     sourcePrefixes: ['packages/', 'plugins/'],
     forbiddenExternal: (specifier) => /^(?:jsdom|happy-dom|linkedom)(?:\/|$)/.test(specifier)

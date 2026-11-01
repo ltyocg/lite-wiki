@@ -196,23 +196,6 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
         }
       }
     }
-    if (loaded.htmlEntry) {
-      const html = await fs.readFile(loaded.htmlEntry, 'utf8')
-      const htmlAst = ts.createSourceFile(loaded.htmlEntry, html, ts.ScriptTarget.Latest, true)
-      const visit = (node: ts.Node) => {
-        if (
-          ts.isPropertyAssignment(node) &&
-          node.name.getText(htmlAst) === 'tagName' &&
-          ts.isStringLiteral(node.initializer)
-        ) {
-          const tag = node.initializer.text
-          if (!/^[a-z][a-z0-9-]*$/.test(tag) || ['html', 'head', 'body'].includes(tag))
-            errors.push('HTML contribution has an invalid tag name: ' + tag)
-        }
-        ts.forEachChild(node, visit)
-      }
-      visit(htmlAst)
-    }
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error))
   }

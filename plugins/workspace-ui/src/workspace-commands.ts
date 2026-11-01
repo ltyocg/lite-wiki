@@ -1,12 +1,12 @@
-import type { DocumentOrganizationServices, LiteWikiDocument } from '@lite-wiki/document-organization/helpers'
-import { getDocumentSlug } from '@lite-wiki/document-organization/helpers'
 import type {
+  LiteWikiDocument,
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
   WikiDomainServices
 } from '@lite-wiki/wiki-domain/helpers'
+import { getDocumentSlug } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import {
   buildEditorState,
@@ -15,7 +15,6 @@ import {
   createNextComponentFileName,
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
-  normalizeComponentEditorTitle,
   prependUniquePath
 } from './workspace-helpers.ts'
 import type { WorkspaceAction } from './workspace-reducer.ts'
@@ -49,17 +48,14 @@ export type WorkspaceUiActions = {
   openEntityCommand(state: WorkspaceState, path: string, t: TFunction): WorkspaceCommandResult
 }
 
-export type WorkspaceDomainServices = WikiDomainServices & DocumentOrganizationServices
+export type WorkspaceDomainServices = WikiDomainServices
 
-export function createWorkspaceUiActions(options: {
-  documentOrganization: DocumentOrganizationServices
-  wikiDomain: WikiDomainServices
-}): WorkspaceUiActions {
-  const domain: WorkspaceDomainServices = { ...options.wikiDomain, ...options.documentOrganization }
+export function createWorkspaceUiActions(options: { wikiDomain: WikiDomainServices }): WorkspaceUiActions {
+  const domain: WorkspaceDomainServices = options.wikiDomain
   return {
     cancelEditing,
     commitEditorDraft: (state, t, now, commitOptions) => commitEditorDraft(state, t, domain, now, commitOptions),
-    createComponentDraft,
+    createComponentDraft: (state, directory, t) => createComponentDraft(state, directory, t, domain),
     createDocumentDraft: (state, options, t) => createDocumentDraft(state, options, t, domain),
     deleteActiveEntity: (state) => deleteActiveEntity(state, domain),
     openEntityCommand: (state, path, t) => openEntityCommand(state, path, t, domain)
@@ -77,7 +73,7 @@ export function createDocumentDraft(
   const path =
     options?.path ?? createNextDocumentNameInParent(state.domain.documents, t, parentDocument?.canonicalPath ?? null)
   const editorState = createNewEditorState({
-    id: domain.createDocumentId(),
+    id: domain.createWikiEntityId(),
     kind: 'document',
     parent: parentId,
     path,
@@ -98,13 +94,15 @@ export function createDocumentDraft(
 export function createComponentDraft(
   state: WorkspaceState,
   directory: string | undefined,
-  t: TFunction
+  t: TFunction,
+  domain: WorkspaceDomainServices
 ): WorkspaceCommandResult {
   const editorState = createNewEditorState({
-    id: directory
+    id: domain.createWikiEntityId(),
+    kind: 'component',
+    path: directory
       ? createNextComponentFilePathInDirectory(state.domain.userComponents, directory)
       : createNextComponentFileName(state.domain.userComponents),
-    kind: 'component',
     t
   })
 
@@ -247,13 +245,12 @@ export function commitEditorDraft(
     const nextStyle: LiteWikiUserStyleEntity = {
       contentType: 'text/css',
       createdAt: activeEntity?.kind === 'style' ? activeEntity.createdAt : now,
-      id: editorState.id,
+      id: activeEntity?.kind === 'style' ? activeEntity.id : editorState.id,
       kind: 'style',
-      parent: null,
       path: editorState.path,
       source: editorState.source,
       ...(activeEntity?.system ? { system: true } : {}),
-      title: normalizedTitle || t('untitledEntry'),
+      title: editorState.path,
       updatedAt: now
     }
 
@@ -293,14 +290,13 @@ export function commitEditorDraft(
   const nextComponent: LiteWikiUserComponentEntity = {
     contentType: editorState.contentType as LiteWikiUserComponentContentType,
     createdAt: activeEntity?.kind === 'component' ? activeEntity.createdAt : now,
-    id: domain.getComponentRelativePath(nextComponentPath),
+    id: activeEntity?.kind === 'component' ? activeEntity.id : editorState.id,
     kind: 'component',
-    parent: editorState.parent as LiteWikiUserComponentEntity['parent'],
     path: nextComponentPath,
     previewSource: editorState.previewSource,
     source: editorState.source,
     ...(activeEntity?.system ? { system: true } : {}),
-    title: normalizeComponentEditorTitle(editorState.title) || t('untitledEntry'),
+    title: nextComponentPath,
     updatedAt: now
   }
   const previousComponentPath = originalPath ?? (editorState.path as LiteWikiUserComponentEntity['path'])

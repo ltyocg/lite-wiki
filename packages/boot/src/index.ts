@@ -2,9 +2,6 @@ import { createRecordCatalog, createRuntimeModuleLoader, systemMainPath } from '
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from './resources.ts'
 
-const liteWikiDataAttribute = 'data-lite-wiki'
-const resourceStoreName = 'store'
-
 try {
   await startLiteWiki()
 } catch (error) {
@@ -12,7 +9,7 @@ try {
 }
 
 async function startLiteWiki(): Promise<void> {
-  const items = parseRuntimeStoreItems(readHtmlJsonStore(resourceStoreName))
+  const items = parseRuntimeStoreItems(readHtmlJsonStore())
   const { records, moduleAliases } = prepareRuntimeResources(items)
   const catalog = createRecordCatalog(records, { moduleAliases })
   if (!catalog.read(systemMainPath)) throw new Error('Entry module not found: ' + systemMainPath)
@@ -37,11 +34,9 @@ function renderBootstrapError(error: unknown) {
   document.body.appendChild(pre)
 }
 
-function readHtmlJsonStore(storeName: string): unknown {
-  const element = document.querySelector<HTMLScriptElement>(
-    'script[' + liteWikiDataAttribute + '="' + CSS.escape(storeName) + '"][type="application/json"]'
-  )
-  if (!element) throw new Error('LiteWiki ' + storeName + ' store not found.')
+function readHtmlJsonStore(): unknown {
+  const element = document.querySelector<HTMLScriptElement>('script[data-lite-wiki="store"][type="application/json"]')
+  if (!element) throw new Error('LiteWiki store not found.')
   try {
     return JSON.parse(element.textContent ?? '{}')
   } catch (cause) {

@@ -1,40 +1,61 @@
 import { type Resource, ResourceStore } from '@lite-wiki/core'
-import {
-  buildDocumentCanonicalPathMap,
-  commitDocumentWorkspaceMutation,
-  deleteDocumentFromWorkspace,
-  type LiteWikiDocument
-} from '@lite-wiki/document-organization/helpers'
 import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import {
+  assertUniqueContentPaths,
+  assertWikiEntityId,
+  buildDocumentCanonicalPathMap,
+  commitDocumentWorkspaceMutation,
+  componentsBundleId,
   createComponentPath,
   createInitialComponentSource,
-  getComponentExportName
+  createWikiEntityId,
+  deleteDocumentFromWorkspace,
+  documentsBundleId,
+  getComponentExportName,
+  type LiteWikiDocument,
+  type LiteWikiUserStyleEntity,
+  readWorkspaceResources,
+  syncWorkspaceResources
 } from '@lite-wiki/wiki-domain/helpers'
 import assert from 'node:assert/strict'
 import { workspaceReducer } from '../plugins/workspace-ui/src/workspace-reducer.ts'
 import { createWorkspaceState } from '../plugins/workspace-ui/src/workspace-state.ts'
 
+const rootId = '3f1a2b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c'
+const childId = '7c8d9e0f-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
+const grandchildId = 'b4c5d6e7-8f9a-4b0c-1d2e-3f4a5b6c7d8e'
+const componentId = 'c9d0e1f2-3a4b-4c5d-6e7f-8a9b0c1d2e3f'
+const styleId = 'd5e6f7a8-9b0c-4d1e-2f3a-4b5c6d7e8f9a'
+
+assertWikiEntityId(createWikiEntityId())
+assert.throws(() => assertWikiEntityId('doc_abc123'), /id 无效/)
+
+assert.equal(createComponentPath('a/b/C.tsx'), 'a/b/C.tsx')
+assert.throws(() => createComponentPath('a/B.tsx/c.tsx'), /父段不能是文件/)
+assert.throws(() => createComponentPath('a//B.tsx'), /空路径段/)
+assert.throws(() => assertUniqueContentPaths(['A.tsx', 'B.tsx', 'A.tsx']), /重复的内容路径/)
+assertUniqueContentPaths(['A.tsx', 'B.tsx', 'styles/A.module.css'])
+
 const previousDocuments: LiteWikiDocument[] = [
   createDocument({
-    id: 'doc_root',
+    id: rootId,
     slug: '旧首页',
     canonicalPath: '旧首页',
     parentId: null,
     title: '旧首页'
   }),
   createDocument({
-    id: 'doc_child',
+    id: childId,
     slug: '子页',
     canonicalPath: '旧首页/子页',
-    parentId: 'doc_root',
+    parentId: rootId,
     title: '子页'
   }),
   createDocument({
-    id: 'doc_grandchild',
+    id: grandchildId,
     slug: '更深一层',
     canonicalPath: '旧首页/子页/更深一层',
-    parentId: 'doc_child',
+    parentId: childId,
     title: '更深一层'
   })
 ]
@@ -51,7 +72,7 @@ assert.throws(() => getComponentExportName('default'), /非法函数名/)
 
 const reducerEditorState = {
   contentType: 'text/mdx' as const,
-  id: 'doc_reducer',
+  id: createWikiEntityId(),
   kind: 'document' as const,
   mode: 'new' as const,
   originalPath: null,
@@ -101,35 +122,10 @@ const savedWorkspace = workspaceReducer(committedWorkspace, {
 })
 assert.equal(savedWorkspace.persistence.savedPageSignature, 'saved')
 
-const resourceEvents: string[] = []
-const resourceStore = new ResourceStore([
-  createResource('$:/platform/readonly.js', 'system', 'application/javascript', true),
-  createResource('Button.tsx', '旧组件', 'text/tsx', false, { resourceType: 'component' })
-])
-resourceStore.subscribe({ prefix: 'Button' }, (event) => {
-  resourceEvents.push(String(event.changes.length))
-})
-
-assert.equal(resourceStore.getResource('Button.tsx')?.content.mimeType, 'text/tsx')
-resourceStore.writeResource('Button.tsx', {
-  content: { mimeType: 'text/tsx', data: '新组件' },
-  fields: { resourceType: 'component' }
-})
-assert.equal(resourceStore.getResource('Button.tsx')?.content.mimeType, 'text/tsx')
-assert.equal(resourceStore.getResourceVersions('Button.tsx').length, 1)
-assert.ok(resourceEvents.length > 0)
-
-resourceStore.deleteResource('Button.tsx')
-assert.equal(resourceStore.getResource('Button.tsx'), null)
-assert.throws(
-  () => resourceStore.deleteResource('$:/platform/readonly.js'),
-  /Readonly Resource cannot be deleted directly/
-)
-
 const renamedDocuments = previousDocuments.map((document) =>
-  document.id === 'doc_root'
+  document.id === rootId
     ? { ...document, slug: '新首页', title: '新首页' }
-    : document.id === 'doc_child'
+    : document.id === childId
       ? { ...document, source: '[返回](旧首页#顶部)' }
       : document
 )
@@ -162,12 +158,12 @@ assert.equal(
 assert.equal(renamedWorkspace.userComponents[1]?.previewSource, '<新首页/子页>')
 
 const spacedPreviousDocuments = previousDocuments.map((document) => {
-  if (document.id === 'doc_root') return { ...document, canonicalPath: '旧 首页', slug: '旧 首页' }
-  if (document.id === 'doc_child') return { ...document, canonicalPath: '旧 首页/子页' }
+  if (document.id === rootId) return { ...document, canonicalPath: '旧 首页', slug: '旧 首页' }
+  if (document.id === childId) return { ...document, canonicalPath: '旧 首页/子页' }
   return { ...document, canonicalPath: '旧 首页/子页/更深一层' }
 })
 const spacedNextDocuments = spacedPreviousDocuments.map((document) =>
-  document.id === 'doc_root' ? { ...document, slug: '新 首页', title: '新 首页' } : document
+  document.id === rootId ? { ...document, slug: '新 首页', title: '新 首页' } : document
 )
 const encodedReferenceComponent = createComponent('<旧 首页/子页>', '<旧 首页/子页>')
 const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
@@ -180,7 +176,7 @@ assert.equal(spacedRenameWorkspace.userComponents[0]?.source, '<新 首页/子�
 assert.equal(spacedRenameWorkspace.userComponents[0]?.previewSource, '<新 首页/子页>')
 
 const movedDocuments = previousDocuments.map((document) =>
-  document.id === 'doc_child' ? { ...document, parentId: null } : document
+  document.id === childId ? { ...document, parentId: null } : document
 )
 const movedWorkspace = commitDocumentWorkspaceMutation({
   nextDocuments: movedDocuments,
@@ -199,7 +195,7 @@ assert.throws(
   () =>
     commitDocumentWorkspaceMutation({
       nextDocuments: previousDocuments.map((document) =>
-        document.id === 'doc_root' ? { ...document, parentId: 'doc_grandchild' } : document
+        document.id === rootId ? { ...document, parentId: grandchildId } : document
       ),
       previousDocuments,
       updatedAt: '2026-10-12T00:00:00.000Z',
@@ -208,19 +204,78 @@ assert.throws(
   /父级关系存在循环/
 )
 
-assert.throws(() => deleteDocumentFromWorkspace(previousDocuments, 'doc_root'), /请先处理它的子文档/)
-assert.equal(deleteDocumentFromWorkspace(previousDocuments, 'doc_grandchild').length, 2)
+assert.throws(() => deleteDocumentFromWorkspace(previousDocuments, rootId), /请先处理它的子文档/)
+assert.equal(deleteDocumentFromWorkspace(previousDocuments, grandchildId).length, 2)
 
 assert.throws(
   () =>
     buildDocumentCanonicalPathMap([
-      { id: 'doc_root', slug: '首页', parentId: null },
-      { id: 'doc_other', slug: '首页', parentId: null }
+      { id: rootId, slug: '首页', parentId: null },
+      { id: childId, slug: '首页', parentId: null }
     ]),
   /重复的文档路径/
 )
 
-console.log('文档身份、路径和父子关系模型测试通过。')
+const resourceStore = new ResourceStore([])
+const styleEntity: LiteWikiUserStyleEntity = {
+  contentType: 'text/css',
+  createdAt: '2026-10-12T00:00:00.000Z',
+  id: styleId,
+  kind: 'style',
+  path: 'styles/theme.module.css',
+  source: '.title { color: red; }',
+  title: 'styles/theme.module.css',
+  updatedAt: '2026-10-12T00:00:00.000Z'
+}
+syncWorkspaceResources(resourceStore, {
+  documents: previousDocuments,
+  userComponents: [referenceComponent],
+  userStyles: [styleEntity]
+})
+assert.deepEqual(
+  resourceStore.getBundle(documentsBundleId)?.entries.map((entry) => entry.id),
+  [rootId, childId, grandchildId]
+)
+assert.deepEqual(
+  resourceStore.getBundle(componentsBundleId)?.entries.map((entry) => entry.id),
+  [componentId, styleId]
+)
+assert.equal(resourceStore.getResource(componentId)?.fields.title, 'Button.tsx')
+assert.equal(resourceStore.getResource(styleId)?.fields.title, 'styles/theme.module.css')
+
+const persistedResources = readWorkspaceResources(resourceStore)
+const persistedComponent = persistedResources
+  .map((record) => (record.fields.resourceType === 'component' ? record : null))
+  .find(Boolean) as Resource
+assert.equal(persistedComponent.id, componentId)
+
+const updatedDocuments = previousDocuments.map((document) =>
+  document.id === rootId ? { ...document, source: '# 已更新', updatedAt: '2026-10-15T00:00:00.000Z' } : document
+)
+syncWorkspaceResources(resourceStore, {
+  documents: updatedDocuments,
+  userComponents: [referenceComponent],
+  userStyles: [styleEntity]
+})
+assert.equal(resourceStore.getResource(rootId)?.createdAt, '2026-10-12T00:00:00.000Z')
+assert.equal(resourceStore.getResource(rootId)?.content.data, '# 已更新')
+
+syncWorkspaceResources(resourceStore, {
+  documents: updatedDocuments.filter((document) => document.id !== rootId),
+  userComponents: [referenceComponent],
+  userStyles: []
+})
+assert.equal(resourceStore.getResource(rootId), null)
+assert.deepEqual(
+  resourceStore.getBundle(documentsBundleId)?.entries.map((entry) => entry.id),
+  [childId, grandchildId]
+)
+assert.deepEqual(
+  resourceStore.getBundle(componentsBundleId)?.entries.map((entry) => entry.id),
+  [componentId]
+)
+
+console.log('文档身份、路径、父子关系和内容 Bundle 存取模型测试通过。')
 
 function createDocument(options: {
   canonicalPath: string
@@ -247,28 +302,12 @@ function createComponent(source: string, previewSource = ''): LiteWikiUserCompon
   return {
     contentType: 'text/tsx',
     createdAt: '2026-10-12T00:00:00.000Z',
-    id: 'Button.tsx',
+    id: componentId,
     kind: 'component',
-    parent: null,
     path: createComponentPath('Button.tsx'),
     previewSource,
     source,
-    title: 'Button',
+    title: 'Button.tsx',
     updatedAt: '2026-10-12T00:00:00.000Z'
-  }
-}
-
-function createResource(
-  id: string,
-  data: string,
-  mimeType: string,
-  readonly: boolean,
-  fields: Resource['fields'] = {}
-): Resource {
-  return {
-    id,
-    readonly,
-    content: { data, mimeType },
-    fields
   }
 }

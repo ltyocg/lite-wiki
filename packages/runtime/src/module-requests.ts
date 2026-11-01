@@ -2,6 +2,9 @@
 // 因此只处理 import/export 这类受限语法。
 export type ModuleRequestAttributes = Readonly<Record<string, string>>
 
+/** bundle attribute 是运行时协议保留 key；Runtime 只负责剥离与透传，值的合法性由领域层校验。 */
+export const runtimeBundleAttributeKey = 'bundle'
+
 export type ModuleRequest = {
   attributeSyntax: 'dynamic' | 'static'
   attributes: ModuleRequestAttributes
@@ -202,15 +205,12 @@ export function rewriteModuleRequests(
       edits.push({ end: request.specifierEnd, replacement, start: request.specifierStart })
     }
 
-    // liteWiki attribute 只有 user-resource 值属于运行时协议需要剥离；其余自定义值保留给调用方。
+    // bundle attribute 是运行时协议保留 key，与 type 等协议属性一样出现即剥离；值由领域层校验。
     const attributeKey =
       typeof options?.removeAttribute === 'function' ? options.removeAttribute(request) : options?.removeAttribute
     const removeAllAttributes = options?.removeAllAttributes === true && request.attributeEntries.length > 0
     const shouldRemoveAttribute =
-      removeAllAttributes ||
-      (attributeKey !== undefined &&
-        request.attributes[attributeKey] !== undefined &&
-        (attributeKey !== 'liteWiki' || request.attributes.liteWiki === 'user-resource'))
+      removeAllAttributes || (attributeKey !== undefined && request.attributes[attributeKey] !== undefined)
     if (!shouldRemoveAttribute || request.attributesStart === null) continue
 
     const remainingEntries = removeAllAttributes

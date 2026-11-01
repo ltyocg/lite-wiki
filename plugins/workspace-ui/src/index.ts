@@ -1,6 +1,5 @@
 import { type ApplicationShellContext, definePlugin } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
-import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import { createWorkspaceNavigation } from './api.ts'
 import { createWorkspaceUiActions } from './workspace-commands.ts'
@@ -21,10 +20,7 @@ export default definePlugin({
       navigation.dispose()
     }
     context.signal.addEventListener('abort', dispose, { once: true })
-    const actions = createWorkspaceUiActions({
-      wikiDomain: wikiDomainServices,
-      documentOrganization: documentOrganizationServices
-    })
+    const actions = createWorkspaceUiActions({ wikiDomain: wikiDomainServices })
     return {
       dispose,
       shell: {

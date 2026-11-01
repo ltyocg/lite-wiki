@@ -6,8 +6,6 @@ import {
   type ResourceStore,
   type StoreReader
 } from '@lite-wiki/core'
-import { documentOrganizationServices } from '@lite-wiki/document-organization/api'
-import { parseDocumentReference } from '@lite-wiki/document-organization/helpers'
 import type { PreviewProvider } from '@lite-wiki/preview/api'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/view'
 import { type OpenDocumentRequest, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
@@ -18,7 +16,8 @@ import {
   getComponentRelativePath,
   getContentTypeLabel,
   getEditorPlaceholder,
-  parseComponentReference
+  parseComponentReference,
+  parseDocumentReference
 } from '@lite-wiki/wiki-domain/helpers'
 import { normalizeProps, useMachine } from '@zag-js/react'
 import * as tree from '@zag-js/tree-view'
@@ -84,9 +83,9 @@ export default async function mountWorkspaceUi(
     navigation
   } = dependencies
   const localization = application.localization
-  const domain: WorkspaceDomainServices = { ...wikiDomainServices, ...documentOrganizationServices }
+  const domain: WorkspaceDomainServices = wikiDomainServices
 
-  const resources = documentOrganizationServices.readWorkspaceResources(resourceStore)
+  const resources = wikiDomainServices.readWorkspaceResources(resourceStore)
   initReactI18next.init(localization)
   const components = listTextResources(resourceStore, { prefix: '$:/plugins/' })
 
@@ -184,7 +183,7 @@ function RootLayout({
     const initialEditorState = initialEntity
       ? buildEditorState(initialEntity)
       : createNewEditorState({
-          id: domain.createDocumentId(),
+          id: domain.createWikiEntityId(),
           kind: 'document',
           t
         })
@@ -198,8 +197,7 @@ function RootLayout({
       savedPageSignature: createPageSnapshotSignature({
         documents: initialWorkspace.documents,
         userComponents: initialWorkspace.userComponents,
-        userStyles: initialWorkspace.userStyles,
-        varFiles: listTextResources(resourceStore, { resourceType: 'variable' })
+        userStyles: initialWorkspace.userStyles
       }),
       sidebarTreeMode:
         initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
@@ -220,12 +218,6 @@ function RootLayout({
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
   const savedPageSignature = workspace.persistence.savedPageSignature
-  const { varFilesVersion } = workspace.persistence
-  const varFiles = useMemo(() => {
-    // varFilesVersion 是资源 Store 变量变更后的缓存失效标记；读取它确保 memo 在变量变化时重新计算。
-    void varFilesVersion
-    return listTextResources(resourceStore, { resourceType: 'variable' })
-  }, [resourceStore, varFilesVersion])
   const entityMap = useMemo(() => {
     return getEntityMap(workspace)
   }, [workspace])
@@ -242,10 +234,9 @@ function RootLayout({
       createPageSnapshotSignature({
         documents,
         userComponents,
-        userStyles,
-        varFiles
+        userStyles
       }),
-    [documents, userComponents, userStyles, varFiles]
+    [documents, userComponents, userStyles]
   )
   const hasPageChanges = isDirty || currentPageSignature !== savedPageSignature
 
@@ -253,6 +244,16 @@ function RootLayout({
     if (isDirty || currentPageSignature === savedPageSignature) return
     dispatch({ signature: currentPageSignature, type: 'persistence/saved' })
   }, [currentPageSignature, isDirty, savedPageSignature])
+
+  // store 有改动且尚未写回 HTML 文件时，关闭页面前让浏览器弹出离开确认。
+  useEffect(() => {
+    if (!hasPageChanges) return
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [hasPageChanges])
 
   const previewWorkspace = useMemo(
     () => buildPreviewWorkspace(documents, userComponents, userStyles, editorState, t),
@@ -371,31 +372,20 @@ function RootLayout({
     [activeEntityPath, currentTitle, entityMap, workspace.session.openTabs]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    resourceStore.subscribe({ resourceType: 'variable' }, () => dispatch({ type: 'runtime/variables-changed' }), {
-      signal: controller.signal
-    })
-    return () => controller.abort()
-  }, [resourceStore])
-
   const syncWorkspaceState = (
     nextDocuments: typeof documents,
     nextUserComponents: typeof userComponents,
     nextUserStyles: typeof userStyles
   ): string => {
-    const nextVarFiles = listTextResources(resourceStore, { resourceType: 'variable' })
     domain.syncWorkspaceResources(resourceStore, {
       documents: nextDocuments,
       userComponents: nextUserComponents,
-      userStyles: nextUserStyles,
-      varFiles: nextVarFiles
+      userStyles: nextUserStyles
     })
     return createPageSnapshotSignature({
       documents: nextDocuments,
       userComponents: nextUserComponents,
-      userStyles: nextUserStyles,
-      varFiles: nextVarFiles
+      userStyles: nextUserStyles
     })
   }
 
@@ -535,7 +525,7 @@ function RootLayout({
   }
 
   const saveWorkspace = () => {
-    let signature = createPageSnapshotSignature({ documents, userComponents, userStyles, varFiles })
+    let signature = createPageSnapshotSignature({ documents, userComponents, userStyles })
     if (isDirty) {
       const result = workspaceUi.commitEditorDraft(workspace, t)
       if (result?.error) {
@@ -591,8 +581,7 @@ function RootLayout({
         signature: createPageSnapshotSignature({
           documents: result.action.documents,
           userComponents: result.action.userComponents,
-          userStyles: result.action.userStyles,
-          varFiles
+          userStyles: result.action.userStyles
         }),
         type: 'persistence/saved'
       })
