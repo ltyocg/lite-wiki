@@ -1,20 +1,15 @@
 import { adoptStyleSheet, removeAdoptedStyleSheet } from '@lite-wiki/core'
-import {
-  defineSharedObjectKey,
-  getGlobalSharedObjectRegistry,
-  getOrCreateGlobalSharedObjectRegistry,
-  type SharedObjectRegistry
-} from '@lite-wiki/runtime'
+import { defineSharedKey, getSharedSingletons, type SharedSingletons } from '@lite-wiki/runtime'
 import { createCssModuleClassName } from './css-module-naming.ts'
 
 import { cssModuleRuntimeServiceKeyDescription } from './source.ts'
 
 export { cssModuleRuntimeServiceKeyDescription, createLocalCssModuleSource } from './source.ts'
-const cssModuleRuntimeKey = defineSharedObjectKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
-const localCssModuleRegistryKey = defineSharedObjectKey<
+const cssModuleRuntimeKey = defineSharedKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
+const localCssModuleRegistryKey = defineSharedKey<
   Map<string, { classes: Record<string, string>; cssText: string }>
 >('lite-wiki.local-css-module-registry')
-const localCssModuleSheetMapKey = defineSharedObjectKey<Map<string, CSSStyleSheet>>(
+const localCssModuleSheetMapKey = defineSharedKey<Map<string, CSSStyleSheet>>(
   'lite-wiki.local-css-module-sheet-map'
 )
 
@@ -30,8 +25,8 @@ export type CssModuleRuntime = {
 
 export function createLocalCssModule(cssText: string, modulePath: string): Record<string, string> {
   const compiled = compileLocalCssModule(cssText, modulePath)
-  const sharedObjects = getCssModuleSharedObjects()
-  const registry = getOrCreateLocalCssModuleRegistry(sharedObjects)
+  const sharedSingletons = getCssModuleSharedSingletons()
+  const registry = getOrCreateLocalCssModuleRegistry(sharedSingletons)
   let record = registry.get(modulePath)
   if (!record || record.cssText !== compiled.cssText) {
     applyLiteWikiLocalCssModule(modulePath, compiled.cssText)
@@ -44,9 +39,9 @@ export function createLocalCssModule(cssText: string, modulePath: string): Recor
 export const cssModuleRuntime: CssModuleRuntime = {
   createModule: createLocalCssModule,
   removeModule(modulePath) {
-    const sharedObjects = getGlobalSharedObjectRegistry()
-    sharedObjects.get(localCssModuleRegistryKey)?.delete(modulePath)
-    const sheets = sharedObjects.get(localCssModuleSheetMapKey)
+    const sharedSingletons = getSharedSingletons()
+    sharedSingletons.get(localCssModuleRegistryKey)?.delete(modulePath)
+    const sheets = sharedSingletons.get(localCssModuleSheetMapKey)
     const sheet = sheets?.get(modulePath)
     if (sheet) {
       removeAdoptedStyleSheet(document, sheet)
@@ -57,7 +52,7 @@ export const cssModuleRuntime: CssModuleRuntime = {
 
 export function installCssModuleRuntime(signal: AbortSignal): CssModuleRuntime {
   signal.throwIfAborted()
-  const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
+  const sharedSingletons = getSharedSingletons()
   const active: CssModuleRuntime = {
     createModule(cssText, path) {
       signal.throwIfAborted()
@@ -65,14 +60,14 @@ export function installCssModuleRuntime(signal: AbortSignal): CssModuleRuntime {
     },
     removeModule: cssModuleRuntime.removeModule
   }
-  sharedObjects.set(cssModuleRuntimeKey, active)
-  signal.addEventListener('abort', () => sharedObjects.delete(cssModuleRuntimeKey, active), { once: true })
+  sharedSingletons.set(cssModuleRuntimeKey, active)
+  signal.addEventListener('abort', () => sharedSingletons.delete(cssModuleRuntimeKey, active), { once: true })
   return active
 }
 
 function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void {
-  const sharedObjects = getCssModuleSharedObjects()
-  const sheets = getOrCreateLocalCssModuleSheetMap(sharedObjects)
+  const sharedSingletons = getCssModuleSharedSingletons()
+  const sheets = getOrCreateLocalCssModuleSheetMap(sharedSingletons)
   let stylesheet = sheets.get(modulePath)
   if (!(stylesheet instanceof CSSStyleSheet)) {
     stylesheet = new CSSStyleSheet()
@@ -82,25 +77,25 @@ function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void 
   adoptStyleSheet(document, stylesheet)
 }
 
-function getCssModuleSharedObjects() {
-  return getGlobalSharedObjectRegistry()
+function getCssModuleSharedSingletons() {
+  return getSharedSingletons()
 }
 
 function getOrCreateLocalCssModuleRegistry(
-  sharedObjects: SharedObjectRegistry
+  sharedSingletons: SharedSingletons
 ): Map<string, { classes: Record<string, string>; cssText: string }> {
-  const existing = sharedObjects.get(localCssModuleRegistryKey)
+  const existing = sharedSingletons.get(localCssModuleRegistryKey)
   if (existing) return existing
   const registry = new Map<string, { classes: Record<string, string>; cssText: string }>()
-  sharedObjects.set(localCssModuleRegistryKey, registry)
+  sharedSingletons.set(localCssModuleRegistryKey, registry)
   return registry
 }
 
-function getOrCreateLocalCssModuleSheetMap(sharedObjects: SharedObjectRegistry): Map<string, CSSStyleSheet> {
-  const existing = sharedObjects.get(localCssModuleSheetMapKey)
+function getOrCreateLocalCssModuleSheetMap(sharedSingletons: SharedSingletons): Map<string, CSSStyleSheet> {
+  const existing = sharedSingletons.get(localCssModuleSheetMapKey)
   if (existing) return existing
   const sheets = new Map<string, CSSStyleSheet>()
-  sharedObjects.set(localCssModuleSheetMapKey, sheets)
+  sharedSingletons.set(localCssModuleSheetMapKey, sheets)
   return sheets
 }
 
@@ -198,7 +193,10 @@ function extractComposes(body: string): { body: string; names: string[] } {
   const nextBody = body.replace(/(^\s*|[;\r\n]\s*)composes\s*:\s*([^;{}]+);?/gi, (_match, prefix, value) => {
     const tokens = String(value).trim().split(/\s+/)
     if (tokens.length === 0 || tokens.some((token) => token === 'from' || token.includes('/'))) {
-      throw new Error('实时 CSS Module 暂不支持跨文件 composes。')
+      // translationKey 指向本插件 locale；显示侧直接使用，不跨包查表。message 是开发者诊断文本。
+      throw Object.assign(new Error('Cross-file composes is not supported in live CSS modules.'), {
+        translationKey: '@lite-wiki/css-modules:crossFileComposes'
+      })
     }
     names.push(...tokens)
     return prefix

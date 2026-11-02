@@ -2,7 +2,8 @@ import type {
   LiteWikiDocument,
   LiteWikiEntity,
   LiteWikiUserComponentContentType,
-  LiteWikiUserComponentEntity
+  LiteWikiUserComponentEntity,
+  WikiDomainError
 } from '@lite-wiki/wiki-domain/helpers'
 import {
   createComponentPath,
@@ -54,7 +55,7 @@ export function createNewEditorState(options: {
     ) || options.t('untitledEntry')
 
   if (options.kind !== 'document' && options.path === undefined) {
-    throw new Error('组件和样式草稿必须显式提供路径。')
+    throw new Error('Component and style drafts require an explicit path.')
   }
 
   return {
@@ -85,7 +86,7 @@ export function createDraftComponentPath(
   t: TFunction
 ): string {
   if (editorState.kind !== 'component') {
-    throw new Error('仅组件支持文件名路径推导。')
+    throw new Error('Path derivation from file names is only supported for components.')
   }
 
   const componentTitle = normalizeComponentEditorTitle(editorState.title) || t('untitledEntry')
@@ -152,6 +153,15 @@ export function createNextComponentFilePathInDirectory(
 
 export function prependUniquePath(paths: string[], path: string): string[] {
   return [path, ...paths.filter((currentPath) => currentPath !== path)]
+}
+
+/** 把领域校验错误翻译成用户可见文案；key 由文案归属插件在错误上声明，无 key 的错误原样返回 message。 */
+export function formatDomainError(error: unknown, t: TFunction): string {
+  const domainError = error as WikiDomainError | null
+  if (domainError?.translationKey) {
+    return t(domainError.translationKey, domainError.values ?? {})
+  }
+  return error instanceof Error ? error.message : String(error)
 }
 
 function getComponentDirectory(path: string): string {

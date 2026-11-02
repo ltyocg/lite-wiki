@@ -1,9 +1,4 @@
-import {
-  defineSharedObjectKey,
-  getOrCreateGlobalSharedObjectRegistry,
-  runtimeApi,
-  type RuntimeModuleLoader
-} from '@lite-wiki/runtime'
+import { defineSharedKey, getSharedSingletons, runtimeApi, type RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { connectRuntimeResourceStore, type RuntimeResourceConnection } from './hot-reload.ts'
 import { ResourceStore } from './resources.ts'
 
@@ -14,7 +9,7 @@ export interface ApplicationRuntimeContext {
   hotUpdates: RuntimeResourceConnection
 }
 
-const applicationRuntimeContextKey = defineSharedObjectKey<ApplicationRuntimeContext>(
+const applicationRuntimeContextKey = defineSharedKey<ApplicationRuntimeContext>(
   'lite-wiki.application-runtime-context'
 )
 
@@ -32,17 +27,17 @@ export const applicationRuntimeContext: ApplicationRuntimeContext = {
 }
 
 function getInitializedApplicationRuntimeContext(): ApplicationRuntimeContext {
-  const registry = getOrCreateGlobalSharedObjectRegistry()
-  const existing = registry.get(applicationRuntimeContextKey)
+  const sharedSingletons = getSharedSingletons()
+  const existing = sharedSingletons.get(applicationRuntimeContextKey)
   if (existing) return existing
-  const resourceStore = ResourceStore.fromSnapshot(runtimeApi.readRuntimeBridge())
+  const resourceStore = ResourceStore.fromSnapshot(runtimeApi.readStoreItems())
   const runtimeModuleLoader = runtimeApi.readRuntimeLoader()
   const context = {
     resourceStore,
     runtimeModuleLoader,
     hotUpdates: connectRuntimeResourceStore(resourceStore, runtimeModuleLoader)
   }
-  registry.set(applicationRuntimeContextKey, context)
+  sharedSingletons.set(applicationRuntimeContextKey, context)
   return context
 }
 

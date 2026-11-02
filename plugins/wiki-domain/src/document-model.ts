@@ -10,7 +10,7 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
   const documentById = new Map<string, DocumentPathNode>()
   for (const document of documents) {
     if (documentById.has(document.id)) {
-      throw new Error(`发现重复的文档 id：${document.id}`)
+      throw new Error(`Duplicate document id: ${document.id}`)
     }
     documentById.set(document.id, document)
   }
@@ -24,12 +24,12 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
     if (cachedPath) return cachedPath
 
     if (visiting.has(id)) {
-      throw new Error(`文档父级关系存在循环：${id}`)
+      throw new Error(`Document parent relationship has a cycle: ${id}`)
     }
 
     const document = documentById.get(id)
     if (!document) {
-      throw new Error(`文档 ${id} 的 parentId 不存在。`)
+      throw new Error(`Document ${id} references a missing parentId.`)
     }
 
     visiting.add(id)
@@ -40,7 +40,7 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
 
     const existingId = idsByPath.get(canonicalPath)
     if (existingId && existingId !== id) {
-      throw new Error(`发现重复的文档路径：${canonicalPath}`)
+      throw new Error(`Duplicate document path: ${canonicalPath}`)
     }
 
     idsByPath.set(canonicalPath, id)

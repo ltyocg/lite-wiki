@@ -12,7 +12,6 @@ export type MdxErrorDetails = {
 
 export function formatMdxError(source: string, error: unknown, translate: PreviewTranslator): MdxErrorDetails {
   const record = error as Record<string, unknown> | null
-  const diagnosticCode = getDirectString(record, 'code')
   const line =
     getNestedNumber(record, ['position', 'start', 'line']) ??
     getNestedNumber(record, ['place', 'line']) ??
@@ -21,12 +20,20 @@ export function formatMdxError(source: string, error: unknown, translate: Previe
     getNestedNumber(record, ['position', 'start', 'column']) ??
     getNestedNumber(record, ['place', 'column']) ??
     getDirectNumber(record, 'column')
-  const localizedDiagnostic = getLocalizedDiagnostic(diagnosticCode, translate)
-  const hint = localizedDiagnostic?.hint ?? getDirectString(record, 'hint')
-  const reason =
-    localizedDiagnostic?.message ??
-    (typeof record?.reason === 'string' ? record.reason : error instanceof Error ? error.message : String(error))
-  const title = localizedDiagnostic?.title ?? getDirectString(record, 'title')
+  // 错误自带的 translationKey（含归属插件 namespace）优先；没有翻译信息的错误原样展示 reason。
+  const translationKey = getDirectString(record, 'translationKey')
+  const hint = (translationKey && getDirectString(record, 'translationHintKey')) || getDirectString(record, 'hint')
+  const reason = translationKey
+    ? translate(translationKey, getDiagnosticValues(record) ?? undefined)
+    : typeof record?.reason === 'string'
+      ? record.reason
+      : error instanceof Error
+        ? error.message
+        : String(error)
+  const title =
+    (translationKey && getDirectString(record, 'translationTitleKey')) ||
+    getDirectString(record, 'title') ||
+    translate('@lite-wiki/preview:mdxCompileFailed')
 
   return {
     excerpt: createExcerpt(source, line, column),
@@ -34,44 +41,19 @@ export function formatMdxError(source: string, error: unknown, translate: Previe
     line,
     message: reason,
     origin: getMessageOrigin(record),
-    title: title ?? translate('@lite-wiki/preview:mdxCompileFailed'),
+    title,
     column
   }
 }
 
-function getLocalizedDiagnostic(
-  code: string | null,
-  translate: PreviewTranslator
-): { hint: string; message: string; title: string } | null {
-  if (code === 'jsx-default-export-required') {
-    return {
-      hint: translate('@lite-wiki/preview:jsxDefaultExportRequiredHint'),
-      message: translate('@lite-wiki/preview:jsxDefaultExportRequiredMessage'),
-      title: translate('@lite-wiki/preview:jsxDefaultExportRequiredTitle')
-    }
+function getDiagnosticValues(record: Record<string, unknown> | null): Record<string, string | number> | null {
+  const value = record?.['values']
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const values: Record<string, string | number> = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string' || typeof entry === 'number') values[key] = entry
   }
-  if (code === 'jsx-named-export-unsupported') {
-    return {
-      hint: translate('@lite-wiki/preview:jsxDefaultExportRequiredHint'),
-      message: translate('@lite-wiki/preview:jsxNamedExportUnsupportedMessage'),
-      title: translate('@lite-wiki/preview:jsxDefaultExportRequiredTitle')
-    }
-  }
-  if (code === 'component-preview-default-export-required') {
-    return {
-      hint: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredHint'),
-      message: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredMessage'),
-      title: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle')
-    }
-  }
-  if (code === 'component-preview-named-export-unsupported') {
-    return {
-      hint: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredHint'),
-      message: translate('@lite-wiki/preview:componentPreviewNamedExportUnsupportedMessage'),
-      title: translate('@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle')
-    }
-  }
-  return null
+  return Object.keys(values).length > 0 ? values : null
 }
 
 export function formatMdxRuntimeError(source: string, error: unknown, translate: PreviewTranslator): MdxErrorDetails {

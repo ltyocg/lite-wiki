@@ -30,7 +30,7 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
     { id: 'runtime-text', content: { mimeType: 'text/plain', data: 'text without fields' } }
   ]
   await initializeBootBridge(bridgeItems)
-  expect(runtimeApi.readRuntimeBridge()).toStrictEqual(bridgeItems)
+  expect(runtimeApi.readStoreItems()).toStrictEqual(bridgeItems)
   expect((await runtimeApi.readRuntimeLoader().import('$:/core/main.js')).value).toBe(11)
   for (const record of runtimeApi.readRuntimeRecords())
     expect(Object.keys(record).sort()).toStrictEqual(['content', 'id'])
@@ -39,7 +39,7 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
   expect(resourceStore.getResource('runtime-text')?.fields).toStrictEqual({})
   expect(resourceStore.getResource('$:/core/metadata.js')?.fields).toStrictEqual({ resourceType: 'module' })
   expect(resourceStore.getResource('$:/dependencies/dep.js')?.content.data).toBe('export default 11')
-  expect(runtimeApi.readRuntimeBridge()).toStrictEqual(bridgeItems)
+  expect(runtimeApi.readStoreItems()).toStrictEqual(bridgeItems)
 })
 
 function createModuleRecord(id: string, text: string): ModuleResource {

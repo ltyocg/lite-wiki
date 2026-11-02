@@ -6,7 +6,7 @@ export default definePlugin({
       shell: {
         async mount(shellContext: ApplicationShellContext) {
           const { default: mount } = await import('./layout.ts')
-          mount(shellContext, context.application.document)
+          mount(shellContext, context.application.document, context.application.localization)
         }
       }
     }

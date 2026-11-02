@@ -520,22 +520,21 @@ function filterTiddlers(tiddlers: readonly Tiddler[], filter: string): Tiddler[]
 }
 
 function createLabels(localization: Localization): ShellLabels {
-  const translate = (key: string, defaultValue: string): string =>
-    localization.t?.(`@lite-wiki/tiddlywiki-shell:${key}`, { defaultValue }) ?? defaultValue
+  const translate = (key: string): string => localization.t(`@lite-wiki/tiddlywiki-shell:${key}`)
   return {
-    allTiddlers: translate('allTiddlers', '所有条目'),
-    collapseAll: translate('collapseAll', '收起全部'),
-    emptySearch: translate('emptySearch', '没有匹配的条目。'),
-    emptyStory: translate('emptyStory', '从左侧选择一个条目开始阅读。'),
-    externalLink: translate('externalLink', '外部链接'),
-    recentTiddlers: translate('recentTiddlers', '最近更新'),
-    searchPlaceholder: translate('searchPlaceholder', '搜索条目、路径或正文…'),
-    shellDescription: translate('shellDescription', '基于 LiteWiki 内核能力的只读 Shell'),
-    shellTitle: translate('shellTitle', 'LiteWiki Tiddlers'),
-    sourceOnly: translate('sourceOnly', '此内容类型在当前 Shell 中以源码形式展示。'),
-    systemTiddler: translate('systemTiddler', '系统条目'),
-    tiddlerCount: (count) => translate('tiddlerCount', `${count} 个条目`).replace('{{count}}', String(count)),
-    updatedAt: translate('updatedAt', '更新于')
+    allTiddlers: translate('allTiddlers'),
+    collapseAll: translate('collapseAll'),
+    emptySearch: translate('emptySearch'),
+    emptyStory: translate('emptyStory'),
+    externalLink: translate('externalLink'),
+    recentTiddlers: translate('recentTiddlers'),
+    searchPlaceholder: translate('searchPlaceholder'),
+    shellDescription: translate('shellDescription'),
+    shellTitle: translate('shellTitle'),
+    sourceOnly: translate('sourceOnly'),
+    systemTiddler: translate('systemTiddler'),
+    tiddlerCount: (count) => localization.t('@lite-wiki/tiddlywiki-shell:tiddlerCount', { count }),
+    updatedAt: translate('updatedAt')
   }
 }
 

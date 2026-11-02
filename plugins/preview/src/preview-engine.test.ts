@@ -66,7 +66,7 @@ test('预览编译、缓存和受控用户 API', async () => {
         title: 'Broken'
       }
     })
-  ).rejects.toMatchObject({ code: 'jsx-default-export-required' })
+  ).rejects.toMatchObject({ translationKey: '@lite-wiki/preview:jsxDefaultExportRequiredMessage' })
 
   const userApiResult = await compilePreviewRequest({
     ...request,
@@ -197,7 +197,7 @@ async function testWorkerHotUpdate(): Promise<void> {
   try {
     const oldWorker = TestWorker.instances[0]!
     const pending = engine.compile(request)
-    const rejected = expect(pending).rejects.toThrow(/预览编译已取消/)
+    const rejected = expect(pending).rejects.toThrow(/Preview compile cancelled/)
     store.writeResource(depId, { content: { mimeType: 'application/javascript', data: 'updated' }, fields: {} })
     await rejected
     const next = engine.compile(request)

@@ -20,6 +20,15 @@
     "componentPreviewMissingTitle": "This component needs preview props",
     "componentPreviewMissingMessage": "The default export declares parameters, but the preview module is still empty. Add props in the preview editor so the standalone preview has sample input.",
     "componentPreviewInvalidTitle": "Invalid component preview",
-    "componentPreviewInvalidMessage": "The component declares parameters, but the preview module does not export a usable config. Use export default { props: { ... } }."
+    "componentPreviewInvalidMessage": "The component declares parameters, but the preview module does not export a usable config. Use export default { props: { ... } }.",
+    "cssModuleNotFound": "Cannot find an importable CSS module: {{path}}.",
+    "cssModuleInvalidFile": "The local CSS module is not a valid CSS file: {{path}}",
+    "documentNotFound": "Cannot find an importable document: {{path}}.",
+    "documentImportCycle": "Cyclic document imports are not supported: {{chain}}",
+    "componentNotFound": "Cannot find an importable component: {{path}}.",
+    "componentImportCycle": "Cyclic component imports are not supported: {{chain}}",
+    "unsupportedImport": "Unsupported module import: {{specifier}}",
+    "dynamicImportNotStatic": "Dynamic import must use a string literal, and import attributes must be static objects.",
+    "previewWorkerUnknownError": "The preview worker encountered an unknown error."
   }
 }

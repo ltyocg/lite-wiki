@@ -28,7 +28,7 @@ test('HTML 内嵌编译器与函数包装', async () => {
   ).toBe(false)
   const compilerRecord = store.getResource(runtimeCompilerResourceId)
   expect(compilerRecord).toBeTruthy()
-  runtimeInitializationApi.clearRuntimeCompiler()
+  runtimeInitializationApi.clear()
   vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
   const compiler = runtimeApi.readRuntimeCompiler()
   const catalog = createStoreRuntimeCatalog(store)

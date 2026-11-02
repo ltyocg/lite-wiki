@@ -12,7 +12,7 @@ const runtimeCompilerPath = '$:/core/compiler.js'
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
-    super('预览编译已取消。')
+    super('Preview compile cancelled.')
     this.name = 'PreviewCompileCancelledError'
   }
 }
@@ -53,7 +53,7 @@ export function createPreviewEngine(
     pendingRequests.delete(message.requestId)
   }
   const onError = (event: ErrorEvent) => {
-    const error = event.error ?? new Error(event.message || '预览 Worker 发生未知错误。')
+    const error = event.error ?? createPreviewWorkerUnknownError(event.message)
     for (const pending of pendingRequests.values()) pending.reject(error)
     pendingRequests.clear()
   }
@@ -221,12 +221,20 @@ function collectPreviewWorkerRecords(
 
 function requireTextResource(resourceStore: StoreReader, id: string): string {
   const resource = resourceStore.getResource(id)
-  if (!resource || !isTextMimeType(resource.content.mimeType)) throw new Error(`未找到 Preview Worker 资源：${id}`)
+  if (!resource || !isTextMimeType(resource.content.mimeType)) {
+    throw new Error(`Preview Worker resource not found: ${id}`)
+  }
   return resource.content.data
 }
 
 function createPreviewDiagnosticError(diagnostic: PreviewDiagnostic): Error & PreviewDiagnostic {
   const error = new Error(diagnostic.message) as Error & PreviewDiagnostic
   Object.assign(error, diagnostic)
+  return error
+}
+
+function createPreviewWorkerUnknownError(message: string | undefined): Error & PreviewDiagnostic {
+  const error = new Error(message || 'Preview worker failed.') as Error & PreviewDiagnostic
+  error.translationKey = '@lite-wiki/preview:previewWorkerUnknownError'
   return error
 }

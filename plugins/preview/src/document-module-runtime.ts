@@ -2,8 +2,8 @@ import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { createReactModuleSupply, type ReactModuleSupply } from '@lite-wiki/react/module-supply'
 import {
-  defineSharedObjectKey,
-  getGlobalSharedObjectRegistry,
+  defineSharedKey,
+  getSharedSingletons,
   isTextMimeType,
   runtimeGlobalSymbolDescription
 } from '@lite-wiki/runtime'
@@ -33,7 +33,7 @@ import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 import * as previewUser from './user.ts'
 
 const previewModuleRegistryKeyDescription = 'lite-wiki.preview-module-registry'
-const previewModuleRegistryKey = defineSharedObjectKey<PreviewModuleRegistry>(previewModuleRegistryKeyDescription)
+const previewModuleRegistryKey = defineSharedKey<PreviewModuleRegistry>(previewModuleRegistryKeyDescription)
 
 export type PreviewDocument = {
   contentType: LiteWikiDocumentContentType
@@ -59,10 +59,6 @@ type PreviewEntityModuleProps = {
   components?: Record<string, unknown>
 }
 
-type ComponentPreviewDefinition = {
-  props: Record<string, unknown>
-}
-
 type ResolvedComponentPreview =
   | {
       mode: 'fallback'
@@ -74,8 +70,10 @@ type ResolvedComponentPreview =
       props: Record<string, unknown>
     }
 
+/** 组件预览提示的翻译信息；key 由 preview 自己声明，显示侧直接使用。 */
 export type ComponentPreviewNotice = {
-  reason: 'invalid' | 'missing'
+  translationKey: string
+  translationTitleKey: string
 } | null
 
 export type CompiledEntityPreviewModule = {
@@ -97,13 +95,17 @@ type LiteWikiPreviewCompileError = Error & {
   origin?: string
   reason?: string
   title?: string
+  translationKey?: string
+  translationHintKey?: string
+  translationTitleKey?: string
+  values?: Record<string, string | number>
 }
 
 let previewScopeCounter = 0
 
 export type CompileEntityForPreviewOptions = {
   currentEntity: PreviewEntity
-  /** 渲染层注入的 MDX 组件；被导入文档经共享注册表读取作为默认 components。 */
+  /** 渲染层注入的 MDX 组件；被导入文档经共享单例读取作为默认 components。 */
   mdxComponents?: Record<string, unknown>
   signal?: AbortSignal
   userComponents: PreviewComponent[]
@@ -243,16 +245,24 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
       stack: string[]
     ): Promise<{ dependencies: PreviewModuleDependency[]; source: string }> {
       if (stack.includes(path)) {
+        const chain = [...stack, path].join(' -> ')
         throw createDocumentModuleError(
-          `暂不支持循环组件导入：${[...stack, path].join(' -> ')}`,
-          'lite-wiki:component-import'
+          `Cyclic component imports are not supported: ${chain}`,
+          'lite-wiki:component-import',
+          {
+            translationKey: '@lite-wiki/preview:componentImportCycle',
+            values: { chain }
+          }
         )
       }
 
       const existingPromise = compiledModuleCache.get(path)
       if (existingPromise) return existingPromise
 
-      throw createDocumentModuleError(`未找到可导入的组件“${path}”。`, 'lite-wiki:component-import')
+      throw createDocumentModuleError(`Component not found for import: ${path}`, 'lite-wiki:component-import', {
+        translationKey: '@lite-wiki/preview:componentNotFound',
+        values: { path }
+      })
     }
 
     async function createComponentModuleUrl(path: string): Promise<string> {
@@ -271,7 +281,10 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
 
       const compiled = compiledDocuments[path]
       if (!compiled) {
-        throw createDocumentModuleError(`未找到可导入的文档“${path}”。`, 'lite-wiki:document-import')
+        throw createDocumentModuleError(`Document not found for import: ${path}`, 'lite-wiki:document-import', {
+          translationKey: '@lite-wiki/preview:documentNotFound',
+          values: { path }
+        })
       }
 
       // 文档编译产物 originPath 恒为 undefined；外层包装模块补上默认 components。
@@ -338,8 +351,12 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         const compiledStyle = compileResult.styles[localCssModuleFilePath]
         if (!compiledStyle) {
           throw createDocumentModuleError(
-            `未找到可导入的 CSS Module“${localCssModuleFilePath}”。`,
-            'lite-wiki:preview-import'
+            `CSS module not found for import: ${localCssModuleFilePath}`,
+            'lite-wiki:preview-import',
+            {
+              translationKey: '@lite-wiki/preview:cssModuleNotFound',
+              values: { path: localCssModuleFilePath }
+            }
           )
         }
         return createAuxiliaryModuleUrl(localCssModuleFilePath, compiledStyle.source)
@@ -366,10 +383,16 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         const existingUrl = runtimeModuleUrls.get(runtimeModule.id)
         if (existingUrl) return existingUrl
         if (resolvingRuntimeModules.has(runtimeModule.id)) {
-          throw createDocumentModuleError(`运行时模块存在循环依赖：${runtimeModule.id}`, 'lite-wiki:preview-import')
+          throw createDocumentModuleError(
+            `Runtime module dependency cycle: ${runtimeModule.id}`,
+            'lite-wiki:preview-import'
+          )
         }
         if (!isTextMimeType(runtimeModule.content.mimeType)) {
-          throw createDocumentModuleError(`运行时模块不是文本资源：${runtimeModule.id}`, 'lite-wiki:preview-import')
+          throw createDocumentModuleError(
+            `Runtime module is not a text resource: ${runtimeModule.id}`,
+            'lite-wiki:preview-import'
+          )
         }
         resolvingRuntimeModules.add(runtimeModule.id)
         try {
@@ -380,7 +403,10 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
           resolvingRuntimeModules.delete(runtimeModule.id)
         }
       }
-      throw createDocumentModuleError(`不支持的模块导入：${specifier}`, 'lite-wiki:preview-import')
+      throw createDocumentModuleError(`Unsupported module import: ${specifier}`, 'lite-wiki:preview-import', {
+        translationKey: '@lite-wiki/preview:unsupportedImport',
+        values: { specifier }
+      })
     }
 
     function createAuxiliaryModuleUrl(specifier: string, source: string): string {
@@ -516,14 +542,14 @@ function createImportableModuleUrl(source: string): string {
   return URL.createObjectURL(new Blob([source], { type: 'application/javascript' }))
 }
 
-/** 被导入文档的包装模块：从共享注册表读取本编译作用域的默认 components，透传其余 props。 */
+/** 被导入文档的包装模块：从共享单例读取本编译作用域的默认 components，透传其余 props。 */
 function createImportedDocumentModuleSource(scopeId: string, innerModuleUrl: string): string {
   return `import __liteWikiDocument from ${JSON.stringify(innerModuleUrl)}
 const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
-const sharedObjects = runtime.getGlobalSharedObjectRegistry()
-const registry = sharedObjects.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
+const sharedSingletons = runtime.getSharedSingletons()
+const registry = sharedSingletons.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
 const scope = registry[${JSON.stringify(scopeId)}]
-if (!scope) throw new Error('未找到 LiteWiki 预览模块作用域。')
+if (!scope) throw new Error('LiteWiki preview module scope not found.')
 const defaultComponents = scope.defaultComponents ?? {}
 export default function LiteWikiImportedDocument(props = {}) {
   return __liteWikiDocument({ ...props, components: props.components ?? defaultComponents })
@@ -538,10 +564,10 @@ function createRegistryBackedModuleSource(
   const exportNames = Object.keys(exportsObject).filter(isSafeExportName)
   const serializedScopeId = JSON.stringify(scopeId)
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
-const sharedObjects = runtime.getGlobalSharedObjectRegistry()
-const registry = sharedObjects.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
+const sharedSingletons = runtime.getSharedSingletons()
+const registry = sharedSingletons.get(${JSON.stringify(previewModuleRegistryKeyDescription)}) ?? {}
 const scope = registry[${serializedScopeId}]
-if (!scope) throw new Error('未找到 LiteWiki 预览模块作用域。')
+if (!scope) throw new Error('LiteWiki preview module scope not found.')
 const exportsObject = scope[${JSON.stringify(registryField)}] ?? {}${
     exportNames.length > 0
       ? `\n${exportNames.map((name) => `export const ${name} = exportsObject[${JSON.stringify(name)}]`).join('\n')}`
@@ -565,12 +591,12 @@ function unregisterPreviewScope(scopeId: string) {
 }
 
 function getPreviewModuleRegistry(): PreviewModuleRegistry {
-  const sharedObjects = getGlobalSharedObjectRegistry()
-  const existingRegistry = sharedObjects.get(previewModuleRegistryKey)
+  const sharedSingletons = getSharedSingletons()
+  const existingRegistry = sharedSingletons.get(previewModuleRegistryKey)
   if (existingRegistry) return existingRegistry
 
   const nextRegistry: PreviewModuleRegistry = {}
-  sharedObjects.set(previewModuleRegistryKey, nextRegistry)
+  sharedSingletons.set(previewModuleRegistryKey, nextRegistry)
   return nextRegistry
 }
 
@@ -578,11 +604,21 @@ function isSafeExportName(name: string): boolean {
   return name !== 'default' && name !== '__esModule' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }
 
-function createDocumentModuleError(message: string, origin: string): LiteWikiPreviewCompileError {
+function createDocumentModuleError(
+  message: string,
+  origin: string,
+  translation?: {
+    translationKey: string
+    translationHintKey?: string
+    translationTitleKey?: string
+    values?: Record<string, string | number>
+  }
+): LiteWikiPreviewCompileError {
   const error = new Error(message) as LiteWikiPreviewCompileError
 
   error.origin = origin
   error.reason = message
+  if (translation) Object.assign(error, translation)
   return error
 }
 
@@ -596,6 +632,10 @@ async function resolveComponentPreview(options: {
 }): Promise<ResolvedComponentPreview> {
   const { compiledPreviewSource, createRuntimeModuleUrl, defaultExport, hasParameters, originPath, previewSource } =
     options
+  const invalidPreviewNotice: Exclude<ComponentPreviewNotice, null> = {
+    translationKey: '@lite-wiki/preview:componentPreviewInvalidMessage',
+    translationTitleKey: '@lite-wiki/preview:componentPreviewInvalidTitle'
+  }
   if (typeof defaultExport !== 'function') {
     return {
       mode: 'fallback',
@@ -606,14 +646,19 @@ async function resolveComponentPreview(options: {
   if (previewSource.trim() === '') {
     return {
       mode: 'fallback',
-      notice: hasParameters ? { reason: 'missing' } : null
+      notice: hasParameters
+        ? {
+          translationKey: '@lite-wiki/preview:componentPreviewMissingMessage',
+          translationTitleKey: '@lite-wiki/preview:componentPreviewMissingTitle'
+        }
+        : null
     }
   }
 
   if (!compiledPreviewSource) {
     return {
       mode: 'fallback',
-      notice: hasParameters ? { reason: 'invalid' } : null
+      notice: hasParameters ? invalidPreviewNotice : null
     }
   }
   const previewModuleUrl = await createRuntimeModuleUrl(compiledPreviewSource, originPath)
@@ -625,42 +670,22 @@ async function resolveComponentPreview(options: {
   } finally {
     URL.revokeObjectURL(previewModuleUrl)
   }
-  const previewDefinition = parseComponentPreviewDefinition(previewExport)
-
-  if (!previewDefinition) {
+  if (isRecord(previewExport) && isRecord(previewExport.props)) {
     return {
-      mode: 'fallback',
-      notice: hasParameters ? { reason: 'invalid' } : null
+      mode: 'props',
+      notice: null,
+      props: previewExport.props
     }
   }
 
   return {
-    mode: 'props',
-    notice: null,
-    props: previewDefinition.props
+    mode: 'fallback',
+    notice: hasParameters ? invalidPreviewNotice : null
   }
-}
-
-function parseComponentPreviewDefinition(previewExport: unknown): ComponentPreviewDefinition | null {
-  if (!isRecord(previewExport) || Array.isArray(previewExport)) {
-    return null
-  }
-
-  if (!isComponentPreviewProps(previewExport.props)) {
-    return null
-  }
-
-  return {
-    props: previewExport.props
-  }
-}
-
-function isComponentPreviewProps(value: unknown): value is Record<string, unknown> {
-  return isRecord(value) && !Array.isArray(value)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object'
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
 function toPreviewCompileEntity(entity: PreviewEntity): PreviewCompileEntity {

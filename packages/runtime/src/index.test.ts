@@ -564,7 +564,7 @@ async function testCompilerReplacement() {
     expect((await loader.import(id)).default, '编译器修复后重建之前失败的入口').toBe(3)
   } finally {
     await loader.dispose()
-    runtimeInitializationApi.clearRuntimeCompiler()
+    runtimeInitializationApi.clear()
     runtimeApi.publishRuntimeCompiler(compiler)
     Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateUrl })

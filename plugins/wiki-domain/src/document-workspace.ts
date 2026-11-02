@@ -1,5 +1,6 @@
 import { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 import { renameDocumentReferencesInWorkspace } from './document-rename.ts'
+import { createWikiDomainError } from './domain-errors.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
 
 export type DocumentWorkspaceMutationResult = {
@@ -60,12 +61,16 @@ export function commitDocumentWorkspaceMutation(options: {
 export function deleteDocumentFromWorkspace(documents: LiteWikiDocument[], documentId: string): LiteWikiDocument[] {
   const targetDocument = documents.find((document) => document.id === documentId)
   if (!targetDocument) {
-    throw new Error(`未找到要删除的文档：${documentId}`)
+    throw new Error(`Document to delete not found: ${documentId}`)
   }
 
   const descendantIds = getDocumentDescendantIds(documents, documentId)
   if (descendantIds.size > 0) {
-    throw new Error(`无法删除文档“${targetDocument.title}”：请先处理它的子文档。`)
+    throw createWikiDomainError(
+      `Cannot delete document "${targetDocument.title}": resolve its child documents first.`,
+      'documentHasChildren',
+      { title: targetDocument.title }
+    )
   }
 
   return documents.filter((document) => document.id !== documentId)

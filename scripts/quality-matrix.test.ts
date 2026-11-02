@@ -207,7 +207,7 @@ async function testCssModuleMatrix() {
   expect(runtimeModule).toMatch(/lite-wiki\.css-modules\.runtime/)
   expect(() =>
     compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', 'Panel.module.css')
-  ).toThrow(/跨文件 composes/)
+  ).toThrow(/Cross-file composes/)
 
   const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-matrix-'))
   try {
@@ -412,7 +412,7 @@ async function testPreviewMatrix() {
         title: 'A'
       }
     })
-  ).rejects.toThrow(/循环文档导入/)
+  ).rejects.toThrow(/Cyclic document imports/)
 
   await expect(() =>
     compilePreviewRequest({
@@ -434,7 +434,7 @@ async function testPreviewMatrix() {
         title: 'Self'
       }
     })
-  ).rejects.toThrow(/循环文档导入/)
+  ).rejects.toThrow(/Cyclic document imports/)
 
   await expect(() =>
     compilePreviewRequest({
@@ -447,7 +447,7 @@ async function testPreviewMatrix() {
         title: 'InvalidBundle'
       }
     })
-  ).rejects.toThrow(/不支持的 bundle 导入属性值/)
+  ).rejects.toThrow(/Unsupported bundle import attribute value/)
 
   await expect(() =>
     compilePreviewRequest({
@@ -460,7 +460,7 @@ async function testPreviewMatrix() {
         title: 'MissingDocument'
       }
     })
-  ).rejects.toThrow(/未找到可导入的文档/)
+  ).rejects.toThrow(/Document not found for import/)
 }
 
 function testPerformanceBudgetMatrix() {

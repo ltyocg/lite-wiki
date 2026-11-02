@@ -1,6 +1,6 @@
 import {
-  defineSharedObjectKey,
-  getOrCreateGlobalSharedObjectRegistry,
+  defineSharedKey,
+  getSharedSingletons,
   runtimeApi,
   type RuntimeModuleLoader,
   type RuntimeModuleUpdateEvent,
@@ -37,17 +37,17 @@ type ApplicationState = {
   errorNode?: HTMLElement
 }
 
-const applicationStateKey = defineSharedObjectKey<ApplicationState>('lite-wiki.application-lifecycle')
+const applicationStateKey = defineSharedKey<ApplicationState>('lite-wiki.application-lifecycle')
 export const applicationCompositionResourceId = '$:/core/application.json'
 
 export default function startApplication(): Promise<ApplicationRuntime> {
-  const sharedObjects = getOrCreateGlobalSharedObjectRegistry()
-  const state: ApplicationState = sharedObjects.get(applicationStateKey) ?? {
+  const sharedSingletons = getSharedSingletons()
+  const state: ApplicationState = sharedSingletons.get(applicationStateKey) ?? {
     restarting: false,
     shellStates: new Map(),
     shellDisposers: new Map()
   }
-  sharedObjects.set(applicationStateKey, state)
+  sharedSingletons.set(applicationStateKey, state)
   if (state.starting) return state.starting
   state.starting = Promise.resolve()
     .then(() => mountApplication(state))

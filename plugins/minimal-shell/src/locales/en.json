@@ -1,0 +1,5 @@
+{
+  "translation": {
+    "shellDescription": "A minimal application shell that only verifies the host and plugin startup chain."
+  }
+}

@@ -385,7 +385,7 @@ Boot 位于 `packages/boot`，不依赖 Core。它会：
 3. 验证 Bundle ID、资源版本数量、Bundle 嵌套和资源/Bundle ID 冲突。
 4. 在 Boot 内展开 Bundle 条目和顶层资源，按 ID 选择可写版本，并收集依赖模块别名、拒绝别名冲突。
 5. 将生效资源投影为只包含 `id` 和 `content` 的 `ModuleResource[]`，创建 Runtime Resource Catalog 和 Runtime Module Loader。
-6. 通过 `runtimeInitializationApi.setRuntimeBridge(items, catalog, loader)` 一起发布原始快照、最小资源目录和 Loader。
+6. 通过 `runtimeInitializationApi.set(items, catalog, loader)` 一起发布原始快照、最小资源目录和 Loader。
 7. 加载 `$:/core/main.js`，要求其 default export 是启动函数并执行它。
 
 Boot 只负责启动期的运行时资源视图，不创建 Core 的 `ResourceStore`。
@@ -409,7 +409,8 @@ Runtime Loader 支持：
 
 ### 7.3 Core
 
-Core 通过 Runtime API 读取原始启动快照和 Module Loader。`readRuntimeBridge()` 返回 `unknown`，由 `ResourceStore.fromSnapshot()` 按 Core 自己的 `Resource`、`ResourceBundle` 和 `StoreItem` 定义解析并校验，Core 不依赖 Boot 的快照类型或 Bundle 判定函数。顶层资源和 Bundle 条目中省略的 `fields` 会补为 `{}`
+Core 通过 Runtime API 读取 HTML Store 的原始 StoreItem[] 和 Module Loader。`readStoreItems()` 返回 `unknown`，由 `ResourceStore.fromSnapshot()` 按 Core 自己的 `Resource`、`ResourceBundle` 和 `StoreItem` 定义解析并校验，Core 不依赖 Boot 的快照类型或 Bundle 判定函数。顶层资源和 Bundle 条目中省略的 `fields`
+会补为 `{}`
 ，已有元数据保持原样。Runtime Bridge 中的原始快照保持不变。
 
 Core 启动时会按以下顺序工作：

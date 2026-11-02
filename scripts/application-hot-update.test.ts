@@ -149,7 +149,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
   const loader = createRuntimeModuleLoader(createStoreRuntimeCatalog(initialStore), {
     runtimeCompiler: runtimeApi.readRuntimeCompiler()
   })
-  runtimeInitializationApi.setRuntimeBridge(initialStore.exportItems(), loader.catalog, loader)
+  runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)
   const originalError = console.error
   const diagnostics: unknown[][] = []
   console.error = (...args) => {

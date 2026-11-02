@@ -11,6 +11,7 @@ import {
   type StaticImportStatement
 } from '@lite-wiki/runtime'
 import { isLiteWikiBundleName, liteWikiBundleNames, type LiteWikiResourceBundleName } from './content-bundles.ts'
+import type { WikiDomainError } from './domain-errors.ts'
 import {
   createComponentPath,
   createLocalStylePath,
@@ -122,13 +123,14 @@ export function parseLiteWikiBundleResourceSpecifier(specifier: string): {
   }
 }
 
-/** 错误字段与预览诊断形状一致（origin/code/reason），供错误卡片直接消费。 */
+/** 错误字段与预览诊断形状一致（origin/reason/translationKey/values），供错误卡片直接消费。 */
 function createInvalidBundleAttributeError(bundleName: string): Error {
-  const message = `不支持的 bundle 导入属性值：${bundleName}（可用值：${liteWikiBundleNames.join('、')}）`
-  const error = new Error(message) as Error & { code?: string; origin?: string; reason?: string }
-  error.code = 'invalid-bundle-value'
+  const message = `Unsupported bundle import attribute value: ${bundleName} (available: ${liteWikiBundleNames.join(', ')})`
+  const error = new Error(message) as WikiDomainError & { origin?: string; reason?: string }
   error.origin = 'lite-wiki:bundle-import'
   error.reason = message
+  error.translationKey = '@lite-wiki/wiki-domain:invalidBundleAttributeValue'
+  error.values = { available: liteWikiBundleNames.join(', '), bundle: bundleName }
   return error
 }
 

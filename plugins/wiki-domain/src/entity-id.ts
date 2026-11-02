@@ -19,7 +19,7 @@ export function createWikiEntityId(): string {
 /** 把 16 字节确定性编码为条目 id，供构建脚本从内容路径派生稳定 id。 */
 export function encodeWikiEntityId(bytes: Uint8Array): string {
   if (bytes.length !== wikiEntityIdByteLength) {
-    throw new Error(`条目 id 需要 ${wikiEntityIdByteLength} 字节，收到 ${bytes.length} 字节。`)
+    throw new Error(`Entity id requires ${wikiEntityIdByteLength} bytes, received ${bytes.length}.`)
   }
   let value = 0n
   for (const byte of bytes) value = (value << 8n) | BigInt(byte)

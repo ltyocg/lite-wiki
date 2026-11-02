@@ -1,6 +1,13 @@
 import type { ComponentPreviewNotice } from '@lite-wiki/preview/api'
 import type { PreviewProvider } from '@lite-wiki/preview/provider'
-import { formatMdxError, formatMdxRuntimeError, type MdxErrorDetails, MdxRenderer } from '@lite-wiki/preview/view'
+import {
+  EmptyEntryMessage,
+  formatMdxError,
+  formatMdxRuntimeError,
+  MdxErrorCard,
+  type MdxErrorDetails,
+  MdxRenderer
+} from '@lite-wiki/preview/view'
 import type {
   LiteWikiDocument,
   LiteWikiEntity,
@@ -56,7 +63,7 @@ export function DocumentRenderer({
 }: DocumentRendererProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   if (entity.kind !== 'style' && entity.source.trim() === '') {
-    return <p>{t('@lite-wiki/preview:emptyEntry')}</p>
+    return <EmptyEntryMessage/>
   }
 
   return (
@@ -238,40 +245,11 @@ function ComponentRenderer({
 }
 
 function ComponentPreviewHintCard({ notice }: { notice: Exclude<ComponentPreviewNotice, null> }) {
-  const { t } = useTranslation('@lite-wiki/workspace-ui')
-  const title =
-    notice.reason === 'invalid'
-      ? t('@lite-wiki/preview:componentPreviewInvalidTitle')
-      : t('@lite-wiki/preview:componentPreviewMissingTitle')
-  const message =
-    notice.reason === 'invalid'
-      ? t('@lite-wiki/preview:componentPreviewInvalidMessage')
-      : t('@lite-wiki/preview:componentPreviewMissingMessage')
-
+  const { t } = useTranslation()
   return (
     <div>
-      <strong>{title}</strong>
-      <p>{message}</p>
-    </div>
-  )
-}
-
-function MdxErrorCard({ error }: { error: MdxErrorDetails }) {
-  const { t } = useTranslation('@lite-wiki/workspace-ui')
-  const meta = [
-    error.line
-      ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`
-      : null,
-    error.origin
-  ].filter((value): value is string => Boolean(value))
-
-  return (
-    <div>
-      <strong>{error.title}</strong>
-      <p>{error.message}</p>
-      {meta.length > 0 ? <p>{meta.join(' · ')}</p> : null}
-      {error.excerpt ? <pre>{error.excerpt}</pre> : null}
-      {error.hint ? <p>{error.hint}</p> : null}
+      <strong>{t(notice.translationTitleKey)}</strong>
+      <p>{t(notice.translationKey)}</p>
     </div>
   )
 }

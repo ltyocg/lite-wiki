@@ -1,20 +1,24 @@
 import { type ModuleResource, type RuntimeCompiler, runtimeGlobalSymbolDescription } from './bridge.ts'
 import type { RuntimeModuleLoader, RuntimeResourceCatalog } from './index.ts'
 
-declare const sharedObjectValue: unique symbol
+declare const sharedValue: unique symbol
 
-/** 跨模块共享对象的稳定 key。 */
-export type SharedObjectKey<T> = string & {
-  readonly [sharedObjectValue]: T
+/** 跨模块共享值的稳定 key。 */
+export type SharedKey<T> = string & {
+  readonly [sharedValue]: T
 }
 
-/** 当前 JavaScript realm 中共享对象注册表的接口。 */
-export interface SharedObjectRegistry {
-  has<T>(key: SharedObjectKey<T>): boolean
-  get<T>(key: SharedObjectKey<T>): T | undefined
-  require<T>(key: SharedObjectKey<T>): T
-  set<T>(key: SharedObjectKey<T>, value: T): void
-  delete<T>(key: SharedObjectKey<T>, expectedValue?: T): boolean
+/** 当前 JavaScript realm 中跨模块副本共享的单例容器。 */
+export interface SharedSingletons {
+  has<T>(key: SharedKey<T>): boolean
+
+  get<T>(key: SharedKey<T>): T | undefined
+
+  require<T>(key: SharedKey<T>): T
+
+  set<T>(key: SharedKey<T>, value: T): void
+
+  delete<T>(key: SharedKey<T>, expectedValue?: T): boolean
 }
 
 /** Runtime API 在当前 realm 中使用的唯一 Symbol.for 描述。 */
@@ -22,29 +26,29 @@ export { runtimeGlobalSymbolDescription } from './bridge.ts'
 
 /** Runtime 在当前 realm 中暴露的统一全局协议 API。 */
 export type RuntimeApi = {
-  /** 原始启动快照；读取方按自己的资源契约解析。 */
-  readRuntimeBridge(): unknown
+  /** HTML Store 的原始 StoreItem[] 数据；读取方按自己的资源契约解析。 */
+  readStoreItems(): unknown
   readRuntimeRecords(): readonly ModuleResource[]
   publishRuntimeCompiler(compiler: RuntimeCompiler): void
   readRuntimeCompiler(): RuntimeCompiler
   readRuntimeLoader(): RuntimeModuleLoader
-  defineSharedObjectKey<T>(id: string): SharedObjectKey<T>
-  getGlobalSharedObjectRegistry(): SharedObjectRegistry
-  getOrCreateGlobalSharedObjectRegistry(): SharedObjectRegistry
+  defineSharedKey<T>(id: string): SharedKey<T>
+  getSharedSingletons(): SharedSingletons
 }
 
 /** Runtime 在 Boot、Compiler 等初始化阶段使用的内部写入 API。 */
 export type RuntimeInitializationApi = {
-  setRuntimeBridge(snapshot: unknown, catalog: RuntimeResourceCatalog, loader: RuntimeModuleLoader): void
-  clearRuntimeCompiler(): void
+  /** 原始 Store 数据、已整理的资源目录和 loader 一起发布；Runtime 不解释 Store 数据结构。 */
+  set(storeItems: unknown, catalog: RuntimeResourceCatalog, loader: RuntimeModuleLoader): void
+  clear(): void
 }
 
 type RuntimeGlobalState = {
-  bridge?: unknown
+  storeItems?: unknown
   records?: readonly ModuleResource[]
   compiler?: RuntimeCompiler
   loader?: RuntimeModuleLoader
-  sharedObjectRegistry?: SharedObjectRegistry
+  sharedSingletons?: SharedSingletons
 }
 
 const runtimeInitializationGlobalSymbolDescription = 'lite-wiki.runtime.initialization'
@@ -96,13 +100,13 @@ function initializeRuntimeApis(): {
 
 function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
   return {
-    readRuntimeBridge() {
-      const bridge = state.bridge
-      if (state.records === undefined) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
-      return bridge
+    readStoreItems() {
+      const storeItems = state.storeItems
+      if (state.records === undefined) throw new Error('LiteWiki Runtime is not initialized yet.')
+      return storeItems
     },
     readRuntimeRecords() {
-      if (!state.loader) throw new Error('LiteWiki Runtime Bridge is not initialized yet.')
+      if (!state.loader) throw new Error('LiteWiki Runtime is not initialized yet.')
       return state.loader.catalog.list()
     },
     publishRuntimeCompiler(compiler) {
@@ -119,92 +123,80 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
       if (!isRuntimeLoader(loader)) throw new Error('LiteWiki Runtime Loader is not initialized yet.')
       return loader
     },
-    defineSharedObjectKey<T>(id: string): SharedObjectKey<T> {
-      if (!id.trim()) throw new Error('Shared object key cannot be empty.')
-      return id as SharedObjectKey<T>
+    defineSharedKey<T>(id: string): SharedKey<T> {
+      if (!id.trim()) throw new Error('Shared key cannot be empty.')
+      return id as SharedKey<T>
     },
-    getGlobalSharedObjectRegistry() {
-      const registry = state.sharedObjectRegistry
-      if (!isSharedObjectRegistry(registry)) throw new Error('LiteWiki shared object registry is not initialized yet.')
-      return registry
-    },
-    getOrCreateGlobalSharedObjectRegistry() {
-      if (state.sharedObjectRegistry) return state.sharedObjectRegistry
+    getSharedSingletons() {
+      if (state.sharedSingletons) return state.sharedSingletons
 
       const values = new Map<string, unknown>()
-      const registry: SharedObjectRegistry = {
-        delete<T>(key: SharedObjectKey<T>, expectedValue?: T): boolean {
+      const singletons: SharedSingletons = {
+        delete<T>(key: SharedKey<T>, expectedValue?: T): boolean {
           if (!values.has(key)) return false
           if (arguments.length > 1 && values.get(key) !== expectedValue) return false
           return values.delete(key)
         },
-        get<T>(key: SharedObjectKey<T>): T | undefined {
+        get<T>(key: SharedKey<T>): T | undefined {
           return values.get(key) as T | undefined
         },
-        has<T>(key: SharedObjectKey<T>): boolean {
+        has<T>(key: SharedKey<T>): boolean {
           return values.has(key)
         },
-        require<T>(key: SharedObjectKey<T>): T {
+        require<T>(key: SharedKey<T>): T {
           const value = values.get(key)
-          if (value === undefined) throw new Error(`Shared object not found: ${key}`)
+          if (value === undefined) throw new Error(`Shared value not found: ${key}`)
           return value as T
         },
-        set<T>(key: SharedObjectKey<T>, value: T): void {
+        set<T>(key: SharedKey<T>, value: T): void {
           values.set(key, value)
         }
       }
-      return (state.sharedObjectRegistry = registry)
+      return (state.sharedSingletons = singletons)
     }
   }
 }
 
 function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeInitializationApi {
   return {
-    clearRuntimeCompiler() {
+    clear() {
       state.compiler = undefined
     },
-    // 原始快照、已整理的资源目录和 loader 一起发布；Runtime 不解释快照结构。
-    setRuntimeBridge(snapshot, catalog, loader) {
-      if (state.records !== undefined) throw new Error('LiteWiki Runtime Bridge is already initialized.')
+    set(storeItems, catalog, loader) {
+      if (state.records !== undefined) throw new Error('LiteWiki Runtime is already initialized.')
       const records = catalog.list()
-      state.bridge = snapshot
+      state.storeItems = storeItems
       state.records = records
       state.loader = loader
     }
   }
 }
 
-export function defineSharedObjectKey<T>(id: string): SharedObjectKey<T> {
-  return runtimeApi.defineSharedObjectKey(id)
+export function defineSharedKey<T>(id: string): SharedKey<T> {
+  return runtimeApi.defineSharedKey(id)
 }
 
-export function getGlobalSharedObjectRegistry(): SharedObjectRegistry {
-  return runtimeApi.getGlobalSharedObjectRegistry()
-}
-
-export function getOrCreateGlobalSharedObjectRegistry(): SharedObjectRegistry {
-  return runtimeApi.getOrCreateGlobalSharedObjectRegistry()
+export function getSharedSingletons(): SharedSingletons {
+  return runtimeApi.getSharedSingletons()
 }
 
 function isRuntimeApi(value: unknown): value is RuntimeApi {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Partial<RuntimeApi>
   return (
-    typeof candidate.readRuntimeBridge === 'function' &&
+    typeof candidate.readStoreItems === 'function' &&
     typeof candidate.readRuntimeRecords === 'function' &&
     typeof candidate.publishRuntimeCompiler === 'function' &&
     typeof candidate.readRuntimeCompiler === 'function' &&
     typeof candidate.readRuntimeLoader === 'function' &&
-    typeof candidate.defineSharedObjectKey === 'function' &&
-    typeof candidate.getGlobalSharedObjectRegistry === 'function' &&
-    typeof candidate.getOrCreateGlobalSharedObjectRegistry === 'function'
+    typeof candidate.defineSharedKey === 'function' &&
+    typeof candidate.getSharedSingletons === 'function'
   )
 }
 
 function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializationApi {
   if (!value || typeof value !== 'object') return false
-  const candidate = value as Partial<RuntimeInitializationApi>
-  return typeof candidate.setRuntimeBridge === 'function' && typeof candidate.clearRuntimeCompiler === 'function'
+  return typeof (value as Partial<RuntimeInitializationApi>).set === 'function' && typeof (value as Partial<RuntimeInitializationApi>).clear === 'function'
 }
 
 function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
@@ -214,18 +206,6 @@ function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
 function isRuntimeLoader(value: unknown): value is RuntimeModuleLoader {
   if (!value || typeof value !== 'object') return false
   return typeof (value as Partial<RuntimeModuleLoader>).import === 'function'
-}
-
-function isSharedObjectRegistry(value: unknown): value is SharedObjectRegistry {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as Partial<SharedObjectRegistry>
-  return (
-    typeof candidate.delete === 'function' &&
-    typeof candidate.get === 'function' &&
-    typeof candidate.has === 'function' &&
-    typeof candidate.require === 'function' &&
-    typeof candidate.set === 'function'
-  )
 }
 
 function getGlobalRecord(): Record<PropertyKey, unknown> {

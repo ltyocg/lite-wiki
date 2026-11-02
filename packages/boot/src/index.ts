@@ -15,12 +15,11 @@ async function startLiteWiki(): Promise<void> {
   if (!catalog.read(systemMainPath)) throw new Error('Entry module not found: ' + systemMainPath)
 
   const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
-  runtimeInitializationApi.setRuntimeBridge(items, catalog, runtimeModuleLoader)
+  runtimeInitializationApi.set(items, catalog, runtimeModuleLoader)
 
   const { default: start } = await runtimeModuleLoader.import(systemMainPath)
-  if (typeof start !== 'function') {
+  if (typeof start !== 'function')
     throw new Error('Core entry must default-export a startup function: ' + systemMainPath)
-  }
   await start()
 }
 

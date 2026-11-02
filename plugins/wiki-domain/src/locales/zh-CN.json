@@ -16,9 +16,18 @@
     "loadingMdxPreview": "正在更新 MDX 预览…",
     "loadingJsxPreview": "正在更新 JSX 预览…",
     "loadingTsxPreview": "正在更新 TSX 预览…",
-    "loadingCssPreview": "正在更新 CSS 预览…"
-  },
-  "editorPlaceholderMdx": "支持 Markdown、JSX 表达式、资源链接，以及 with { bundle: 'components' | 'documents' } 的用户资源 import",
-  "editorPlaceholderJsx": "编写 export default 组件，可导入 React 与组件 Bundle 内的用户组件和样式。",
-  "editorPlaceholderTsx": "编写 export default TSX 组件，可导入 React 与组件 Bundle 内的用户组件和样式。"
+    "loadingCssPreview": "正在更新 CSS 预览…",
+    "documentNameEmpty": "文档名称不能为空。",
+    "documentNameInvalidPrefix": "文档名称不能以 $ 或 @ 开头：{{value}}",
+    "documentNameInvalidCharacters": "文档名称不能包含 # 或换行：{{value}}",
+    "documentSlugSeparator": "文档 slug 不能包含路径分隔符：{{value}}",
+    "componentNameEmpty": "组件资源名称不能为空。",
+    "componentNameInvalid": "组件资源名称不能包含换行：{{value}}",
+    "componentNameExtension": "组件资源名称必须以 .jsx 或 .tsx 结尾：{{value}}",
+    "styleNameEmpty": "样式资源名称不能为空。",
+    "styleNameInvalid": "样式资源名称不能包含换行：{{value}}",
+    "styleNameSuffix": "样式资源名称必须以 .module.css 结尾：{{value}}",
+    "documentHasChildren": "无法删除文档“{{title}}”：请先处理它的子文档。",
+    "invalidBundleAttributeValue": "不支持的 bundle 导入属性值：{{bundle}}（可用值：{{available}}）"
+  }
 }

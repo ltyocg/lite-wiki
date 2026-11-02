@@ -146,13 +146,7 @@ export default async function mountWorkspaceUi(
     )
   )
 
-  console.info(
-    localization.t('runtimeIndexSummary', {
-      ns: '@lite-wiki/workspace-ui',
-      count: components.length,
-      defaultValue: `The LiteWiki component workspace currently has ${components.length} loaded components.`
-    })
-  )
+  console.info(localization.t('runtimeIndexSummary', { ns: '@lite-wiki/workspace-ui', count: components.length }))
 }
 
 function RootLayout({
@@ -570,7 +564,7 @@ function RootLayout({
       if (!window.confirm(t('confirmDeleteEntry', { title: activeEntity.title }))) return
     }
 
-    const result = workspaceUi.deleteActiveEntity(workspace)
+    const result = workspaceUi.deleteActiveEntity(workspace, t)
     if (result?.error) {
       window.alert(result.error)
       return

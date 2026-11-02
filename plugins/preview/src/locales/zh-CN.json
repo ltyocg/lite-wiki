@@ -20,6 +20,15 @@
     "componentPreviewMissingTitle": "这个组件需要预览参数",
     "componentPreviewMissingMessage": "当前默认导出声明了参数，但预览模块还是空的。请在下方预览模块编辑区提供 props，给独立预览一组示例输入。",
     "componentPreviewInvalidTitle": "组件 preview 无效",
-    "componentPreviewInvalidMessage": "检测到组件声明了参数，但当前预览模块没有导出可用配置。请使用 export default { props: { ... } }。"
+    "componentPreviewInvalidMessage": "检测到组件声明了参数，但当前预览模块没有导出可用配置。请使用 export default { props: { ... } }。",
+    "cssModuleNotFound": "未找到可导入的 CSS Module“{{path}}”。",
+    "cssModuleInvalidFile": "本地 CSS Module 不是有效的 CSS 文件：{{path}}",
+    "documentNotFound": "未找到可导入的文档“{{path}}”。",
+    "documentImportCycle": "暂不支持循环文档导入：{{chain}}",
+    "componentNotFound": "未找到可导入的组件“{{path}}”。",
+    "componentImportCycle": "暂不支持循环组件导入：{{chain}}",
+    "unsupportedImport": "不支持的模块导入：{{specifier}}",
+    "dynamicImportNotStatic": "动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。",
+    "previewWorkerUnknownError": "预览 Worker 发生未知错误。"
   }
 }

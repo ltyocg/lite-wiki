@@ -150,6 +150,9 @@ importers:
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      i18next:
+        specifier: ^26.5.2
+        version: 26.5.2(typescript@6.0.3)
     devDependencies:
       '@lite-wiki/plugin-cli':
         specifier: workspace:*

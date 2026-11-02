@@ -1,3 +1,5 @@
+import { createWikiDomainError } from './domain-errors.ts'
+
 const localStyleSuffix = '.module.css'
 const fileLikeSegmentPattern = /\.(jsx|tsx|module\.css)$/i
 
@@ -66,34 +68,58 @@ export function assertUniqueContentPaths(paths: Iterable<string>): void {
   const seenPaths = new Set<string>()
   for (const path of paths) {
     if (seenPaths.has(path)) {
-      throw new Error(`发现重复的内容路径：${path}`)
+      throw new Error(`Duplicate content path: ${path}`)
     }
     seenPaths.add(path)
   }
 }
 
 function assertComponentResourceId(value: string): void {
-  if (value === '') throw new Error('组件资源名称不能为空。')
-  if (/[\r\n]/.test(value)) throw new Error(`组件资源名称不能包含换行：${value}`)
-  if (!/\.(jsx|tsx)$/i.test(value)) throw new Error(`组件资源名称必须以 .jsx 或 .tsx 结尾：${value}`)
+  if (value === '') {
+    throw createWikiDomainError('Component resource name cannot be empty.', 'componentNameEmpty')
+  }
+  if (/[\r\n]/.test(value)) {
+    throw createWikiDomainError(`Component resource name cannot contain line breaks: ${value}`, 'componentNameInvalid', {
+      value
+    })
+  }
+  if (!/\.(jsx|tsx)$/i.test(value)) {
+    throw createWikiDomainError(
+      `Component resource name must end with .jsx or .tsx: ${value}`,
+      'componentNameExtension',
+      { value }
+    )
+  }
   assertParentSegmentsAreDirectories(value)
 }
 
 function assertStyleResourceId(value: string): void {
-  if (value === '') throw new Error('样式资源名称不能为空。')
-  if (/[\r\n]/.test(value)) throw new Error(`样式资源名称不能包含换行：${value}`)
-  if (!value.endsWith(localStyleSuffix)) throw new Error(`样式资源名称必须以 ${localStyleSuffix} 结尾：${value}`)
+  if (value === '') {
+    throw createWikiDomainError('Style resource name cannot be empty.', 'styleNameEmpty')
+  }
+  if (/[\r\n]/.test(value)) {
+    throw createWikiDomainError(`Style resource name cannot contain line breaks: ${value}`, 'styleNameInvalid', {
+      value
+    })
+  }
+  if (!value.endsWith(localStyleSuffix)) {
+    throw createWikiDomainError(
+      `Style resource name must end with ${localStyleSuffix}: ${value}`,
+      'styleNameSuffix',
+      { value }
+    )
+  }
   assertParentSegmentsAreDirectories(value)
 }
 
 function assertParentSegmentsAreDirectories(value: string): void {
   const segments = value.split('/')
   if (segments.some((segment) => segment === '')) {
-    throw new Error(`资源路径不能包含空路径段：${value}`)
+    throw new Error(`Resource path cannot contain empty segments: ${value}`)
   }
   for (const segment of segments.slice(0, -1)) {
     if (fileLikeSegmentPattern.test(segment)) {
-      throw new Error(`资源路径的父段不能是文件：${value}`)
+      throw new Error(`Parent segments of a resource path cannot be files: ${value}`)
     }
   }
 }

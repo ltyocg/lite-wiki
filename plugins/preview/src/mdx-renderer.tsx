@@ -135,7 +135,7 @@ export function MdxRenderer({
   }, [components, deferredSource, documents, format, path, previewProvider, t, title, userComponents, userStyles])
 
   if (deferredSource.trim() === '') {
-    return <p>{t('@lite-wiki/preview:emptyEntry')}</p>
+    return <EmptyEntryMessage/>
   }
 
   if (state.status === 'error' && !state.Content) {
@@ -179,11 +179,18 @@ export function MdxRenderer({
   )
 }
 
-function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleOverride?: string }) {
+/** 空条目提示；文案归 preview，跨插件使用时直接渲染本组件而不是引用 key。 */
+export function EmptyEntryMessage() {
+  const { t } = useTranslation('@lite-wiki/preview')
+  return <p>{t('emptyEntry')}</p>
+}
+
+/** 预览错误卡；错误详情由 formatMdxError 产出，文案 key 归 preview。 */
+export function MdxErrorCard({ error, titleOverride }: { error: MdxErrorDetails; titleOverride?: string }) {
   const { t } = useTranslation('@lite-wiki/preview')
   const meta = [
     error.line
-      ? `${t('@lite-wiki/preview:mdxErrorLine', { line: error.line })}${error.column ? t('@lite-wiki/preview:mdxErrorColumn', { column: error.column }) : ''}`
+      ? `${t('mdxErrorLine', { line: error.line })}${error.column ? t('mdxErrorColumn', { column: error.column }) : ''}`
       : null,
     error.origin
   ].filter((value): value is string => Boolean(value))

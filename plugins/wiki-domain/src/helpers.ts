@@ -36,6 +36,7 @@ export {
   liteWikiBundleNames
 } from './content-bundles.ts'
 export { createWikiEntityId } from './entity-id.ts'
+export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'
 export {
   assertUniqueContentPaths,
   createComponentPath,

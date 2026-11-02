@@ -27,6 +27,8 @@ import type {
   PreviewCompileResource,
   PreviewCompileResult,
   PreviewDiagnostic,
+  PreviewDiagnosticValues,
+  PreviewErrorTranslation,
   PreviewModuleDependency
 } from './preview-types.ts'
 import { previewCompilerVersion } from './preview-types.ts'
@@ -163,10 +165,20 @@ export async function compilePreviewRequest(
     if (stylePath) {
       const style = styleMap.get(stylePath)
       if (!style) {
-        throw createPreviewCompileError(`未找到可导入的 CSS Module“${stylePath}”。`, 'lite-wiki:preview-import')
+        throw createPreviewCompileError(`CSS module not found for import: ${stylePath}`, 'lite-wiki:preview-import', {
+          translationKey: '@lite-wiki/preview:cssModuleNotFound',
+          values: { path: stylePath }
+        })
       }
       if (style.type !== 'text/css') {
-        throw createPreviewCompileError(`本地 CSS Module 不是有效的 CSS 文件：${stylePath}`, 'lite-wiki:preview-import')
+        throw createPreviewCompileError(
+          `Local CSS module is not a valid CSS file: ${stylePath}`,
+          'lite-wiki:preview-import',
+          {
+            translationKey: '@lite-wiki/preview:cssModuleInvalidFile',
+            values: { path: stylePath }
+          }
+        )
       }
       const compiledStyle = getCachedResource(
         cache,
@@ -232,9 +244,14 @@ export async function compilePreviewRequest(
   async function ensureCompiledDocument(path: string) {
     assertNotCancelled()
     if (documentStack.includes(path)) {
+      const chain = [...documentStack, path].join(' -> ')
       throw createPreviewCompileError(
-        `暂不支持循环文档导入：${[...documentStack, path].join(' -> ')}`,
-        'lite-wiki:document-import'
+        `Cyclic document imports are not supported: ${chain}`,
+        'lite-wiki:document-import',
+        {
+          translationKey: '@lite-wiki/preview:documentImportCycle',
+          values: { chain }
+        }
       )
     }
 
@@ -243,7 +260,10 @@ export async function compilePreviewRequest(
 
     const document = documentMap.get(path)
     if (!document) {
-      throw createPreviewCompileError(`未找到可导入的文档“${path}”。`, 'lite-wiki:document-import')
+      throw createPreviewCompileError(`Document not found for import: ${path}`, 'lite-wiki:document-import', {
+        translationKey: '@lite-wiki/preview:documentNotFound',
+        values: { path }
+      })
     }
 
     documentStack.push(path)
@@ -260,9 +280,14 @@ export async function compilePreviewRequest(
   async function ensureCompiledComponent(path: string) {
     assertNotCancelled()
     if (componentStack.includes(path)) {
+      const chain = [...componentStack, path].join(' -> ')
       throw createPreviewCompileError(
-        `暂不支持循环组件导入：${[...componentStack, path].join(' -> ')}`,
-        'lite-wiki:component-import'
+        `Cyclic component imports are not supported: ${chain}`,
+        'lite-wiki:component-import',
+        {
+          translationKey: '@lite-wiki/preview:componentImportCycle',
+          values: { chain }
+        }
       )
     }
 
@@ -271,7 +296,10 @@ export async function compilePreviewRequest(
 
     const component = componentMap.get(path)
     if (!component) {
-      throw createPreviewCompileError(`未找到可导入的组件“${path}”。`, 'lite-wiki:component-import')
+      throw createPreviewCompileError(`Component not found for import: ${path}`, 'lite-wiki:component-import', {
+        translationKey: '@lite-wiki/preview:componentNotFound',
+        values: { path }
+      })
     }
 
     componentStack.push(path)
@@ -286,7 +314,10 @@ export async function compilePreviewRequest(
   }
 
   function assertNotCancelled() {
-    if (options.isCancelled?.()) throw createPreviewCompileError('预览编译已取消。', 'lite-wiki:cancelled', 'cancelled')
+    if (options.isCancelled?.()) {
+      // 取消错误被渲染层的 abort 检查吞掉，永不展示，不需要翻译信息。
+      throw createPreviewCompileError('Preview compile cancelled.', 'lite-wiki:cancelled')
+    }
   }
 }
 
@@ -303,15 +334,21 @@ export function createPreviewCacheKey(kind: string, path: string, contentType: s
 export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
   const record = isRecord(error) ? error : null
   const message = getString(record, 'message') ?? (error instanceof Error ? error.message : String(error))
+  const values = getValues(record)
   return {
-    ...(getString(record, 'code') ? { code: getString(record, 'code') } : {}),
     ...(getNumber(record, 'column') ? { column: getNumber(record, 'column') } : {}),
     ...(getString(record, 'hint') ? { hint: getString(record, 'hint') } : {}),
     ...(getNumber(record, 'line') ? { line: getNumber(record, 'line') } : {}),
     message,
     ...(getString(record, 'origin') ? { origin: getString(record, 'origin') } : {}),
     ...(getString(record, 'reason') ? { reason: getString(record, 'reason') } : {}),
-    ...(getString(record, 'title') ? { title: getString(record, 'title') } : {})
+    ...(getString(record, 'title') ? { title: getString(record, 'title') } : {}),
+    ...(getString(record, 'translationKey') ? { translationKey: getString(record, 'translationKey') } : {}),
+    ...(getString(record, 'translationHintKey') ? { translationHintKey: getString(record, 'translationHintKey') } : {}),
+    ...(getString(record, 'translationTitleKey')
+      ? { translationTitleKey: getString(record, 'translationTitleKey') }
+      : {}),
+    ...(values ? { values } : {})
   }
 }
 
@@ -444,14 +481,17 @@ function validateSupportedImports(
   const dynamicImportPositions = collectDynamicImportDiagnostics(source)
   if (dynamicImportPositions.length > 0) {
     throw createPreviewCompileError(
-      '动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。',
+      'Dynamic import must use a string literal, and import attributes must be static objects.',
       origin,
-      'dynamic-import-not-static'
+      { translationKey: '@lite-wiki/preview:dynamicImportNotStatic' }
     )
   }
   for (const request of iterateModuleRequests(source)) {
     if (!isSupportedSpecifier(request, originPath, moduleIds, moduleAliases)) {
-      throw createPreviewCompileError(`不支持的模块导入：${request.specifier}`, origin, 'unsupported-import')
+      throw createPreviewCompileError(`Unsupported module import: ${request.specifier}`, origin, {
+        translationKey: '@lite-wiki/preview:unsupportedImport',
+        values: { specifier: request.specifier }
+      })
     }
   }
 }
@@ -493,36 +533,44 @@ function isRuntimeModuleSpecifier(
 function validatePreviewModuleSource(source: string) {
   if (!hasDefaultExport(source)) {
     throw createPreviewCompileError(
-      '组件预览模块必须显式使用 export default 导出预览配置。',
+      'Component preview module must explicitly use export default.',
       'lite-wiki:component-preview',
-      'component-preview-default-export-required'
+      {
+        translationHintKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredMessage',
+        translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
+      }
     )
   }
 
   if (hasUnsupportedNamedExport(source)) {
     throw createPreviewCompileError(
-      '组件预览模块当前只支持 import 与 export default，不支持其他 export 语句。',
+      'Component preview module only supports import and export default.',
       'lite-wiki:component-preview',
-      'component-preview-named-export-unsupported'
+      {
+        translationHintKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/preview:componentPreviewNamedExportUnsupportedMessage',
+        translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
+      }
     )
   }
 }
 
 function validateJsxModuleSource(source: string) {
   if (!hasDefaultExport(source)) {
-    throw createPreviewCompileError(
-      'JSX 文档必须显式使用 export default 导出默认组件，不能直接写裸 JSX 片段。',
-      'lite-wiki:jsx-module',
-      'jsx-default-export-required'
-    )
+    throw createPreviewCompileError('JSX document must explicitly export a default component.', 'lite-wiki:jsx-module', {
+      translationHintKey: '@lite-wiki/preview:jsxDefaultExportRequiredHint',
+      translationKey: '@lite-wiki/preview:jsxDefaultExportRequiredMessage',
+      translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
+    })
   }
 
   if (hasUnsupportedNamedExport(source)) {
-    throw createPreviewCompileError(
-      'JSX 文档当前只支持 import 与 export default，不支持其他 export 语句。',
-      'lite-wiki:jsx-module',
-      'jsx-named-export-unsupported'
-    )
+    throw createPreviewCompileError('JSX document only supports import and export default.', 'lite-wiki:jsx-module', {
+      translationHintKey: '@lite-wiki/preview:jsxDefaultExportRequiredHint',
+      translationKey: '@lite-wiki/preview:jsxNamedExportUnsupportedMessage',
+      translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
+    })
   }
 }
 
@@ -534,12 +582,16 @@ function hasUnsupportedNamedExport(source: string): boolean {
   return /(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)
 }
 
-function createPreviewCompileError(message: string, origin: string, code?: string): Error & PreviewDiagnostic {
+function createPreviewCompileError(
+  message: string,
+  origin: string,
+  translation?: PreviewErrorTranslation
+): Error & PreviewDiagnostic {
   const error = new Error(message) as Error & PreviewDiagnostic
   error.message = message
   error.origin = origin
   error.reason = message
-  if (code) error.code = code
+  if (translation) Object.assign(error, translation)
   return error
 }
 
@@ -564,4 +616,14 @@ function getString(record: Record<string, unknown> | null, key: string): string 
 function getNumber(record: Record<string, unknown> | null, key: string): number | undefined {
   const value = record?.[key]
   return typeof value === 'number' ? value : undefined
+}
+
+function getValues(record: Record<string, unknown> | null): PreviewDiagnosticValues | undefined {
+  const value = record?.['values']
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const values: PreviewDiagnosticValues = {}
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string' || typeof entry === 'number') values[key] = entry
+  }
+  return Object.keys(values).length > 0 ? values : undefined
 }

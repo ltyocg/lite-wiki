@@ -1,6 +1,11 @@
 import type { ApplicationShellContext } from '@lite-wiki/core'
+import type { i18n } from 'i18next'
 
-export default function mountMinimalShell({ host, signal }: ApplicationShellContext, targetDocument: Document): void {
+export default function mountMinimalShell(
+  { host, signal }: ApplicationShellContext,
+  targetDocument: Document,
+  localization: i18n
+): void {
   const container = targetDocument.createElement('div')
   targetDocument.body.append(container)
   signal.addEventListener('abort', () => container.remove(), { once: true })
@@ -15,7 +20,7 @@ export default function mountMinimalShell({ host, signal }: ApplicationShellCont
   heading.textContent = 'LiteWiki Minimal Shell'
 
   const description = targetDocument.createElement('p')
-  description.textContent = '这是一个只验证宿主和插件启动链路的最小应用 Shell。'
+  description.textContent = localization.t('@lite-wiki/minimal-shell:shellDescription')
 
   const pluginList = targetDocument.createElement('ul')
   for (const plugin of host.listPlugins()) {

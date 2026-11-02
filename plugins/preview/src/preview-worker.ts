@@ -28,7 +28,7 @@ workerScope.addEventListener('message', (event) => {
         typeof module.createPreviewCompilerCache !== 'function' ||
         typeof module.serializePreviewDiagnostic !== 'function'
       ) {
-        throw new Error(`Preview 编译器没有提供有效的运行时模块：${previewCompilerPath}`)
+        throw new Error(`Preview compiler did not provide a valid runtime module: ${previewCompilerPath}`)
       }
       compilerModule = module
       cache = module.createPreviewCompilerCache()

@@ -25,9 +25,9 @@ const styleId = '3rDi1q6ksIUNVZmNyDwrfz'
 
 test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => {
   expect(createComponentPath('a/b/C.tsx')).toBe('a/b/C.tsx')
-  expect(() => createComponentPath('a/B.tsx/c.tsx')).toThrow(/父段不能是文件/)
-  expect(() => createComponentPath('a//B.tsx')).toThrow(/空路径段/)
-  expect(() => assertUniqueContentPaths(['A.tsx', 'B.tsx', 'A.tsx'])).toThrow(/重复的内容路径/)
+  expect(() => createComponentPath('a/B.tsx/c.tsx')).toThrow(/cannot be files/)
+  expect(() => createComponentPath('a//B.tsx')).toThrow(/empty segments/)
+  expect(() => assertUniqueContentPaths(['A.tsx', 'B.tsx', 'A.tsx'])).toThrow(/Duplicate content path/)
   assertUniqueContentPaths(['A.tsx', 'B.tsx', 'styles/A.module.css'])
 
   const previousDocuments: LiteWikiDocument[] = [
@@ -60,9 +60,9 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   expect(initialComponentSource).toMatch(/export default function UserComponent\(\)/)
   expect(initialComponentSource).toMatch(/<div \/>/)
   expect(initialComponentSource).not.toMatch(/<div><\/button>/)
-  expect(() => getComponentExportName('123 button')).toThrow(/非法函数名/)
-  expect(() => getComponentExportName('新建组件')).toThrow(/非法函数名/)
-  expect(() => getComponentExportName('default')).toThrow(/非法函数名/)
+  expect(() => getComponentExportName('123 button')).toThrow(/valid function name/)
+  expect(() => getComponentExportName('新建组件')).toThrow(/valid function name/)
+  expect(() => getComponentExportName('default')).toThrow(/valid function name/)
 
   const renamedDocuments = previousDocuments.map((document) =>
     document.id === rootId
@@ -143,9 +143,18 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
       updatedAt: '2026-10-12T00:00:00.000Z',
       userComponents: []
     })
-  ).toThrow(/父级关系存在循环/)
+  ).toThrow(/has a cycle/)
 
-  expect(() => deleteDocumentFromWorkspace(previousDocuments, rootId)).toThrow(/请先处理它的子文档/)
+  let deleteError: unknown
+  try {
+    deleteDocumentFromWorkspace(previousDocuments, rootId)
+  } catch (error) {
+    deleteError = error
+  }
+  expect((deleteError as { translationKey?: string } | null)?.translationKey).toBe(
+    '@lite-wiki/wiki-domain:documentHasChildren'
+  )
+  expect(deleteError).toBeInstanceOf(Error)
   expect(deleteDocumentFromWorkspace(previousDocuments, grandchildId).length).toBe(2)
 
   expect(() =>
@@ -153,7 +162,7 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
       { id: rootId, slug: '首页', parentId: null },
       { id: childId, slug: '首页', parentId: null }
     ])
-  ).toThrow(/重复的文档路径/)
+  ).toThrow(/Duplicate document path/)
 
   const resourceStore = new ResourceStore([])
   const styleEntity: LiteWikiUserStyleEntity = {

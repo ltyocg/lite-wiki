@@ -139,7 +139,9 @@ export function readDocumentResourceRecord(
   const slug = typeof record.fields.slug === 'string' ? createDocumentSlug(record.fields.slug) : null
   const parentId =
     record.fields.parentId === null || typeof record.fields.parentId === 'string' ? record.fields.parentId : undefined
-  if (!title || !slug || parentId === undefined) throw new Error(`文档资源[${index}] 缺少 title、slug 或 parentId。`)
+  if (!title || !slug || parentId === undefined) {
+    throw new Error(`Document resource [${index}] is missing title, slug, or parentId.`)
+  }
   return {
     contentType: record.content.mimeType === 'text/mdx' ? 'text/mdx' : 'text/markdown',
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',

@@ -145,8 +145,8 @@ function createCssModuleRuntimeModuleSource(sourcePath: string): string {
   return `import cssText from ${JSON.stringify(sourcePath)} with { type: 'text' }
 const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
 if (!runtime) throw new Error('LiteWiki Runtime API not found.')
-const sharedObjects = runtime.getGlobalSharedObjectRegistry()
-const cssRuntime = sharedObjects.get('lite-wiki.css-modules.runtime')
+const sharedSingletons = runtime.getSharedSingletons()
+const cssRuntime = sharedSingletons.get('lite-wiki.css-modules.runtime')
 if (!cssRuntime) throw new Error('LiteWiki CSS Module runtime not found.')
 import.meta.hot?.dispose(() => cssRuntime.removeModule(${JSON.stringify(sourcePath)}))
 export default cssRuntime.createModule(cssText, ${JSON.stringify(sourcePath)})`

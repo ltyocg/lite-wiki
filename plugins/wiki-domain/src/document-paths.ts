@@ -1,3 +1,5 @@
+import { createWikiDomainError } from './domain-errors.ts'
+
 const invalidDocumentPrefixPattern = /^[$@]/
 const invalidDocumentCharacterPattern = /[#?\\\r\n]/
 
@@ -11,7 +13,11 @@ export function createDocumentSlug(name: string): string {
   const normalizedName = normalizeDocumentName(name)
   assertValidDocumentName(normalizedName)
   if (normalizedName.includes('/')) {
-    throw new Error(`文档 slug 不能包含路径分隔符：${normalizedName}`)
+    throw createWikiDomainError(
+      `Document slug cannot contain path separators: ${normalizedName}`,
+      'documentSlugSeparator',
+      { value: normalizedName }
+    )
   }
   return normalizedName
 }
@@ -19,7 +25,7 @@ export function createDocumentSlug(name: string): string {
 export function normalizeDocumentTitle(title: string): string {
   const normalizedTitle = title.trim()
   if (normalizedTitle === '') {
-    throw new Error('文档标题不能为空。')
+    throw new Error('Document title cannot be empty.')
   }
   return normalizedTitle
 }
@@ -46,7 +52,7 @@ export function parseDocumentReference(value: string): {
 
 export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferredName: string): string {
   const existingPaths = new Set(knownPaths)
-  const baseName = sanitizeDocumentName(preferredName) || '未命名条目'
+  const baseName = sanitizeDocumentName(preferredName)
   let candidate = baseName
   let index = 2
   while (existingPaths.has(candidate)) {
@@ -65,9 +71,19 @@ function sanitizeDocumentName(value: string): string {
 }
 
 function assertValidDocumentName(value: string) {
-  if (value === '') throw new Error('文档名称不能为空。')
-  if (invalidDocumentPrefixPattern.test(value)) throw new Error(`文档名称不能以 $ 或 @ 开头：${value}`)
-  if (invalidDocumentCharacterPattern.test(value)) throw new Error(`文档名称不能包含 # 或换行：${value}`)
+  if (value === '') throw createWikiDomainError('Document name cannot be empty.', 'documentNameEmpty')
+  if (invalidDocumentPrefixPattern.test(value)) {
+    throw createWikiDomainError(`Document name cannot start with $ or @: ${value}`, 'documentNameInvalidPrefix', {
+      value
+    })
+  }
+  if (invalidDocumentCharacterPattern.test(value)) {
+    throw createWikiDomainError(
+      `Document name cannot contain # or line breaks: ${value}`,
+      'documentNameInvalidCharacters',
+      { value }
+    )
+  }
 }
 
 function decodeFragment(fragment: string): string {
@@ -76,8 +92,4 @@ function decodeFragment(fragment: string): string {
   } catch {
     return fragment
   }
-}
-
-export function createDocumentReferenceUri(path: string): string {
-  return createDocumentPath(path)
 }

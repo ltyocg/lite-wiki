@@ -15,6 +15,7 @@ import {
   createNextComponentFileName,
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
+  formatDomainError,
   prependUniquePath
 } from './workspace-helpers.ts'
 import type { WorkspaceAction } from './workspace-reducer.ts'
@@ -44,7 +45,7 @@ export type WorkspaceUiActions = {
     options: { parentId?: string | null; path?: string; title?: string } | undefined,
     t: TFunction
   ): WorkspaceCommandResult
-  deleteActiveEntity(state: WorkspaceState): WorkspaceCommandResult
+  deleteActiveEntity(state: WorkspaceState, t: TFunction): WorkspaceCommandResult
   openEntityCommand(state: WorkspaceState, path: string, t: TFunction): WorkspaceCommandResult
 }
 
@@ -57,7 +58,7 @@ export function createWorkspaceUiActions(options: { wikiDomain: WikiDomainServic
     commitEditorDraft: (state, t, now, commitOptions) => commitEditorDraft(state, t, domain, now, commitOptions),
     createComponentDraft: (state, directory, t) => createComponentDraft(state, directory, t, domain),
     createDocumentDraft: (state, options, t) => createDocumentDraft(state, options, t, domain),
-    deleteActiveEntity: (state) => deleteActiveEntity(state, domain),
+    deleteActiveEntity: (state, t) => deleteActiveEntity(state, t, domain),
     openEntityCommand: (state, path, t) => openEntityCommand(state, path, t, domain)
   }
 }
@@ -176,7 +177,7 @@ export function commitEditorDraft(
       slug = domain.createDocumentSlug(normalizedTitle)
       nextPath = domain.createDocumentPath(parentDocument ? `${parentDocument.canonicalPath}/${slug}` : slug)
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) }
+      return { error: formatDomainError(error, t) }
     }
 
     const originalDocumentId = activeEntity?.kind === 'document' ? activeEntity.id : null
@@ -185,7 +186,7 @@ export function commitEditorDraft(
         (document) => document.canonicalPath === nextPath && document.id !== (originalDocumentId ?? editorState.id)
       )
     ) {
-      return { error: t('duplicateDocumentName', { defaultValue: '文档名称已存在，请使用其他名称。' }) }
+      return { error: t('duplicateDocumentName') }
     }
 
     const nextDocument: LiteWikiDocument = {
@@ -237,7 +238,7 @@ export function commitEditorDraft(
         }
       }
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) }
+      return { error: formatDomainError(error, t) }
     }
   }
 
@@ -275,7 +276,7 @@ export function commitEditorDraft(
   try {
     nextComponentPath = createDraftComponentPath(editorState, t)
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: formatDomainError(error, t) }
   }
 
   const originalPath = editorState.originalPath as string | null
@@ -344,7 +345,7 @@ export function commitEditorDraft(
       }
     }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: formatDomainError(error, t) }
   }
 }
 
@@ -384,7 +385,11 @@ export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
   }
 }
 
-export function deleteActiveEntity(state: WorkspaceState, domain: WorkspaceDomainServices): WorkspaceCommandResult {
+export function deleteActiveEntity(
+  state: WorkspaceState,
+  t: TFunction,
+  domain: WorkspaceDomainServices
+): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   if (editorState.mode === 'new') return cancelEditing(state)
 
@@ -397,7 +402,7 @@ export function deleteActiveEntity(state: WorkspaceState, domain: WorkspaceDomai
       documents = domain.deleteDocumentFromWorkspace(state.domain.documents, targetEntity.id)
     }
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) }
+    return { error: formatDomainError(error, t) }
   }
 
   const userComponents =

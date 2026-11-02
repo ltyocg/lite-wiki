@@ -26,14 +26,13 @@ import { createRuntimeWorker, type RuntimeWorker, type RuntimeWorkerBootstrapScr
 
 export * from './bridge.ts'
 export {
-  defineSharedObjectKey,
-  getGlobalSharedObjectRegistry,
-  getOrCreateGlobalSharedObjectRegistry,
+  defineSharedKey,
+  getSharedSingletons,
   runtimeApi,
   runtimeGlobalSymbolDescription,
   type RuntimeApi,
-  type SharedObjectKey,
-  type SharedObjectRegistry
+  type SharedKey,
+  type SharedSingletons
 } from './global.ts'
 export * from './module-requests.ts'
 export * from './worker.ts'
@@ -231,7 +230,7 @@ export function createRuntimeModuleLoader(
       await notify({ ...update, phase: 'before' })
       await disposeModuleInstances([...update.invalidated].reverse())
       if (compilerChanged) {
-        runtimeInitializationApi.clearRuntimeCompiler()
+        runtimeInitializationApi.clear()
         runtimeCompiler = undefined
         runtimeCompilerPromise = undefined
       }
