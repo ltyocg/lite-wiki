@@ -1,20 +1,10 @@
 import { createResourceBundleSnapshot, type DependencyResourceBundle, type StoreItem } from '@lite-wiki/core'
-import {
-  collectDynamicImportDiagnostics,
-  collectModuleRequests,
-  collectModuleSpecifiers,
-  createRecordCatalog,
-  rewriteDynamicImportExpressions,
-  rewriteModuleRequests
-} from '@lite-wiki/runtime'
-import { resolveComponentDependencyPath, resolveLocalCssModuleFilePath } from '@lite-wiki/wiki-domain/helpers'
+import { collectModuleRequests, createRecordCatalog } from '@lite-wiki/runtime'
 import { JSDOM } from 'jsdom'
-import '../packages/core/src/compiler.ts'
-import '../plugins/preview/src/preview-compiler-vendor.ts'
-import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { expect, test } from 'vitest'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
 import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
@@ -27,91 +17,18 @@ import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
+import '../packages/core/src/compiler.ts'
+import '../plugins/preview/src/preview-compiler-vendor.ts'
 
 const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
 
-testImportMatrix()
-testResourceIdMatrix()
-testRuntimeResolutionMatrix()
-testHtmlExportMatrix()
-testRuntimeResourceReferenceMatrix()
-await testCssModuleMatrix()
-await testPreviewMatrix()
-testPerformanceBudgetMatrix()
-
-console.log('完整测试矩阵和性能预算测试通过。')
-
-function testImportMatrix() {
-  const cases = [
-    { source: "import Button from './Button.tsx'", expected: ['./Button.tsx'] },
-    { source: 'import styles from "./Panel.module.css"', expected: ['./Panel.module.css'] },
-    {
-      source:
-        "// import Broken from './Broken.tsx'\n/* import AlsoBroken from './AlsoBroken.tsx' */\nimport Good from './Good.tsx'",
-      expected: ['./Good.tsx']
-    },
-    { source: "const text = `import Fake from './Fake.tsx'`; import Good from './Good.tsx'", expected: ['./Good.tsx'] },
-    { source: "export { default as Button } from './Button.tsx'", expected: ['./Button.tsx'] },
-    { source: "const load = () => import('./Lazy.tsx')", expected: [] }
-  ]
-
-  for (const testCase of cases) {
-    assert.deepEqual(collectModuleSpecifiers(testCase.source), testCase.expected)
-  }
-
-  const attributedSource =
-    `import UserReact from 'react' with { bundle: 'components' }\n` +
-    `import JsonData from 'data.json' with { type: 'json' }\n` +
-    `const load = () => import('lazy', { with: { bundle: 'documents' } })`
-  assert.deepEqual(
-    collectModuleRequests(attributedSource).map((request) => ({
-      attributes: request.attributes,
-      specifier: request.specifier
-    })),
-    [
-      { attributes: { bundle: 'components' }, specifier: 'react' },
-      { attributes: { type: 'json' }, specifier: 'data.json' },
-      { attributes: { bundle: 'documents' }, specifier: 'lazy' }
-    ]
-  )
-  assert.equal(
-    rewriteModuleRequests(
-      attributedSource,
-      (request) => (request.attributes.bundle !== undefined ? `blob:${request.specifier}` : null),
-      { removeAttribute: 'bundle' }
-    ),
-    `import UserReact from 'blob:react'\nimport JsonData from 'data.json' with { type: 'json' }\n` +
-      `const load = () => import('blob:lazy')`
-  )
-  assert.deepEqual(collectDynamicImportDiagnostics('const load = () => import(resourceName)'), [19])
-  const methodSource = 'const loader = { async import(id) { return id } }'
-  assert.equal(
-    rewriteDynamicImportExpressions(methodSource, () => '__liteWikiImport()'),
-    methodSource
-  )
-  const typedMethodSource = 'const loader = { import(id): Promise<unknown> { return Promise.resolve(id) } }'
-  assert.equal(
-    rewriteDynamicImportExpressions(typedMethodSource, () => '__liteWikiImport()'),
-    typedMethodSource
-  )
-  assert.equal(
-    rewriteDynamicImportExpressions("const load = () => import('lazy')", () => '__liteWikiImport()'),
-    'const load = () => __liteWikiImport()'
-  )
-  assert.equal(
-    rewriteModuleRequests(`import value from 'data' with { bundle: 'other' }`, () => 'blob:data', {
-      removeAttribute: 'bundle'
-    }),
-    // bundle 是运行时协议保留 key：任何值都随改写剥离，值的合法性由领域层校验。
-    `import value from 'blob:data'`
-  )
-
-  assert.equal(resolveComponentDependencyPath('../shared/Button.tsx', 'forms/Panel.tsx' as never), 'shared/Button.tsx')
-  assert.equal(
-    resolveLocalCssModuleFilePath('./Panel.module.css', 'forms/Panel.tsx' as never),
-    'forms/Panel.module.css'
-  )
-}
+test('资源 ID 与依赖 Bundle 矩阵', { timeout: 180_000 }, testResourceIdMatrix)
+test('运行时模块解析矩阵', { timeout: 180_000 }, testRuntimeResolutionMatrix)
+test('HTML 导出矩阵', { timeout: 180_000 }, testHtmlExportMatrix)
+test('运行时资源引用校验矩阵', { timeout: 180_000 }, testRuntimeResourceReferenceMatrix)
+test('CSS Module 矩阵', { timeout: 180_000 }, testCssModuleMatrix)
+test('Preview 编译矩阵', { timeout: 180_000 }, testPreviewMatrix)
+test('性能预算矩阵', { timeout: 180_000 }, testPerformanceBudgetMatrix)
 
 function testRuntimeResolutionMatrix() {
   const records = [
@@ -131,32 +48,29 @@ function testRuntimeResolutionMatrix() {
   const catalog = createRecordCatalog(records, {
     moduleAliases: { react: '$:/dependencies/react.js', 'react/index': '$:/dependencies/react.js' }
   })
-  assert.equal(catalog.resolve('react')?.id, '$:/dependencies/react.js')
-  assert.equal(catalog.resolve('react/index'), catalog.resolve('react'))
-  assert.equal(catalog.resolve('$:/dependencies/react.js')?.content.data, 'export default 2')
+  expect(catalog.resolve('react')?.id).toBe('$:/dependencies/react.js')
+  expect(catalog.resolve('react/index')).toBe(catalog.resolve('react'))
+  expect(catalog.resolve('$:/dependencies/react.js')?.content.data).toBe('export default 2')
   const coreRecord = {
     id: '$:/core/index.js',
     content: { mimeType: 'application/javascript', data: 'export default 3' }
   }
-  assert.equal(createRecordCatalog([coreRecord]).resolve('@lite-wiki/core'), null, 'Runtime 不按应用目录推导公开别名')
-  assert.equal(
+  expect(createRecordCatalog([coreRecord]).resolve('@lite-wiki/core'), 'Runtime 不按应用目录推导公开别名').toBe(null)
+  expect(
     createRecordCatalog([coreRecord], { moduleAliases: { '@lite-wiki/core': coreRecord.id } }).resolve(
       '@lite-wiki/core'
-    )?.id,
-    coreRecord.id
-  )
-  assert.throws(
-    () =>
-      createRecordCatalog(
-        [
-          ...records,
-          { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } }
-        ],
-        { moduleAliases: { '$:/core/index.js': '$:/dependencies/react.js' } }
-      ),
-    /Runtime module specifier conflict/
-  )
-  assert.throws(() => createRecordCatalog([records[0]!, records[0]!]), /Duplicate runtime resource id/)
+    )?.id
+  ).toBe(coreRecord.id)
+  expect(() =>
+    createRecordCatalog(
+      [
+        ...records,
+        { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } }
+      ],
+      { moduleAliases: { '$:/core/index.js': '$:/dependencies/react.js' } }
+    )
+  ).toThrow(/Runtime module specifier conflict/)
+  expect(() => createRecordCatalog([records[0]!, records[0]!])).toThrow(/Duplicate runtime resource id/)
 }
 
 function testResourceIdMatrix() {
@@ -179,14 +93,14 @@ function testResourceIdMatrix() {
   )
   const dependencyBundle = dependencySnapshot.find((root) => 'bundleType' in root)
   if (!dependencyBundle || !('bundleType' in dependencyBundle)) throw new Error('未生成 React 依赖 Resource Bundle。')
-  assert.equal(dependencyBundle.id, '$:/dependencies/react')
-  assert.equal(dependencyBundle.entries.length, 2)
-  assert.ok(dependencyBundle.entries.every((entry) => entry.id.startsWith('$:/dependencies/')))
+  expect(dependencyBundle.id).toBe('$:/dependencies/react')
+  expect(dependencyBundle.entries.length).toBe(2)
+  expect(dependencyBundle.entries.every((entry) => entry.id.startsWith('$:/dependencies/'))).toBeTruthy()
   const expectedAliases = {
     react: '$:/dependencies/react.js',
     'react/jsx-runtime': '$:/dependencies/react-jsx-runtime.js'
   }
-  assert.deepEqual((dependencyBundle as DependencyResourceBundle).moduleAliases, expectedAliases)
+  expect((dependencyBundle as DependencyResourceBundle).moduleAliases).toStrictEqual(expectedAliases)
 
   const buildEntries = dependencyBundle.entries.map((entry) => ({
     path: entry.id,
@@ -198,21 +112,19 @@ function testResourceIdMatrix() {
     dependencyVersions: { react: 'test' },
     pluginDefinitions: []
   })
-  assert.deepEqual((builtItems[0] as DependencyResourceBundle).moduleAliases, expectedAliases)
+  expect((builtItems[0] as DependencyResourceBundle).moduleAliases).toStrictEqual(expectedAliases)
   const preparedResources = prepareRuntimeResources(parseRuntimeStoreItems(builtItems))
   const builtCatalog = createRecordCatalog(preparedResources.records, {
     moduleAliases: preparedResources.moduleAliases
   })
-  assert.equal(builtCatalog.resolve('react')?.id, expectedAliases.react)
-  assert.equal(builtCatalog.resolve('react/jsx-runtime')?.id, expectedAliases['react/jsx-runtime'])
-  assert.throws(
-    () =>
-      buildResourceBundleItems([...buildEntries, { ...buildEntries[0]!, path: '$:/dependencies/other.js' }], {
-        dependencyVersions: { react: 'test' },
-        pluginDefinitions: []
-      }),
-    /Module alias conflict/
-  )
+  expect(builtCatalog.resolve('react')?.id).toBe(expectedAliases.react)
+  expect(builtCatalog.resolve('react/jsx-runtime')?.id).toBe(expectedAliases['react/jsx-runtime'])
+  expect(() =>
+    buildResourceBundleItems([...buildEntries, { ...buildEntries[0]!, path: '$:/dependencies/other.js' }], {
+      dependencyVersions: { react: 'test' },
+      pluginDefinitions: []
+    })
+  ).toThrow(/Module alias conflict/)
 }
 
 function testHtmlExportMatrix() {
@@ -237,21 +149,18 @@ function testHtmlExportMatrix() {
   const dom = new JSDOM(html)
   try {
     const document = dom.window.document
-    assert.equal(document.title, '标题 <测试> & "引号"')
+    expect(document.title).toBe('标题 <测试> & "引号"')
     const store = document.querySelector('script[data-lite-wiki="store"]')?.textContent
-    assert.deepEqual(JSON.parse(store ?? ''), resourceBundleSnapshot)
-    assert.deepEqual(
-      [...document.querySelectorAll('noscript li')].map((entry) => entry.textContent),
-      ['特殊内容', '$:/core']
-    )
-    assert.deepEqual(
-      [...document.body.children].map((node) => node.localName),
-      ['script', 'script', 'noscript']
-    )
+    expect(JSON.parse(store ?? '')).toStrictEqual(resourceBundleSnapshot)
+    expect([...document.querySelectorAll('noscript li')].map((entry) => entry.textContent)).toStrictEqual([
+      '特殊内容',
+      '$:/core'
+    ])
+    expect([...document.body.children].map((node) => node.localName)).toStrictEqual(['script', 'script', 'noscript'])
   } finally {
     dom.window.close()
   }
-  assert.doesNotMatch(html, /application-resources|application-state|module-pack/)
+  expect(html).not.toMatch(/application-resources|application-state|module-pack/)
 }
 
 function testRuntimeResourceReferenceMatrix() {
@@ -269,17 +178,15 @@ function testRuntimeResourceReferenceMatrix() {
     id: '$:/core/value.js',
     content: { ...validRecord.content, data: 'export default 1' }
   }
-  assert.doesNotThrow(() => assertRuntimeResourceReferences([validRecord, valueRecord]))
-  assert.throws(
-    () =>
-      assertRuntimeResourceReferences([
-        {
-          ...validRecord,
-          content: { ...validRecord.content, data: 'import "$:/core/missing.js"' }
-        }
-      ]),
-    /构建产物存在无效运行时模块引用：\$:\/core\/entry\.js -> \$:\/core\/missing\.js/
-  )
+  expect(() => assertRuntimeResourceReferences([validRecord, valueRecord])).not.toThrow()
+  expect(() =>
+    assertRuntimeResourceReferences([
+      {
+        ...validRecord,
+        content: { ...validRecord.content, data: 'import "$:/core/missing.js"' }
+      }
+    ])
+  ).toThrow(/构建产物存在无效运行时模块引用：\$:\/core\/entry\.js -> \$:\/core\/missing\.js/)
 }
 
 async function testCssModuleMatrix() {
@@ -293,15 +200,14 @@ async function testCssModuleMatrix() {
 `
   const compiled = compileLocalCssModule(source, 'Panel.module.css')
   const runtimeModule = createLocalCssModuleSource(source, 'Panel.module.css')
-  assert.match(compiled.classes.root ?? '', /^lw_root_[A-Za-z0-9_-]+$/)
-  assert.match(compiled.cssText, /@keyframes lw_pulse_/)
-  assert.match(compiled.cssText, /@media \(min-width: 400px\)/)
-  assert.match(compiled.cssText, /\.page\s+\.lw_root_/)
-  assert.match(runtimeModule, /lite-wiki\.css-modules\.runtime/)
-  assert.throws(
-    () => compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', 'Panel.module.css'),
-    /跨文件 composes/
-  )
+  expect(compiled.classes.root ?? '').toMatch(/^lw_root_[A-Za-z0-9_-]+$/)
+  expect(compiled.cssText).toMatch(/@keyframes lw_pulse_/)
+  expect(compiled.cssText).toMatch(/@media \(min-width: 400px\)/)
+  expect(compiled.cssText).toMatch(/\.page\s+\.lw_root_/)
+  expect(runtimeModule).toMatch(/lite-wiki\.css-modules\.runtime/)
+  expect(() =>
+    compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', 'Panel.module.css')
+  ).toThrow(/跨文件 composes/)
 
   const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-matrix-'))
   try {
@@ -314,16 +220,16 @@ async function testCssModuleMatrix() {
       pathMapper: (relativePath) => relativePath
     })
     const builtModule = builtResources.find((resource) => resource.path === 'Panel.module.css')
-    assert.ok(builtModule)
-    assert.deepEqual(builtModule.fields, { resourceType: 'style' })
+    expect(builtModule).toBeTruthy()
+    expect(builtModule!.fields).toStrictEqual({ resourceType: 'style' })
     const builtRuntimeModule = builtResources.find((resource) => resource.path === 'Panel.module.css.js')
-    assert.ok(builtRuntimeModule)
-    assert.equal(builtRuntimeModule.type, 'application/javascript')
-    assert.deepEqual(builtRuntimeModule.fields, {
+    expect(builtRuntimeModule).toBeTruthy()
+    expect(builtRuntimeModule!.type).toBe('application/javascript')
+    expect(builtRuntimeModule!.fields).toStrictEqual({
       cssModuleSource: 'Panel.module.css',
       resourceType: 'module'
     })
-    assert.match(builtRuntimeModule.data, /Symbol\.for\("lite-wiki\.runtime"\)/)
+    expect(builtRuntimeModule!.data).toMatch(/Symbol\.for\("lite-wiki\.runtime"\)/)
   } finally {
     await fs.rm(temporaryRoot, { recursive: true, force: true })
   }
@@ -382,7 +288,7 @@ async function testPreviewMatrix() {
       title: 'Markdown'
     }
   })
-  assert.match(markdown.current.source, /react\/jsx-runtime/)
+  expect(markdown.current.source).toMatch(/react\/jsx-runtime/)
 
   const mdx = await compilePreviewRequest({
     ...baseRequest,
@@ -394,7 +300,7 @@ async function testPreviewMatrix() {
       title: 'MDX'
     }
   })
-  assert.deepEqual(mdx.current.dependencies, [{ bundle: 'components', path: 'Button.tsx' }])
+  expect(mdx.current.dependencies).toStrictEqual([{ bundle: 'components', path: 'Button.tsx' }])
 
   const dependency = await compilePreviewRequest({
     ...baseRequest,
@@ -407,7 +313,7 @@ async function testPreviewMatrix() {
       title: 'Dependency'
     }
   })
-  assert.match(dependency.current.source, /demo-dependency/)
+  expect(dependency.current.source).toMatch(/demo-dependency/)
 
   const standardJson = await compilePreviewRequest({
     ...baseRequest,
@@ -419,10 +325,9 @@ async function testPreviewMatrix() {
       title: 'Standard JSON'
     }
   })
-  assert.deepEqual(
-    collectModuleRequests(standardJson.current.source).find((request) => request.specifier === 'data.json')?.attributes,
-    { type: 'json' }
-  )
+  expect(
+    collectModuleRequests(standardJson.current.source).find((request) => request.specifier === 'data.json')?.attributes
+  ).toStrictEqual({ type: 'json' })
 
   const publicApis = await compilePreviewRequest({
     ...baseRequest,
@@ -435,8 +340,8 @@ async function testPreviewMatrix() {
       title: 'Public APIs'
     }
   })
-  assert.match(publicApis.current.source, /@lite-wiki\/core/)
-  assert.match(publicApis.current.source, /@lite-wiki\/preview/)
+  expect(publicApis.current.source).toMatch(/@lite-wiki\/core/)
+  expect(publicApis.current.source).toMatch(/@lite-wiki\/preview/)
 
   const cache = createPreviewCompilerCache()
   const first = await compilePreviewRequest(
@@ -453,8 +358,8 @@ async function testPreviewMatrix() {
     },
     { cache }
   )
-  assert.ok(first.cache.misses > 0)
-  assert.ok(second.cache.hits > 0)
+  expect(first.cache.misses > 0).toBeTruthy()
+  expect(second.cache.hits > 0).toBeTruthy()
 
   const runtimeNotes: { contentType: 'text/markdown'; kind: 'document'; path: string; source: string; title: string } =
     {
@@ -476,94 +381,86 @@ async function testPreviewMatrix() {
       title: 'MDX 示例'
     }
   })
-  assert.deepEqual(documentImport.current.dependencies, [{ bundle: 'documents', path: '系统首页/运行时说明' }])
-  assert.match(documentImport.documents['系统首页/运行时说明']!.source, /react\/jsx-runtime/)
+  expect(documentImport.current.dependencies).toStrictEqual([{ bundle: 'documents', path: '系统首页/运行时说明' }])
+  expect(documentImport.documents['系统首页/运行时说明']!.source).toMatch(/react\/jsx-runtime/)
 
-  await assert.rejects(
-    () =>
-      compilePreviewRequest({
-        ...baseRequest,
-        documents: [
-          runtimeNotes,
-          {
-            contentType: 'text/mdx',
-            kind: 'document',
-            path: 'A',
-            source: "import B from 'B' with { bundle: 'documents' }\n\n# A",
-            title: 'A'
-          },
-          {
-            contentType: 'text/mdx',
-            kind: 'document',
-            path: 'B',
-            source: "import A from 'A' with { bundle: 'documents' }\n\n# B",
-            title: 'B'
-          }
-        ],
-        currentEntity: {
+  await expect(() =>
+    compilePreviewRequest({
+      ...baseRequest,
+      documents: [
+        runtimeNotes,
+        {
           contentType: 'text/mdx',
           kind: 'document',
           path: 'A',
-          source: "import B from 'B' with { bundle: 'documents' }\n\n# A",
+          source: 'import B from \'B\' with { bundle: \'documents\' }\n\n# A',
           title: 'A'
+        },
+        {
+          contentType: 'text/mdx',
+          kind: 'document',
+          path: 'B',
+          source: 'import A from \'A\' with { bundle: \'documents\' }\n\n# B',
+          title: 'B'
         }
-      }),
-    /循环文档导入/
-  )
+      ],
+      currentEntity: {
+        contentType: 'text/mdx',
+        kind: 'document',
+        path: 'A',
+        source: 'import B from \'B\' with { bundle: \'documents\' }\n\n# A',
+        title: 'A'
+      }
+    })
+  ).rejects.toThrow(/循环文档导入/)
 
-  await assert.rejects(
-    () =>
-      compilePreviewRequest({
-        ...baseRequest,
-        documents: [
-          {
-            contentType: 'text/mdx',
-            kind: 'document',
-            path: 'Self',
-            source: "import Self from 'Self' with { bundle: 'documents' }\n\n# Self",
-            title: 'Self'
-          }
-        ],
-        currentEntity: {
+  await expect(() =>
+    compilePreviewRequest({
+      ...baseRequest,
+      documents: [
+        {
           contentType: 'text/mdx',
           kind: 'document',
           path: 'Self',
-          source: "import Self from 'Self' with { bundle: 'documents' }\n\n# Self",
+          source: 'import Self from \'Self\' with { bundle: \'documents\' }\n\n# Self',
           title: 'Self'
         }
-      }),
-    /循环文档导入/
-  )
+      ],
+      currentEntity: {
+        contentType: 'text/mdx',
+        kind: 'document',
+        path: 'Self',
+        source: 'import Self from \'Self\' with { bundle: \'documents\' }\n\n# Self',
+        title: 'Self'
+      }
+    })
+  ).rejects.toThrow(/循环文档导入/)
 
-  await assert.rejects(
-    () =>
-      compilePreviewRequest({
-        ...baseRequest,
-        currentEntity: {
-          contentType: 'text/mdx',
-          kind: 'document',
-          path: 'InvalidBundle',
-          source: "import Broken from 'Broken.tsx' with { bundle: 'foo' }\n\n# Invalid",
-          title: 'InvalidBundle'
-        }
-      }),
-    /不支持的 bundle 导入属性值/
-  )
+  await expect(() =>
+    compilePreviewRequest({
+      ...baseRequest,
+      currentEntity: {
+        contentType: 'text/mdx',
+        kind: 'document',
+        path: 'InvalidBundle',
+        source: 'import Broken from \'Broken.tsx\' with { bundle: \'foo\' }\n\n# Invalid',
+        title: 'InvalidBundle'
+      }
+    })
+  ).rejects.toThrow(/不支持的 bundle 导入属性值/)
 
-  await assert.rejects(
-    () =>
-      compilePreviewRequest({
-        ...baseRequest,
-        currentEntity: {
-          contentType: 'text/mdx',
-          kind: 'document',
-          path: 'MissingDocument',
-          source: "import Missing from '不存在的文档' with { bundle: 'documents' }\n\n# Missing",
-          title: 'MissingDocument'
-        }
-      }),
-    /未找到可导入的文档/
-  )
+  await expect(() =>
+    compilePreviewRequest({
+      ...baseRequest,
+      currentEntity: {
+        contentType: 'text/mdx',
+        kind: 'document',
+        path: 'MissingDocument',
+        source: 'import Missing from \'不存在的文档\' with { bundle: \'documents\' }\n\n# Missing',
+        title: 'MissingDocument'
+      }
+    })
+  ).rejects.toThrow(/未找到可导入的文档/)
 }
 
 function testPerformanceBudgetMatrix() {
@@ -601,10 +498,10 @@ function testPerformanceBudgetMatrix() {
     resourceItems: resourceBundleSnapshot,
     html: '<!doctype html>'
   })
-  assert.equal(report.totalResourceCount, 4)
-  assert.equal(report.userComponentCount, 1)
-  assert.equal(report.userDocumentCount, 1)
-  assert.equal(report.largestModule.path, '$:/core/main.js')
-  assert.deepEqual(checkPerformanceBudget(report), [])
-  assert.equal(checkPerformanceBudget(report, { ...defaultPerformanceBudget, htmlBytes: 1 }).length, 1)
+  expect(report.totalResourceCount).toBe(4)
+  expect(report.userComponentCount).toBe(1)
+  expect(report.userDocumentCount).toBe(1)
+  expect(report.largestModule.path).toBe('$:/core/main.js')
+  expect(checkPerformanceBudget(report)).toStrictEqual([])
+  expect(checkPerformanceBudget(report, { ...defaultPerformanceBudget, htmlBytes: 1 }).length).toBe(1)
 }

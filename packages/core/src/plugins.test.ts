@@ -1,15 +1,14 @@
 import * as core from '@lite-wiki/core'
-import { definePlugin, PluginHost, type PluginModule } from '@lite-wiki/core'
-import assert from 'node:assert/strict'
-import { createPluginManifest } from './lib/plugin-fixtures.ts'
+import { expect, test } from 'vitest'
+import { createPluginManifest } from '../../../scripts/lib/plugin-fixtures.ts'
+import { definePlugin, PluginHost, type PluginModule } from './plugins.ts'
 
 const add = (host: PluginHost, id: string, module: PluginModule) => host.register(createPluginManifest(id), module)
 
-await testLifecycle()
-await testShell()
-await testCancellation()
-await testBoundary()
-console.log('Core 插件身份、Shell 扩展、生命周期、并发和取消测试通过。')
+test('插件生命周期与启动/停止错误处理', testLifecycle)
+test('Shell 扩展的挂载与唯一性校验', testShell)
+test('启动取消与延迟 dispose', testCancellation)
+test('Core 边界与插件注册校验', testBoundary)
 
 async function testLifecycle() {
   const log: string[] = []
@@ -43,12 +42,12 @@ async function testLifecycle() {
     })
   )
   const first = host.start()
-  assert.equal(first, host.start())
+  expect(host.start()).toBe(first)
   await first
-  assert.deepEqual(log, ['first', 'second'])
+  expect(log).toStrictEqual(['first', 'second'])
   await host.stop()
-  assert.deepEqual(log, ['first', 'second', 'stop-second', 'stop-first'])
-  await assert.rejects(host.start(), /Cannot start/)
+  expect(log).toStrictEqual(['first', 'second', 'stop-second', 'stop-first'])
+  await expect(host.start()).rejects.toThrow(/Cannot start/)
 
   const failed = new PluginHost()
   let released = false
@@ -81,10 +80,10 @@ async function testLifecycle() {
       }
     })
   )
-  await assert.rejects(failed.start(), /activation failed/)
-  assert.equal(released, true)
-  assert.equal(log.at(-1), 'plugin-handled-abort')
-  assert.equal(failed.state, 'failed')
+  await expect(failed.start()).rejects.toThrow(/activation failed/)
+  expect(released).toBe(true)
+  expect(log.at(-1)).toBe('plugin-handled-abort')
+  expect(failed.state).toBe('failed')
 
   const stops = new PluginHost()
   add(
@@ -114,9 +113,9 @@ async function testLifecycle() {
     })
   )
   await stops.start()
-  await assert.rejects(stops.stop(), /stop failed/)
-  assert.equal(log.at(-1), 'continued-cleanup')
-  assert.equal(stops.state, 'stopped')
+  await expect(stops.stop()).rejects.toThrow(/stop failed/)
+  expect(log.at(-1)).toBe('continued-cleanup')
+  expect(stops.state).toBe('stopped')
 }
 
 async function testShell() {
@@ -139,15 +138,15 @@ async function testShell() {
   )
   await host.start()
   const shell = host.requireShell()
-  assert.equal(shell.pluginId, 'shell')
+  expect(shell.pluginId).toBe('shell')
   await shell.shell.mount({} as Parameters<typeof shell.shell.mount>[0])
-  assert.equal(mounted, true)
+  expect(mounted).toBe(true)
   await host.stop()
-  assert.throws(() => host.requireShell(), /exactly one Shell/)
+  expect(() => host.requireShell()).toThrow(/exactly one Shell/)
 
   const missing = new PluginHost({ requireShell: true })
   add(missing, 'library', definePlugin({}))
-  await assert.rejects(missing.start(), /exactly one Shell/)
+  await expect(missing.start()).rejects.toThrow(/exactly one Shell/)
 
   const duplicate = new PluginHost({ requireShell: true })
   for (const id of ['one', 'two'])
@@ -164,7 +163,7 @@ async function testShell() {
         }
       })
     )
-  await assert.rejects(duplicate.start(), /exactly one Shell/)
+  await expect(duplicate.start()).rejects.toThrow(/exactly one Shell/)
 
   let invalidDisposed = 0
   const invalid = new PluginHost()
@@ -182,9 +181,9 @@ async function testShell() {
       }
     })
   )
-  await assert.rejects(invalid.start(), /Invalid Application Shell/)
+  await expect(invalid.start()).rejects.toThrow(/Invalid Application Shell/)
   await invalid.stop()
-  assert.equal(invalidDisposed, 1, 'Core 扩展校验失败时仍执行插件返回的有效停止入口')
+  expect(invalidDisposed, 'Core 扩展校验失败时仍执行插件返回的有效停止入口').toBe(1)
 }
 
 async function testCancellation() {
@@ -224,31 +223,30 @@ async function testCancellation() {
   const start = host.start()
   await entered
   const stop = host.stop()
-  await assert.rejects(start, (error) => error instanceof Error && error.name === 'AbortError')
+  await expect(start).rejects.toMatchObject({ name: 'AbortError' })
   await stop
   release()
   await lateStopped
-  assert.equal(disposed, 1)
-  assert.throws(() => host.requireShell(), /exactly one Shell/)
+  expect(disposed).toBe(1)
+  expect(() => host.requireShell()).toThrow(/exactly one Shell/)
 }
 
 async function testBoundary() {
   for (const field of ['defineService', 'defineCommand', 'defineEvent', 'defineExtensionPoint', 'bindService']) {
-    assert.equal(field in core, false, 'Core 不规定插件 API：' + field)
+    expect(field in core, 'Core 不规定插件 API：' + field).toBe(false)
   }
   const host = new PluginHost()
-  assert.throws(() => add(host, 'INVALID', definePlugin({})), /Invalid plugin ID/)
+  expect(() => add(host, 'INVALID', definePlugin({}))).toThrow(/Invalid plugin ID/)
   add(host, 'valid', definePlugin({}))
-  assert.throws(() => add(host, 'valid', definePlugin({})), /already registered/)
-  assert.throws(
-    () => add(host, 'old-protocol', { consumes: {} } as unknown as PluginModule),
+  expect(() => add(host, 'valid', definePlugin({}))).toThrow(/already registered/)
+  expect(() => add(host, 'old-protocol', { consumes: {} } as unknown as PluginModule)).toThrow(
     /Unsupported plugin specification field/
   )
 
   const libraries = new PluginHost()
   add(libraries, 'library', definePlugin({}))
   await libraries.start()
-  assert.equal('commands' in libraries.access, false)
-  assert.equal('extensions' in libraries.access, false)
+  expect('commands' in libraries.access).toBe(false)
+  expect('extensions' in libraries.access).toBe(false)
   await libraries.stop()
 }

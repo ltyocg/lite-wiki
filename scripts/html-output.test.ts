@@ -19,9 +19,10 @@ import {
 } from '@lite-wiki/core'
 import loadingModule from '@lite-wiki/loading'
 import { JSDOM } from 'jsdom'
-import assert from 'node:assert/strict'
+import { expect, test } from 'vitest'
 import loadingHtml from '../plugins/loading/src/html.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
+import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
 import { buildHtml } from './lib/html.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
@@ -59,26 +60,28 @@ const summaryPlugin: PluginHtmlDefinition = {
 }
 
 // 渲染器通过全局 document 创建节点；测试提供一个独立的渲染文档，同步时由 Core 收养进目标文档。
-const rendererDom = new JSDOM()
-const rendererDocumentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
-Object.defineProperty(globalThis, 'document', { configurable: true, value: rendererDom.window.document })
-try {
-  testDomTextSerialization()
-  testBuildAndReparse()
-  testMultiplePluginNodes()
-  testHtmlLineBreaks()
-  testHtmlSerializationPreservesContent()
-  testDeclarations()
-  await testPersistenceAndExport()
-  await testLoadingLifecycle()
-  testPluginSelection()
-
-  console.log('DOM HTML 构建、插件节点归属、跨文档同步、持久化、导出与重新解析测试通过。')
-} finally {
-  if (rendererDocumentDescriptor) Object.defineProperty(globalThis, 'document', rendererDocumentDescriptor)
-  else Reflect.deleteProperty(globalThis, 'document')
-  rendererDom.window.close()
+async function withRendererDocument(run: () => void | Promise<void>): Promise<void> {
+  const rendererDom = new JSDOM()
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: rendererDom.window.document })
+  try {
+    await run()
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor)
+    else Reflect.deleteProperty(globalThis, 'document')
+    rendererDom.window.close()
+  }
 }
+
+test('DOM 文本序列化与 Store 重建', () => withRendererDocument(testDomTextSerialization))
+test('HTML 构建与重新解析', () => withRendererDocument(testBuildAndReparse))
+test('多插件节点归属与同步清理', () => withRendererDocument(testMultiplePluginNodes))
+test('HTML 换行与缩进保留', () => withRendererDocument(testHtmlLineBreaks))
+test('HTML 序列化保留文档内容', () => withRendererDocument(testHtmlSerializationPreservesContent))
+test('插件 HTML 声明校验', () => withRendererDocument(testDeclarations))
+test('持久化、导出与重新解析', () => withRendererDocument(testPersistenceAndExport))
+test('loading 插件生命周期', testLoadingLifecycle)
+test('一方插件选择', testPluginSelection)
 
 function testDomTextSerialization() {
   const dom = new JSDOM()
@@ -87,36 +90,30 @@ function testDomTextSerialization() {
     const value = '</script><p id=injected>文本</p>'
     const div = document.createElement('div')
     div.textContent = value
-    assert.match(div.outerHTML, /&lt;\/script&gt;/)
+    expect(div.outerHTML).toMatch(/&lt;\/script&gt;/)
     const script = ensureHtmlStoreScript(document, 'store')
     script.textContent = JSON.stringify({ value })
-    assert.ok(script.outerHTML.includes('</script><p'))
+    expect(script.outerHTML.includes('</script><p')).toBeTruthy()
     const unsafe = new JSDOM(dom.serialize())
     try {
-      assert.throws(() => JSON.parse(findHtmlStoreScript(unsafe.window.document, 'store')?.textContent ?? ''))
-      assert.ok(unsafe.window.document.getElementById('injected'))
+      expect(() => JSON.parse(findHtmlStoreScript(unsafe.window.document, 'store')?.textContent ?? '')).toThrow()
+      expect(unsafe.window.document.getElementById('injected')).toBeTruthy()
     } finally {
       unsafe.window.close()
     }
 
     syncApplicationHtmlDocument(document, items, [noscriptPlugin])
     const rawJson = JSON.stringify(items)
-    assert.equal(findHtmlStoreScript(document, 'store')?.textContent, rawJson)
-    assert.deepEqual(
-      resourceIds(document),
-      items.map(({ id }) => id)
-    )
+    expect(findHtmlStoreScript(document, 'store')?.textContent).toBe(rawJson)
+    expect(resourceIds(document)).toStrictEqual(items.map(({ id }) => id))
     const serialized = serializeApplicationHtmlDocument(document)
-    assert.equal(findHtmlStoreScript(document, 'store')?.textContent, rawJson)
-    assert.equal(serialized, serializeApplicationHtmlDocument(document))
+    expect(findHtmlStoreScript(document, 'store')?.textContent).toBe(rawJson)
+    expect(serialized).toBe(serializeApplicationHtmlDocument(document))
     const safe = new JSDOM(serialized)
     try {
-      assert.deepEqual(readStore(safe.window.document), items)
-      assert.equal(safe.window.document.getElementById('injected'), null)
-      assert.deepEqual(
-        resourceIds(safe.window.document),
-        items.map(({ id }) => id)
-      )
+      expect(readStore(safe.window.document)).toStrictEqual(items)
+      expect(safe.window.document.getElementById('injected')).toBe(null)
+      expect(resourceIds(safe.window.document)).toStrictEqual(items.map(({ id }) => id))
     } finally {
       safe.window.close()
     }
@@ -132,43 +129,38 @@ function testBuildAndReparse() {
     const dom = new JSDOM(html, { runScripts })
     const document = dom.window.document
     try {
-      assert.equal(document.title, title)
-      assert.equal(document.documentElement.lang, 'zh-CN')
-      assert.equal(document.documentElement.getAttribute('data-theme'), 'light dark')
-      assert.equal(document.querySelector('meta[charset]')?.getAttribute('charset'), 'UTF-8')
-      assert.equal(
-        document.querySelector('meta[name="viewport"]')?.getAttribute('content'),
+      expect(document.title).toBe(title)
+      expect(document.documentElement.lang).toBe('zh-CN')
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light dark')
+      expect(document.querySelector('meta[charset]')?.getAttribute('charset')).toBe('UTF-8')
+      expect(document.querySelector('meta[name="viewport"]')?.getAttribute('content')).toBe(
         'width=device-width, initial-scale=1.0'
       )
-      assert.equal(document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent, bootstrap)
-      assert.deepEqual(readStore(document), items)
-      assert.equal(document.querySelectorAll('script').length, 2)
-      assert.equal(document.getElementById('injected'), null)
-      assert.deepEqual(
-        [...document.body.children].map((node) => node.localName),
-        ['script', 'script', 'section', 'footer', 'noscript']
-      )
-      assert.equal(document.querySelector('section > p')?.textContent, '2 items')
-      if (runScripts === undefined)
-        assert.deepEqual(
-          resourceIds(document),
-          items.map(({ id }) => id)
-        )
+      expect(document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent).toBe(bootstrap)
+      expect(readStore(document)).toStrictEqual(items)
+      expect(document.querySelectorAll('script').length).toBe(2)
+      expect(document.getElementById('injected')).toBe(null)
+      expect([...document.body.children].map((node) => node.localName)).toStrictEqual([
+        'script',
+        'script',
+        'section',
+        'footer',
+        'noscript'
+      ])
+      expect(document.querySelector('section > p')?.textContent).toBe('2 items')
+      if (runScripts === undefined) expect(resourceIds(document)).toStrictEqual(items.map(({ id }) => id))
       syncApplicationHtmlDocument(document, items, [summaryPlugin, noscriptPlugin])
-      assert.deepEqual(
-        resourceIds(document),
-        items.map(({ id }) => id)
-      )
+      expect(resourceIds(document)).toStrictEqual(items.map(({ id }) => id))
     } finally {
       dom.window.close()
     }
   }
-  assert.equal(html, buildHtml(items, bootstrap, [summaryPlugin, noscriptPlugin], title))
+  expect(html).toBe(buildHtml(items, bootstrap, [summaryPlugin, noscriptPlugin], title))
   const empty = new JSDOM(buildHtml(items, bootstrap, []))
   try {
-    assert.equal(empty.window.document.querySelector('noscript'), null)
-    assert.equal(empty.window.document.querySelector('[data-lite-wiki="plugin-html"]'), null)
-    assert.deepEqual(readStore(empty.window.document), items)
+    expect(empty.window.document.querySelector('noscript')).toBe(null)
+    expect(empty.window.document.querySelector('[data-lite-wiki="plugin-html"]')).toBe(null)
+    expect(readStore(empty.window.document)).toStrictEqual(items)
   } finally {
     empty.window.close()
   }
@@ -182,7 +174,7 @@ function testBuildAndReparse() {
   }
   const imageDom = new JSDOM(buildHtml([], '', [image]))
   try {
-    assert.equal(imageDom.window.document.querySelector('img')?.alt, specialId)
+    expect(imageDom.window.document.querySelector('img')?.alt).toBe(specialId)
   } finally {
     imageDom.window.close()
   }
@@ -212,20 +204,14 @@ function testMultiplePluginNodes() {
   const selector = 'section[data-lite-wiki-plugin="@example/multiple"]'
   try {
     const readSections = () => [...document.querySelectorAll<HTMLElement>(selector)]
-    assert.deepEqual(
-      readSections().map((node) => node.textContent),
-      ['first: 2', 'second: 2']
-    )
-    assert.deepEqual(readSections()[0]!.getAttributeNames(), ['data-lite-wiki', 'data-lite-wiki-plugin'])
-    assert.equal(document.querySelector('section[data-lite-wiki-plugin="@example/other"]')?.textContent, 'other plugin')
+    expect(readSections().map((node) => node.textContent)).toStrictEqual(['first: 2', 'second: 2'])
+    expect(readSections()[0]!.getAttributeNames()).toStrictEqual(['data-lite-wiki', 'data-lite-wiki-plugin'])
+    expect(document.querySelector('section[data-lite-wiki-plugin="@example/other"]')?.textContent).toBe('other plugin')
 
     document.body.append(readSections()[0]!.cloneNode(true))
     syncApplicationHtmlDocument(document, [], [multiplePlugin, otherPlugin])
-    assert.deepEqual(
-      readSections().map((node) => node.textContent),
-      ['first: 0', 'second: 0']
-    )
-    assert.equal(document.querySelector('section[data-lite-wiki-plugin="@example/other"]')?.textContent, 'other plugin')
+    expect(readSections().map((node) => node.textContent)).toStrictEqual(['first: 0', 'second: 0'])
+    expect(document.querySelector('section[data-lite-wiki-plugin="@example/other"]')?.textContent).toBe('other plugin')
   } finally {
     dom.window.close()
   }
@@ -234,9 +220,7 @@ function testMultiplePluginNodes() {
 function testHtmlLineBreaks() {
   const bootScript = 'const text = "><";\n  console.log(text);\n\n// 保留脚本内部的换行和缩进'
   const html = buildHtml([], bootScript, [noscriptPlugin], '换行测试')
-  assert.equal(
-    html,
-    `<!DOCTYPE html>
+  expect(html).toBe(`<!DOCTYPE html>
 <html lang="zh-CN" data-theme="light dark">
 <head>
   <meta charset="UTF-8">
@@ -249,29 +233,25 @@ function testHtmlLineBreaks() {
 <noscript data-lite-wiki="plugin-html" data-lite-wiki-plugin="@lite-wiki/noscript"><ul></ul></noscript>
 </body>
 </html>
-`
-  )
+`)
   const dom = new JSDOM(html)
   try {
     const document = dom.window.document
-    assert.equal(document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent, bootScript)
-    assert.deepEqual(readStore(document), [])
-    assert.equal(serializeApplicationHtmlDocument(document), html)
+    expect(document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent).toBe(bootScript)
+    expect(readStore(document)).toStrictEqual([])
+    expect(serializeApplicationHtmlDocument(document)).toBe(html)
     const nextItems: StoreItem[] = [
       { id: '文档一', content: { mimeType: 'text/plain', data: '原文\n  保留缩进\n\n末尾' }, fields: {} },
       { id: '文档二', content: { mimeType: 'text/plain', data: '' }, fields: {} }
     ]
     const store = new ResourceStore(nextItems)
     const exported = createApplicationHtmlDocument(store, '换行测试', [noscriptPlugin], document)
-    assert.ok(exported.includes('<ul><li>文档一</li><li>文档二</li></ul></noscript>\n</body>\n</html>\n'))
+    expect(exported.includes('<ul><li>文档一</li><li>文档二</li></ul></noscript>\n</body>\n</html>\n')).toBeTruthy()
     const reopened = new JSDOM(exported)
     try {
-      assert.deepEqual(readStore(reopened.window.document), nextItems)
-      assert.equal(
-        reopened.window.document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent,
-        bootScript
-      )
-      assert.deepEqual(resourceIds(reopened.window.document), ['文档一', '文档二'])
+      expect(readStore(reopened.window.document)).toStrictEqual(nextItems)
+      expect(reopened.window.document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent).toBe(bootScript)
+      expect(resourceIds(reopened.window.document)).toStrictEqual(['文档一', '文档二'])
     } finally {
       reopened.window.close()
     }
@@ -286,9 +266,9 @@ function testHtmlSerializationPreservesContent() {
   try {
     syncApplicationHtmlDocument(document, items, [noscriptPlugin])
     const list = document.querySelector('noscript > ul')
-    assert.ok(list)
-    assert.equal(list.childNodes.length, list.children.length)
-    assert.equal(document.body.childNodes.length, document.body.children.length)
+    expect(list).toBeTruthy()
+    expect(list!.childNodes.length).toBe(list!.children.length)
+    expect(document.body.childNodes.length).toBe(document.body.children.length)
 
     const container = document.createElement('section')
     container.setAttribute('title', `包含 </section> 与 "引号" & 字符`)
@@ -332,23 +312,22 @@ function testHtmlSerializationPreservesContent() {
 
     const original = document.documentElement.outerHTML
     const serialized = serializeApplicationHtmlDocument(document)
-    assert.equal(document.documentElement.outerHTML, original)
+    expect(document.documentElement.outerHTML).toBe(original)
     for (const node of [mixed, pre, textarea, inline, spacedInline, preserveSpace, svg, metadata]) {
-      assert.ok(serialized.includes(node.outerHTML))
+      expect(serialized.includes(node.outerHTML)).toBeTruthy()
     }
-    assert.ok(serialized.includes(`\n${container.outerHTML}\n</body>`))
+    expect(serialized.includes(`\n${container.outerHTML}\n</body>`)).toBeTruthy()
     const reopened = new JSDOM(serialized)
     try {
-      assert.deepEqual(readStore(reopened.window.document), items)
-      assert.equal(
-        reopened.window.document.querySelector('section')?.getAttribute('title'),
+      expect(readStore(reopened.window.document)).toStrictEqual(items)
+      expect(reopened.window.document.querySelector('section')?.getAttribute('title')).toBe(
         container.getAttribute('title')
       )
-      assert.equal(reopened.window.document.querySelector('p')?.textContent, mixed.textContent)
-      assert.equal(reopened.window.document.querySelector('pre')?.textContent, pre.textContent)
-      assert.equal(reopened.window.document.querySelector('textarea')?.textContent, textarea.textContent)
-      assert.equal(reopened.window.document.querySelector('svg')?.outerHTML, svg.outerHTML)
-      assert.equal(serializeApplicationHtmlDocument(reopened.window.document), serialized)
+      expect(reopened.window.document.querySelector('p')?.textContent).toBe(mixed.textContent)
+      expect(reopened.window.document.querySelector('pre')?.textContent).toBe(pre.textContent)
+      expect(reopened.window.document.querySelector('textarea')?.textContent).toBe(textarea.textContent)
+      expect(reopened.window.document.querySelector('svg')?.outerHTML).toBe(svg.outerHTML)
+      expect(serializeApplicationHtmlDocument(reopened.window.document)).toBe(serialized)
     } finally {
       reopened.window.close()
     }
@@ -358,23 +337,22 @@ function testHtmlSerializationPreservesContent() {
 }
 
 function testDeclarations() {
-  assert.throws(() => definePluginHtml(null as unknown as PluginHtmlRenderer), /HTML renderer must be a function/)
+  expect(() => definePluginHtml(null as unknown as PluginHtmlRenderer)).toThrow(/HTML renderer must be a function/)
   for (const html of [{}, null, 'render', []]) {
     const plugin = { ...summaryPlugin, html } as unknown as PluginHtmlDefinition
-    assert.throws(() => assertPluginHtmlDefinition(plugin), /HTML renderer must be a function/)
-    assert.throws(() => buildHtml(items, '', [plugin]), /HTML renderer must be a function/)
+    expect(() => assertPluginHtmlDefinition(plugin)).toThrow(/HTML renderer must be a function/)
+    expect(() => buildHtml(items, '', [plugin])).toThrow(/HTML renderer must be a function/)
   }
-  assert.throws(() => buildHtml(items, '', [noscriptPlugin, noscriptPlugin]), /Duplicate HTML plugin ID/)
-  assert.throws(() => buildHtml(items, '', [{ ...summaryPlugin, id: 'INVALID' }]), /Invalid plugin ID format/)
+  expect(() => buildHtml(items, '', [noscriptPlugin, noscriptPlugin])).toThrow(/Duplicate HTML plugin ID/)
+  expect(() => buildHtml(items, '', [{ ...summaryPlugin, id: 'INVALID' }])).toThrow(/Invalid plugin ID format/)
   // 返回值的合法性由同步时的运行时校验把关：非数组返回值、非元素值和文档结构标签都必须拒绝。
   for (const html of [() => 'html', () => null]) {
     const plugin = { ...summaryPlugin, html } as unknown as PluginHtmlDefinition
-    assert.throws(() => buildHtml(items, '', [plugin]), /must return an array of HTMLElements/)
+    expect(() => buildHtml(items, '', [plugin])).toThrow(/must return an array of HTMLElements/)
   }
-  assert.throws(
-    () => buildHtml(items, '', [{ ...summaryPlugin, html: () => [globalThis.document.createElement('body')] }]),
-    /must return an array of HTMLElements/
-  )
+  expect(() =>
+    buildHtml(items, '', [{ ...summaryPlugin, html: () => [globalThis.document.createElement('body')] }])
+  ).toThrow(/must return an array of HTMLElements/)
   // 外来文档的节点不再报错：同步时收养进宿主文档。
   const foreignDom = new JSDOM()
   try {
@@ -383,8 +361,8 @@ function testDeclarations() {
     const adopted = new JSDOM(buildHtml(items, '', [{ ...summaryPlugin, html: () => [foreignElement] }]))
     try {
       const adoptedElement = adopted.window.document.querySelector('div[data-lite-wiki="plugin-html"]')
-      assert.equal(adoptedElement?.textContent, 'foreign document')
-      assert.equal(adoptedElement?.ownerDocument, adopted.window.document)
+      expect(adoptedElement?.textContent).toBe('foreign document')
+      expect(adoptedElement?.ownerDocument).toBe(adopted.window.document)
     } finally {
       adopted.window.close()
     }
@@ -401,28 +379,22 @@ async function testPersistenceAndExport() {
   const persistence = new HtmlResourceStorePersistence(store, plugins, document)
   try {
     persistence.start()
-    assert.ok(document.querySelector('noscript'))
-    assert.equal(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length, 3)
+    expect(document.querySelector('noscript')).toBeTruthy()
+    expect(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length).toBe(3)
     store.writeResource('新增文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     store.writeResource('第二个文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
-    assert.ok(document.querySelector('noscript'))
-    assert.equal(document.querySelector('section')?.textContent, '4 items')
-    assert.equal(document.querySelector('section')?.getAttribute('title'), '存在新增资源')
-    assert.deepEqual(
-      resourceIds(document),
-      store.exportItems().map(({ id }) => id)
-    )
+    expect(document.querySelector('noscript')).toBeTruthy()
+    expect(document.querySelector('section')?.textContent).toBe('4 items')
+    expect(document.querySelector('section')?.getAttribute('title')).toBe('存在新增资源')
+    expect(resourceIds(document)).toStrictEqual(store.exportItems().map(({ id }) => id))
     store.deleteResource('第二个文档')
     await Promise.resolve()
-    assert.deepEqual(
-      resourceIds(document),
-      store.exportItems().map(({ id }) => id)
-    )
+    expect(resourceIds(document)).toStrictEqual(store.exportItems().map(({ id }) => id))
 
     store.deleteResource('新增文档')
     await Promise.resolve()
-    assert.equal(document.querySelector('section')?.getAttribute('title'), null)
+    expect(document.querySelector('section')?.getAttribute('title')).toBe(null)
     store.writeResource('新增文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
 
@@ -432,41 +404,38 @@ async function testPersistenceAndExport() {
     stale.setAttribute('data-lite-wiki-plugin', '@example/removed')
     document.body.append(stale)
     persistence.flush()
-    assert.equal(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length, 3)
-    assert.equal(stale.isConnected, false)
-    assert.ok(document.querySelector('noscript'))
+    expect(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length).toBe(3)
+    expect(stale.isConnected).toBe(false)
+    expect(document.querySelector('noscript')).toBeTruthy()
 
     const shell = document.createElement('main')
     shell.id = 'runtime-shell'
     document.body.append(shell)
     const currentHtml = document.documentElement.outerHTML
     const exported = createApplicationHtmlDocument(store, title, plugins, document)
-    assert.equal(document.documentElement.outerHTML, currentHtml)
+    expect(document.documentElement.outerHTML).toBe(currentHtml)
     const reopened = new JSDOM(exported)
     try {
-      assert.equal(reopened.window.document.title, title)
-      assert.deepEqual(readStore(reopened.window.document), store.exportItems())
-      assert.deepEqual(
-        resourceIds(reopened.window.document),
-        store.exportItems().map(({ id }) => id)
-      )
-      assert.equal(reopened.window.document.getElementById('runtime-shell'), null)
-      assert.equal(reopened.window.document.querySelector('section > p')?.textContent, '3 items')
-      assert.equal(reopened.window.document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent, bootstrap)
+      expect(reopened.window.document.title).toBe(title)
+      expect(readStore(reopened.window.document)).toStrictEqual(store.exportItems())
+      expect(resourceIds(reopened.window.document)).toStrictEqual(store.exportItems().map(({ id }) => id))
+      expect(reopened.window.document.getElementById('runtime-shell')).toBe(null)
+      expect(reopened.window.document.querySelector('section > p')?.textContent).toBe('3 items')
+      expect(reopened.window.document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent).toBe(bootstrap)
     } finally {
       reopened.window.close()
     }
-    assert.equal(persistence.createHtmlDocument(title), exported)
+    expect(persistence.createHtmlDocument(title)).toBe(exported)
 
     const withoutPlugin = new JSDOM(createApplicationHtmlDocument(store, title, [], document))
     try {
-      assert.equal(withoutPlugin.window.document.querySelector('[data-lite-wiki="plugin-html"]'), null)
-      assert.equal(withoutPlugin.window.document.querySelector('noscript'), null)
-      assert.deepEqual(readStore(withoutPlugin.window.document), store.exportItems())
+      expect(withoutPlugin.window.document.querySelector('[data-lite-wiki="plugin-html"]')).toBe(null)
+      expect(withoutPlugin.window.document.querySelector('noscript')).toBe(null)
+      expect(readStore(withoutPlugin.window.document)).toStrictEqual(store.exportItems())
     } finally {
       withoutPlugin.window.close()
     }
-    assert.equal(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length, 3)
+    expect(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length).toBe(3)
 
     const changedTag = new JSDOM(
       createApplicationHtmlDocument(
@@ -490,42 +459,41 @@ async function testPersistenceAndExport() {
       )
     )
     try {
-      assert.equal(changedTag.window.document.querySelector('noscript'), null)
-      assert.ok(changedTag.window.document.querySelector('section[data-lite-wiki-plugin="@lite-wiki/noscript"]'))
+      expect(changedTag.window.document.querySelector('noscript')).toBe(null)
+      expect(
+        changedTag.window.document.querySelector('section[data-lite-wiki-plugin="@lite-wiki/noscript"]')
+      ).toBeTruthy()
     } finally {
       changedTag.window.close()
     }
     pruneHtmlRuntimeNodes(document)
-    assert.equal(shell.isConnected, false)
-    assert.ok(document.querySelector('noscript'))
+    expect(shell.isConnected).toBe(false)
+    expect(document.querySelector('noscript')).toBeTruthy()
 
     document.body.replaceChildren()
     persistence.flush()
-    assert.deepEqual(readStore(document), store.exportItems())
-    assert.deepEqual(
-      resourceIds(document),
-      store.exportItems().map(({ id }) => id)
-    )
+    expect(readStore(document)).toStrictEqual(store.exportItems())
+    expect(resourceIds(document)).toStrictEqual(store.exportItems().map(({ id }) => id))
     persistence.stop()
     store.writeResource('停止期间', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
-    assert.equal(resourceIds(document).includes('停止期间'), false)
+    expect(resourceIds(document).includes('停止期间')).toBe(false)
     persistence.start()
-    assert.equal(resourceIds(document).includes('停止期间'), true)
+    expect(resourceIds(document).includes('停止期间')).toBe(true)
     const snapshot = findHtmlStoreScript(document, 'store')?.textContent
     store.writeResource('pagehide 写入', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
-    assert.equal(findHtmlStoreScript(document, 'store')?.textContent, snapshot)
+    expect(findHtmlStoreScript(document, 'store')?.textContent).toBe(snapshot)
     dom.window.dispatchEvent(new dom.window.Event('pagehide'))
-    assert.deepEqual(readStore(document), store.exportItems())
+    expect(readStore(document)).toStrictEqual(store.exportItems())
 
     const secondDom = new JSDOM()
     try {
       syncPluginHtmlNodes(secondDom.window.document, store.exportItems(), plugins)
-      assert.equal(secondDom.window.document.querySelector('section')?.ownerDocument, secondDom.window.document)
+      expect(secondDom.window.document.querySelector('section')?.ownerDocument).toBe(secondDom.window.document)
       const detachedRoot = secondDom.window.document.documentElement.cloneNode(true) as HTMLHtmlElement
       ensureHtmlStoreScript(detachedRoot, 'store')
       syncApplicationHtmlDocument(detachedRoot, store.exportItems(), plugins)
-      assert.deepEqual(readStore(detachedRoot), store.exportItems())
+      expect(readStore(detachedRoot)).toStrictEqual(store.exportItems())
     } finally {
       secondDom.window.close()
     }
@@ -569,34 +537,26 @@ async function testLoadingLifecycle() {
     }
   })
   // jsdom 未实现 document.adoptedStyleSheets；提供可读写的桩，使隐藏样式表的状态可以被断言。
-  let adoptedSheets: readonly CSSStyleSheet[] = []
-  Object.defineProperty(document, 'adoptedStyleSheets', {
-    configurable: true,
-    get: () => adoptedSheets,
-    set: (sheets: readonly CSSStyleSheet[]) => {
-      adoptedSheets = [...sheets]
-    }
-  })
+  installAdoptedStyleSheetsStub(document)
   // loading 节点通过 Core 归属标记定位，持久化同步会重建节点，每次都重新查询。
   const loadingSelector = `div[data-lite-wiki-plugin="${loadingPlugin.id}"]`
   const loading = document.querySelector(loadingSelector)!
   const display = () => dom.window.getComputedStyle(document.querySelector(loadingSelector)!).display
   const hideRule = `body > [data-lite-wiki-plugin="${loadingPlugin.id}"] { display: none; }`
   try {
-    assert.ok(loading)
-    assert.equal(loading.getAttribute('data-lite-wiki-plugin'), loadingPlugin.id)
-    assert.equal(loading.getAttribute('role'), 'status')
-    assert.equal(loading.textContent, 'Loading…')
-    assert.equal(display(), 'flex', '静态 HTML 在运行时启动前显示 loading')
+    expect(loading).toBeTruthy()
+    expect(loading.getAttribute('data-lite-wiki-plugin')).toBe(loadingPlugin.id)
+    expect(loading.getAttribute('role')).toBe('status')
+    expect(loading.textContent).toBe('Loading…')
+    expect(display(), '静态 HTML 在运行时启动前显示 loading').toBe('flex')
     {
       // 禁用脚本时 noscript 内的隐藏样式生效，loading 不与降级列表混排。
       const staticDom = new JSDOM(html)
       try {
-        assert.equal(
+        expect(
           staticDom.window.getComputedStyle(staticDom.window.document.querySelector(loadingSelector)!).display,
-          'none',
           '禁用脚本时 loading 由 noscript 样式隐藏'
-        )
+        ).toBe('none')
       } finally {
         staticDom.window.close()
       }
@@ -604,41 +564,40 @@ async function testLoadingLifecycle() {
     persistence.start()
     host.register(packageManifest('loading'), loadingModule)
     await host.start()
-    assert.equal(document.adoptedStyleSheets.length, 0, '插件激活完成时仍需等待 Shell 挂载')
+    expect(document.adoptedStyleSheets.length, '插件激活完成时仍需等待 Shell 挂载').toBe(0)
     const shell = document.createElement('main')
     document.body.append(shell)
     for (const listener of readyListeners) listener()
-    assert.deepEqual(
+    expect(
       document.adoptedStyleSheets.map((sheet) => sheet.cssRules[0]?.cssText),
-      [hideRule],
       '应用就绪后通过 adopted stylesheet 隐藏 loading'
-    )
+    ).toStrictEqual([hideRule])
     store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
-    assert.equal(document.adoptedStyleSheets.length, 1, '持久化重新渲染静态节点后隐藏样式表仍然生效')
+    expect(document.adoptedStyleSheets.length, '持久化重新渲染静态节点后隐藏样式表仍然生效').toBe(1)
 
     const exportedHtml = persistence.createHtmlDocument('Loading 测试')
     const exported = new JSDOM(exportedHtml, { runScripts: 'dangerously' })
     try {
       const nextDocument = exported.window.document
       const nextLoading = nextDocument.querySelector(loadingSelector)!
-      assert.equal(exported.window.getComputedStyle(nextLoading).display, 'flex', '导出的 HTML 恢复初始 loading')
-      assert.equal(nextDocument.querySelector('main'), null)
-      assert.ok(!exportedHtml.includes('body [data-lite-wiki'), '隐藏样式表不进入导出的 HTML')
-      assert.equal(document.adoptedStyleSheets.length, 1, '导出不会改变当前页面的隐藏状态')
+      expect(exported.window.getComputedStyle(nextLoading).display, '导出的 HTML 恢复初始 loading').toBe('flex')
+      expect(nextDocument.querySelector('main')).toBe(null)
+      expect(!exportedHtml.includes('body [data-lite-wiki'), '隐藏样式表不进入导出的 HTML').toBeTruthy()
+      expect(document.adoptedStyleSheets.length, '导出不会改变当前页面的隐藏状态').toBe(1)
 
       const error = nextDocument.createElement('pre')
       error.setAttribute('data-lite-wiki-bootstrap-error', '')
       error.textContent = '启动失败'
       nextDocument.body.append(error)
-      assert.equal(exported.window.getComputedStyle(nextLoading).display, 'none', '启动错误不会被 loading 遮挡')
+      expect(exported.window.getComputedStyle(nextLoading).display, '启动错误不会被 loading 遮挡').toBe('none')
     } finally {
       exported.window.close()
     }
 
     await host.stop()
     for (const listener of readyListeners) listener()
-    assert.equal(document.adoptedStyleSheets.length, 0, '插件停止后移除隐藏样式表并退订就绪事件')
+    expect(document.adoptedStyleSheets.length, '插件停止后移除隐藏样式表并退订就绪事件').toBe(0)
   } finally {
     await host.stop()
     persistence.stop()
@@ -649,24 +608,23 @@ async function testLoadingLifecycle() {
 }
 
 function testPluginSelection() {
-  assert.ok(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingPlugin.id))
-  assert.ok(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id))
-  assert.deepEqual(
-    resolveFirstPartyPluginDefinitions(['minimal-shell', 'loading']).map(({ id }) => id),
-    ['@lite-wiki/loading', '@lite-wiki/minimal-shell']
-  )
-  assert.deepEqual(
-    resolveFirstPartyPluginDefinitions(['minimal-shell']).map(({ id }) => id),
-    ['@lite-wiki/minimal-shell']
-  )
-  assert.deepEqual(
-    resolveFirstPartyPluginDefinitions(['minimal-shell', 'noscript']).map(({ id }) => id),
-    ['@lite-wiki/noscript', '@lite-wiki/minimal-shell']
-  )
+  expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingPlugin.id)).toBeTruthy()
+  expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id)).toBeTruthy()
+  expect(resolveFirstPartyPluginDefinitions(['minimal-shell', 'loading']).map(({ id }) => id)).toStrictEqual([
+    '@lite-wiki/loading',
+    '@lite-wiki/minimal-shell'
+  ])
+  expect(resolveFirstPartyPluginDefinitions(['minimal-shell']).map(({ id }) => id)).toStrictEqual([
+    '@lite-wiki/minimal-shell'
+  ])
+  expect(resolveFirstPartyPluginDefinitions(['minimal-shell', 'noscript']).map(({ id }) => id)).toStrictEqual([
+    '@lite-wiki/noscript',
+    '@lite-wiki/minimal-shell'
+  ])
 }
 
 // Core 样式表操作集：能力探测、幂等挂载、移除和中止清理。
-{
+test('Core 样式表挂载、移除与中止清理', () => {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
   const descriptors = new Map<string, PropertyDescriptor | undefined>()
   for (const name of ['document', 'CSSStyleSheet']) {
@@ -674,35 +632,27 @@ function testPluginSelection() {
     Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
   }
   // jsdom 缺少 adoptedStyleSheets；提供可读写的桩，使挂载状态可以被断言。
-  const adoptedStyleSheets: CSSStyleSheet[] = []
-  Object.defineProperty(dom.window.document, 'adoptedStyleSheets', {
-    configurable: true,
-    get: () => adoptedStyleSheets,
-    set: (sheets: readonly CSSStyleSheet[]) => {
-      adoptedStyleSheets.length = 0
-      adoptedStyleSheets.push(...sheets)
-    }
-  })
+  installAdoptedStyleSheetsStub(dom.window.document)
   try {
     const document = dom.window.document
     const sheet = new CSSStyleSheet()
 
     adoptStyleSheet(document, sheet)
     adoptStyleSheet(document, sheet)
-    assert.deepEqual(document.adoptedStyleSheets, [sheet], '挂载幂等')
+    expect(document.adoptedStyleSheets, '挂载幂等').toStrictEqual([sheet])
 
     removeAdoptedStyleSheet(document, sheet)
     removeAdoptedStyleSheet(document, sheet)
-    assert.deepEqual(document.adoptedStyleSheets, [], '移除幂等')
+    expect(document.adoptedStyleSheets, '移除幂等').toStrictEqual([])
 
     const controller = new AbortController()
     adoptStyleSheet(document, sheet, controller.signal)
-    assert.deepEqual(document.adoptedStyleSheets, [sheet], '随生命周期挂载')
+    expect(document.adoptedStyleSheets, '随生命周期挂载').toStrictEqual([sheet])
     controller.abort()
-    assert.deepEqual(document.adoptedStyleSheets, [], 'signal 中止时移除')
+    expect(document.adoptedStyleSheets, 'signal 中止时移除').toStrictEqual([])
 
     adoptStyleSheet(document, sheet, AbortSignal.abort())
-    assert.deepEqual(document.adoptedStyleSheets, [], '已中止的 signal 不再挂载')
+    expect(document.adoptedStyleSheets, '已中止的 signal 不再挂载').toStrictEqual([])
   } finally {
     for (const [name, descriptor] of descriptors) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor)
@@ -710,7 +660,7 @@ function testPluginSelection() {
     }
     dom.window.close()
   }
-}
+})
 
 function resourceIds(root: ParentNode): string[] {
   return [...root.querySelectorAll('noscript li')].map((node) => node.textContent ?? '')

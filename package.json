@@ -8,7 +8,8 @@
     "build": "pnpm typecheck && node ./scripts/build.ts",
     "plugin": "node --experimental-strip-types ./packages/plugin-cli/src/cli.ts",
     "lint": "eslint .",
-    "test": "node --experimental-strip-types ./scripts/test.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "fmt": "oxfmt"
   },
   "devDependencies": {
@@ -34,6 +35,7 @@
     "jsdom": "^30.1.3",
     "oxfmt": "^0.73.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.2"
+    "typescript-eslint": "^8.71.2",
+    "vitest": "^5.0.5"
   }
 }

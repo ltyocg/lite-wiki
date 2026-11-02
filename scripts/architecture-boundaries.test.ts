@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
+import { expect, test } from 'vitest'
 
 const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = path.resolve(scriptsDirectory, '..')
@@ -86,99 +86,108 @@ const boundaryRules: readonly BoundaryRule[] = [
   }
 ]
 
-const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot)))).flat()
-const sourceFileSet = new Set(sourceFiles)
-const violations: BoundaryViolation[] = []
-const pluginPackages = await Promise.all(
-  (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map(async (entry) => {
-      const root = path.join(repositoryRoot, 'plugins', entry.name)
-      const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
-        name: string
-        exports: Record<string, string>
-        liteWiki: { build?: string }
-      }
-      assert.equal(
-        Object.keys(pkg.exports).some((key) => key.includes('*')),
-        false,
-        '插件不能发布 wildcard exports：' + pkg.name
-      )
-      return {
-        root,
-        id: pkg.name,
-        exports: pkg.exports,
-        build: pkg.liteWiki.build ? path.resolve(root, pkg.liteWiki.build) : undefined
-      }
-    })
-)
-const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
+test('架构依赖边界：运行时代码的模块导入约束', async () => {
+  // 测试文件与 scripts/ 一样不受运行时依赖边界约束：
+  // 它们不进入插件构建的模块闭包，也不得声明为包 exports。
+  const isTestScopeFile = (filePath: string): boolean => /\.test\.tsx?$/.test(filePath)
 
-for (const filePath of sourceFiles) {
-  const relativeFrom = toRepositoryPath(filePath)
-  const owner = pluginPackages.find((pkg) => filePath.startsWith(pkg.root + path.sep))
-  const source = await readFile(filePath, 'utf8')
-  const sourceFile = ts.createSourceFile(
-    filePath,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  )
-
-  if (!relativeFrom.startsWith('packages/boot/src/')) {
-    for (const name of collectBootSnapshotNames(sourceFile)) {
-      violations.push({
-        from: relativeFrom,
-        message: '启动快照类型、Bundle 展开和版本选择只属于 Boot',
-        specifier: name
+  const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot))))
+    .flat()
+    .filter((filePath) => !isTestScopeFile(filePath))
+  const sourceFileSet = new Set(sourceFiles)
+  const violations: BoundaryViolation[] = []
+  const pluginPackages = await Promise.all(
+    (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map(async (entry) => {
+        const root = path.join(repositoryRoot, 'plugins', entry.name)
+        const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
+          name: string
+          exports: Record<string, string>
+          liteWiki: { build?: string }
+        }
+        expect(
+          Object.keys(pkg.exports).some((key) => key.includes('*')),
+          '插件不能发布 wildcard exports：' + pkg.name
+        ).toBe(false)
+        return {
+          root,
+          id: pkg.name,
+          exports: pkg.exports,
+          build: pkg.liteWiki.build ? path.resolve(root, pkg.liteWiki.build) : undefined
+        }
       })
-    }
-  }
+  )
+  const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
 
-  for (const specifier of collectModuleSpecifiers(sourceFile)) {
-    if (owner && filePath !== owner.build && (specifier === '@lite-wiki/plugin-cli' || specifier.startsWith('node:'))) {
-      violations.push({ from: relativeFrom, specifier, message: 'Build Host 能力不能进入浏览器插件实现' })
-    }
-    const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
-    const targetPlugin = pluginById.get(packageId)
-    if (owner && targetPlugin && targetPlugin.id !== owner.id) {
-      const subpath = specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)
-      if (!Object.hasOwn(targetPlugin.exports, subpath))
-        violations.push({ from: relativeFrom, specifier, message: '跨插件导入必须使用明确公开的 API' })
-    }
-    const targetPath = resolveSourceTarget(filePath, specifier, sourceFileSet)
-    for (const rule of boundaryRules) {
-      if (!rule.sourcePrefixes.some((prefix) => relativeFrom.startsWith(prefix))) continue
+  for (const filePath of sourceFiles) {
+    const relativeFrom = toRepositoryPath(filePath)
+    const owner = pluginPackages.find((pkg) => filePath.startsWith(pkg.root + path.sep))
+    const source = await readFile(filePath, 'utf8')
+    const sourceFile = ts.createSourceFile(
+      filePath,
+      source,
+      ts.ScriptTarget.Latest,
+      true,
+      filePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+    )
 
-      if (targetPath) {
-        const relativeTo = toRepositoryPath(targetPath)
-        const forbidden = rule.forbiddenTargets?.some((prefix) => matchesPathPrefix(relativeTo, prefix)) ?? false
-        if (!forbidden) continue
-
+    if (!relativeFrom.startsWith('packages/boot/src/')) {
+      for (const name of collectBootSnapshotNames(sourceFile)) {
         violations.push({
           from: relativeFrom,
-          message: `${rule.name}：命中了禁止依赖目录`,
-          specifier,
-          to: relativeTo
-        })
-        continue
-      }
-
-      if (rule.forbiddenExternal?.(specifier)) {
-        violations.push({
-          from: relativeFrom,
-          message: `${rule.name}：命中了禁止的外部运行时依赖`,
-          specifier
+          message: '启动快照类型、Bundle 展开和版本选择只属于 Boot',
+          specifier: name
         })
       }
     }
+
+    for (const specifier of collectModuleSpecifiers(sourceFile)) {
+      if (
+        owner &&
+        filePath !== owner.build &&
+        (specifier === '@lite-wiki/plugin-cli' || specifier.startsWith('node:'))
+      ) {
+        violations.push({ from: relativeFrom, specifier, message: 'Build Host 能力不能进入浏览器插件实现' })
+      }
+      const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
+      const targetPlugin = pluginById.get(packageId)
+      if (owner && targetPlugin && targetPlugin.id !== owner.id) {
+        const subpath = specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)
+        if (!Object.hasOwn(targetPlugin.exports, subpath))
+          violations.push({ from: relativeFrom, specifier, message: '跨插件导入必须使用明确公开的 API' })
+      }
+      const targetPath = resolveSourceTarget(filePath, specifier, sourceFileSet, pluginById)
+      for (const rule of boundaryRules) {
+        if (!rule.sourcePrefixes.some((prefix) => relativeFrom.startsWith(prefix))) continue
+
+        if (targetPath) {
+          const relativeTo = toRepositoryPath(targetPath)
+          const forbidden = rule.forbiddenTargets?.some((prefix) => matchesPathPrefix(relativeTo, prefix)) ?? false
+          if (!forbidden) continue
+
+          violations.push({
+            from: relativeFrom,
+            message: `${rule.name}：命中了禁止依赖目录`,
+            specifier,
+            to: relativeTo
+          })
+          continue
+        }
+
+        if (rule.forbiddenExternal?.(specifier)) {
+          violations.push({
+            from: relativeFrom,
+            message: `${rule.name}：命中了禁止的外部运行时依赖`,
+            specifier
+          })
+        }
+      }
+    }
   }
-}
 
-assert.deepEqual(violations, [], formatViolations(violations))
-
-console.log(`架构依赖边界测试通过：扫描 ${sourceFiles.length} 个源文件。`)
+  expect(violations, formatViolations(violations)).toStrictEqual([])
+})
 
 async function listSourceFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true })
@@ -230,7 +239,19 @@ function collectBootSnapshotNames(sourceFile: ts.SourceFile): string[] {
   return [...names]
 }
 
-function resolveSourceTarget(fromPath: string, specifier: string, sourceFileSet: ReadonlySet<string>): string | null {
+type PluginPackage = {
+  root: string
+  id: string
+  exports: Record<string, string>
+  build?: string
+}
+
+function resolveSourceTarget(
+  fromPath: string,
+  specifier: string,
+  sourceFileSet: ReadonlySet<string>,
+  pluginById: ReadonlyMap<string, PluginPackage>
+): string | null {
   let candidate: string
   if (specifier.startsWith('.')) {
     candidate = path.resolve(path.dirname(fromPath), specifier)

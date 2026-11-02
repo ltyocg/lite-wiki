@@ -302,11 +302,11 @@ async function handleApplicationUpdate(
       severity: 'error',
       source: 'lite-wiki.runtime'
     })
-    console.error('LiteWiki 热更新失败：', event.error)
+    console.error('LiteWiki hot update failed:', event.error)
     state.errorNode?.remove()
     const node = document.createElement('pre')
     node.dataset.liteWiki = 'runtime-error'
-    node.textContent = `热更新失败，修复资源后会再次尝试。\n${String(event.error)}`
+    node.textContent = `Hot update failed. It will retry after the resources are fixed.\n${String(event.error)}`
     document.body.append(node)
     state.errorNode = node
     return

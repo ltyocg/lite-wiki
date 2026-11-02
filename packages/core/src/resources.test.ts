@@ -1,0 +1,218 @@
+import { expect, test } from 'vitest'
+import { resolveFixtureResourceBundle } from '../../../scripts/lib/resource-bundles.ts'
+import {
+  type CoreResourceBundle,
+  createResourceBundleSnapshot,
+  type DependencyResourceBundle,
+  isResourceBundle,
+  type Resource,
+  type ResourceBundle,
+  ResourceStore
+} from './resources.ts'
+
+function resource(
+  id: string,
+  data: string,
+  mimeType = 'text/plain',
+  readonly = true,
+  fields: Resource['fields'] = {}
+): Resource {
+  return {
+    id,
+    readonly,
+    content: { mimeType, data },
+    fields
+  }
+}
+
+test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {
+  const originalBundle: CoreResourceBundle = {
+    id: '$:/core',
+    readonly: true,
+    bundleType: 'core',
+    entries: [resource('$:/core/main.ts', 'original', 'text/typescript', true)]
+  }
+
+  const store = new ResourceStore([originalBundle])
+  const dependencyBundle: DependencyResourceBundle = {
+    id: '$:/dependencies/dep',
+    readonly: true,
+    bundleType: 'dependency',
+    title: 'dep',
+    version: 'test',
+    moduleAliases: { dep: '$:/dependencies/dep.js', 'dep/index': '$:/dependencies/dep.js' },
+    entries: [resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript')]
+  }
+  const dependencyStore = new ResourceStore([dependencyBundle])
+  expect(dependencyStore.getResource('$:/dependencies/dep.js')?.content.data).toBe('export default 1')
+  expect(dependencyStore.exportItems()).toStrictEqual([dependencyBundle])
+
+  const snapshotModule = { id: '$:/core/main.ts', content: { mimeType: 'text/typescript', data: 'snapshot' } }
+  const rawSnapshot = [
+    {
+      ...originalBundle,
+      entries: [snapshotModule]
+    },
+    dependencyBundle,
+    { id: 'snapshot-text', content: { mimeType: 'text/plain', data: 'loose' } }
+  ]
+  const rawSnapshotJson = JSON.stringify(rawSnapshot)
+  const snapshotStore = ResourceStore.fromSnapshot(rawSnapshot)
+  expect(snapshotStore.getResource('$:/core/main.ts')?.fields).toStrictEqual({})
+  expect(snapshotStore.getResource('snapshot-text')?.fields).toStrictEqual({})
+  expect(snapshotStore.getBundle(dependencyBundle.id)).toStrictEqual(dependencyBundle)
+  expect(JSON.stringify(rawSnapshot)).toBe(rawSnapshotJson)
+  snapshotModule.content.data = 'mutated'
+  expect(snapshotStore.getResource('$:/core/main.ts')?.content.data).toBe('snapshot')
+  expect(() => ResourceStore.fromSnapshot({})).toThrow(/Store items must be an array/)
+  expect(() => ResourceStore.fromSnapshot([null])).toThrow(/Invalid Store item/)
+  expect(() => ResourceStore.fromSnapshot([{ id: 'invalid', content: {} }])).toThrow(/Invalid Resource/)
+  for (const fields of [null, [], 'invalid', 1, false]) {
+    expect(() =>
+      ResourceStore.fromSnapshot([{ id: 'invalid', content: { mimeType: 'text/plain', data: '' }, fields }])
+    ).toThrow(/Invalid Resource/)
+  }
+  expect(() => ResourceStore.fromSnapshot([{ ...originalBundle, entries: [originalBundle] }])).toThrow(
+    /ResourceBundle entries cannot be nested/
+  )
+  expect(() =>
+    ResourceStore.fromSnapshot([{ ...dependencyBundle, moduleAliases: { dep: '$:/dependencies/missing.js' } }])
+  ).toThrow(/Module alias points outside the Bundle/)
+  expect(() =>
+    createResourceBundleSnapshot(
+      [
+        resource('$:/dependencies/dep.js', 'export default 1', 'application/javascript'),
+        resource('$:/dependencies/other.js', 'export default 2', 'application/javascript')
+      ],
+      (entry) => ({ ...dependencyBundle, moduleAliases: { dep: entry.id }, entries: [] })
+    )
+  ).toThrow(/Module alias conflict/)
+  expect(() => {
+    const invalidBundle: DependencyResourceBundle = {
+      ...dependencyBundle,
+      moduleAliases: { dep: '$:/dependencies/missing.js' }
+    }
+    return new ResourceStore([invalidBundle])
+  }).toThrow(/Module alias points outside the Bundle/)
+  expect(() => {
+    const invalidBundle: DependencyResourceBundle = {
+      ...dependencyBundle,
+      moduleAliases: { ' ': '$:/dependencies/dep.js' }
+    }
+    return new ResourceStore([invalidBundle])
+  }).toThrow(/Invalid module alias/)
+  expect(() => {
+    const invalidBundle: DependencyResourceBundle = {
+      ...dependencyBundle,
+      moduleAliases: { '$:/dependencies/dep.js': 'dep' }
+    }
+    return new ResourceStore([invalidBundle])
+  }).toThrow(/Module alias points outside the Bundle/)
+  expect(store.get('$:/core')?.id).toBe('$:/core')
+  expect(store.getResource('$:/core/main.ts')?.content.data).toBe('original')
+  expect(store.getBundle('$:/core')?.entries[0]?.id).toBe('$:/core/main.ts')
+
+  store.writeResource('$:/core/main.ts', {
+    content: { mimeType: 'text/typescript', data: 'shadow' },
+    fields: { resourceType: 'module' }
+  })
+  expect(store.getResource('$:/core/main.ts')?.content.data).toBe('shadow')
+  expect(store.getResourceVersions('$:/core/main.ts').map(({ readonly }) => readonly)).toStrictEqual([true, undefined])
+  expect(store.getBundle('$:/core')?.entries[0]?.content.data).toBe('shadow')
+
+  const rawItems = store.exportItems()
+  const rawBundle = rawItems.find((item): item is ResourceBundle => isResourceBundle(item) && item.id === '$:/core')
+  expect(rawBundle?.entries[0]?.content.data).toBe('original')
+  expect(
+    rawItems.some((item) => !isResourceBundle(item) && item.id === '$:/core/main.ts' && item.readonly !== true)
+  ).toBe(true)
+
+  store.deleteResource('$:/core/main.ts')
+  expect(store.getResource('$:/core/main.ts')?.content.data).toBe('original')
+  expect(() => store.deleteResource('$:/core/main.ts')).toThrow(/Readonly Resource cannot be deleted/)
+  expect(() =>
+    store.writeBundle('$:/core', {
+      bundleType: 'core',
+      entries: []
+    })
+  ).toThrow(/Readonly ResourceBundle cannot be modified or shadowed/)
+
+  const writableBundle = store.writeBundle('workspace', {
+    bundleType: 'generic',
+    title: 'Workspace',
+    entries: []
+  })
+  expect(writableBundle.readonly).toBe(undefined)
+  store.addResourceToBundle('workspace', {
+    id: 'workspace/a.txt',
+    content: { mimeType: 'text/plain', data: 'a' },
+    fields: {}
+  })
+  expect(store.getResource('workspace/a.txt')?.content.data).toBe('a')
+  store.writeResource('workspace/a.txt', {
+    content: { mimeType: 'text/plain', data: 'updated' },
+    fields: { resourceType: 'asset' }
+  })
+  expect(store.getResource('workspace/a.txt')?.content.data).toBe('updated')
+  store.removeResourceFromBundle('workspace', 'workspace/a.txt')
+  expect(store.getResource('workspace/a.txt')).toBe(null)
+  store.deleteBundle('workspace')
+  expect(store.getBundle('workspace')).toBe(null)
+
+  const crossContainerStore = new ResourceStore([
+    {
+      id: 'base.txt',
+      readonly: true,
+      content: { mimeType: 'text/plain', data: 'base' },
+      fields: {}
+    },
+    {
+      id: 'other',
+      readonly: false,
+      bundleType: 'generic',
+      entries: []
+    }
+  ])
+  crossContainerStore.addResourceToBundle('other', {
+    id: 'base.txt',
+    content: { mimeType: 'text/plain', data: 'cross-container shadow' },
+    fields: {}
+  })
+  expect(crossContainerStore.getResource('base.txt')?.content.data).toBe('cross-container shadow')
+  expect(crossContainerStore.getBundle('other')?.entries[0]?.id).toBe('base.txt')
+
+  expect(
+    () =>
+      new ResourceStore([
+        resource('duplicate', 'one', 'text/plain', false),
+        resource('duplicate', 'two', 'text/plain', false)
+      ])
+  ).toThrow(/Duplicate Resource version/)
+  expect(
+    () =>
+      new ResourceStore([
+        { id: 'same', readonly: false, bundleType: 'generic', entries: [] },
+        resource('same', 'resource')
+      ])
+  ).toThrow(/Resource id is occupied by a ResourceBundle/)
+
+  const bundledItems = createResourceBundleSnapshot(
+    [
+      resource('$:/dependencies/react.js', 'react', 'application/javascript', true, {
+        resourceType: 'module'
+      }),
+      resource('$:/core/main.ts', 'main', 'text/typescript', true)
+    ],
+    resolveFixtureResourceBundle
+  )
+  expect(bundledItems.some(isResourceBundle)).toBe(true)
+  const restoredStore = new ResourceStore(bundledItems)
+  expect(restoredStore.getResource('$:/dependencies/react.js')?.content.data).toBe('react')
+  expect(restoredStore.listResources().length).toBe(2)
+  expect(restoredStore.listBundles().length).toBe(2)
+
+  const isolated = restoredStore.getResource('$:/core/main.ts')
+  if (!isolated) throw new Error('未读取到资源。')
+  isolated.content.data = 'mutated'
+  expect(restoredStore.getResource('$:/core/main.ts')?.content.data).toBe('main')
+})

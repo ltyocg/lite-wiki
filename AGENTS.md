@@ -15,7 +15,7 @@
 - `packages/boot/`：Core 加载前执行的 HTML 启动入口，负责快照解析与校验、Bundle 展开、生效资源选择和模块别名收集，再启动共享 Runtime。
 - `packages/runtime/`：Boot、Core 和 Preview 共用的模块运行时和启动桥接协议，只接收已整理的最小资源目录，不解释快照、Bundle 或资源版本。
 - `packages/plugin-cli/`：插件检查、脚手架和独立构建工具，只运行在 Build Host，不进入浏览器运行时。
-- `scripts/`：应用构建、Manifest、内容收集和测试脚本。
+- `scripts/`：应用构建、Manifest、内容收集和测试脚本（跨包集成测试：真实构建、HTML 输出、应用热更新、插件 CLI、仓库级结构）。
 - `plugins/wiki-domain/`：文档、组件、样式等内容领域模型和工具，包含文档路径、父子关系、链接解析和工作区组织服务。
 - `plugins/preview/`：MDX/TSX/CSS Module 编译和预览运行时。
 - `plugins/workspace-ui/`：React Shell、Workspace 状态和编辑交互，通过 Core 公开 API 和插件宿主接口协作。
@@ -61,7 +61,10 @@ pnpm lint
 pnpm build
 ```
 
-- `pnpm test` 会运行完整测试矩阵；类型、接口、模块边界或运行时改动至少执行 `pnpm typecheck` 和 `pnpm test`。
+- `pnpm test`（vitest run）会运行完整测试矩阵；类型、接口、模块边界或运行时改动至少执行 `pnpm typecheck` 和 `pnpm test`。
+- 测试约定：vitest 配置在根 `vitest.config.ts`，forks 池串行执行（不得假设测试可并行）；测试文件与被测源码同名共置——`foo.ts` 的测试是同目录 `foo.test.ts`（同包被测文件直接 `./foo.ts` 导入，协作者走包名或公开子路径），包入口的组合行为用 `index.test.ts`，被测主体横跨多个包的集成测试放 `scripts/*.test.ts`
+  ；测试文件不受架构依赖边界扫描约束，但不得声明为包 `exports`，且 `src/` 内不放 `.json/.css/.txt` 测试 fixture（插件资源收集按扩展名扫描 `src`，会静默进入 Bundle）；DOM 测试用显式 `new JSDOM()` 自备宿主（jsdom 缺 `adoptedStyleSheets`，用 `scripts/lib/dom-stubs.ts` 的桩），不用 `@vitest-environment`；运行子集用
+  `pnpm test -- <路径子串>`。
 - 涉及构建链路、运行时、Worker、样式或页面渲染的改动至少执行 `pnpm build`。
 - 插件可单独执行：`pnpm --dir plugins/<name> check` 和 `pnpm --dir plugins/<name> build`。
 - 构建链路或运行时体积有变化时，检查 `dist/lite-wiki.build-report.json`，关注 HTML、应用代码、vendor、Preview Worker、Preview Runtime 和重复资源数量。

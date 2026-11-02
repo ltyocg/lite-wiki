@@ -1,11 +1,11 @@
 import { type DependencyResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
-import assert from 'node:assert/strict'
-import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
-import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
-import type { PreviewWorkerRequest } from '../plugins/preview/src/preview-types.ts'
-import '../packages/core/src/compiler.ts'
-import { packageManifest } from './lib/plugin-fixtures.ts'
-import '../plugins/preview/src/preview-compiler-vendor.ts'
+import '../../../packages/core/src/compiler.ts'
+import { expect, test } from 'vitest'
+import { packageManifest } from '../../../scripts/lib/plugin-fixtures.ts'
+import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
+import './preview-compiler-vendor.ts'
+import { createPreviewEngine } from './preview-engine.ts'
+import type { PreviewWorkerRequest } from './preview-types.ts'
 
 const cache = createPreviewCompilerCache()
 const request = {
@@ -44,17 +44,18 @@ const request = {
 }
 
 const firstResult = await compilePreviewRequest(request, { cache })
-assert.match(firstResult.current.source, /react\/jsx-runtime/)
-assert.equal(firstResult.components['Button.tsx']?.dependencies[0], undefined)
-assert.ok(firstResult.styles['Button.module.css'])
-assert.ok(firstResult.cache.misses >= 3)
 
-const secondResult = await compilePreviewRequest(request, { cache })
-assert.ok(secondResult.cache.hits >= 3)
-assert.equal(secondResult.current.cacheKey, firstResult.current.cacheKey)
+test('预览编译、缓存和受控用户 API', async () => {
+  expect(firstResult.current.source).toMatch(/react\/jsx-runtime/)
+  expect(firstResult.components['Button.tsx']?.dependencies[0]).toBe(undefined)
+  expect(firstResult.styles['Button.module.css']).toBeTruthy()
+  expect(firstResult.cache.misses >= 3).toBeTruthy()
 
-await assert.rejects(
-  () =>
+  const secondResult = await compilePreviewRequest(request, { cache })
+  expect(secondResult.cache.hits >= 3).toBeTruthy()
+  expect(secondResult.current.cacheKey).toBe(firstResult.current.cacheKey)
+
+  await expect(
     compilePreviewRequest({
       ...request,
       currentEntity: {
@@ -64,36 +65,30 @@ await assert.rejects(
         source: '<div />',
         title: 'Broken'
       }
-    }),
-  (error: unknown) => {
-    assert.equal((error as { code?: string }).code, 'jsx-default-export-required')
-    return true
-  }
-)
+    })
+  ).rejects.toMatchObject({ code: 'jsx-default-export-required' })
 
-const userApiResult = await compilePreviewRequest({
-  ...request,
-  components: [],
-  styles: [],
-  modules: [],
-  currentEntity: {
-    kind: 'component',
-    path: 'Navigation.tsx',
-    contentType: 'text/tsx',
-    title: 'Navigation',
-    source:
-      "import { useOpenDocument } from '@lite-wiki/preview/user'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open('test')}>go</button> }"
-  }
+  const userApiResult = await compilePreviewRequest({
+    ...request,
+    components: [],
+    styles: [],
+    modules: [],
+    currentEntity: {
+      kind: 'component',
+      path: 'Navigation.tsx',
+      contentType: 'text/tsx',
+      title: 'Navigation',
+      source:
+        'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open(\'test\')}>go</button> }'
+    }
+  })
+  expect(userApiResult.current.source, '受控用户 API 不依赖生产或源码目标的模块文件后缀').toMatch(
+    /@lite-wiki\/preview\/user/
+  )
 })
-assert.match(
-  userApiResult.current.source,
-  /@lite-wiki\/preview\/user/,
-  '受控用户 API 不依赖生产或源码目标的模块文件后缀'
-)
 
-testWorkerResourceCatalog()
-await testWorkerHotUpdate()
-console.log('预览 Worker 资源目录、编译、缓存和诊断测试通过。')
+test('Worker 资源目录初始化', testWorkerResourceCatalog)
+test('Worker 热更新、元数据变更与取消', testWorkerHotUpdate)
 
 function testWorkerResourceCatalog(): void {
   const messages: PreviewWorkerRequest[] = []
@@ -139,16 +134,16 @@ function testWorkerResourceCatalog(): void {
     const engine = createPreviewEngine(store, { worker: packageManifest('preview').workers[0] })
     try {
       const initialization = messages[0]
-      assert.equal(initialization?.type, 'initialize')
+      expect(initialization?.type).toBe('initialize')
       if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
-      assert.deepEqual(initialization.moduleAliases, dependency.moduleAliases)
-      assert.deepEqual(initialization.records, [
+      expect(initialization.moduleAliases).toStrictEqual(dependency.moduleAliases)
+      expect(initialization.records).toStrictEqual([
         { id: '$:/dependencies/dep.js', content: { mimeType: 'application/javascript', data: 'shadow' } }
       ])
     } finally {
       engine.dispose()
     }
-    assert.equal(terminated, true)
+    expect(terminated).toBe(true)
   } finally {
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
     else Reflect.deleteProperty(globalThis, 'Worker')
@@ -202,28 +197,28 @@ async function testWorkerHotUpdate(): Promise<void> {
   try {
     const oldWorker = TestWorker.instances[0]!
     const pending = engine.compile(request)
-    const rejected = assert.rejects(pending, /预览编译已取消/)
+    const rejected = expect(pending).rejects.toThrow(/预览编译已取消/)
     store.writeResource(depId, { content: { mimeType: 'application/javascript', data: 'updated' }, fields: {} })
     await rejected
     const next = engine.compile(request)
     const worker = TestWorker.instances[1]!
-    assert.equal(oldWorker.terminated, true)
+    expect(oldWorker.terminated).toBe(true)
     const initialize = worker.messages[0]
-    assert.equal(initialize.type, 'initialize')
+    expect(initialize.type).toBe('initialize')
     if (initialize.type === 'initialize')
-      assert.equal(initialize.records.find(({ id }) => id === depId)?.content.data, 'updated')
+      expect(initialize.records.find(({ id }) => id === depId)?.content.data).toBe('updated')
     const compile = worker.messages[1]
     if (compile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
     worker.dispatchEvent(
       new MessageEvent('message', { data: { type: 'compiled', requestId: compile.requestId, result: firstResult } })
     )
-    assert.equal(await next, firstResult)
+    expect(await next).toBe(firstResult)
     store.writeResource(depId, {
       content: { mimeType: 'application/javascript', data: 'updated' },
       fields: { title: 'metadata' }
     })
     const metadataRequest = engine.compile(request)
-    assert.equal(TestWorker.instances.length, 2, '元数据变更不会重新创建 Worker')
+    expect(TestWorker.instances.length, '元数据变更不会重新创建 Worker').toBe(2)
     const metadataCompile = worker.messages.at(-1)!
     if (metadataCompile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
     worker.dispatchEvent(
@@ -233,8 +228,8 @@ async function testWorkerHotUpdate(): Promise<void> {
     )
     await metadataRequest
     controller.abort()
-    assert.equal(worker.terminated, true)
-    await assert.rejects(engine.compile(request), /disposed/)
+    expect(worker.terminated).toBe(true)
+    await expect(engine.compile(request)).rejects.toThrow(/disposed/)
   } finally {
     engine.dispose()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)

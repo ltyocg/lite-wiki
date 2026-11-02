@@ -2,9 +2,9 @@ import { ResourceStore } from '@lite-wiki/core'
 import { createRuntimeModuleLoader, runtimeApi, runtimeCompilerResourceId } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
-import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
+import { expect, test } from 'vitest'
 import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
 import type {
@@ -16,65 +16,65 @@ import { buildLiteWiki } from './lib/build-lite-wiki.ts'
 import { previewWorker } from './lib/plugin-fixtures.ts'
 
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
-const build = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html' })
-const dom = new JSDOM(await fs.readFile(build.outputFile, 'utf8'))
-const snapshot = dom.window.document.querySelector('script[data-lite-wiki="store"]')?.textContent
-assert.ok(snapshot)
-const store = ResourceStore.fromSnapshot(JSON.parse(snapshot))
-assert.equal(
-  store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
-  false,
-  'Build Host 入口不进入应用资源目录'
-)
-const compilerRecord = store.getResource(runtimeCompilerResourceId)
-assert.ok(compilerRecord)
-runtimeInitializationApi.clearRuntimeCompiler()
-vm.runInThisContext(compilerRecord.content.data, { filename: runtimeCompilerResourceId })
-const compiler = runtimeApi.readRuntimeCompiler()
-const catalog = createStoreRuntimeCatalog(store)
-const reactBundle = store.listBundles().find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react')
-assert.equal(reactBundle?.bundleType, 'plugin', 'React 设施作为 Plugin Bundle 发布')
-assert.ok(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/')))
-const checked: string[] = []
-const loader = createRuntimeModuleLoader(catalog, {
-  runtimeCompiler: {
-    transform(source, options) {
-      const compiled = compiler.transform(source, options)
-      // 校验 Loader 真正使用的函数包装语法，不执行模块的 DOM 和全局副作用。
-      new Function(
-        'module',
-        'exports',
-        'require',
-        '__filename',
-        '__dirname',
-        '__liteWikiImport',
-        '__liteWikiMeta',
-        compiled
-      )
-      checked.push(options.filePath)
-      return ''
+test('HTML 内嵌编译器与函数包装', async () => {
+  const build = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html' })
+  const dom = new JSDOM(await fs.readFile(build.outputFile, 'utf8'))
+  const snapshot = dom.window.document.querySelector('script[data-lite-wiki="store"]')?.textContent
+  expect(snapshot).toBeTruthy()
+  const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
+  expect(
+    store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
+    'Build Host 入口不进入应用资源目录'
+  ).toBe(false)
+  const compilerRecord = store.getResource(runtimeCompilerResourceId)
+  expect(compilerRecord).toBeTruthy()
+  runtimeInitializationApi.clearRuntimeCompiler()
+  vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
+  const compiler = runtimeApi.readRuntimeCompiler()
+  const catalog = createStoreRuntimeCatalog(store)
+  const reactBundle = store.listBundles().find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react')
+  expect(reactBundle?.bundleType, 'React 设施作为 Plugin Bundle 发布').toBe('plugin')
+  expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
+  const checked: string[] = []
+  const loader = createRuntimeModuleLoader(catalog, {
+    runtimeCompiler: {
+      transform(source, options) {
+        const compiled = compiler.transform(source, options)
+        // 校验 Loader 真正使用的函数包装语法，不执行模块的 DOM 和全局副作用。
+        new Function(
+          'module',
+          'exports',
+          'require',
+          '__filename',
+          '__dirname',
+          '__liteWikiImport',
+          '__liteWikiMeta',
+          compiled
+        )
+        checked.push(options.filePath)
+        return ''
+      }
     }
-  }
-})
-try {
-  for (const record of loader.catalog.list()) {
-    if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
-      await loader.import(record.id)
+  })
+  try {
+    for (const record of loader.catalog.list()) {
+      if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
+        await loader.import(record.id)
+      }
     }
+    expect(checked.includes('$:/plugins/@lite-wiki/workspace-ui/components/LayoutSidebar.js')).toBeTruthy()
+    expect(checked.includes('$:/plugins/@lite-wiki/workspace-ui/layout.js')).toBeTruthy()
+    expect(checked.length > 50).toBeTruthy()
+    await testBuiltPreviewWorker(store, 'http:')
+    await testBuiltPreviewWorker(store, 'file:')
+  } finally {
+    await loader.dispose()
+    dom.window.close()
   }
-  assert.ok(checked.includes('$:/plugins/@lite-wiki/workspace-ui/components/LayoutSidebar.js'))
-  assert.ok(checked.includes('$:/plugins/@lite-wiki/workspace-ui/layout.js'))
-  assert.ok(checked.length > 50)
-  await testBuiltPreviewWorker('http:')
-  await testBuiltPreviewWorker('file:')
-  console.log(`HTML 内嵌编译器与函数包装测试通过：检查 ${checked.length} 个实际构建模块。`)
-} finally {
-  await loader.dispose()
-  dom.window.close()
-}
+}, 180_000)
 
 /** 在独立 realm 中执行真实 Worker 和 bootstrap，避免主进程的编译器掩盖初始化问题。 */
-async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void> {
+async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
   const sources = new Map<string, string>()
   const originalDescriptors = new Map(
     ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
@@ -188,19 +188,18 @@ async function testBuiltPreviewWorker(protocol: 'http:' | 'file:'): Promise<void
         timeout = setTimeout(() => reject(new Error(`${protocol} Preview Worker 编译超时。`)), 5000)
       })
     ])
-    assert.match(result.current.source, /react\/jsx-runtime/)
-    assert.match(result.current.source, /table/)
-    assert.deepEqual(result.current.dependencies, [
+    expect(result.current.source).toMatch(/react\/jsx-runtime/)
+    expect(result.current.source).toMatch(/table/)
+    expect(result.current.dependencies).toStrictEqual([
       { bundle: 'components', path: 'Button.tsx' },
       { bundle: 'documents', path: '运行时说明' }
     ])
-    assert.match(result.components['Button.tsx'].source, /react\/jsx-runtime/)
-    assert.match(result.documents['运行时说明'].source, /react\/jsx-runtime/)
-    assert.ok(result.styles['Button.module.css'])
+    expect(result.components['Button.tsx'].source).toMatch(/react\/jsx-runtime/)
+    expect(result.documents['运行时说明'].source).toMatch(/react\/jsx-runtime/)
+    expect(result.styles['Button.module.css']).toBeTruthy()
     const cached = await engine.compile(request)
-    assert.ok(cached.cache.hits >= 3)
-    assert.equal(importedScripts.length, protocol === 'http:' ? 3 : 0)
-    console.log(`${protocol} 构建产物 Worker 的独立初始化、MDX、TSX、CSS Module 和缓存测试通过。`)
+    expect(cached.cache.hits >= 3).toBeTruthy()
+    expect(importedScripts.length).toBe(protocol === 'http:' ? 3 : 0)
   } finally {
     if (timeout) clearTimeout(timeout)
     engine?.dispose()
