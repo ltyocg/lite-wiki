@@ -1,7 +1,6 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
 import { componentsBundleId, documentsBundleId } from './content-bundles.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import { assertWikiEntityId } from './entity-id.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from './types.ts'
 import { assertUniqueContentPaths, createComponentPath, createLocalStylePath } from './wiki-paths.ts'
 
@@ -136,13 +135,11 @@ export function readDocumentResourceRecord(
   index = 0
 ): Omit<LiteWikiDocument, 'canonicalPath'> | null {
   if (!isTextMimeType(record.content.mimeType) || record.fields.resourceType !== 'document') return null
-  assertWikiEntityId(record.id, `文档资源[${index}]`)
   const title = typeof record.fields.title === 'string' ? normalizeDocumentTitle(record.fields.title) : null
   const slug = typeof record.fields.slug === 'string' ? createDocumentSlug(record.fields.slug) : null
   const parentId =
     record.fields.parentId === null || typeof record.fields.parentId === 'string' ? record.fields.parentId : undefined
   if (!title || !slug || parentId === undefined) throw new Error(`文档资源[${index}] 缺少 title、slug 或 parentId。`)
-  if (parentId !== null) assertWikiEntityId(parentId, `文档资源[${index}].parentId`)
   return {
     contentType: record.content.mimeType === 'text/mdx' ? 'text/mdx' : 'text/markdown',
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',

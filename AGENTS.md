@@ -46,7 +46,7 @@
 - 插件 ID 使用 npm 包名格式：`name` 或 `@scope/name`，只能包含小写 ASCII 字母、数字、点号、下划线和连字符，最长 214 个字符；构建期和运行时都必须拒绝非法或重复 ID。
 - `@lite-wiki/core` 是唯一 Core 包，不能根据 npm scope 判断插件身份。
 - `$:/core/`、`$:/plugins/<plugin-id>/` 和 `$:/dependencies/` 是 ResourceId 的保留命名空间前缀；普通 ResourceId 的路径部分仍按不透明字符串处理。Core 只认识平台自身的 `core`/`plugin`/`dependency` 三种 bundleType，不定义内容 Bundle。
-- 内容 Bundle 是 Wiki Domain 的领域约定：用户文档存入 `$:/documents`（bundleType: `documents`），组件和样式存入 `$:/components`（bundleType: `components`），两个 Bundle 及其条目可写；条目 id 是纯 UUID；组件/样式的完整文件路径存于 `fields.title`，父路径段不能是文件（`.jsx/.tsx/.module.css` 结尾）。`with { bundle: '<名称>' }` 导入属性的 `bundle` key 由 Runtime 作为协议保留 key 剥离，值 `components`/`documents` 由 Wiki Domain 校验。
+- 内容 Bundle 是 Wiki Domain 的领域约定：用户文档存入 `$:/documents`（bundleType: `documents`），组件和样式存入 `$:/components`（bundleType: `components`），两个 Bundle 及其条目可写；条目 id 是 22 位 base62 随机串（128 位熵，`0-9A-Za-z`）；组件/样式的完整文件路径存于 `fields.title`，父路径段不能是文件（`.jsx/.tsx/.module.css` 结尾）。`with { bundle: '<名称>' }` 导入属性的 `bundle` key 由 Runtime 作为协议保留 key 剥离，值 `components`/`documents` 由 Wiki Domain 校验。
 - 资源没有通用 layer 概念；每个 ResourceId 最多有一个 `original` 和一个 `shadow`，effective 资源固定为 `shadow ?? original`。`editable` 只表达 original 是否可以直接修改，不表达资源来源。资源命名空间由 ResourceId 前缀表达，业务元数据放在 fields 中。
 - text/css 资源以 `with { type: 'css' }` 导入时由 Runtime 作为样式表模块执行：默认导出构造样式表，同一资源始终复用同一对象，文本热更新原地 replaceSync 不失效使用方。挂载由使用方以 `document.adoptedStyleSheets` 承接（原生 CSS Module 语义）；不绑定默认导出的裸副作用导入拿不到样式表引用，自然无作用。`with { type: 'text' }` 仍读取原始文本，`.module.css` 走 CSS Module 包装模块。
 

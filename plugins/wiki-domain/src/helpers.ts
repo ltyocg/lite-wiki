@@ -35,7 +35,7 @@ export {
   isLiteWikiBundleName,
   liteWikiBundleNames
 } from './content-bundles.ts'
-export { assertWikiEntityId, createWikiEntityId } from './entity-id.ts'
+export { createWikiEntityId } from './entity-id.ts'
 export {
   assertUniqueContentPaths,
   createComponentPath,

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 import { componentsBundle, documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
+import { encodeWikiEntityId } from '../../plugins/wiki-domain/src/entity-id.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
@@ -126,14 +127,8 @@ function loadDocumentEntries(
     const source = typeof record.source === 'string' ? record.source : null
     const contentType = record.contentType === 'text/mdx' ? 'text/mdx' : 'text/markdown'
     const parentId = record.parentId === null || typeof record.parentId === 'string' ? record.parentId : undefined
-    if (
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ||
-      title === '' ||
-      slug === '' ||
-      source === null ||
-      parentId === undefined
-    ) {
-      throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 id、title、slug、parentId 或 source。`)
+    if (title === '' || slug === '' || source === null || parentId === undefined) {
+      throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 title、slug、parentId 或 source。`)
     }
     return {
       createdAt: typeof record.createdAt === 'string' ? record.createdAt : defaultCreatedAt,
@@ -179,10 +174,10 @@ async function loadAssetEntries(contentDirectory: string): Promise<BuildResource
   )
 }
 
-/** 由内容相对路径推导确定性 UUID，保证同一份 content 的构建产物 id 稳定。 */
+/** 由内容相对路径推导确定性条目 id，保证同一份 content 的构建产物 id 稳定。 */
 function createDeterministicContentId(relativePath: string): string {
-  const hex = createHash('sha256').update(`lite-wiki-content:${relativePath}`).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+  const digest = createHash('sha256').update(`lite-wiki-content:${relativePath}`).digest()
+  return encodeWikiEntityId(digest.subarray(0, 16))
 }
 
 async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {

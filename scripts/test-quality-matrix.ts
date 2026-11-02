@@ -576,13 +576,13 @@ function testPerformanceBudgetMatrix() {
         readonly: true
       },
       {
-        id: '3f1a2b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c',
+        id: '55VqPoJH29YOgBbKhNNufG',
         content: { mimeType: 'text/markdown', data: 'x'.repeat(50) },
         fields: { resourceType: 'document' },
         readonly: true
       },
       {
-        id: '7c8d9e0f-1a2b-4c3d-8e9f-0a1b2c3d4e5f',
+        id: '0SIiyZQZkcsR1Sl5xf21Vd',
         content: { mimeType: 'text/tsx', data: 'x'.repeat(20) },
         fields: { resourceType: 'component', title: 'Button.tsx' },
         readonly: true

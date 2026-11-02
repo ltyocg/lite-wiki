@@ -2,7 +2,6 @@ import { type Resource, ResourceStore } from '@lite-wiki/core'
 import type { LiteWikiUserComponentEntity } from '@lite-wiki/wiki-domain/helpers'
 import {
   assertUniqueContentPaths,
-  assertWikiEntityId,
   buildDocumentCanonicalPathMap,
   commitDocumentWorkspaceMutation,
   componentsBundleId,
@@ -21,14 +20,11 @@ import assert from 'node:assert/strict'
 import { workspaceReducer } from '../plugins/workspace-ui/src/workspace-reducer.ts'
 import { createWorkspaceState } from '../plugins/workspace-ui/src/workspace-state.ts'
 
-const rootId = '3f1a2b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c'
-const childId = '7c8d9e0f-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
-const grandchildId = 'b4c5d6e7-8f9a-4b0c-1d2e-3f4a5b6c7d8e'
-const componentId = 'c9d0e1f2-3a4b-4c5d-6e7f-8a9b0c1d2e3f'
-const styleId = 'd5e6f7a8-9b0c-4d1e-2f3a-4b5c6d7e8f9a'
-
-assertWikiEntityId(createWikiEntityId())
-assert.throws(() => assertWikiEntityId('doc_abc123'), /id 无效/)
+const rootId = '55VqPoJH29YOgBbKhNNufG'
+const childId = '0SIiyZQZkcsR1Sl5xf21Vd'
+const grandchildId = '3naDMTMm6O7AbOxXMbxspR'
+const componentId = '1h9qGB52fLKz2MUBydGsmv'
+const styleId = '3rDi1q6ksIUNVZmNyDwrfz'
 
 assert.equal(createComponentPath('a/b/C.tsx'), 'a/b/C.tsx')
 assert.throws(() => createComponentPath('a/B.tsx/c.tsx'), /父段不能是文件/)

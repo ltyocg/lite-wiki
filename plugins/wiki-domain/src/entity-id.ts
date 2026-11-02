@@ -1,27 +1,32 @@
-const wikiEntityIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const base62Alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+const wikiEntityIdByteLength = 16
 
+/**
+ * 生成 22 位 base62 条目 id。
+ * 128 位随机熵与 UUID v4 相同（62^22 > 2^128），仅编码更紧凑。
+ */
 export function createWikiEntityId(): string {
-  const uuid = globalThis.crypto?.randomUUID?.()
-  if (uuid) return uuid
-  return createFallbackUuid()
-}
-
-export function assertWikiEntityId(value: unknown, context = '条目'): asserts value is string {
-  if (typeof value !== 'string' || !wikiEntityIdPattern.test(value)) {
-    throw new Error(`${context} id 无效：${String(value)}`)
-  }
-}
-
-function createFallbackUuid(): string {
-  const bytes = new Uint8Array(16)
+  const bytes = new Uint8Array(wikiEntityIdByteLength)
   globalThis.crypto?.getRandomValues?.(bytes)
   if (bytes.every((byte) => byte === 0)) {
     for (let index = 0; index < bytes.length; index += 1) {
       bytes[index] = Math.floor(Math.random() * 256)
     }
   }
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+  return encodeWikiEntityId(bytes)
+}
+
+/** 把 16 字节确定性编码为条目 id，供构建脚本从内容路径派生稳定 id。 */
+export function encodeWikiEntityId(bytes: Uint8Array): string {
+  if (bytes.length !== wikiEntityIdByteLength) {
+    throw new Error(`条目 id 需要 ${wikiEntityIdByteLength} 字节，收到 ${bytes.length} 字节。`)
+  }
+  let value = 0n
+  for (const byte of bytes) value = (value << 8n) | BigInt(byte)
+  let encoded = ''
+  while (value > 0n) {
+    encoded = base62Alphabet[Number(value % 62n)] + encoded
+    value /= 62n
+  }
+  return encoded.padStart(22, '0')
 }

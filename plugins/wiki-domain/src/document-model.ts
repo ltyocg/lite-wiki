@@ -1,5 +1,4 @@
 import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
-import { assertWikiEntityId } from './entity-id.ts'
 
 export type DocumentPathNode = {
   id: string
@@ -10,7 +9,6 @@ export type DocumentPathNode = {
 export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNode[]): Map<string, string> {
   const documentById = new Map<string, DocumentPathNode>()
   for (const document of documents) {
-    assertWikiEntityId(document.id)
     if (documentById.has(document.id)) {
       throw new Error(`发现重复的文档 id：${document.id}`)
     }

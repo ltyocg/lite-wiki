@@ -8,7 +8,7 @@ export type LiteWikiEntityContentType =
 
 type LiteWikiBaseEntity = {
   createdAt: string
-  /** 纯 UUID，是条目在 ResourceBundle 中的 ResourceId。 */
+  /** 22 位 base62 随机串，是条目在 ResourceBundle 中的 ResourceId。 */
   id: string
   source: string
   system?: boolean

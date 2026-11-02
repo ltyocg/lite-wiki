@@ -11,10 +11,10 @@ await host.start()
 const services = wikiDomainServices
 
 const documentId = services.createWikiEntityId()
-assert.match(documentId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+assert.match(documentId, /^[0-9A-Za-z]{22}$/)
 
-const rootId = '3f1a2b4c-5d6e-4f7a-8b9c-0d1e2f3a4b5c'
-const childId = '7c8d9e0f-1a2b-4c3d-8e9f-0a1b2c3d4e5f'
+const rootId = '55VqPoJH29YOgBbKhNNufG'
+const childId = '0SIiyZQZkcsR1Sl5xf21Vd'
 
 const documents = [
   {
