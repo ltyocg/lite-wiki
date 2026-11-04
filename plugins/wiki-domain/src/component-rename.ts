@@ -7,7 +7,8 @@ import {
   rewriteLocalStyleImportSpecifier,
   rewriteModuleSpecifiers
 } from './component-imports.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
+import { updateEntities, updateEntity } from './entity-updates.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
 
 export function renameComponentReferencesInWorkspace(options: {
   documents: LiteWikiDocument[]
@@ -26,21 +27,21 @@ export function renameComponentReferencesInWorkspace(options: {
   }
 
   return {
-    documents: options.documents.map((document) => ({
-      ...document,
-      source: rewriteSourceForComponentRename({
-        newPath: options.newPath,
-        oldPath: options.oldPath,
-        source: document.source
+    documents: updateEntities(options.documents, (document) =>
+      updateEntity(document, {
+        source: rewriteSourceForComponentRename({
+          newPath: options.newPath,
+          oldPath: options.oldPath,
+          source: document.source
+        })
       })
-    })),
-    userComponents: options.userComponents.map((component) => {
+    ),
+    userComponents: updateEntities(options.userComponents, (component) => {
       const isRenamedComponent = component.path === options.newPath
       const originPathBeforeRename = isRenamedComponent ? options.oldPath : component.path
       const originPathAfterRename = component.path
 
-      return {
-        ...component,
+      return updateEntity(component, {
         previewSource: rewriteSourceForComponentRename({
           newPath: options.newPath,
           oldPath: options.oldPath,
@@ -55,7 +56,7 @@ export function renameComponentReferencesInWorkspace(options: {
           originPathBeforeRename,
           source: component.source
         })
-      }
+      })
     })
   }
 }

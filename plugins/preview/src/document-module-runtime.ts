@@ -25,10 +25,10 @@ import {
 } from '@lite-wiki/wiki-domain/helpers'
 import type { ReactNode } from 'react'
 import * as React from 'react'
+import type { PreviewCompileEntity, PreviewModuleDependency } from './preview-compiler.ts'
 import { createPreviewEngine } from './preview-engine.ts'
 import { collectPreviewRuntimeDependencies, createPreviewModuleRequestKey } from './preview-module-resolution.ts'
 import type { PreviewProviderOptions } from './preview-provider.ts'
-import type { PreviewCompileEntity, PreviewModuleDependency } from './preview-types.ts'
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 import * as previewUser from './user.ts'
 

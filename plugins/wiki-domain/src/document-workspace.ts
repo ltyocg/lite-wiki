@@ -1,7 +1,10 @@
 import { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 import { renameDocumentReferencesInWorkspace } from './document-rename.ts'
 import { createWikiDomainError } from './domain-errors.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
+import { updateEntities, updateEntity } from './entity-updates.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
+
+const documentContentFields = ['contentType', 'parentId', 'slug', 'source', 'system', 'title'] as const
 
 export type DocumentWorkspaceMutationResult = {
   documents: LiteWikiDocument[]
@@ -16,24 +19,19 @@ export function commitDocumentWorkspaceMutation(options: {
   userComponents: LiteWikiUserComponentEntity[]
 }): DocumentWorkspaceMutationResult {
   const canonicalPathById = buildDocumentCanonicalPathMap(options.nextDocuments)
-  const documents = options.nextDocuments.map((document) => {
+  const previousById = new Map(options.previousDocuments.map((document) => [document.id, document]))
+  const documents = updateEntities(options.nextDocuments, (document) => {
     const canonicalPath = canonicalPathById.get(document.id) as string
-    const previousDocument = options.previousDocuments.find((candidate) => candidate.id === document.id)
+    const previousDocument = previousById.get(document.id)
     const entityChanged =
       !previousDocument ||
       previousDocument.canonicalPath !== canonicalPath ||
-      previousDocument.contentType !== document.contentType ||
-      previousDocument.parentId !== document.parentId ||
-      previousDocument.slug !== document.slug ||
-      previousDocument.source !== document.source ||
-      previousDocument.system !== document.system ||
-      previousDocument.title !== document.title
+      documentContentFields.some((field) => previousDocument[field] !== document[field])
 
-    return {
-      ...document,
+    return updateEntity(document, {
       canonicalPath,
-      ...(entityChanged ? { updatedAt: options.updatedAt } : {})
-    }
+      updatedAt: entityChanged ? options.updatedAt : document.updatedAt
+    })
   })
   const pathChanges = new Map<string, string>()
 

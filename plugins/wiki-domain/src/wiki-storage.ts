@@ -1,8 +1,14 @@
 import type { Resource } from '@lite-wiki/core'
 import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
-import { readComponentResourceRecord, readDocumentResourceRecord, readStyleResourceRecord } from './local-store.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from './types.ts'
+import {
+  type LiteWikiDocument,
+  type LiteWikiUserComponentEntity,
+  type LiteWikiUserStyleEntity,
+  readComponentResourceRecord,
+  readDocumentResourceRecord,
+  readStyleResourceRecord
+} from './local-store.ts'
 import { assertUniqueContentPaths } from './wiki-paths.ts'
 
 type OrganizationWorkspaceState = {

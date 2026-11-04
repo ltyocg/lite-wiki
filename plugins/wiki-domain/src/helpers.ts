@@ -17,16 +17,6 @@ export {
   rewriteModuleSpecifiers
 } from './component-imports.ts'
 export {
-  type LiteWikiDocument,
-  type LiteWikiDocumentContentType,
-  type LiteWikiEntity,
-  type LiteWikiEntityContentType,
-  type LiteWikiUserComponentContentType,
-  type LiteWikiUserComponentEntity,
-  type LiteWikiUserStyleContentType,
-  type LiteWikiUserStyleEntity
-} from './types.ts'
-export {
   type LiteWikiResourceBundleName,
   componentsBundle,
   componentsBundleId,
@@ -53,6 +43,10 @@ export {
   getContentTypeLabel,
   getEditorPlaceholder,
   getLoadingLabel,
+  type LiteWikiDocumentContentType,
+  type LiteWikiEntityContentType,
+  type LiteWikiUserComponentContentType,
+  type LiteWikiUserStyleContentType,
   normalizeComponentContentType,
   normalizeDocumentContentType,
   normalizeStyleContentType,
@@ -69,6 +63,10 @@ export {
   parseDocumentReference
 } from './document-paths.ts'
 export {
+  type LiteWikiDocument,
+  type LiteWikiEntity,
+  type LiteWikiUserComponentEntity,
+  type LiteWikiUserStyleEntity,
   readComponentResourceRecord,
   readStyleResourceRecord,
   readWorkspaceResources,

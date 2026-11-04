@@ -295,16 +295,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       throw new Error('Readonly ResourceBundle cannot be modified or shadowed: ' + id)
     }
 
-    const nextBundle: ResourceBundle = {
-      id,
-      bundleType: write.bundleType,
-      entries: write.entries.map(cloneResource),
-      ...(write.title !== undefined ? { title: write.title } : {}),
-      ...(write.description !== undefined ? { description: write.description } : {}),
-      ...(write.version !== undefined ? { version: write.version } : {}),
-      ...(write.manifest !== undefined ? { manifest: structuredClone(write.manifest) } : {}),
-      ...(write.moduleAliases !== undefined ? { moduleAliases: structuredClone(write.moduleAliases) } : {})
-    }
+    const nextBundle = cloneBundle(projectBundleWrite(id, write))
 
     const nextItems = cloneStoreItems(this.#items)
     if (existing) nextItems[existing.index] = nextBundle
@@ -700,16 +691,21 @@ function assertResourceWrite(write: ResourceWrite): void {
 
 function assertResourceBundleWrite(write: ResourceBundleWrite): void {
   if (!write || typeof write !== 'object') throw new Error('Invalid ResourceBundle write.')
-  assertResourceBundle({
-    id: 'bundle-write',
+  assertResourceBundle(projectBundleWrite('bundle-write', write))
+}
+
+/** 校验和写入使用同一字段投影；写入端再复制，隔离调用方持有的数据。 */
+function projectBundleWrite(id: string, write: ResourceBundleWrite): ResourceBundle {
+  const bundle: ResourceBundle = {
+    id,
     bundleType: write.bundleType,
-    entries: write.entries,
-    ...(write.title !== undefined ? { title: write.title } : {}),
-    ...(write.description !== undefined ? { description: write.description } : {}),
-    ...(write.version !== undefined ? { version: write.version } : {}),
-    ...(write.manifest !== undefined ? { manifest: write.manifest } : {}),
-    ...(write.moduleAliases !== undefined ? { moduleAliases: write.moduleAliases } : {})
-  })
+    entries: write.entries
+  }
+  for (const key of ['title', 'description', 'version', 'manifest', 'moduleAliases'] as const) {
+    const value = write[key]
+    if (value !== undefined) Object.assign(bundle, { [key]: value })
+  }
+  return bundle
 }
 
 function createWrittenResource(id: string, write: ResourceWrite, previous: Resource | null): Resource {

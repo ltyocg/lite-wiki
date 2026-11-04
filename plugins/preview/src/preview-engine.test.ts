@@ -5,7 +5,7 @@ import { packageManifest } from '../../../scripts/lib/plugin-fixtures.ts'
 import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
 import './preview-compiler-vendor.ts'
 import { createPreviewEngine } from './preview-engine.ts'
-import type { PreviewWorkerRequest } from './preview-types.ts'
+import type { PreviewWorkerRequest } from './preview-worker.ts'
 
 const cache = createPreviewCompilerCache()
 const request = {

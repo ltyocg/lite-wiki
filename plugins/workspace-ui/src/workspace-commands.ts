@@ -1,6 +1,7 @@
 import type {
   LiteWikiDocument,
   LiteWikiDocumentContentType,
+  LiteWikiEntity,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity,
@@ -8,7 +9,9 @@ import type {
 } from '@lite-wiki/wiki-domain/helpers'
 import { getDocumentSlug } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
+import { isEditorDirty } from './layout-helpers.ts'
 import {
+  appendUniquePath,
   buildEditorState,
   createDraftComponentPath,
   createNewEditorState,
@@ -16,10 +19,10 @@ import {
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
   formatDomainError,
-  prependUniquePath
+  updateOpenTabs
 } from './workspace-helpers.ts'
 import type { WorkspaceAction } from './workspace-reducer.ts'
-import { getActiveDraft, getActiveEntity, getEntityMap } from './workspace-selectors.ts'
+import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
 import type { WorkspaceState } from './workspace-state.ts'
 
 export type WorkspaceCommandResult =
@@ -126,9 +129,17 @@ export function openEntityCommand(
   const resolvedPath = domain.resolveDocumentReferencePath(path, state.domain.documents) ?? path
   const existingEntity = getEntityMap(state).get(resolvedPath)
   if (existingEntity) {
+    if (
+      resolvedPath === state.session.activeEntityPath &&
+      !state.session.navigatorState.isEditing &&
+      !isEditorDirty(getActiveDraft(state), existingEntity)
+    )
+      return null
+
     return {
       action: {
         activeEntityPath: resolvedPath,
+        editorState: buildEditorState(existingEntity),
         sidebarTreeMode: existingEntity.kind === 'document' ? 'documents' : 'components',
         type: 'session/open-existing'
       }
@@ -162,6 +173,13 @@ export function commitEditorDraft(
 ): WorkspaceCommandResult {
   const editorState = getActiveDraft(state)
   const activeEntity = getActiveEntity(state)
+  const previousEntity = activeEntity?.kind === editorState.kind ? activeEntity : null
+  const metadata = {
+    createdAt: previousEntity?.createdAt ?? now,
+    id: previousEntity?.id ?? editorState.id,
+    ...(activeEntity?.system ? { system: true } : {}),
+    updatedAt: now
+  }
   const normalizedTitle = domain.normalizeTitle(editorState.title)
 
   if (editorState.kind === 'document') {
@@ -190,17 +208,14 @@ export function commitEditorDraft(
     }
 
     const nextDocument: LiteWikiDocument = {
+      ...metadata,
       contentType: editorState.contentType as LiteWikiDocumentContentType,
-      createdAt: activeEntity?.kind === 'document' ? activeEntity.createdAt : now,
-      id: originalDocumentId ?? editorState.id,
       kind: 'document',
       canonicalPath: nextPath,
       parentId,
       slug,
       source: editorState.source,
-      ...(activeEntity?.system ? { system: true } : {}),
-      title: normalizedTitle,
-      updatedAt: now
+      title: normalizedTitle
     }
 
     try {
@@ -215,28 +230,16 @@ export function commitEditorDraft(
       const persistedDocument =
         documentMutation.documents.find((document) => document.id === nextDocument.id) ?? nextDocument
       const nextActivePath = persistedDocument.canonicalPath
-
-      return {
-        action: {
-          activeEntityPath: nextActivePath,
+      const pathChanges = new Map(documentMutation.pathChanges)
+      pathChanges.set(editorState.path, nextActivePath)
+      return createEntityCommitResult(state, persistedDocument, {
+        domain: {
           documents: documentMutation.documents,
-          editorState: buildEditorState(persistedDocument),
-          openTabs: prependUniquePath(
-            state.session.openTabs.map((path) => {
-              const previousDocument = state.domain.documents.find((document) => document.canonicalPath === path)
-              return previousDocument?.id === nextDocument.id
-                ? nextActivePath
-                : (documentMutation.documents.find((document) => document.id === previousDocument?.id)?.canonicalPath ??
-                    path)
-            }),
-            nextActivePath
-          ),
-          isEditing: options.keepEditing === true,
-          type: 'entity/commit',
-          userComponents: documentMutation.userComponents,
-          userStyles: state.domain.userStyles
-        }
-      }
+          userComponents: documentMutation.userComponents
+        },
+        openTabs: updateOpenTabs(state.session.openTabs, pathChanges, nextActivePath),
+        keepEditing: options.keepEditing
+      })
     } catch (error) {
       return { error: formatDomainError(error, t) }
     }
@@ -244,32 +247,23 @@ export function commitEditorDraft(
 
   if (editorState.kind === 'style') {
     const nextStyle: LiteWikiUserStyleEntity = {
+      ...metadata,
       contentType: 'text/css',
-      createdAt: activeEntity?.kind === 'style' ? activeEntity.createdAt : now,
-      id: activeEntity?.kind === 'style' ? activeEntity.id : editorState.id,
       kind: 'style',
       path: editorState.path,
       source: editorState.source,
-      ...(activeEntity?.system ? { system: true } : {}),
-      title: editorState.path,
-      updatedAt: now
+      title: editorState.path
     }
 
-    return {
-      action: {
-        activeEntityPath: nextStyle.path,
-        documents: state.domain.documents,
-        editorState: buildEditorState(nextStyle),
-        openTabs: prependUniquePath(state.session.openTabs, nextStyle.path),
-        isEditing: options.keepEditing === true,
-        type: 'entity/commit',
-        userComponents: state.domain.userComponents,
+    return createEntityCommitResult(state, nextStyle, {
+      domain: {
         userStyles:
           editorState.mode === 'new'
             ? [nextStyle, ...state.domain.userStyles]
             : state.domain.userStyles.map((style) => (style.path === nextStyle.path ? nextStyle : style))
-      }
-    }
+      },
+      keepEditing: options.keepEditing
+    })
   }
 
   let nextComponentPath: string
@@ -289,36 +283,27 @@ export function commitEditorDraft(
   }
 
   const nextComponent: LiteWikiUserComponentEntity = {
+    ...metadata,
     contentType: editorState.contentType as LiteWikiUserComponentContentType,
-    createdAt: activeEntity?.kind === 'component' ? activeEntity.createdAt : now,
-    id: activeEntity?.kind === 'component' ? activeEntity.id : editorState.id,
     kind: 'component',
     path: nextComponentPath,
     previewSource: editorState.previewSource,
     source: editorState.source,
-    ...(activeEntity?.system ? { system: true } : {}),
-    title: nextComponentPath,
-    updatedAt: now
+    title: nextComponentPath
   }
   const previousComponentPath = originalPath ?? (editorState.path as LiteWikiUserComponentEntity['path'])
-  const nextOpenTabs = prependUniquePath(
-    state.session.openTabs.map((path) => (path === previousComponentPath ? nextComponent.path : path)),
+  const nextOpenTabs = updateOpenTabs(
+    state.session.openTabs,
+    new Map([[previousComponentPath, nextComponent.path]]),
     nextComponent.path
   )
 
   if (!originalPath) {
-    return {
-      action: {
-        activeEntityPath: nextComponent.path,
-        documents: state.domain.documents,
-        editorState: buildEditorState(nextComponent),
-        openTabs: nextOpenTabs,
-        isEditing: options.keepEditing === true,
-        type: 'entity/commit',
-        userComponents: [nextComponent, ...state.domain.userComponents],
-        userStyles: state.domain.userStyles
-      }
-    }
+    return createEntityCommitResult(state, nextComponent, {
+      domain: { userComponents: [nextComponent, ...state.domain.userComponents] },
+      openTabs: nextOpenTabs,
+      keepEditing: options.keepEditing
+    })
   }
 
   try {
@@ -332,20 +317,37 @@ export function commitEditorDraft(
       userComponents: nextUserComponents
     })
 
-    return {
-      action: {
-        activeEntityPath: nextComponent.path,
-        documents: renamedWorkspace.documents,
-        editorState: buildEditorState(nextComponent),
-        openTabs: nextOpenTabs,
-        isEditing: options.keepEditing === true,
-        type: 'entity/commit',
-        userComponents: renamedWorkspace.userComponents,
-        userStyles: state.domain.userStyles
-      }
-    }
+    return createEntityCommitResult(state, nextComponent, {
+      domain: renamedWorkspace,
+      openTabs: nextOpenTabs,
+      keepEditing: options.keepEditing
+    })
   } catch (error) {
     return { error: formatDomainError(error, t) }
+  }
+}
+
+/** 提交动作只声明变化的集合，其余集合和标签数组继续复用。 */
+function createEntityCommitResult(
+  state: WorkspaceState,
+  entity: LiteWikiEntity,
+  options: {
+    domain?: Partial<WorkspaceState['domain']>
+    openTabs?: string[]
+    keepEditing?: boolean
+  }
+): WorkspaceCommandResult {
+  const activeEntityPath = getEntityPath(entity)
+  return {
+    action: {
+      type: 'entity/commit',
+      ...state.domain,
+      ...options.domain,
+      activeEntityPath,
+      editorState: buildEditorState(entity),
+      isEditing: options.keepEditing === true,
+      openTabs: options.openTabs ?? appendUniquePath(state.session.openTabs, activeEntityPath)
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   isRelativeImportSpecifier,
+  type LiteWikiEntityContentType,
   type ModuleRequest,
   normalizeLiteWikiImportAttributes,
   normalizeModuleAttributesForCompiler,
@@ -19,22 +20,88 @@ import {
   createPreviewModuleRequestKey,
   isPreviewRuntimeModuleSpecifier
 } from './preview-module-resolution.ts'
-import type {
-  CompiledPreviewModule,
-  CompiledPreviewResource,
-  PreviewCompileEntity,
-  PreviewCompileRequest,
-  PreviewCompileResource,
-  PreviewCompileResult,
-  PreviewDiagnostic,
-  PreviewDiagnosticValues,
-  PreviewErrorTranslation,
-  PreviewModuleDependency
-} from './preview-types.ts'
-import { previewCompilerVersion } from './preview-types.ts'
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 
-export { previewCompilerVersion }
+export type PreviewCompileEntity = {
+  contentType: LiteWikiEntityContentType
+  kind: 'component' | 'document'
+  path: string
+  previewSource?: string
+  source: string
+  title: string
+}
+
+export type PreviewCompileResource = {
+  moduleAlias?: string
+  path: string
+  text: string
+  type: string
+}
+
+export type PreviewDiagnosticValues = Record<string, string | number>
+
+/** 抛错点声明的翻译信息；key 由文案归属插件自己提供，显示侧直接使用。 */
+export type PreviewErrorTranslation = {
+  translationHintKey?: string
+  translationKey: string
+  translationTitleKey?: string
+  values?: PreviewDiagnosticValues
+}
+
+export type PreviewDiagnostic = {
+  column?: number
+  hint?: string
+  line?: number
+  message: string
+  origin?: string
+  reason?: string
+  title?: string
+  /** 文案归属插件声明的完整 locale key；显示侧直接使用，不跨包查表。 */
+  translationKey?: string
+  translationHintKey?: string
+  translationTitleKey?: string
+  /** 供显示侧插值翻译的动态值（路径、导入说明符等）。 */
+  values?: PreviewDiagnosticValues
+}
+
+export type PreviewModuleDependency = {
+  bundle: 'components' | 'documents'
+  path: string
+}
+
+export type CompiledPreviewModule = {
+  cacheKey: string
+  dependencies: PreviewModuleDependency[]
+  path: string
+  source: string
+}
+
+export type CompiledPreviewResource = {
+  cacheKey: string
+  path: string
+  source: string
+}
+
+export type PreviewCompileResult = {
+  cache: {
+    hits: number
+    misses: number
+  }
+  components: Record<string, CompiledPreviewModule>
+  current: CompiledPreviewModule
+  diagnostics: PreviewDiagnostic[]
+  documents: Record<string, CompiledPreviewModule>
+  previewSource: string | null
+  styles: Record<string, CompiledPreviewResource>
+}
+
+export type PreviewCompileRequest = {
+  components: PreviewCompileEntity[]
+  currentEntity: PreviewCompileEntity
+  documents: PreviewCompileEntity[]
+  modules: PreviewCompileResource[]
+  styles: PreviewCompileResource[]
+}
 
 export type PreviewCompilerCache = {
   modules: Map<string, CompiledPreviewModule>
@@ -328,28 +395,33 @@ export function invalidatePreviewCompilerCache(cache: PreviewCompilerCache, path
 }
 
 export function createPreviewCacheKey(kind: string, path: string, contentType: string, source: string): string {
-  return `${previewCompilerVersion}:${kind}:${path}:${contentType}:${hashString(source)}`
+  // 前缀是编译器版本标记；编译输出逻辑变化时递增，避免复用旧缓存条目。
+  return `v1:${kind}:${path}:${contentType}:${hashString(source)}`
 }
 
 export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
   const record = isRecord(error) ? error : null
   const message = getString(record, 'message') ?? (error instanceof Error ? error.message : String(error))
-  const values = getValues(record)
-  return {
-    ...(getNumber(record, 'column') ? { column: getNumber(record, 'column') } : {}),
-    ...(getString(record, 'hint') ? { hint: getString(record, 'hint') } : {}),
-    ...(getNumber(record, 'line') ? { line: getNumber(record, 'line') } : {}),
-    message,
-    ...(getString(record, 'origin') ? { origin: getString(record, 'origin') } : {}),
-    ...(getString(record, 'reason') ? { reason: getString(record, 'reason') } : {}),
-    ...(getString(record, 'title') ? { title: getString(record, 'title') } : {}),
-    ...(getString(record, 'translationKey') ? { translationKey: getString(record, 'translationKey') } : {}),
-    ...(getString(record, 'translationHintKey') ? { translationHintKey: getString(record, 'translationHintKey') } : {}),
-    ...(getString(record, 'translationTitleKey')
-      ? { translationTitleKey: getString(record, 'translationTitleKey') }
-      : {}),
-    ...(values ? { values } : {})
+  const diagnostic: PreviewDiagnostic = { message }
+  for (const key of ['column', 'line'] as const) {
+    const value = getNumber(record, key)
+    if (value) diagnostic[key] = value
   }
+  for (const key of [
+    'hint',
+    'origin',
+    'reason',
+    'title',
+    'translationKey',
+    'translationHintKey',
+    'translationTitleKey'
+  ] as const) {
+    const value = getString(record, key)
+    if (value !== undefined) diagnostic[key] = value
+  }
+  const values = getValues(record)
+  if (values) diagnostic.values = values
+  return diagnostic
 }
 
 async function getCachedModule(
@@ -558,11 +630,15 @@ function validatePreviewModuleSource(source: string) {
 
 function validateJsxModuleSource(source: string) {
   if (!hasDefaultExport(source)) {
-    throw createPreviewCompileError('JSX document must explicitly export a default component.', 'lite-wiki:jsx-module', {
-      translationHintKey: '@lite-wiki/preview:jsxDefaultExportRequiredHint',
-      translationKey: '@lite-wiki/preview:jsxDefaultExportRequiredMessage',
-      translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
-    })
+    throw createPreviewCompileError(
+      'JSX document must explicitly export a default component.',
+      'lite-wiki:jsx-module',
+      {
+        translationHintKey: '@lite-wiki/preview:jsxDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/preview:jsxDefaultExportRequiredMessage',
+        translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
+      }
+    )
   }
 
   if (hasUnsupportedNamedExport(source)) {

@@ -9,7 +9,7 @@ export function getActiveEntity(state: WorkspaceState): LiteWikiEntity | null {
   return findEntityByPath(state, state.session.activeEntityPath)
 }
 
-export function getEntityMap(state: WorkspaceState): Map<string, LiteWikiEntity> {
+export function getEntityMap(state: Pick<WorkspaceState, 'domain'>): Map<string, LiteWikiEntity> {
   const entityMap = new Map<string, LiteWikiEntity>()
   for (const document of state.domain.documents) entityMap.set(document.canonicalPath, document)
   for (const component of state.domain.userComponents) entityMap.set(component.path, component)

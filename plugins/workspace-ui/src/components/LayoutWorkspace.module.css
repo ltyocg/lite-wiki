@@ -1,0 +1,389 @@
+@layer components {
+  .workspace {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--lw-space-4);
+    padding: var(--lw-space-3) var(--lw-space-6);
+    border-bottom: 1px solid var(--lw-border);
+  }
+
+  .topbarMain {
+    display: grid;
+    min-width: 0;
+    gap: var(--lw-space-2);
+  }
+
+  .metaPills,
+  .topbarActions,
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: var(--lw-space-2);
+    flex-wrap: wrap;
+  }
+
+  .breadcrumbs {
+    min-width: 0;
+  }
+
+  .breadcrumb,
+  .breadcrumbSeparator {
+    font-size: var(--lw-font-xs);
+  }
+
+  .breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lw-space-1);
+    color: var(--lw-muted);
+  }
+
+  .breadcrumbCurrent {
+    color: var(--lw-text);
+  }
+
+  .breadcrumbSeparator {
+    color: var(--lw-subtle);
+  }
+
+  .workspaceTabs {
+    display: flex;
+    min-width: 0;
+    max-width: var(--lw-tabs-max-width);
+    gap: var(--lw-control-gap);
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .workspaceTab {
+    min-width: 0;
+    max-width: var(--lw-tab-max-width);
+    padding: var(--lw-control-gap) var(--lw-space-2);
+    overflow: hidden;
+    border: 1px solid transparent;
+    border-radius: var(--lw-radius-1);
+    color: var(--lw-muted);
+    background: transparent;
+    font: inherit;
+    font-size: var(--lw-font-2xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .workspaceTab:hover {
+    color: var(--lw-text);
+  }
+
+  .workspaceTab.isActive {
+    border-color: var(--lw-border);
+    color: var(--lw-text);
+    background: var(--lw-bg-muted);
+  }
+
+  .topbarActions {
+    justify-content: flex-end;
+  }
+
+  .pageSaveIndicator {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: var(--lw-radius-pill);
+    flex: none;
+    transition: opacity var(--lw-transition);
+  }
+
+  .pageSaveIndicator.isClean {
+    background: currentColor;
+    opacity: 0.45;
+  }
+
+  .pageSaveIndicator.isDirty {
+    background: currentColor;
+    opacity: 1;
+  }
+
+  .workspaceBody {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  /* 阅读态收窄到 686px(一行约 75 字符);编辑态放宽以容纳源码 + 预览双栏 */
+  .pageColumn {
+    min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, var(--lw-page-width));
+    justify-content: center;
+    align-content: start;
+    gap: var(--lw-space-6);
+    overflow: auto;
+    padding: var(--lw-space-6) var(--lw-space-4);
+  }
+
+  .pageColumn.isEditing {
+    grid-template-columns: minmax(0, min(100%, var(--lw-page-width-editing)));
+  }
+
+  .pageHero {
+    display: grid;
+    gap: var(--lw-space-3);
+  }
+
+  .pageHeroCopy {
+    display: grid;
+    gap: var(--lw-space-2);
+  }
+
+  .titleField {
+    display: block;
+  }
+
+  .titleFieldRow {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--lw-space-3);
+    flex-wrap: wrap;
+  }
+
+  .pageTitleInlineGroup {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: var(--lw-space-1);
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pageTitleInlineGroup.withSuffix {
+    align-items: stretch;
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-1);
+    background: var(--lw-bg);
+    transition: border-color var(--lw-transition),
+    box-shadow var(--lw-transition);
+  }
+
+  .pageTitleInlineGroup.withSuffix:hover {
+    border-color: var(--lw-subtle);
+  }
+
+  .pageTitleInlineGroup.withSuffix:focus-within {
+    border-color: var(--lw-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lw-accent) 25%, transparent);
+  }
+
+  .pageTitleInput {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 1em;
+    max-width: 100%;
+    padding: 0;
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-1);
+    appearance: none;
+    background: var(--lw-bg);
+    color: var(--lw-text);
+    caret-color: var(--lw-text);
+    font-family: inherit;
+    font-size: var(--lw-title-size);
+    font-weight: var(--lw-title-weight);
+    line-height: var(--lw-title-line-height);
+    letter-spacing: var(--lw-tracking-tight);
+    field-sizing: content;
+    transition: border-color var(--lw-transition),
+    box-shadow var(--lw-transition);
+  }
+
+  .pageTitleInput.withSuffix {
+    min-width: 1em;
+    padding-inline-end: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .pageTitleInput:hover {
+    border-color: var(--lw-subtle);
+  }
+
+  .pageTitleInput:focus {
+    outline: none;
+    border-color: var(--lw-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--lw-accent) 25%, transparent);
+  }
+
+  /* 后缀仅在组件命名模式下与输入框同组渲染,样式直接并入基类 */
+  .pageTitleSuffix {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    padding: 0 var(--lw-space-3) 0 0;
+    border-left: 1px solid var(--lw-border);
+    background: var(--lw-bg-muted);
+    color: var(--lw-subtle);
+    font-size: var(--lw-title-size);
+    font-weight: var(--lw-title-weight);
+    line-height: var(--lw-title-line-height);
+    letter-spacing: var(--lw-tracking-tight);
+    white-space: nowrap;
+  }
+
+  .pageTitleInput::placeholder {
+    color: var(--lw-subtle);
+  }
+
+  .pageTitleDisplay {
+    /* 18rem 是标题行的弹性基准值,单处使用,不做 token */
+    flex: 1 1 18rem;
+    min-width: 0;
+    margin: 0;
+    color: var(--lw-text);
+    font-size: var(--lw-title-size);
+    font-weight: var(--lw-title-weight);
+    line-height: var(--lw-title-line-height);
+    letter-spacing: var(--lw-tracking-tight);
+    overflow-wrap: anywhere;
+  }
+
+  .pageHeroActions {
+    display: flex;
+    align-items: center;
+    gap: var(--lw-space-2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .pageHeroActions.isEditing {
+    margin-inline-start: auto;
+  }
+
+  .metaPill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lw-control-gap);
+    min-height: var(--lw-control-height-sm);
+    padding: 0 var(--lw-space-2);
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-pill);
+    color: var(--lw-muted);
+    font-size: var(--lw-font-2xs);
+    font-weight: var(--lw-title-weight);
+    background: transparent;
+  }
+
+  .metaPill.withSelect {
+    padding-inline-end: var(--lw-space-1);
+  }
+
+  .metaPillSelectField {
+    margin: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .documentParentControl {
+    align-items: center;
+    background: transparent;
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-pill);
+    display: inline-flex;
+    /* 18rem 是父级选择器的宽度上限,单处使用,不做 token */
+    max-width: min(100%, 18rem);
+    padding: 0 var(--lw-space-2);
+  }
+
+  .documentParentSelect {
+    background: transparent;
+    border: 0;
+    color: var(--lw-muted);
+    font: inherit;
+    max-width: 100%;
+    min-height: var(--lw-control-height);
+    outline: 0;
+    padding: 0 var(--lw-space-1);
+  }
+
+  .editorShell {
+    min-width: 0;
+    display: grid;
+    gap: var(--lw-space-4);
+    align-content: start;
+    padding-right: var(--lw-space-5);
+  }
+
+  .editorSection {
+    display: grid;
+    gap: var(--lw-space-2);
+  }
+
+  .editorSectionHeader {
+    display: grid;
+    gap: var(--lw-space-1);
+  }
+
+  .editorSectionTitle {
+    margin: 0;
+    color: var(--lw-muted);
+    font-size: var(--lw-font-xs);
+    font-weight: var(--lw-title-weight);
+    letter-spacing: var(--lw-tracking-tight);
+  }
+
+  .editorSectionHint {
+    margin: 0;
+    color: var(--lw-muted);
+    font-size: var(--lw-font-2xs);
+    line-height: var(--lw-line-height);
+  }
+
+  .editorFrame {
+    min-height: 0;
+  }
+
+  /* 阅读态为单栏;编辑态由 isEditing 切换为源码 + 预览双栏 */
+  .pageSplit {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .pageSplit.isEditing {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .previewPanel {
+    min-width: 0;
+    display: grid;
+    gap: var(--lw-space-4);
+    align-content: start;
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .previewPanel.isEditing {
+    padding-left: var(--lw-space-5);
+    border-left: 1px solid var(--lw-border);
+  }
+
+  .previewSurface {
+    min-height: 0;
+    color: var(--lw-text);
+  }
+}

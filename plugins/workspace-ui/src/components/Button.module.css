@@ -3,14 +3,43 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+    gap: var(--lw-control-gap);
+    min-height: var(--lw-control-height);
+    padding: 0 var(--lw-space-3);
+    border-radius: var(--lw-radius-1);
+    border: 1px solid transparent;
     cursor: pointer;
     user-select: none;
+    white-space: nowrap;
+    transition: background-color var(--lw-transition),
+    color var(--lw-transition);
   }
 
   .root :global(svg) {
-    width: 1rem;
-    height: 1rem;
+    width: var(--lw-icon-md);
+    height: var(--lw-icon-md);
     flex: none;
+  }
+
+  .primary {
+    background: var(--lw-accent);
+    color: var(--lw-accent-contrast);
+  }
+
+  .primary:hover {
+    background: var(--lw-accent-hover);
+  }
+
+  .ghost {
+    background: transparent;
+    color: var(--lw-muted);
+  }
+
+  .ghost:hover {
+    background: var(--lw-bg-muted);
+  }
+
+  .ghostDanger {
+    color: var(--lw-danger);
   }
 }

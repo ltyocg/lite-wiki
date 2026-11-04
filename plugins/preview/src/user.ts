@@ -1,7 +1,6 @@
 import { createContext, createElement, type ReactNode, useContext } from 'react'
 
 export { createMdxComponents } from './mdx-components.ts'
-export { previewCompilerVersion } from './preview-types.ts'
 
 export type OpenDocument = (path: string) => boolean | Promise<boolean>
 const navigationContext = createContext<OpenDocument | null>(null)

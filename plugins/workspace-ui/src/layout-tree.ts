@@ -3,7 +3,7 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
-import { getComponentRelativePath, normalizeTitle } from '@lite-wiki/wiki-domain/helpers'
+import { getComponentRelativePath, normalizeTitle, parseComponentReference } from '@lite-wiki/wiki-domain/helpers'
 import * as tree from '@zag-js/tree-view'
 import type { TFunction } from 'i18next'
 
@@ -43,12 +43,10 @@ export function buildDocumentTreeCollection(
 
     const parentNode = document.parentId ? (nodeById.get(document.parentId) ?? null) : null
 
-    if (parentNode) {
-      parentNode.children = [...(parentNode.children ?? []), node]
-      continue
-    }
-
-    rootNode.children = [...(rootNode.children ?? []), node]
+    const parent = parentNode ?? rootNode
+    // 树节点是本次构建的新对象，可以直接追加；不修改输入文档。
+    parent.children ??= []
+    parent.children.push(node)
   }
 
   return tree.collection({ rootNode })
@@ -152,6 +150,25 @@ export function* iterateTreeAncestorValues(
   }
 
   yield* walk(value)
+}
+
+/** 从树节点解析组件创建目录：目录节点取目录路径，文件节点取父目录。 */
+export function getComponentCreateDirectory(node: SidebarTreeNode): string {
+  if (node.value.startsWith('__component_dir__:')) {
+    return node.value.slice('__component_dir__:'.length)
+  }
+
+  if (parseComponentReference(node.value)) {
+    return getRelativeDirectory(getComponentRelativePath(node.value))
+  }
+
+  return ''
+}
+
+function getRelativeDirectory(relativePath: string): string {
+  const pathSegments = relativePath.split('/').filter(Boolean)
+  pathSegments.pop()
+  return pathSegments.join('/')
 }
 
 function ensureComponentTreeDirectories(

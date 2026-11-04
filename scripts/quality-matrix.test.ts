@@ -272,7 +272,7 @@ async function testPreviewMatrix() {
       },
       {
         path: '$:/plugins/@lite-wiki/preview/user.js',
-        text: 'export const previewCompilerVersion = "preview-compiler-v1"',
+        text: 'export const createMdxComponents = () => ({})',
         type: 'application/javascript'
       }
     ],
@@ -336,7 +336,7 @@ async function testPreviewMatrix() {
       kind: 'document',
       path: 'PublicApis',
       source:
-        "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { previewCompilerVersion } from '@lite-wiki/preview'\n\n# Public APIs",
+        'import { createPluginResourcePath } from \'@lite-wiki/core\'\nimport { createMdxComponents } from \'@lite-wiki/preview\'\n\n# Public APIs',
       title: 'Public APIs'
     }
   })

@@ -6,12 +6,9 @@ import fs from 'node:fs/promises'
 import vm from 'node:vm'
 import { expect, test } from 'vitest'
 import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
+import type { PreviewCompileRequest } from '../plugins/preview/src/preview-compiler.ts'
 import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
-import type {
-  PreviewCompileRequest,
-  PreviewWorkerRequest,
-  PreviewWorkerResponse
-} from '../plugins/preview/src/preview-types.ts'
+import type { PreviewWorkerRequest, PreviewWorkerResponse } from '../plugins/preview/src/preview-worker.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
 import { previewWorker } from './lib/plugin-fixtures.ts'
 

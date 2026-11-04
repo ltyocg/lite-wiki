@@ -10,63 +10,40 @@ import {
 import type { PreviewProvider } from '@lite-wiki/preview/api'
 import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/view'
 import { type OpenDocumentRequest, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
-import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/helpers'
-import {
-  countCharacters,
-  getComponentContentTypeExtension,
-  getComponentRelativePath,
-  getContentTypeLabel,
-  getEditorPlaceholder,
-  parseComponentReference,
-  parseDocumentReference
-} from '@lite-wiki/wiki-domain/helpers'
-import { normalizeProps, useMachine } from '@zag-js/react'
-import * as tree from '@zag-js/tree-view'
-import { Component, FileCode2, FileText, Folder, HardDrive, Type } from 'lucide-react'
-import { StrictMode, useEffect, useEffectEvent, useId, useMemo, useReducer, useRef, useState } from 'react'
+import { parseDocumentReference } from '@lite-wiki/wiki-domain/helpers'
+import { StrictMode, useCallback, useEffect, useEffectEvent, useReducer } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { initReactI18next, useTranslation } from 'react-i18next'
-import { type WorkspaceShellDependencies, type WorkspaceUiActions } from './api.ts'
-import LayoutSidebar, { type SidebarTreeModeOption } from './components/LayoutSidebar.tsx'
-import LayoutWorkspace, {
-  type ComponentFileTypeOption,
-  type DocumentParentOption,
-  type WorkspaceTab
-} from './components/LayoutWorkspace.tsx'
+import { type WorkspaceShellDependencies } from './api.ts'
+import LayoutSidebar from './components/LayoutSidebar.tsx'
+import LayoutWorkspace from './components/LayoutWorkspace.tsx'
 import {
-  buildEditorState,
-  buildPreviewWorkspace,
-  canLeaveCurrentEditor,
-  createNewEditorState,
+  buildDocumentParentOptions,
+  createInitialWorkspaceState,
   createPageSnapshotSignature,
-  findEntityByPath,
-  getDraftComponentPath,
   getEditorDisplayTitle,
   isEditorDirty
 } from './layout-helpers.ts'
-import {
-  buildComponentTreeData,
-  buildDocumentTreeCollection,
-  iterateDocumentAncestorPaths,
-  iterateTreeAncestorValues,
-  type SidebarTreeNode
-} from './layout-tree.ts'
+import { getComponentCreateDirectory, type SidebarTreeNode } from './layout-tree.ts'
 import classes from './layout.module.css'
 import sheet from './main.css' with { type: 'css' }
+import { useEditorSession } from './use-editor-session.ts'
+import { usePreviewWorkspace } from './use-preview-workspace.ts'
+import { useComponentSidebarTree, useDocumentSidebarTree } from './use-sidebar-tree.ts'
+import { useWorkspaceCommands } from './use-workspace-commands.ts'
+import { useWorkspacePersistence } from './use-workspace-persistence.ts'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
-import { type WorkspaceAction, workspaceReducer } from './workspace-reducer.ts'
-import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
-import { createWorkspaceState, type WorkspaceState } from './workspace-state.ts'
-
-const noTreeFocusValue = '__lite-wiki:no-tree-focus__'
+import { workspaceReducer } from './workspace-reducer.ts'
+import { getActiveDraft, getActiveEntity } from './workspace-selectors.ts'
+import type { WorkspaceState } from './workspace-state.ts'
 
 type RootLayoutProps = {
   previewProvider: PreviewProvider
   resourceStore: ResourceStore
   resources: readonly Resource[]
   domain: WorkspaceDomainServices
-  workspaceUi: WorkspaceUiActions
+  workspaceUi: WorkspaceShellDependencies['actions']
   application: WorkspaceShellDependencies['application']
   navigation: WorkspaceShellDependencies['navigation']
   session: { read(): WorkspaceState | undefined; save(workspace: WorkspaceState): void }
@@ -160,387 +137,98 @@ function RootLayout({
   session
 }: RootLayoutProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
-  const [workspace, dispatch] = useReducer(workspaceReducer, null, () => {
-    const savedWorkspace = session.read()
-    if (savedWorkspace) return savedWorkspace
-    const initialWorkspace = domain.createInitialWorkspace(resources)
-    const initialEntity =
-      findEntityByPath(
-        initialWorkspace.activeEntityPath,
-        initialWorkspace.documents,
-        initialWorkspace.userComponents,
-        initialWorkspace.userStyles
-      ) ??
-      initialWorkspace.documents[0] ??
-      initialWorkspace.userComponents[0] ??
-      initialWorkspace.userStyles[0] ??
-      null
-    const initialEditorState = initialEntity
-      ? buildEditorState(initialEntity)
-      : createNewEditorState({
-          id: domain.createWikiEntityId(),
-          kind: 'document',
-          t
-        })
-
-    return createWorkspaceState({
-      activeEntityPath: initialWorkspace.activeEntityPath,
-      documents: initialWorkspace.documents,
-      editorState: initialEditorState,
-      isEditing: initialEntity === null,
-      openTabs: initialWorkspace.openEntityPaths,
-      savedPageSignature: createPageSnapshotSignature({
-        documents: initialWorkspace.documents,
-        userComponents: initialWorkspace.userComponents,
-        userStyles: initialWorkspace.userStyles
-      }),
-      sidebarTreeMode:
-        initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
-        initialWorkspace.userStyles.some((style) => style.path === initialWorkspace.activeEntityPath)
-          ? 'components'
-          : 'documents',
-      userComponents: initialWorkspace.userComponents,
-      userStyles: initialWorkspace.userStyles
-    })
-  })
+  const [workspace, dispatch] = useReducer(workspaceReducer, null, () =>
+    createInitialWorkspaceState({ domain, resources, saved: session.read(), t })
+  )
   // React 每次提交之后保存完整草稿和导航状态，Shell 重挂载时按原状态恢复。
   useEffect(() => {
     session.save(workspace)
   }, [session, workspace])
+
   const { documents, userComponents, userStyles } = workspace.domain
   const { activeEntityPath } = workspace.session
   const editorState = getActiveDraft(workspace)
   const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
   const { componentPreviewRequirement } = workspace.preview
-  const savedPageSignature = workspace.persistence.savedPageSignature
-  const entityMap = useMemo(() => {
-    return getEntityMap(workspace)
-  }, [workspace])
-
   const activeEntity = getActiveEntity(workspace)
   const isDirty = isEditorDirty(editorState, activeEntity)
-  const draftComponentPath = editorState.kind === 'component' ? getDraftComponentPath(editorState, t) : null
-  const componentExtension =
-    editorState.kind === 'component'
-      ? getComponentContentTypeExtension(editorState.contentType as LiteWikiUserComponentContentType)
-      : null
-  const currentPageSignature = useMemo(
-    () =>
-      createPageSnapshotSignature({
-        documents,
-        userComponents,
-        userStyles
-      }),
-    [documents, userComponents, userStyles]
+  const currentPageSignature = createPageSnapshotSignature({ documents, userComponents, userStyles })
+  const hasPageChanges = isDirty || currentPageSignature !== workspace.persistence.savedPageSignature
+  const previewWorkspace = usePreviewWorkspace(documents, userComponents, userStyles, editorState, t)
+  const onSetComponentPreviewRequirement = useCallback(
+    (value: boolean | null) => dispatch({ type: 'preview/set-component-requirement', value }),
+    [dispatch]
   )
-  const hasPageChanges = isDirty || currentPageSignature !== savedPageSignature
+  const documentParentOptions = buildDocumentParentOptions(documents, editorState, domain, t)
 
-  useEffect(() => {
-    if (isDirty || currentPageSignature === savedPageSignature) return
-    dispatch({ signature: currentPageSignature, type: 'persistence/saved' })
-  }, [currentPageSignature, isDirty, savedPageSignature])
-
-  // store 有改动且尚未写回 HTML 文件时，关闭页面前让浏览器弹出离开确认。
-  useEffect(() => {
-    if (!hasPageChanges) return
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-    }
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [hasPageChanges])
-
-  const previewWorkspace = useMemo(
-    () => buildPreviewWorkspace(documents, userComponents, userStyles, editorState, t),
-    [documents, editorState, t, userComponents, userStyles]
-  )
-  const sidebarDocuments = previewWorkspace.documents
-  const sidebarDocumentsByPath = useMemo(
-    () => new Map(sidebarDocuments.map((document) => [document.canonicalPath, document] as const)),
-    [sidebarDocuments]
-  )
-  const sidebarUserComponents = previewWorkspace.userComponents
-  const sidebarUserStyles = previewWorkspace.userStyles
-  const documentParentOptions = useMemo<DocumentParentOption[]>(() => {
-    if (editorState.kind !== 'document') return []
-
-    const descendantIds = domain.getDocumentDescendantIds(documents, editorState.id)
-    return [
-      { id: null, label: t('documentRootLabel') },
-      ...documents
-        .filter((document) => document.id !== editorState.id && !descendantIds.has(document.id))
-        .toSorted((left, right) => left.canonicalPath.localeCompare(right.canonicalPath))
-        .map((document) => ({ id: document.id, label: document.canonicalPath }))
-    ]
-  }, [documents, editorState.id, editorState.kind, t, domain])
-  const sidebarComponentTreePaths = useMemo<Set<string>>(
-    () => new Set([...sidebarUserComponents, ...sidebarUserStyles].map((entity) => entity.path)),
-    [sidebarUserComponents, sidebarUserStyles]
-  )
-  const characterCountLabel = t('characterCount', { count: countCharacters(editorState.source) })
-  const currentTitle = getEditorDisplayTitle(editorState, t)
-  const currentEntityKindLabel =
-    editorState.kind === 'component'
-      ? t('entityKindComponent')
-      : editorState.kind === 'style'
-        ? t('entityKindStyle')
-        : t('entityKindDocument')
-  const currentEntitySourceLabel = activeEntity?.system ? t('systemEntity') : t('localEntity')
-  const documentTreeId = useId()
-  const componentTreeId = useId()
-  const documentTreeCollection = useMemo(() => buildDocumentTreeCollection(sidebarDocuments, t), [sidebarDocuments, t])
-  const componentTreeData = useMemo(
-    () => buildComponentTreeData(sidebarUserComponents, sidebarUserStyles),
-    [sidebarUserComponents, sidebarUserStyles]
-  )
-  const sidebarTreeModeOptions = useMemo<SidebarTreeModeOption[]>(
-    () => [
-      { label: t('documentsLabel'), value: 'documents' },
-      { label: t('componentsLabel'), value: 'components' }
-    ],
-    [t]
-  )
-  const componentFileTypeOptions = useMemo<ComponentFileTypeOption[]>(
-    () => [
-      { label: getContentTypeLabel(t, 'text/tsx'), value: 'text/tsx' },
-      { label: getContentTypeLabel(t, 'text/jsx'), value: 'text/jsx' }
-    ],
-    [t]
-  )
-  const [expandedDocumentPaths, setExpandedDocumentPaths] = useState<string[]>(() =>
-    documentTreeCollection.getBranchValues()
-  )
-  const [expandedComponentPaths, setExpandedComponentPaths] = useState<string[]>(() =>
-    componentTreeData.collection.getBranchValues()
-  )
-  const [documentTreeFocusedValue, setDocumentTreeFocusedValue] = useState<string>(() =>
-    activeEntityPath && documents.some((document) => document.canonicalPath === activeEntityPath)
-      ? activeEntityPath
-      : noTreeFocusValue
-  )
-  const [componentTreeFocusedValue, setComponentTreeFocusedValue] = useState<string>(() =>
-    activeEntityPath &&
-    (userComponents.some((component) => component.path === activeEntityPath) ||
-      userStyles.some((style) => style.path === activeEntityPath))
-      ? activeEntityPath
-      : noTreeFocusValue
-  )
-  const previousActiveDocumentPathRef = useRef<string | null>(null)
-  const previousActiveComponentPathRef = useRef<string | null>(null)
-  const CurrentEntityIcon =
-    editorState.kind === 'component' ? Component : editorState.kind === 'style' ? FileCode2 : FileText
-  const workspaceStatusLabel = hasPageChanges ? t('workspaceDirty') : t('workspaceReady')
-  const pageMetaItems = [
-    {
-      key: 'entity-kind',
-      icon: CurrentEntityIcon,
-      label: currentEntityKindLabel
-    },
-    {
-      key: 'content-type',
-      icon: FileCode2,
-      label: getContentTypeLabel(t, editorState.contentType)
-    },
-    {
-      key: 'path',
-      icon: Folder,
-      label: draftComponentPath ?? editorState.path
-    },
-    {
-      key: 'source',
-      icon: HardDrive,
-      label: currentEntitySourceLabel
-    },
-    {
-      key: 'character-count',
-      icon: Type,
-      label: characterCountLabel
-    }
-  ]
-  const workspaceTabs = useMemo<WorkspaceTab[]>(
-    () =>
-      workspace.session.openTabs.map((path) => ({
-        active: path === activeEntityPath,
-        label: path === activeEntityPath ? currentTitle : (entityMap.get(path)?.title ?? path),
-        path
-      })),
-    [activeEntityPath, currentTitle, entityMap, workspace.session.openTabs]
-  )
-
-  const syncWorkspaceState = (
-    nextDocuments: typeof documents,
-    nextUserComponents: typeof userComponents,
-    nextUserStyles: typeof userStyles
-  ): string => {
-    domain.syncWorkspaceResources(resourceStore, {
-      documents: nextDocuments,
-      userComponents: nextUserComponents,
-      userStyles: nextUserStyles
-    })
-    return createPageSnapshotSignature({
-      documents: nextDocuments,
-      userComponents: nextUserComponents,
-      userStyles: nextUserStyles
-    })
-  }
-
-  const commitWorkspaceAction = (action: WorkspaceAction): void => {
-    if (action.type === 'entity/commit') {
-      const signature = syncWorkspaceState(action.documents, action.userComponents, action.userStyles)
-      dispatch(action)
-      dispatch({ signature, type: 'persistence/saved' })
-      return
-    }
-
-    dispatch(action)
-  }
-
-  const autoSaveEditor = useEffectEvent(() => {
-    const result = workspaceUi.commitEditorDraft(workspace, t, undefined, { keepEditing: true })
-    if (result?.action) commitWorkspaceAction(result.action)
+  const commands = useWorkspaceCommands({
+    application,
+    dispatch,
+    domain,
+    resourceStore,
+    t,
+    workspace,
+    workspaceUi
+  })
+  useEditorSession({
+    commitWorkspaceAction: commands.commitWorkspaceAction,
+    dispatch,
+    t,
+    workspace,
+    workspaceUi
+  })
+  useWorkspacePersistence({
+    currentSignature: currentPageSignature,
+    dispatch,
+    hasPageChanges,
+    isDirty,
+    savedSignature: workspace.persistence.savedPageSignature
   })
 
-  useEffect(() => {
-    if (!isDirty) return
+  const sidebarDocumentsByPath = new Map(
+    previewWorkspace.documents.map((document) => [document.canonicalPath, document] as const)
+  )
+  const activeDocumentPath = activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath) ? activeEntityPath : null
+  const activeComponentTreePath =
+    activeEntityPath &&
+    (previewWorkspace.userComponents.some((component) => component.path === activeEntityPath) ||
+      previewWorkspace.userStyles.some((style) => style.path === activeEntityPath))
+      ? activeEntityPath
+      : null
 
-    const timer = window.setTimeout(autoSaveEditor, 250)
-    return () => window.clearTimeout(timer)
-  }, [editorState, isDirty, workspace])
+  const documentTree = useDocumentSidebarTree({
+    activeValue: activeDocumentPath,
+    documents: previewWorkspace.documents,
+    onOpen: commands.openEntity,
+    t
+  })
+  const componentTree = useComponentSidebarTree({
+    activeValue: activeComponentTreePath,
+    components: previewWorkspace.userComponents,
+    onOpen: commands.openEntity,
+    styles: previewWorkspace.userStyles,
+    t
+  })
+  const sidebarTree = sidebarTreeMode === 'documents' ? documentTree : componentTree
 
-  useEffect(() => {
-    if (activeEntityPath === editorState.path && editorState.mode === 'new') {
-      return
-    }
-
-    if (!activeEntityPath) {
-      const fallbackEntity = documents[0] ?? userComponents[0] ?? userStyles[0] ?? null
-      if (fallbackEntity) {
-        const fallbackPath = getEntityPath(fallbackEntity)
-        dispatch({
-          activeEntityPath: fallbackPath,
-          sidebarTreeMode: fallbackEntity.kind === 'document' ? 'documents' : 'components',
-          type: 'session/open-existing'
-        })
-      } else {
-        const result = workspaceUi.createDocumentDraft(workspace, undefined, t)
-        if (result?.action) dispatch(result.action)
-      }
-      return
-    }
-
-    const nextEntity = entityMap.get(activeEntityPath)
-    if (!nextEntity) {
-      return
-    }
-
-    if (
-      editorState.mode === 'edit' &&
-      editorState.originalPath === (nextEntity.kind === 'document' ? nextEntity.canonicalPath : nextEntity.path)
-    ) {
-      return
-    }
-
-    dispatch({ editorState: buildEditorState(nextEntity), type: 'session/sync-editor' })
-  }, [
-    activeEntityPath,
-    documents,
-    editorState.mode,
-    editorState.originalPath,
-    editorState.path,
-    entityMap,
-    t,
-    userComponents,
-    userStyles,
-    domain,
-    workspaceUi,
-    workspace
-  ])
-
-  const createDocument = (options?: { parentId?: string | null; path?: string; title?: string }) => {
-    if (!canLeaveCurrentEditor(isDirty, t)) return
-
-    const result = workspaceUi.createDocumentDraft(workspace, options, t)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (result?.action) dispatch(result.action)
-  }
-
-  const createComponent = (options?: { directory?: string }) => {
-    if (!canLeaveCurrentEditor(isDirty, t)) return
-
-    const result = workspaceUi.createComponentDraft(workspace, options?.directory, t)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (result?.action) dispatch(result.action)
-  }
-
-  const openEntity = (path: string) => {
-    if (!canLeaveCurrentEditor(isDirty, t)) return
-
-    const result = workspaceUi.openEntityCommand(workspace, path, t)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (result?.action) dispatch(result.action)
-  }
-
+  // 侧栏树节点上的创建入口：把节点解析为父文档或组件目录。
   const createDocumentAtNode = (node: SidebarTreeNode) => {
     const parentDocument = sidebarDocumentsByPath.get(node.value)
-    if (!parentDocument) return
-
-    createDocument({
-      parentId: parentDocument.id
-    })
+    if (parentDocument) {
+      commands.createDocument({ parentId: parentDocument.id })
+    }
   }
-
   const createComponentAtNode = (node: SidebarTreeNode) => {
-    createComponent({
-      directory: getComponentCreateDirectory(node)
-    })
+    commands.createComponent({ directory: getComponentCreateDirectory(node) })
   }
 
   const openDocument = useEffectEvent(({ path }: OpenDocumentRequest) => {
     const reference = parseDocumentReference(path)
     if (!reference) return false
-    openEntity(reference.path)
+    commands.openEntity(reference.path)
     return true
   })
-  const saveEntry = () => {
-    const result = workspaceUi.commitEditorDraft(workspace, t)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (result?.action) commitWorkspaceAction(result.action)
-  }
-
-  const saveWorkspace = () => {
-    let signature = createPageSnapshotSignature({ documents, userComponents, userStyles })
-    if (isDirty) {
-      const result = workspaceUi.commitEditorDraft(workspace, t)
-      if (result?.error) {
-        window.alert(result.error)
-        return
-      }
-      if (!result?.action || result.action.type !== 'entity/commit') return
-
-      signature = syncWorkspaceState(result.action.documents, result.action.userComponents, result.action.userStyles)
-      dispatch(result.action)
-    }
-
-    application.saveHtml({ title: document.title })
-    dispatch({
-      signature,
-      type: 'persistence/saved'
-    })
-  }
-
-  const saveRequested = useEffectEvent(saveWorkspace)
+  const saveRequested = useEffectEvent(() => commands.saveWorkspace())
   useEffect(
     () =>
       navigation.bind({
@@ -550,208 +238,55 @@ function RootLayout({
     [navigation]
   )
 
-  const cancelEditing = () => {
-    const result = workspaceUi.cancelEditing(workspace)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (result?.action) dispatch(result.action)
-  }
-
-  const deleteEntity = () => {
-    if (editorState.mode !== 'new' && activeEntity) {
-      if (!window.confirm(t('confirmDeleteEntry', { title: activeEntity.title }))) return
-    }
-
-    const result = workspaceUi.deleteActiveEntity(workspace, t)
-    if (result?.error) {
-      window.alert(result.error)
-      return
-    }
-    if (result?.action && result.action.type === 'entity/delete') {
-      syncWorkspaceState(result.action.documents, result.action.userComponents, result.action.userStyles)
-      dispatch(result.action)
-      dispatch({
-        signature: createPageSnapshotSignature({
-          documents: result.action.documents,
-          userComponents: result.action.userComponents,
-          userStyles: result.action.userStyles
-        }),
-        type: 'persistence/saved'
-      })
-    }
-  }
-
-  const activeDocumentPath =
-    activeEntityPath && sidebarDocumentsByPath.has(activeEntityPath as string) ? (activeEntityPath as string) : null
-  const activeComponentTreePath =
-    activeEntityPath && sidebarComponentTreePaths.has(activeEntityPath) ? activeEntityPath : null
-
-  useEffect(() => {
-    dispatch({ type: 'preview/set-component-requirement', value: null })
-  }, [editorState.contentType, editorState.kind, editorState.path])
-
-  useEffect(() => {
-    if (activeDocumentPath === previousActiveDocumentPathRef.current) {
-      return
-    }
-
-    previousActiveDocumentPathRef.current = activeDocumentPath
-    const branchValues = new Set(documentTreeCollection.getBranchValues())
-
-    setExpandedDocumentPaths((currentPaths) => {
-      const nextPaths = currentPaths.filter((path) => branchValues.has(path))
-
-      if (activeDocumentPath) {
-        for (const path of iterateDocumentAncestorPaths(activeDocumentPath, sidebarDocuments)) {
-          if (branchValues.has(path) && !nextPaths.includes(path)) {
-            nextPaths.push(path)
-          }
-        }
-      }
-
-      return nextPaths
-    })
-  }, [activeDocumentPath, documentTreeCollection, sidebarDocuments, sidebarDocumentsByPath])
-
-  useEffect(() => {
-    setDocumentTreeFocusedValue(activeDocumentPath ?? noTreeFocusValue)
-  }, [activeDocumentPath])
-
-  useEffect(() => {
-    if (activeComponentTreePath === previousActiveComponentPathRef.current) {
-      return
-    }
-
-    previousActiveComponentPathRef.current = activeComponentTreePath
-    const branchValues = new Set(componentTreeData.collection.getBranchValues())
-
-    setExpandedComponentPaths((currentPaths) => {
-      const nextPaths = currentPaths.filter((path) => branchValues.has(path))
-
-      if (activeComponentTreePath) {
-        for (const value of iterateTreeAncestorValues(activeComponentTreePath, componentTreeData.parentByValue)) {
-          if (branchValues.has(value) && !nextPaths.includes(value)) {
-            nextPaths.push(value)
-          }
-        }
-      }
-
-      return nextPaths
-    })
-  }, [activeComponentTreePath, componentTreeData.collection, componentTreeData.parentByValue])
-
-  useEffect(() => {
-    setComponentTreeFocusedValue(activeComponentTreePath ?? noTreeFocusValue)
-  }, [activeComponentTreePath])
-
-  const documentTreeApi = tree.connect(
-    useMachine(tree.machine, {
-      id: documentTreeId,
-      collection: documentTreeCollection,
-      expandOnClick: false,
-      expandedValue: expandedDocumentPaths,
-      focusedValue: documentTreeFocusedValue,
-      selectedValue: activeDocumentPath ? [activeDocumentPath] : [],
-      onExpandedChange: ({ expandedValue }) => setExpandedDocumentPaths(expandedValue),
-      onFocusChange: ({ focusedValue }) => setDocumentTreeFocusedValue(focusedValue ?? noTreeFocusValue),
-      onSelectionChange: ({ selectedValue }) => {
-        const nextPath = selectedValue[0] as string | undefined
-        if (!nextPath || nextPath === activeEntityPath) {
-          return
-        }
-
-        openEntity(nextPath)
-      },
-      translations: {
-        treeLabel: t('documentsLabel')
-      }
-    }),
-    normalizeProps
-  )
-  const componentTreeApi = tree.connect(
-    useMachine(tree.machine, {
-      id: componentTreeId,
-      collection: componentTreeData.collection,
-      expandOnClick: false,
-      expandedValue: expandedComponentPaths,
-      focusedValue: componentTreeFocusedValue,
-      selectedValue: activeComponentTreePath ? [activeComponentTreePath] : [],
-      onExpandedChange: ({ expandedValue }) => setExpandedComponentPaths(expandedValue),
-      onFocusChange: ({ focusedValue }) => setComponentTreeFocusedValue(focusedValue ?? noTreeFocusValue),
-      onSelectionChange: ({ selectedValue }) => {
-        const nextPath = selectedValue[0] as string | undefined
-        if (!nextPath || nextPath === activeEntityPath) {
-          return
-        }
-
-        openEntity(nextPath)
-      },
-      translations: {
-        treeLabel: t('componentsLabel')
-      }
-    }),
-    normalizeProps
-  )
-  const documentTreeNodes = documentTreeCollection.getNodeChildren(documentTreeCollection.rootNode) as SidebarTreeNode[]
-  const componentTreeNodes = componentTreeData.collection.getNodeChildren(
-    componentTreeData.collection.rootNode
-  ) as SidebarTreeNode[]
-  const sidebarTreeApi = sidebarTreeMode === 'documents' ? documentTreeApi : componentTreeApi
-  const sidebarTreeNodes = sidebarTreeMode === 'documents' ? documentTreeNodes : componentTreeNodes
-  const editorPlaceholder = getEditorPlaceholder(t, editorState.contentType)
-  const previewPlaceholder =
-    editorState.contentType === 'text/jsx' ? t('componentPreviewPlaceholderJsx') : t('componentPreviewPlaceholderTsx')
+  const currentTitle = getEditorDisplayTitle(editorState, t)
 
   return (
     <main className={classes.main}>
       <LayoutSidebar
-        onCreateComponent={createComponent}
-        onCreateComponentAtNode={createComponentAtNode}
-        onCreateDocument={() => createDocument()}
-        onCreateDocumentAtNode={createDocumentAtNode}
-        onSidebarTreeModeChange={(value) => dispatch({ type: 'session/set-sidebar-mode', value })}
-        sidebarTreeApi={sidebarTreeApi}
-        sidebarTreeMode={sidebarTreeMode}
-        sidebarTreeModeOptions={sidebarTreeModeOptions}
-        sidebarTreeNodes={sidebarTreeNodes}
-        t={t}
+        commands={{
+          createComponent: commands.createComponent,
+          createComponentAtNode,
+          createDocument: commands.createDocument,
+          createDocumentAtNode,
+          setTreeMode: (value) => dispatch({ type: 'session/set-sidebar-mode', value })
+        }}
+        tree={{ api: sidebarTree.api, mode: sidebarTreeMode, nodes: sidebarTree.nodes }}
       />
       <LayoutWorkspace
-        componentExtension={componentExtension}
-        componentFileTypeOptions={componentFileTypeOptions}
-        componentPreviewRequirement={componentPreviewRequirement}
-        currentEntityKindLabel={currentEntityKindLabel}
-        currentTitle={currentTitle}
-        CurrentEntityIcon={CurrentEntityIcon}
-        editorPlaceholder={editorPlaceholder}
-        editorState={editorState}
-        hasPageChanges={hasPageChanges}
-        isEditing={isEditing}
-        onCancelEditing={cancelEditing}
-        onComponentFileTypeChange={(value) => dispatch({ patch: { contentType: value }, type: 'editor/update' })}
-        documentParentOptions={documentParentOptions}
-        onDeleteEntity={deleteEntity}
-        onOpenEntity={openEntity}
-        onOpenTab={openEntity}
-        onDocumentParentChange={(parentId) => dispatch({ patch: { parent: parentId }, type: 'editor/update' })}
-        onPreviewSourceChange={(value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' })}
-        onSaveEntry={saveEntry}
-        toolbarActions={[
-          { id: 'save-html', title: t('saveWorkspace'), isSave: true, execute: () => navigation.save() }
-        ]}
-        onSetComponentPreviewRequirement={(value) => dispatch({ type: 'preview/set-component-requirement', value })}
-        onTitleChange={(value) => dispatch({ patch: { title: value }, type: 'editor/update' })}
-        onSourceChange={(value) => dispatch({ patch: { source: value }, type: 'editor/update' })}
-        onStartEditing={() => dispatch({ type: 'session/set-editing', value: true })}
-        openTabs={workspaceTabs}
-        pageMetaItems={pageMetaItems}
-        previewPlaceholder={previewPlaceholder}
-        previewProvider={previewProvider}
-        previewWorkspace={previewWorkspace}
-        t={t}
-        workspaceStatusLabel={workspaceStatusLabel}
+        commands={{
+          cancelEditing: commands.cancelEditing,
+          changeComponentFileType: (value) => dispatch({ patch: { contentType: value }, type: 'editor/update' }),
+          changeDocumentParent: (parentId) => dispatch({ patch: { parent: parentId }, type: 'editor/update' }),
+          changePreviewSource: (value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' }),
+          changeSource: (value) => dispatch({ patch: { source: value }, type: 'editor/update' }),
+          changeTitle: (value) => dispatch({ patch: { title: value }, type: 'editor/update' }),
+          deleteEntity: commands.deleteEntity,
+          openEntity: commands.openEntity,
+          saveEntry: commands.saveEntry,
+          startEditing: () => dispatch({ type: 'session/set-editing', value: true })
+        }}
+        editor={{
+          isEditing,
+          isSystemEntity: activeEntity?.system === true,
+          parentOptions: documentParentOptions,
+          state: editorState
+        }}
+        preview={{
+          onSetComponentPreviewRequirement,
+          provider: previewProvider,
+          requirement: componentPreviewRequirement,
+          workspace: previewWorkspace
+        }}
+        tabs={{
+          activePath: activeEntityPath,
+          activeTitle: currentTitle,
+          domain: workspace.domain,
+          paths: workspace.session.openTabs
+        }}
+        toolbar={{
+          actions: [{ id: 'save-html', title: t('saveWorkspace'), isSave: true, execute: () => navigation.save() }],
+          hasPageChanges
+        }}
       />
     </main>
   )
@@ -759,22 +294,4 @@ function RootLayout({
 
 function listTextResources(resourceStore: StoreReader, query: ResourceQuery = {}) {
   return resourceStore.listResources(query).filter((record) => isTextMimeType(record.content.mimeType))
-}
-
-function getComponentCreateDirectory(node: SidebarTreeNode): string {
-  if (node.value.startsWith('__component_dir__:')) {
-    return node.value.slice('__component_dir__:'.length)
-  }
-
-  if (parseComponentReference(node.value)) {
-    return getRelativeDirectory(getComponentRelativePath(node.value))
-  }
-
-  return ''
-}
-
-function getRelativeDirectory(relativePath: string): string {
-  const pathSegments = relativePath.split('/').filter(Boolean)
-  pathSegments.pop()
-  return pathSegments.join('/')
 }

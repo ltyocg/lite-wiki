@@ -151,8 +151,20 @@ export function createNextComponentFilePathInDirectory(
   return candidateRelativePath
 }
 
-export function prependUniquePath(paths: string[], path: string): string[] {
-  return [path, ...paths.filter((currentPath) => currentPath !== path)]
+/** 标签页按打开顺序排列:已在列表中的条目保持原位,新条目追加到末尾。 */
+export function appendUniquePath(paths: string[], path: string): string[] {
+  return paths.includes(path) ? paths : [...paths, path]
+}
+
+/** 重命名时原位替换标签路径；路径没有变化就复用原数组。 */
+export function updateOpenTabs(
+  paths: string[],
+  pathChanges: ReadonlyMap<string, string>,
+  activePath: string
+): string[] {
+  const nextPaths = paths.map((path) => pathChanges.get(path) ?? path)
+  const unchanged = nextPaths.every((path, index) => path === paths[index])
+  return appendUniquePath(unchanged ? paths : nextPaths, activePath)
 }
 
 /** 把领域校验错误翻译成用户可见文案；key 由文案归属插件在错误上声明，无 key 的错误原样返回 message。 */

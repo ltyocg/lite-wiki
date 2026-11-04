@@ -3,9 +3,7 @@ import * as React from 'react'
 import * as jsxRuntime from 'react/jsx-runtime'
 
 const reactModuleRegistryKeyDescription = 'lite-wiki.react-module-registry'
-const reactModuleRegistryKey = defineSharedKey<Record<string, ReactModuleScope>>(
-  reactModuleRegistryKeyDescription
-)
+const reactModuleRegistryKey = defineSharedKey<Record<string, ReactModuleScope>>(reactModuleRegistryKeyDescription)
 
 type ReactModuleScope = {
   jsxRuntime: Record<string, unknown>

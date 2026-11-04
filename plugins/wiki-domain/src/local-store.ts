@@ -1,8 +1,48 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
 import { componentsBundleId, documentsBundleId } from './content-bundles.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity, LiteWikiUserStyleEntity } from './types.ts'
+import type {
+  LiteWikiDocumentContentType,
+  LiteWikiUserComponentContentType,
+  LiteWikiUserStyleContentType
+} from './wiki-content.ts'
 import { assertUniqueContentPaths, createComponentPath, createLocalStylePath } from './wiki-paths.ts'
+
+/** 工作区实体模型；由下方 Resource 记录读写函数产出和回收。 */
+type LiteWikiBaseEntity = {
+  createdAt: string
+  /** 22 位 base62 随机串，是条目在 ResourceBundle 中的 ResourceId。 */
+  id: string
+  source: string
+  system?: boolean
+  title: string
+  updatedAt: string
+}
+
+export type LiteWikiDocument = LiteWikiBaseEntity & {
+  canonicalPath: string
+  contentType: LiteWikiDocumentContentType
+  kind: 'document'
+  parentId: string | null
+  slug: string
+}
+
+export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
+  contentType: LiteWikiUserComponentContentType
+  kind: 'component'
+  /** 组件路径；与 title 一致，层级由路径段派生。 */
+  path: string
+  previewSource: string
+}
+
+export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
+  contentType: LiteWikiUserStyleContentType
+  kind: 'style'
+  /** 样式路径；与 title 一致，层级由路径段派生。 */
+  path: string
+}
+
+export type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
 
 const managedResourceTypes = new Set(['document', 'component', 'style'])
 
@@ -65,21 +105,16 @@ function syncManagedBundle(
     if (!nextIds.has(id)) resourceStore.deleteResource(id)
   }
   for (const record of nextRecords) {
+    const write = {
+      content: record.content,
+      fields: record.fields,
+      ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
+      ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
+    }
     if (resourceStore.getResourceVersions(record.id).length > 0) {
-      resourceStore.writeResource(record.id, {
-        content: record.content,
-        fields: record.fields,
-        ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-        ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
-      })
+      resourceStore.writeResource(record.id, write)
     } else {
-      resourceStore.addResourceToBundle(bundleId, {
-        id: record.id,
-        content: record.content,
-        fields: record.fields,
-        ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-        ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
-      })
+      resourceStore.addResourceToBundle(bundleId, { id: record.id, ...write })
     }
   }
 }

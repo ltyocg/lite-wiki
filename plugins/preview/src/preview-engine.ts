@@ -1,12 +1,7 @@
 import { type DependencyResourceBundle, type PluginWorker, type StoreReader } from '@lite-wiki/core'
 import { createRuntimeModuleWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
-import type {
-  PreviewCompileRequest,
-  PreviewCompileResult,
-  PreviewDiagnostic,
-  PreviewWorkerRequest,
-  PreviewWorkerResponse
-} from './preview-types.ts'
+import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './preview-compiler.ts'
+import type { PreviewWorkerRequest, PreviewWorkerResponse } from './preview-worker.ts'
 
 const runtimeCompilerPath = '$:/core/compiler.js'
 

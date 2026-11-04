@@ -3,7 +3,8 @@ import type {
   LiteWikiUserComponentEntity,
   LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
-import type { EditorState, WorkspaceSidebarMode, WorkspaceState } from './workspace-state.ts'
+import { appendUniquePath } from './workspace-helpers.ts'
+import type { EditorState, WorkspaceSessionState, WorkspaceSidebarMode, WorkspaceState } from './workspace-state.ts'
 
 export type WorkspaceAction =
   | {
@@ -48,6 +49,7 @@ export type WorkspaceAction =
   | {
       type: 'session/open-existing'
       activeEntityPath: string
+  editorState: EditorState
       sidebarTreeMode: WorkspaceSidebarMode
     }
   | {
@@ -64,196 +66,117 @@ export type WorkspaceAction =
       editorState: EditorState
       sidebarTreeMode: WorkspaceSidebarMode
     }
-  | {
-      type: 'session/sync-editor'
-      editorState: EditorState
-    }
 
 export function workspaceReducer(state: WorkspaceState, action: WorkspaceAction): WorkspaceState {
   switch (action.type) {
     case 'editor/update':
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          drafts: {
-            active: {
-              ...state.session.drafts.active,
-              ...action.patch
-            }
-          }
-        }
-      }
+      return updateWorkspace(state, {
+        session: { editorState: patchFields(state.session.drafts.active, action.patch) }
+      })
 
-    case 'entity/commit': {
-      return {
-        ...state,
+    case 'entity/commit':
+    case 'entity/delete':
+      return updateWorkspace(state, {
         domain: {
           documents: action.documents,
           userComponents: action.userComponents,
           userStyles: action.userStyles
         },
-        preview: {
-          ...state.preview,
-          componentPreviewRequirement: null
-        },
+        preview: { componentPreviewRequirement: null },
         session: {
-          ...state.session,
           activeEntityPath: action.activeEntityPath,
-          drafts: {
-            active: action.editorState
-          },
-          navigatorState: {
-            ...state.session.navigatorState,
-            isEditing: action.isEditing ?? false
-          },
+          editorState: action.editorState,
+          navigatorState: { isEditing: action.isEditing ?? false },
           openTabs: action.openTabs
         }
-      }
-    }
-
-    case 'entity/delete': {
-      return {
-        ...state,
-        domain: {
-          documents: action.documents,
-          userComponents: action.userComponents,
-          userStyles: action.userStyles
-        },
-        preview: {
-          ...state.preview,
-          componentPreviewRequirement: null
-        },
-        session: {
-          ...state.session,
-          activeEntityPath: action.activeEntityPath,
-          drafts: {
-            active: action.editorState
-          },
-          navigatorState: {
-            ...state.session.navigatorState,
-            isEditing: action.isEditing
-          },
-          openTabs: action.openTabs
-        }
-      }
-    }
+      })
 
     case 'persistence/saved':
-      return {
-        ...state,
-        persistence: {
-          ...state.persistence,
-          savedPageSignature: action.signature
-        }
-      }
+      return updateWorkspace(state, { persistence: { savedPageSignature: action.signature } })
 
     case 'preview/set-component-requirement':
-      return {
-        ...state,
-        preview: {
-          ...state.preview,
-          componentPreviewRequirement: action.value
-        }
-      }
+      return updateWorkspace(state, { preview: { componentPreviewRequirement: action.value } })
 
     case 'session/cancel':
-      return {
-        ...state,
-        persistence: getPersistenceAfterDiscard(state),
+      return updateWorkspace(state, {
         session: {
-          ...state.session,
           activeEntityPath: action.activeEntityPath,
-          drafts: {
-            active: action.editorState
-          },
-          navigatorState: {
-            ...state.session.navigatorState,
-            isEditing: action.isEditing
-          },
+          editorState: action.editorState,
+          navigatorState: { isEditing: action.isEditing },
           openTabs: action.openTabs
         }
-      }
+      })
 
     case 'session/open-existing':
-      return {
-        ...state,
-        persistence: getPersistenceAfterDiscard(state),
+      return updateWorkspace(state, {
+        preview:
+          action.activeEntityPath === state.session.activeEntityPath
+            ? undefined
+            : { componentPreviewRequirement: null },
         session: {
-          ...state.session,
           activeEntityPath: action.activeEntityPath,
-          navigatorState: {
-            ...state.session.navigatorState,
-            isEditing: false,
-            sidebarTreeMode: action.sidebarTreeMode
-          },
-          openTabs: [
-            action.activeEntityPath,
-            ...state.session.openTabs.filter((path) => path !== action.activeEntityPath)
-          ]
+          editorState: action.editorState,
+          navigatorState: { isEditing: false, sidebarTreeMode: action.sidebarTreeMode },
+          openTabs: appendUniquePath(state.session.openTabs, action.activeEntityPath)
         }
-      }
+      })
 
     case 'session/set-editing':
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          navigatorState: {
-            ...state.session.navigatorState,
-            isEditing: action.value
-          }
-        }
-      }
+      return updateWorkspace(state, { session: { navigatorState: { isEditing: action.value } } })
 
     case 'session/set-sidebar-mode':
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          navigatorState: {
-            ...state.session.navigatorState,
-            sidebarTreeMode: action.value
-          }
-        }
-      }
+      return updateWorkspace(state, { session: { navigatorState: { sidebarTreeMode: action.value } } })
 
     case 'session/start-new':
-      return {
-        ...state,
+      return updateWorkspace(state, {
         session: {
-          ...state.session,
           activeEntityPath: action.activeEntityPath,
-          drafts: {
-            active: action.editorState
-          },
-          navigatorState: {
-            isEditing: true,
-            sidebarTreeMode: action.sidebarTreeMode
-          },
-          openTabs: [
-            action.activeEntityPath,
-            ...state.session.openTabs.filter((path) => path !== action.activeEntityPath)
-          ]
+          editorState: action.editorState,
+          navigatorState: { isEditing: true, sidebarTreeMode: action.sidebarTreeMode },
+          openTabs: appendUniquePath(state.session.openTabs, action.activeEntityPath)
         }
-      }
-
-    case 'session/sync-editor':
-      return {
-        ...state,
-        session: {
-          ...state.session,
-          drafts: {
-            active: action.editorState
-          }
-        }
-      }
+      })
 
     default:
       return state
   }
 }
 
-function getPersistenceAfterDiscard(state: WorkspaceState): WorkspaceState['persistence'] {
-  return state.persistence
+type SessionPatch = Partial<Pick<WorkspaceSessionState, 'activeEntityPath' | 'openTabs'>> & {
+  editorState?: EditorState
+  navigatorState?: Partial<WorkspaceSessionState['navigatorState']>
+}
+
+type WorkspacePatch = {
+  domain?: Partial<WorkspaceState['domain']>
+  persistence?: Partial<WorkspaceState['persistence']>
+  preview?: Partial<WorkspaceState['preview']>
+  session?: SessionPatch
+}
+
+/** 明确按工作区分支更新；数组和实体只按引用比较，不递归合并。 */
+function updateWorkspace(state: WorkspaceState, patch: WorkspacePatch): WorkspaceState {
+  return patchFields(state, {
+    domain: patchFields(state.domain, patch.domain),
+    persistence: patchFields(state.persistence, patch.persistence),
+    preview: patchFields(state.preview, patch.preview),
+    session: patch.session ? updateSession(state.session, patch.session) : state.session
+  })
+}
+
+function updateSession(session: WorkspaceSessionState, patch: SessionPatch): WorkspaceSessionState {
+  const { editorState, navigatorState, ...fields } = patch
+  return patchFields(session, {
+    ...fields,
+    drafts: editorState ? patchFields(session.drafts, { active: editorState }) : session.drafts,
+    navigatorState: patchFields(session.navigatorState, navigatorState)
+  })
+}
+
+/** 没有字段变化就返回原对象，变化时只浅拷贝当前层。 */
+function patchFields<T extends object>(current: T, patch?: Partial<NoInfer<T>>): T {
+  if (!patch || Object.entries(patch).every(([key, value]) => Object.is(current[key as keyof T], value))) {
+    return current
+  }
+  return { ...current, ...patch }
 }

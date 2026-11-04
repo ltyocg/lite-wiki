@@ -7,6 +7,7 @@ import {
   isResourceBundle,
   type Resource,
   type ResourceBundle,
+  type ResourceBundleWrite,
   ResourceStore
 } from './resources.ts'
 
@@ -24,6 +25,28 @@ function resource(
     fields
   }
 }
+
+test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套数据', () => {
+  const store = new ResourceStore([])
+  const write: ResourceBundleWrite & { readonly: boolean; extra: string } = {
+    bundleType: 'dependency',
+    title: 'fixture',
+    version: '1',
+    entries: [resource('$:/dependencies/fixture.js', 'export default 1', 'application/javascript')],
+    moduleAliases: { fixture: '$:/dependencies/fixture.js' },
+    readonly: true,
+    extra: '忽略'
+  }
+  const bundle = store.writeBundle('$:/dependencies/fixture', write)
+  expect(bundle.readonly).toBeUndefined()
+  expect(bundle).not.toHaveProperty('extra')
+  write.entries[0].content.data = 'changed input'
+  Object.assign(write.moduleAliases!, { fixture: 'changed input alias' })
+  bundle.entries[0].content.data = 'changed output'
+  Object.assign(bundle.moduleAliases!, { fixture: 'changed output alias' })
+  expect(store.getBundle(bundle.id)?.entries[0].content.data).toBe('export default 1')
+  expect(store.getBundle(bundle.id)?.moduleAliases).toEqual({ fixture: '$:/dependencies/fixture.js' })
+})
 
 test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {
   const originalBundle: CoreResourceBundle = {

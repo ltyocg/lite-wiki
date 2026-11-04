@@ -1,4 +1,5 @@
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './types.ts'
+import { updateEntities, updateEntity } from './entity-updates.ts'
+import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
 
 export function renameDocumentReferencesInWorkspace(options: {
   documents: LiteWikiDocument[]
@@ -27,16 +28,24 @@ export function renameDocumentReferencesInWorkspace(options: {
   }
 
   return {
-    documents: options.documents.map((document) => {
+    documents: updateEntities(options.documents, (document) => {
       const source = rewriteDocumentReferences(document.source, changedPaths)
-      return source === document.source ? document : { ...document, source, updatedAt: options.updatedAt }
+      return updateEntity(document, {
+        source,
+        updatedAt: source === document.source ? document.updatedAt : options.updatedAt
+      })
     }),
-    userComponents: options.userComponents.map((component) => {
+    userComponents: updateEntities(options.userComponents, (component) => {
       const source = rewriteDocumentReferences(component.source, changedPaths)
       const previewSource = rewriteDocumentReferences(component.previewSource, changedPaths)
-      return source === component.source && previewSource === component.previewSource
-        ? component
-        : { ...component, previewSource, source, updatedAt: options.updatedAt }
+      return updateEntity(component, {
+        previewSource,
+        source,
+        updatedAt:
+          source === component.source && previewSource === component.previewSource
+            ? component.updatedAt
+            : options.updatedAt
+      })
     })
   }
 }

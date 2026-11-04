@@ -196,7 +196,10 @@ function isRuntimeApi(value: unknown): value is RuntimeApi {
 
 function isRuntimeInitializationApi(value: unknown): value is RuntimeInitializationApi {
   if (!value || typeof value !== 'object') return false
-  return typeof (value as Partial<RuntimeInitializationApi>).set === 'function' && typeof (value as Partial<RuntimeInitializationApi>).clear === 'function'
+  return (
+    typeof (value as Partial<RuntimeInitializationApi>).set === 'function' &&
+    typeof (value as Partial<RuntimeInitializationApi>).clear === 'function'
+  )
 }
 
 function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {

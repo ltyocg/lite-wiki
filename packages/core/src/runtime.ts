@@ -9,9 +9,7 @@ export interface ApplicationRuntimeContext {
   hotUpdates: RuntimeResourceConnection
 }
 
-const applicationRuntimeContextKey = defineSharedKey<ApplicationRuntimeContext>(
-  'lite-wiki.application-runtime-context'
-)
+const applicationRuntimeContextKey = defineSharedKey<ApplicationRuntimeContext>('lite-wiki.application-runtime-context')
 
 /** 应用级 Resource Store 与模块加载器；所有调用方共享同一个实例。 */
 export const applicationRuntimeContext: ApplicationRuntimeContext = {

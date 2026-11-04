@@ -1,6 +1,6 @@
 @layer reset, theme, components;
-@import 'github-markdown-css/github-markdown.css' layer(components);
 @import 'modern-normalize' layer(reset);
+@import 'github-markdown-css/github-markdown.css' layer(components);
 @layer theme {
   /*
    * 样式分层参考 TiddlyWiki 的做法:调色板管颜色、metrics 管排版、装饰层刻意做薄。
@@ -31,6 +31,8 @@
     --lw-font-lg: 0.9375rem;
     --lw-line-height: 1.43;
     --lw-line-height-lg: 1.47;
+    --lw-line-height-code: 1.65;
+    --lw-font-mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
     --lw-title-size: clamp(1.75rem, 4vw, 2.25rem);
     --lw-title-line-height: 1.2;
     --lw-title-weight: 400;
@@ -39,6 +41,8 @@
     --lw-page-width: 42.875rem;
     --lw-page-width-editing: 72rem;
     --lw-side-panel-width: 270px;
+    --lw-tabs-max-width: min(72vw, 54rem);
+    --lw-tab-max-width: 15rem;
 
     /* 间距(spacing) */
     --lw-space-1: 0.25rem;
@@ -47,16 +51,22 @@
     --lw-space-4: 1rem;
     --lw-space-5: 1.25rem;
     --lw-space-6: 1.5rem;
-    --lw-space-7: 1.75rem;
-    --lw-space-8: 2rem;
-    --lw-space-9: 2.5rem;
 
-    /* 装饰(decoration):圆角 2–4px,阴影低透明度 */
+    /* 控件度量(controls):行内控件共用的行高与间隙,组件里不再 calc 拼值 */
+    --lw-control-gap: 0.375rem;
+    --lw-control-height: 1.375rem;
+    --lw-control-height-sm: 1.25rem;
+
+    /* 图标度量 */
+    --lw-icon-sm: 0.875rem;
+    --lw-icon-md: 1rem;
+    --lw-tap-target: 1.5rem;
+
+    /* 装饰(decoration):圆角 2px,过渡 150ms */
     --lw-radius-1: 2px;
-    --lw-radius-2: 4px;
     --lw-radius-pill: 999px;
-    --lw-shadow-menu: 0 2px 6px rgb(0 0 0 / 15%);
     --lw-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    --lw-transition: 150ms var(--lw-ease);
   }
 
   body {

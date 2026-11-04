@@ -1,5 +1,5 @@
 import { createDocumentPath } from './document-paths.ts'
-import type { LiteWikiDocument } from './types.ts'
+import type { LiteWikiDocument } from './local-store.ts'
 
 type DocumentPathNode = Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 

@@ -1,0 +1,31 @@
+@layer components {
+  .root {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .textarea {
+    display: block;
+    width: 100%;
+    padding: var(--lw-space-4);
+    border: 1px solid var(--lw-border);
+    border-radius: var(--lw-radius-1);
+    background: var(--lw-bg);
+    color: var(--lw-text);
+    box-sizing: border-box;
+    font: inherit;
+    font-family: var(--lw-font-mono);
+    font-size: var(--lw-font-lg);
+    line-height: var(--lw-line-height-code);
+    resize: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    outline: none;
+    tab-size: 2;
+    white-space: pre;
+  }
+
+  .textarea.isReadOnly {
+    background: var(--lw-bg-muted);
+  }
+}

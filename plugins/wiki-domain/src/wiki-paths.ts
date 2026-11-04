@@ -79,9 +79,13 @@ function assertComponentResourceId(value: string): void {
     throw createWikiDomainError('Component resource name cannot be empty.', 'componentNameEmpty')
   }
   if (/[\r\n]/.test(value)) {
-    throw createWikiDomainError(`Component resource name cannot contain line breaks: ${value}`, 'componentNameInvalid', {
-      value
-    })
+    throw createWikiDomainError(
+      `Component resource name cannot contain line breaks: ${value}`,
+      'componentNameInvalid',
+      {
+        value
+      }
+    )
   }
   if (!/\.(jsx|tsx)$/i.test(value)) {
     throw createWikiDomainError(
@@ -103,11 +107,9 @@ function assertStyleResourceId(value: string): void {
     })
   }
   if (!value.endsWith(localStyleSuffix)) {
-    throw createWikiDomainError(
-      `Style resource name must end with ${localStyleSuffix}: ${value}`,
-      'styleNameSuffix',
-      { value }
-    )
+    throw createWikiDomainError(`Style resource name must end with ${localStyleSuffix}: ${value}`, 'styleNameSuffix', {
+      value
+    })
   }
   assertParentSegmentsAreDirectories(value)
 }

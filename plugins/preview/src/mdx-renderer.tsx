@@ -59,7 +59,6 @@ export function MdxRenderer({
   userStyles: LiteWikiUserStyleEntity[]
 }) {
   const { t } = useTranslation('@lite-wiki/preview')
-  const deferredSource = useDeferredValue(source)
   const [state, setState] = useState<MdxRendererState>({
     status: 'idle',
     Content: null
@@ -70,6 +69,24 @@ export function MdxRenderer({
     () => createMdxComponents({ documents, openDocument, resolveResourceSrc }),
     [documents, openDocument, resolveResourceSrc]
   )
+  const previewInput = useMemo(
+    () => ({
+      currentDocument: {
+        contentType: format === 'md' ? ('text/markdown' as const) : ('text/mdx' as const),
+        canonicalPath: path,
+        source,
+        title
+      },
+      documents,
+      mdxComponents: components,
+      previewProvider,
+      userComponents,
+      userStyles
+    }),
+    [components, documents, format, path, previewProvider, source, title, userComponents, userStyles]
+  )
+  const deferredPreview = useDeferredValue(previewInput)
+  const deferredSource = deferredPreview.currentDocument.source
   const effectiveLoadingLabel = loadingLabel ?? t('@lite-wiki/preview:compilingMdx')
 
   useEffect(() => {
@@ -93,17 +110,7 @@ export function MdxRenderer({
     const compilePreview = async () => {
       try {
         const module = await compileMarkup({
-          currentDocument: {
-            contentType: format === 'md' ? 'text/markdown' : 'text/mdx',
-            canonicalPath: path,
-            source: deferredSource,
-            title
-          },
-          documents,
-          mdxComponents: components,
-          userComponents,
-          userStyles,
-          previewProvider,
+          ...deferredPreview,
           signal: controller.signal
         })
         if (controller.signal.aborted) return
@@ -132,7 +139,7 @@ export function MdxRenderer({
     return () => {
       controller.abort()
     }
-  }, [components, deferredSource, documents, format, path, previewProvider, t, title, userComponents, userStyles])
+  }, [deferredPreview, deferredSource, t])
 
   if (deferredSource.trim() === '') {
     return <EmptyEntryMessage/>

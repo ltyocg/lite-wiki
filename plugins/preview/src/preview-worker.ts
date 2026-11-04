@@ -1,5 +1,33 @@
-import { createRuntimeModuleWorkerRuntime } from '@lite-wiki/runtime'
-import type { PreviewDiagnostic, PreviewWorkerRequest, PreviewWorkerResponse } from './preview-types.ts'
+import { createRuntimeModuleWorkerRuntime, type RuntimeModuleWorkerInitializeMessage } from '@lite-wiki/runtime'
+import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './preview-compiler.ts'
+
+export type PreviewWorkerRequest =
+  | RuntimeModuleWorkerInitializeMessage
+  | {
+  request: PreviewCompileRequest
+  requestId: number
+  type: 'compile'
+}
+  | {
+  requestId: number
+  type: 'cancel'
+}
+  | {
+  paths: string[]
+  type: 'invalidate'
+}
+
+export type PreviewWorkerResponse =
+  | {
+  requestId: number
+  result: PreviewCompileResult
+  type: 'compiled'
+}
+  | {
+  diagnostic: PreviewDiagnostic
+  requestId: number
+  type: 'failed'
+}
 
 const workerScope = globalThis as unknown as {
   addEventListener(type: 'message', listener: (event: MessageEvent<PreviewWorkerRequest>) => void): void

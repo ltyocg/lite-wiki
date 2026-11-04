@@ -1,8 +1,10 @@
+import type { Resource } from '@lite-wiki/core'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserComponentEntity,
-  LiteWikiUserStyleEntity
+  LiteWikiUserStyleEntity,
+  WikiDomainServices
 } from '@lite-wiki/wiki-domain/helpers'
 import {
   buildDocumentCanonicalPathMap,
@@ -16,8 +18,13 @@ import {
   suggestUntitledTitle
 } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
-import { createDraftComponentPath, normalizeComponentEditorTitle } from './workspace-helpers.ts'
-import type { EditorState } from './workspace-state.ts'
+import {
+  buildEditorState,
+  createDraftComponentPath,
+  createNewEditorState,
+  normalizeComponentEditorTitle
+} from './workspace-helpers.ts'
+import { createWorkspaceState, type EditorState, type WorkspaceState } from './workspace-state.ts'
 
 export {
   buildEditorState,
@@ -26,8 +33,7 @@ export {
   createNextComponentFileName,
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
-  normalizeComponentEditorTitle,
-  prependUniquePath
+  normalizeComponentEditorTitle
 } from './workspace-helpers.ts'
 
 export function createPageSnapshotSignature(options: {
@@ -66,44 +72,104 @@ export function createPageSnapshotSignature(options: {
   })
 }
 
+export type PreviewWorkspaceData = {
+  activeEntity: LiteWikiEntity
+  documents: LiteWikiDocument[]
+  userComponents: LiteWikiUserComponentEntity[]
+  userStyles: LiteWikiUserStyleEntity[]
+}
+
+/** 文档编辑时可选的父文档列表：排除自己和自己的后代，按路径排序。 */
+export function buildDocumentParentOptions(
+  documents: LiteWikiDocument[],
+  editorState: Pick<EditorState, 'id' | 'kind'>,
+  domain: WikiDomainServices,
+  t: TFunction
+): { id: string | null; label: string }[] {
+  if (editorState.kind !== 'document') return []
+
+  const descendantIds = domain.getDocumentDescendantIds(documents, editorState.id)
+  return [
+    { id: null, label: t('documentRootLabel') },
+    ...documents
+      .filter((document) => document.id !== editorState.id && !descendantIds.has(document.id))
+      .toSorted((left, right) => left.canonicalPath.localeCompare(right.canonicalPath))
+      .map((document) => ({ id: document.id, label: document.canonicalPath }))
+  ]
+}
+
+/** Shell 重挂载时优先恢复已保存的会话状态，否则从资源构建初始工作区。 */
+export function createInitialWorkspaceState(options: {
+  domain: WikiDomainServices
+  resources: readonly Resource[]
+  saved: WorkspaceState | undefined
+  t: TFunction
+}): WorkspaceState {
+  if (options.saved) return options.saved
+
+  const initialWorkspace = options.domain.createInitialWorkspace(options.resources)
+  const initialEntity =
+    findEntityByPath(
+      initialWorkspace.activeEntityPath,
+      initialWorkspace.documents,
+      initialWorkspace.userComponents,
+      initialWorkspace.userStyles
+    ) ??
+    initialWorkspace.documents[0] ??
+    initialWorkspace.userComponents[0] ??
+    initialWorkspace.userStyles[0] ??
+    null
+  const initialEditorState = initialEntity
+    ? buildEditorState(initialEntity)
+    : createNewEditorState({
+      id: options.domain.createWikiEntityId(),
+      kind: 'document',
+      t: options.t
+    })
+
+  return createWorkspaceState({
+    activeEntityPath: initialWorkspace.activeEntityPath,
+    documents: initialWorkspace.documents,
+    editorState: initialEditorState,
+    isEditing: initialEntity === null,
+    openTabs: initialWorkspace.openEntityPaths,
+    savedPageSignature: createPageSnapshotSignature({
+      documents: initialWorkspace.documents,
+      userComponents: initialWorkspace.userComponents,
+      userStyles: initialWorkspace.userStyles
+    }),
+    sidebarTreeMode:
+      initialWorkspace.userComponents.some((component) => component.path === initialWorkspace.activeEntityPath) ||
+      initialWorkspace.userStyles.some((style) => style.path === initialWorkspace.activeEntityPath)
+        ? 'components'
+        : 'documents',
+    userComponents: initialWorkspace.userComponents,
+    userStyles: initialWorkspace.userStyles
+  })
+}
+
 export function buildPreviewWorkspace(
   documents: LiteWikiDocument[],
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],
   editorState: EditorState,
   t: TFunction
-): {
-  activeEntity: LiteWikiEntity
-  documents: LiteWikiDocument[]
-  userComponents: LiteWikiUserComponentEntity[]
-  userStyles: LiteWikiUserStyleEntity[]
-} {
+): PreviewWorkspaceData {
+  const original = findEntityByPath(editorState.path, documents, userComponents, userStyles)
+  if (original && editorState.mode === 'edit' && !isEditorDirty(editorState, original)) {
+    return { activeEntity: original, documents, userComponents, userStyles }
+  }
   const activeEntity = buildEditorPreviewEntity(editorState, t)
+  const preview = { activeEntity, documents, userComponents, userStyles }
 
   if (activeEntity.kind === 'document') {
-    return {
-      activeEntity,
-      documents: upsertEntity(documents, activeEntity),
-      userComponents,
-      userStyles
-    }
+    preview.documents = upsertEntity(documents, activeEntity)
+  } else if (activeEntity.kind === 'style') {
+    preview.userStyles = upsertEntity(userStyles, activeEntity)
+  } else {
+    preview.userComponents = upsertEntity(userComponents, activeEntity)
   }
-
-  if (activeEntity.kind === 'style') {
-    return {
-      activeEntity,
-      documents,
-      userComponents,
-      userStyles: upsertEntity(userStyles, activeEntity)
-    }
-  }
-
-  return {
-    activeEntity,
-    documents,
-    userComponents: upsertEntity(userComponents, activeEntity),
-    userStyles
-  }
+  return preview
 }
 
 export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction): LiteWikiEntity {
@@ -112,6 +178,7 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
       ? normalizeComponentEditorTitle(editorState.title) || t('untitledEntry')
       : normalizeTitle(editorState.title) || t('untitledEntry')
   const now = new Date().toISOString()
+  const metadata = { createdAt: now, id: editorState.id, source: editorState.source, updatedAt: now }
 
   if (editorState.kind === 'document') {
     let slug: string
@@ -122,42 +189,33 @@ export function buildEditorPreviewEntity(editorState: EditorState, t: TFunction)
     }
 
     return {
+      ...metadata,
       contentType: editorState.contentType as LiteWikiDocumentContentType,
-      createdAt: now,
-      id: editorState.id,
       kind: 'document',
       canonicalPath: editorState.path as string,
       parentId: editorState.parent as string | null,
       slug,
-      source: editorState.source,
-      title,
-      updatedAt: now
+      title
     }
   }
 
   if (editorState.kind === 'style') {
     return {
+      ...metadata,
       contentType: 'text/css',
-      createdAt: now,
-      id: editorState.id,
       kind: 'style',
       path: editorState.path,
-      source: editorState.source,
-      title: editorState.path,
-      updatedAt: now
+      title: editorState.path
     }
   }
 
   return {
+    ...metadata,
     contentType: editorState.contentType as LiteWikiUserComponentContentType,
-    createdAt: now,
-    id: editorState.id,
     kind: 'component',
     path: editorState.path as LiteWikiUserComponentEntity['path'],
     previewSource: editorState.previewSource,
-    source: editorState.source,
-    title: editorState.path as LiteWikiUserComponentEntity['path'],
-    updatedAt: now
+    title: editorState.path as LiteWikiUserComponentEntity['path']
   }
 }
 
@@ -249,7 +307,5 @@ export function upsertEntity<T extends LiteWikiEntity>(entities: T[], entity: T)
     return [entity, ...entities]
   }
 
-  const nextEntities = [...entities]
-  nextEntities[existingIndex] = entity
-  return nextEntities
+  return entities[existingIndex] === entity ? entities : entities.with(existingIndex, entity)
 }

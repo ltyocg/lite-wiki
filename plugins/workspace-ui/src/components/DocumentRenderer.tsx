@@ -15,7 +15,7 @@ import type {
   LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
 import { getLoadingLabel } from '@lite-wiki/wiki-domain/helpers'
-import { type ReactNode, startTransition, useDeferredValue, useEffect, useState } from 'react'
+import { type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import classes from './DocumentRenderer.module.css'
@@ -119,11 +119,38 @@ function ComponentRenderer({
   userStyles: LiteWikiUserStyleEntity[]
 }) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
-  const deferredSource = useDeferredValue(entity.source)
   const componentContentType = entity.contentType
   const componentId = entity.id
   const componentPath = entity.path
   const componentTitle = entity.title
+  const previewInput = useMemo(
+    () => ({
+      currentEntity: {
+        contentType: componentContentType,
+        id: componentId,
+        kind: 'component' as const,
+        path: componentPath,
+        previewSource: entity.previewSource,
+        source: entity.source,
+        title: componentTitle
+      },
+      userComponents,
+      userDocuments: [],
+      userStyles
+    }),
+    [
+      componentContentType,
+      componentId,
+      componentPath,
+      componentTitle,
+      entity.previewSource,
+      entity.source,
+      userComponents,
+      userStyles
+    ]
+  )
+  const deferredPreview = useDeferredValue(previewInput)
+  const deferredSource = deferredPreview.currentEntity.source
   const [state, setState] = useState<ComponentRendererState>({
     status: 'idle',
     Content: null,
@@ -152,18 +179,7 @@ function ComponentRenderer({
     const compilePreview = async () => {
       try {
         const module = await previewProvider.compileEntityForPreview({
-          currentEntity: {
-            contentType: componentContentType,
-            id: componentId,
-            kind: 'component',
-            path: componentPath,
-            previewSource: entity.previewSource,
-            source: deferredSource,
-            title: componentTitle
-          },
-          userComponents,
-          userDocuments: [],
-          userStyles,
+          ...deferredPreview,
           signal: controller.signal
         })
         if (controller.signal.aborted) return
@@ -193,19 +209,7 @@ function ComponentRenderer({
     }
     void compilePreview()
     return () => controller.abort()
-  }, [
-    componentContentType,
-    componentId,
-    componentPath,
-    componentTitle,
-    deferredSource,
-    entity.previewSource,
-    onComponentPreviewRequirementChange,
-    previewProvider,
-    t,
-    userComponents,
-    userStyles
-  ])
+  }, [deferredPreview, deferredSource, onComponentPreviewRequirementChange, previewProvider, t])
 
   if (state.status === 'error' && !state.Content) {
     return <MdxErrorCard error={state.error} />

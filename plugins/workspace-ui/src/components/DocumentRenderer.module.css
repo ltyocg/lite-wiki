@@ -48,5 +48,5 @@
 
 .markdownPreview:global(.markdown-body) blockquote {
   color: var(--lw-muted);
-  border-left: 4px solid var(--lw-border);
+  border-left: var(--lw-space-1) solid var(--lw-border);
 }

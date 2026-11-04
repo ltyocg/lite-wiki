@@ -3,7 +3,8 @@ import clsx from 'clsx'
 import { ChevronRight, Component, FileCode2, FileText, Folder, FolderOpen, Plus } from 'lucide-react'
 import type { CSSProperties, MouseEvent } from 'react'
 import type { SidebarTreeNode } from '../layout-tree.ts'
-import classes from '../layout.module.css'
+import sharedClasses from '../utilities.module.css'
+import classes from './SidebarTreeNodeView.module.css'
 
 export default function SidebarTreeNodeView({
   api,
@@ -21,7 +22,7 @@ export default function SidebarTreeNodeView({
   const nodeProps = { indexPath, node }
   const nodeState = api.getNodeState(nodeProps)
   const depthStyle = { '--tree-depth': String(Math.max(0, nodeState.depth - 1)) } as CSSProperties
-  const rowClassName = clsx(classes.documentTreeNode, nodeState.selected && classes.documentTreeNodeSelected)
+  const rowClassName = clsx(classes.documentTreeNode, nodeState.selected && classes.isSelected)
   const createButtonTitle = `${createLabel} · ${node.label}`
   const handleCreateClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault()
@@ -51,10 +52,7 @@ export default function SidebarTreeNodeView({
           <button {...api.getBranchTriggerProps(nodeProps)} type="button" className={classes.documentTreeTrigger}>
             <ChevronRight
               {...api.getBranchIndicatorProps(nodeProps)}
-              className={clsx(
-                classes.documentTreeIndicator,
-                nodeState.expanded && classes.documentTreeIndicatorExpanded
-              )}
+              className={clsx(classes.documentTreeIndicator, nodeState.expanded && classes.isExpanded)}
               aria-hidden="true"
             />
           </button>
@@ -76,7 +74,7 @@ export default function SidebarTreeNodeView({
             onClick={handleCreateClick}
             onMouseDown={handleCreateMouseDown}
           >
-            <Plus className={classes.inlineIcon} aria-hidden="true" />
+            <Plus className={sharedClasses.inlineIcon} aria-hidden="true"/>
           </button>
         </div>
         <div {...api.getBranchContentProps(nodeProps)} className={classes.documentTreeBranchContent}>
@@ -118,7 +116,7 @@ export default function SidebarTreeNodeView({
         onClick={handleCreateClick}
         onMouseDown={handleCreateMouseDown}
       >
-        <Plus className={classes.inlineIcon} aria-hidden="true" />
+        <Plus className={sharedClasses.inlineIcon} aria-hidden="true"/>
       </button>
     </div>
   )

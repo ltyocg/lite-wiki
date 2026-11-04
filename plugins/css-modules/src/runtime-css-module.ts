@@ -6,12 +6,10 @@ import { cssModuleRuntimeServiceKeyDescription } from './source.ts'
 
 export { cssModuleRuntimeServiceKeyDescription, createLocalCssModuleSource } from './source.ts'
 const cssModuleRuntimeKey = defineSharedKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
-const localCssModuleRegistryKey = defineSharedKey<
-  Map<string, { classes: Record<string, string>; cssText: string }>
->('lite-wiki.local-css-module-registry')
-const localCssModuleSheetMapKey = defineSharedKey<Map<string, CSSStyleSheet>>(
-  'lite-wiki.local-css-module-sheet-map'
+const localCssModuleRegistryKey = defineSharedKey<Map<string, { classes: Record<string, string>; cssText: string }>>(
+  'lite-wiki.local-css-module-registry'
 )
+const localCssModuleSheetMapKey = defineSharedKey<Map<string, CSSStyleSheet>>('lite-wiki.local-css-module-sheet-map')
 
 export type CompiledLocalCssModule = {
   classes: Record<string, string>
