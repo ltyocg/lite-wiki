@@ -23,7 +23,6 @@ export const firstPartyPluginReferences = [
   'wiki-domain',
   'react',
   'mdx',
-  'preview',
   'workspace-ui'
 ].map(reference)
 

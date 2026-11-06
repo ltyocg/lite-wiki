@@ -1,14 +1,4 @@
 import { createMdxComponents } from '@lite-wiki/mdx/components'
-import type { ComponentPreviewNotice } from '@lite-wiki/preview/api'
-import type { PreviewProvider } from '@lite-wiki/preview/provider'
-import {
-  EmptyEntryMessage,
-  formatPreviewError,
-  formatPreviewRuntimeError,
-  PreviewErrorCard,
-  type PreviewErrorDetails,
-  PreviewRenderer
-} from '@lite-wiki/preview/view'
 import type {
   LiteWikiDocument,
   LiteWikiEntity,
@@ -19,6 +9,16 @@ import { getLoadingLabel } from '@lite-wiki/wiki-domain/helpers'
 import { type ReactNode, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
+import type { ComponentPreviewNotice } from '../document-module-runtime.ts'
+import type { PreviewProvider } from '../preview-provider.ts'
+import {
+  EmptyEntryMessage,
+  formatPreviewError,
+  formatPreviewRuntimeError,
+  PreviewErrorCard,
+  type PreviewErrorDetails,
+  PreviewRenderer
+} from '../view.ts'
 import classes from './DocumentRenderer.module.css'
 
 type DocumentRendererProps = {

@@ -9,11 +9,10 @@ export default definePlugin({
     const application = context.application
     getCssModuleRuntime()
     const navigation = createWorkspaceNavigation()
-    const { createPreviewProvider } = await import('@lite-wiki/preview/provider')
+    const { createPreviewProvider } = await import('./preview-provider.ts')
     const preview = createPreviewProvider(application.resourceStore, {
       signal: context.signal,
-      openDocument: (path) => navigation.openDocument(path),
-      worker: application.worker('@lite-wiki/preview', 'lite-wiki-preview')
+      openDocument: (path) => navigation.openDocument(path)
     })
     const dispose = () => {
       preview.dispose()

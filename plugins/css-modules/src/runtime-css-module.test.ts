@@ -1,5 +1,5 @@
 import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
-import '../../../packages/core/src/compiler.ts'
+import '../../../packages/core/src/platform/compiler.ts'
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import os from 'node:os'

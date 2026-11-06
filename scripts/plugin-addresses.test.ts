@@ -40,7 +40,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   )
   expect(classifyPackage('@lite-wiki/core', process.cwd())).toBe('core')
   expect(classifyPackage('@lite-wiki/css-modules', process.cwd())).toBe('plugin')
-  expect(classifyPackage('@lite-wiki/preview', process.cwd())).toBe('plugin')
+  expect(classifyPackage('@lite-wiki/mdx', process.cwd())).toBe('plugin')
   expect(classifyPackage('@lite-wiki/react', process.cwd())).toBe('plugin')
   expect(classifyPackage('react', process.cwd())).toBe('external')
 
@@ -60,30 +60,36 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   const sourcePathMapper = createPluginSourcePathMapper(
     resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
     {
-      entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
+      entryMappings: [
+        { sourcePath: 'packages/core/src/application/main.ts', targetPath: systemMainPath },
+        { sourcePath: 'packages/core/src/preview/worker.ts', targetPath: '$:/core/preview-worker.js' }
+      ],
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(sourcePathMapper('plugins/preview/src/index.ts')).toBe('$:/plugins/@lite-wiki/preview/index.js')
+  expect(sourcePathMapper('plugins/workspace-ui/src/index.ts')).toBe('$:/plugins/@lite-wiki/workspace-ui/index.js')
   expect(sourcePathMapper('plugins/react/src/jsx-handler.ts')).toBe('$:/plugins/@lite-wiki/react/jsx-handler.js')
   expect(sourcePathMapper('plugins/css-modules/src/css-handler.ts')).toBe(
     '$:/plugins/@lite-wiki/css-modules/css-handler.js'
   )
   expect(sourcePathMapper('plugins/mdx/src/mdx-handler.ts')).toBe('$:/plugins/@lite-wiki/mdx/mdx-handler.js')
-  expect(sourcePathMapper('packages/core/src/main.ts')).toBe('$:/core/main.js')
-  expect(sourcePathMapper('packages/core/src/application.ts')).toBe('$:/core/application.js')
+  expect(sourcePathMapper('packages/core/src/application/main.ts')).toBe('$:/core/main.js')
+  expect(sourcePathMapper('packages/core/src/application/contracts.ts')).toBe('$:/core/application/contracts.js')
+  expect(sourcePathMapper('packages/core/src/preview/worker.ts'), '固定入口的契约 id 由 entryMapping 保持').toBe(
+    '$:/core/preview-worker.js'
+  )
 
   const rawSourcePathMapper = createPluginSourcePathMapper(
     resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
     {
-      preserveExtensionsForPluginIds: new Set(['@lite-wiki/preview']),
-      entryMappings: [{ sourcePath: 'packages/core/src/main.ts', targetPath: systemMainPath }],
+      preserveExtensionsForPluginIds: new Set(['@lite-wiki/workspace-ui']),
+      entryMappings: [{ sourcePath: 'packages/core/src/application/main.ts', targetPath: systemMainPath }],
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(rawSourcePathMapper('plugins/preview/src/index.ts')).toBe('$:/plugins/@lite-wiki/preview/index.ts')
-  expect(rawSourcePathMapper('plugins/preview/src/preview-worker.ts')).toBe(
-    '$:/plugins/@lite-wiki/preview/preview-worker.ts'
+  expect(rawSourcePathMapper('plugins/workspace-ui/src/index.ts')).toBe('$:/plugins/@lite-wiki/workspace-ui/index.ts')
+  expect(rawSourcePathMapper('packages/core/src/preview/worker.ts'), '无 entryMapping 时保留子目录路径').toBe(
+    '$:/core/preview/worker.js'
   )
-  expect(rawSourcePathMapper('packages/core/src/application.ts')).toBe('$:/core/application.js')
+  expect(rawSourcePathMapper('packages/core/src/application/contracts.ts')).toBe('$:/core/application/contracts.js')
 })

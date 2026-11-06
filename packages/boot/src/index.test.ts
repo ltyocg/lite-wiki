@@ -1,8 +1,8 @@
-import '../../core/src/compiler.ts'
+import '../../core/src/platform/compiler.ts'
 import { type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
-import { applicationRuntimeContext } from '../../core/src/runtime.ts'
+import { applicationRuntimeContext } from '../../core/src/application/runtime.ts'
 
 test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用上下文', async () => {
   const bridgeItems = [

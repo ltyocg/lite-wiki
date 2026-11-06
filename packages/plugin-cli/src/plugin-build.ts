@@ -82,32 +82,28 @@ export async function buildPluginPackage(options: {
   }
   const packages = await collectPluginPackages(pluginPackage, projectRoot)
   const buildHooks = await loadPluginBuildHooks(packages)
-  const workerFiles = pluginPackage.workerSources.flatMap((worker) => [worker.entry, ...(worker.bootstrap ?? [])])
-  const workerEntries = workerFiles.map((file) => {
-    const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
-    return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
-  })
   const workerRuntimeEntries = [
-    ...pluginPackage.workerSources.flatMap((worker) =>
-      (worker.modules ?? []).map((file) => {
-        const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
-        return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
-      })
-    ),
     ...pluginPackage.contentTypeSources.map(({ file }) => {
       const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
       return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
-    })
+    }),
+    ...(pluginPackage.dependencyResolverSource
+      ? [
+        (() => {
+          const absolutePath = path.resolve(pluginPackage.sourceRoot, pluginPackage.dependencyResolverSource)
+          return {
+            absolutePath,
+            name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '')
+          }
+        })()
+      ]
+      : [])
   ]
-  const workerPaths = new Set([...workerEntries, ...workerRuntimeEntries].map((entry) => entry.absolutePath))
+  const workerPaths = new Set(workerRuntimeEntries.map((entry) => entry.absolutePath))
   const sourceRootDirectory = projectRoot
   const moduleEntries = (
     await collectModuleGraph(
-      [
-        ...pluginPackage.browserEntries,
-        ...workerEntries.map((entry) => entry.absolutePath),
-        ...workerRuntimeEntries.map((entry) => entry.absolutePath)
-      ],
+      [...pluginPackage.browserEntries, ...workerRuntimeEntries.map((entry) => entry.absolutePath)],
       {
         rootDirectory: projectRoot,
         packageIds: new Set([pluginPackage.manifest.id]),
@@ -136,17 +132,6 @@ export async function buildPluginPackage(options: {
   const workerPathMapper = createPluginSourcePathMapper(sourceMappings, {
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
-  const workerArtifacts = workerEntries.length
-    ? await buildCodeArtifacts({
-        distDir: outputDirectory,
-        entries: workerEntries,
-        external: [],
-        format: 'iife',
-        rootDir: projectRoot,
-        pathMapper: workerPathMapper,
-        plugins: [createLiteWikiBuildPlugin(projectRoot, workerPathMapper, { externalizeInternalModules: false })]
-      })
-    : []
   const workerRuntimeArtifacts = workerRuntimeEntries.length
     ? await buildCodeArtifacts({
         distDir: outputDirectory,
@@ -214,7 +199,6 @@ export async function buildPluginPackage(options: {
   const artifacts = [
     ...(options.source ? sourceModuleResources : moduleArtifacts.filter(hasRuntimeCode)),
     ...dependencyEntries,
-    ...workerArtifacts,
     ...workerRuntimeArtifacts,
     ...resourceEntries
   ]
@@ -253,8 +237,10 @@ function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: 
     ...plugin,
     dependencies: getThirdPartyDependencies(pluginPackage.packageJson.dependencies, projectRoot),
     sourceDirectory: pluginPackage.sourceDirectory,
-    workerSources: pluginPackage.workerSources,
     contentTypeSources: pluginPackage.contentTypeSources,
+    ...(pluginPackage.dependencyResolverSource
+      ? { dependencyResolverSource: pluginPackage.dependencyResolverSource }
+      : {}),
     packageDirectory: pluginPackage.directory,
     browserEntries: pluginPackage.browserEntries,
     ...(pluginPackage.buildEntry ? { buildEntry: pluginPackage.buildEntry } : {}),

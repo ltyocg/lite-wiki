@@ -1,17 +1,21 @@
-import { assertPluginHtmlDefinition, type PluginHtmlDefinition } from '@lite-wiki/core'
+import {
+  assertPluginHtmlDefinition,
+  assertPreviewContentTypes,
+  assertPreviewImportResolvers,
+  type PluginHtmlDefinition
+} from '@lite-wiki/core'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
 import { type BuildPluginDefinition, normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import { loadPluginPackageSync } from '../../packages/plugin-cli/src/plugin-package.ts'
-import { assertPreviewContentTypes } from '../../plugins/preview/src/content-types.ts'
-import { assertPreviewImportResolvers } from '../../plugins/preview/src/import-resolvers.ts'
 import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
 
 export function resolveBuildPluginDefinitions(
   pluginReferences: readonly ApplicationPluginReference[],
   root: string
 ): readonly BuildPluginDefinition[] {
+  let dependencyResolverOwner: string | undefined
   const ids = new Set<string>()
   const importResolverOwners = new Map<string, string>()
   const importResolvers: string[] = []
@@ -22,6 +26,16 @@ export function resolveBuildPluginDefinitions(
     const pkg = loadPluginPackageSync(path.dirname(path.dirname(sourceFile)), root)
     if (ids.has(pkg.manifest.id)) throw new Error('Duplicate Plugin ID: ' + pkg.manifest.id)
     ids.add(pkg.manifest.id)
+    if (pkg.manifest.dependencyResolver !== undefined && dependencyResolverOwner !== undefined) {
+      throw new Error(
+        'Duplicate Plugin dependency resolver: ' +
+        pkg.manifest.id +
+        ' (' +
+        dependencyResolverOwner +
+        ' already declares one)'
+      )
+    }
+    if (pkg.manifest.dependencyResolver !== undefined) dependencyResolverOwner = pkg.manifest.id
     for (const name of pkg.manifest.importResolvers ?? []) {
       if (importResolverOwners.has(name)) {
         throw new Error(
@@ -56,15 +70,15 @@ export function resolveBuildPluginDefinitions(
       ...pkg.manifest,
       dependencies: getThirdPartyDependencies(pkg.packageJson.dependencies, root),
       sourceDirectory: getPluginSourceDirectory(reference.sourceUrl, root),
-      workerSources: pkg.workerSources,
       contentTypeSources: pkg.contentTypeSources,
+      ...(pkg.dependencyResolverSource ? { dependencyResolverSource: pkg.dependencyResolverSource } : {}),
       packageDirectory: pkg.directory,
       browserEntries: pkg.browserEntries,
       ...(pkg.buildEntry ? { buildEntry: pkg.buildEntry } : {}),
       ...(pkg.htmlEntry ? { htmlEntry: pkg.htmlEntry } : {})
     }
   })
-  // 名称 pattern 校验复用 Preview 的规则，保证构建期与运行时一致。
+  // 名称 pattern 校验复用 Core 的规则，保证构建期与运行时一致。
   assertPreviewImportResolvers(importResolvers)
   assertPreviewContentTypes(contentTypes)
   return definitions

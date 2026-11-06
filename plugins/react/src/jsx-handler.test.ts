@@ -1,4 +1,4 @@
-import '../../../packages/core/src/compiler.ts'
+import '../../../packages/core/src/platform/compiler.ts'
 import { expect, test } from 'vitest'
 import { compile } from './jsx-handler.ts'
 

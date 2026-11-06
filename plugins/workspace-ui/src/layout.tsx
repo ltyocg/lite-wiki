@@ -7,8 +7,6 @@ import {
   type ResourceStore,
   type StoreReader
 } from '@lite-wiki/core'
-import type { PreviewProvider } from '@lite-wiki/preview/api'
-import { isPreviewErrorBoundary } from '@lite-wiki/preview/view'
 import { type OpenDocumentRequest, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import { parseDocumentReference } from '@lite-wiki/wiki-domain/helpers'
 import { StrictMode, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
@@ -21,10 +19,12 @@ import LayoutWorkspace from './components/LayoutWorkspace.tsx'
 import { getComponentCreateDirectory, type SidebarTreeNode } from './layout-tree.ts'
 import classes from './layout.module.css'
 import sheet from './main.css' with { type: 'css' }
+import type { PreviewProvider } from './preview-provider.ts'
 import { useEditorSession } from './use-editor-session.ts'
 import { useComponentSidebarTree, useDocumentSidebarTree } from './use-sidebar-tree.ts'
 import { useWorkspaceCommands } from './use-workspace-commands.ts'
 import { useWorkspacePersistence } from './use-workspace-persistence.ts'
+import { isPreviewErrorBoundary } from './view.ts'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
 import {
   buildDocumentParentOptions,

@@ -7,7 +7,7 @@
  * - 同一个 ResourceId 的 readonly: false 记录覆盖 readonly: true 记录；
  * - ResourceBundle 不存在 shadow。
  */
-import { assertPluginId, assertPluginManifest, type PluginManifest } from './plugins.ts'
+import { assertPluginId, assertPluginManifest, type PluginManifest } from './plugins/manifest.ts'
 
 export interface ResourceBase {
   id: string
@@ -97,19 +97,14 @@ export interface ResourceBundleWrite {
 }
 
 export interface ResourceQuery {
-  ids?: readonly string[]
-  mimeType?: string
   prefix?: string
   resourceType?: string
 }
-
-export type ResourceChangeType = 'create' | 'delete' | 'update' | 'reveal'
 
 export interface ResourceChange {
   id: string
   previous?: Resource
   next?: Resource
-  type: ResourceChangeType
 }
 
 export type ResourceListener = (event: { changes: readonly ResourceChange[]; bundleIds: readonly string[] }) => void
@@ -125,7 +120,8 @@ export interface StoreReader {
   listResources(query?: ResourceQuery): readonly Resource[]
   listBundles(): readonly ResourceBundle[]
   getResourceVersions(id: string): readonly Resource[]
-  subscribe(query: ResourceQuery, listener: ResourceListener, options?: ResourceSubscriptionOptions): void
+
+  subscribe(listener: ResourceListener, options?: ResourceSubscriptionOptions): void
 }
 
 export interface StoreWriter {
@@ -158,7 +154,6 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   #items: StoreItem[]
   #listeners = new Set<{
     listener: ResourceListener
-    query: ResourceQuery
     signal?: AbortSignal
   }>()
 
@@ -231,8 +226,8 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       .map((resource) => structuredClone(resource))
   }
 
-  subscribe(query: ResourceQuery, listener: ResourceListener, options?: ResourceSubscriptionOptions): void {
-    const subscription = { listener, query, signal: options?.signal }
+  subscribe(listener: ResourceListener, options?: ResourceSubscriptionOptions): void {
+    const subscription = { listener, signal: options?.signal }
     this.#listeners.add(subscription)
     options?.signal?.addEventListener(
       'abort',
@@ -388,10 +383,9 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   }
 
   #resolveBundle(bundle: ResourceBundle): ResourceBundle {
-    return {
-      ...structuredClone(bundle),
-      entries: bundle.entries.map((entry) => this.getResource(entry.id) ?? structuredClone(entry))
-    }
+    const resolved = structuredClone({ ...bundle, entries: [] as Resource[] })
+    resolved.entries = bundle.entries.map((entry) => this.getResource(entry.id) ?? structuredClone(entry))
+    return resolved
   }
 
   #selectEffectiveResource(resources: Map<string, Resource>, resource: Resource): void {
@@ -422,30 +416,15 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     for (const id of ids) {
       const before = previous.get(id)
       const after = next.get(id)
-      if (!before && after) changes.push({ id, next: structuredClone(after), type: 'create' })
-      else if (before && !after) changes.push({ id, previous: structuredClone(before), type: 'delete' })
+      if (!before && after) changes.push({ id, next: structuredClone(after) })
+      else if (before && !after) changes.push({ id, previous: structuredClone(before) })
       else if (before && after && !sameResource(before, after)) {
-        changes.push({
-          id,
-          next: structuredClone(after),
-          previous: structuredClone(before),
-          type: before.readonly !== true && after.readonly === true ? 'reveal' : 'update'
-        })
+        changes.push({ id, next: structuredClone(after), previous: structuredClone(before) })
       }
     }
     if (changes.length === 0 && bundleIds.length === 0) return
 
-    for (const subscription of this.#listeners) {
-      const matched = changes.filter((change) => {
-        return (
-          (change.previous ? matchesResourceQuery(change.previous, subscription.query) : false) ||
-          (change.next ? matchesResourceQuery(change.next, subscription.query) : false)
-        )
-      })
-      if (matched.length > 0 || (bundleIds.length > 0 && Object.keys(subscription.query).length === 0)) {
-        subscription.listener({ changes: matched, bundleIds })
-      }
-    }
+    for (const subscription of this.#listeners) subscription.listener({ changes, bundleIds })
   }
 }
 
@@ -504,10 +483,6 @@ export function isResourceBundle(item: StoreItem): item is ResourceBundle {
 
 export function isPluginResourceBundle(bundle: ResourceBundle): bundle is PluginResourceBundle {
   return bundle.bundleType === 'plugin'
-}
-
-export function isDependencyResourceBundle(bundle: ResourceBundle): bundle is DependencyResourceBundle {
-  return bundle.bundleType === 'dependency'
 }
 
 function assertResourceId(id: string): void {
@@ -646,14 +621,7 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     if (entryPaths[0].id !== pluginBundle.manifest.entry)
       throw new Error('Plugin Manifest entry mismatch: ' + bundle.id)
     const ids = new Set(bundle.entries.map((entry) => entry.id))
-    for (const path of [
-      pluginBundle.manifest.html,
-      ...pluginBundle.manifest.workers.flatMap((worker) => [
-        worker.entry,
-        ...(worker.bootstrap ?? []),
-        ...(worker.modules ?? [])
-      ])
-    ]) {
+    for (const path of [pluginBundle.manifest.html, pluginBundle.manifest.dependencyResolver]) {
       if (path && !ids.has(path)) throw new Error('Plugin Manifest resource is missing: ' + path)
     }
   }
@@ -748,8 +716,6 @@ function sameResource(left: Resource, right: Resource): boolean {
 
 function matchesResourceQuery(resource: Resource, query?: ResourceQuery): boolean {
   if (!query) return true
-  if (query.ids && !query.ids.includes(resource.id)) return false
-  if (query.mimeType && query.mimeType !== resource.content.mimeType) return false
   if (query.prefix && !resource.id.startsWith(query.prefix)) return false
   if (query.resourceType && resource.fields.resourceType !== query.resourceType) return false
   return true

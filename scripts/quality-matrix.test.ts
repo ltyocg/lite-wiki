@@ -6,27 +6,28 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
-import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
-import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
-import { compile as compileCssHandler } from '../plugins/css-modules/src/css-handler.ts'
-import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
-import { compile as compileMdxHandler } from '../plugins/mdx/src/mdx-handler.ts'
-import noscriptHtml from '../plugins/noscript/src/html.ts'
 import {
   compilePreviewRequest,
   createPreviewCompilerCache,
   type PreviewCompileRequest,
   type PreviewCompilerOptions,
   type PreviewContentHandler
-} from '../plugins/preview/src/preview-compiler.ts'
+} from '../packages/core/src/preview/compiler.ts'
+import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
+import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
+import { compile as compileCssHandler } from '../plugins/css-modules/src/css-handler.ts'
+import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
+import { compile as compileMdxHandler } from '../plugins/mdx/src/mdx-handler.ts'
+import noscriptHtml from '../plugins/noscript/src/html.ts'
 import { compile as compileJsxHandler } from '../plugins/react/src/jsx-handler.ts'
+import { resolveDependency } from '../plugins/wiki-domain/src/preview-dependency-resolver.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
 import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
-import '../packages/core/src/compiler.ts'
+import '../packages/core/src/platform/compiler.ts'
 
 const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
 
@@ -256,18 +257,10 @@ async function testPreviewMatrix() {
         if (!handler) throw new Error('测试缺少 handler 模块：' + moduleId)
         return handler
       },
+      loadDependencyResolver: () => ({ resolveDependency }),
       ...options
     })
   const baseRequest = {
-    components: [
-      {
-        contentType: 'text/tsx' as const,
-        path: 'Button.tsx',
-        pool: 'components' as const,
-        source: 'export default function Button() { return <button>Button</button> }',
-        title: 'Button.tsx'
-      }
-    ],
     contentHandlers: {
       'text/css': '$:/plugins/@lite-wiki/css-modules/css-handler.js',
       'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
@@ -275,13 +268,8 @@ async function testPreviewMatrix() {
       'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
       'text/tsx': '$:/plugins/@lite-wiki/react/jsx-handler.js'
     },
-    documents: [] as Array<{
-      contentType: string
-      path: string
-      pool: 'documents'
-      source: string
-      title: string
-    }>,
+    dependencyResolver: '$:/plugins/@lite-wiki/wiki-domain/preview-dependency-resolver.js',
+    hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/core', '@lite-wiki/workspace-ui/user'],
     importResolvers: ['documents'],
     modules: [
       {
@@ -301,11 +289,29 @@ async function testPreviewMatrix() {
         type: 'application/javascript'
       },
       {
-        path: '$:/plugins/@lite-wiki/preview/user.js',
+        path: '$:/plugins/@lite-wiki/workspace-ui/user.js',
         text: 'export const useOpenDocument = () => async () => true',
         type: 'application/javascript'
       }
     ],
+    pools: {
+      components: [
+        {
+          contentType: 'text/tsx' as const,
+          path: 'Button.tsx',
+          pool: 'components' as const,
+          source: 'export default function Button() { return <button>Button</button> }',
+          title: 'Button.tsx'
+        }
+      ],
+      documents: [] as Array<{
+        contentType: string
+        path: string
+        pool: 'documents'
+        source: string
+        title: string
+      }>
+    },
     styles: []
   }
   const markdown = await compile({
@@ -366,12 +372,12 @@ async function testPreviewMatrix() {
       pool: 'documents',
       path: 'PublicApis',
       source:
-        'import { createPluginResourcePath } from \'@lite-wiki/core\'\nimport { useOpenDocument } from \'@lite-wiki/preview\'\n\n# Public APIs',
+        'import { createPluginResourcePath } from \'@lite-wiki/core\'\nimport { useOpenDocument } from \'@lite-wiki/workspace-ui/user\'\n\n# Public APIs',
       title: 'Public APIs'
     }
   })
   expect(publicApis.current.source).toMatch(/@lite-wiki\/core/)
-  expect(publicApis.current.source).toMatch(/@lite-wiki\/preview/)
+  expect(publicApis.current.source).toMatch(/@lite-wiki\/workspace-ui\/user/)
 
   const cache = createPreviewCompilerCache()
   const first = await compile(
@@ -406,7 +412,7 @@ async function testPreviewMatrix() {
   }
   const documentImport = await compile({
     ...baseRequest,
-    documents: [runtimeNotes],
+    pools: { ...baseRequest.pools, documents: [runtimeNotes] },
     currentEntity: {
       contentType: 'text/mdx',
       pool: 'documents',
@@ -417,28 +423,31 @@ async function testPreviewMatrix() {
     }
   })
   expect(documentImport.current.dependencies).toStrictEqual([{ path: '系统首页/运行时说明', pool: 'documents' }])
-  expect(documentImport.documents['系统首页/运行时说明']!.source).toMatch(/react\/jsx-runtime/)
+  expect(documentImport.pools.documents?.['系统首页/运行时说明']!.source).toMatch(/react\/jsx-runtime/)
 
   await expect(() =>
     compile({
       ...baseRequest,
-      documents: [
-        runtimeNotes,
-        {
-          contentType: 'text/mdx',
-          pool: 'documents',
-          path: 'A',
-          source: 'import B from \'B\' with { resolver: \'documents\' }\n\n# A',
-          title: 'A'
-        },
-        {
-          contentType: 'text/mdx',
-          pool: 'documents',
-          path: 'B',
-          source: 'import A from \'A\' with { resolver: \'documents\' }\n\n# B',
-          title: 'B'
-        }
-      ],
+      pools: {
+        ...baseRequest.pools,
+        documents: [
+          runtimeNotes,
+          {
+            contentType: 'text/mdx',
+            pool: 'documents',
+            path: 'A',
+            source: 'import B from \'B\' with { resolver: \'documents\' }\n\n# A',
+            title: 'A'
+          },
+          {
+            contentType: 'text/mdx',
+            pool: 'documents',
+            path: 'B',
+            source: 'import A from \'A\' with { resolver: \'documents\' }\n\n# B',
+            title: 'B'
+          }
+        ]
+      },
       currentEntity: {
         contentType: 'text/mdx',
         pool: 'documents',
@@ -447,20 +456,23 @@ async function testPreviewMatrix() {
         title: 'A'
       }
     })
-  ).rejects.toThrow(/Cyclic document imports/)
+  ).rejects.toThrow(/Cyclic imports are not supported in pool documents/)
 
   await expect(() =>
     compile({
       ...baseRequest,
-      documents: [
-        {
-          contentType: 'text/mdx',
-          pool: 'documents',
-          path: 'Self',
-          source: 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self',
-          title: 'Self'
-        }
-      ],
+      pools: {
+        ...baseRequest.pools,
+        documents: [
+          {
+            contentType: 'text/mdx',
+            pool: 'documents',
+            path: 'Self',
+            source: 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self',
+            title: 'Self'
+          }
+        ]
+      },
       currentEntity: {
         contentType: 'text/mdx',
         pool: 'documents',
@@ -469,7 +481,7 @@ async function testPreviewMatrix() {
         title: 'Self'
       }
     })
-  ).rejects.toThrow(/Cyclic document imports/)
+  ).rejects.toThrow(/Cyclic imports are not supported in pool documents/)
 
   await expect(() =>
     compile({
@@ -509,7 +521,7 @@ async function testPreviewMatrix() {
         title: 'MissingDocument'
       }
     })
-  ).rejects.toThrow(/Document not found for import/)
+  ).rejects.toThrow(/Entity not found for import in pool documents/)
 }
 
 function testPerformanceBudgetMatrix() {

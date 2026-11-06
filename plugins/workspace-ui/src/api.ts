@@ -1,5 +1,5 @@
 import type { ApplicationHost, ResourceStore } from '@lite-wiki/core'
-import type { PreviewProvider } from '@lite-wiki/preview/api'
+import type { PreviewProvider } from './preview-provider.ts'
 import type { WorkspaceUiActions } from './workspace-commands.ts'
 
 export { createWorkspaceUiActions, type WorkspaceUiActions } from './workspace-commands.ts'

@@ -4,16 +4,22 @@ export {
   collectModuleRequests,
   collectModuleSpecifiers,
   isRelativeImportSpecifier,
-  normalizeModuleAttributesForCompiler,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
-  restoreModuleAttributesAfterCompiler,
   rewriteComponentImportSpecifier,
   rewriteLocalStyleImportSpecifier,
   rewriteModuleRequests,
   rewriteModuleSpecifiers
 } from './component-imports.ts'
 export { documentsBundle, documentsBundleId } from './content-bundles.ts'
+export {
+  componentsPool,
+  documentsPool,
+  type PreviewDependencyOrigin,
+  type PreviewDependencyResolver,
+  type PreviewDependencyRule,
+  resolveDependency
+} from './preview-dependency-resolver.ts'
 export { createWikiEntityId } from './entity-id.ts'
 export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'
 export {

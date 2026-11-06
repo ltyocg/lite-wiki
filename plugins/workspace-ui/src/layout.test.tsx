@@ -1,5 +1,4 @@
 import { type ApplicationHost, type ApplicationShellContext, ResourceStore } from '@lite-wiki/core'
-import type { PreviewProvider } from '@lite-wiki/preview/api'
 import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import {
   createWikiEntityId,
@@ -13,6 +12,7 @@ import { expect, test, vi } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
 import { createWorkspaceNavigation, createWorkspaceUiActions } from './api.ts'
 import mountWorkspaceUi from './layout.tsx'
+import type { PreviewProvider } from './preview-provider.ts'
 import { buildEditorState, createPageSnapshotSignature } from './workspace-helpers.ts'
 import { createWorkspaceState } from './workspace-state.ts'
 

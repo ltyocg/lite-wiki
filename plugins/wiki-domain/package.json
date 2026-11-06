@@ -23,6 +23,7 @@
     "kind": "plugin",
     "importResolvers": [
       "documents"
-    ]
+    ],
+    "dependencyResolver": "./src/preview-dependency-resolver.ts"
   }
 }

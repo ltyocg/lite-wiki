@@ -71,7 +71,7 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
-    forbiddenTargets: ['plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/']
+    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/']
   },
   {
     name: '插件只能通过 Core 统一入口访问 Core',
@@ -80,19 +80,14 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenTargets: ['packages/core/src/']
   },
   {
-    name: 'Preview 核心不得依赖页面 UI 或构建脚本',
-    sourcePrefixes: ['plugins/preview/src/'],
+    name: 'MDX 编译插件不得反向依赖页面或构建脚本',
+    sourcePrefixes: ['plugins/mdx/src/'],
     forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/']
   },
   {
-    name: 'MDX 编译插件不得反向依赖页面、Preview 或构建脚本',
-    sourcePrefixes: ['plugins/mdx/src/'],
-    forbiddenTargets: ['plugins/preview/src/', 'plugins/workspace-ui/src/', 'scripts/']
-  },
-  {
-    name: '内容编译 handler 不得反向依赖 Preview 或页面 UI',
+    name: '内容编译 handler 不得反向依赖页面 UI',
     sourcePrefixes: ['plugins/react/src/', 'plugins/css-modules/src/'],
-    forbiddenTargets: ['plugins/preview/src/', 'plugins/workspace-ui/src/']
+    forbiddenTargets: ['plugins/workspace-ui/src/']
   }
 ]
 

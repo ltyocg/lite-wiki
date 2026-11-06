@@ -5,12 +5,11 @@ import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
 import { expect, test } from 'vitest'
-import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
-import type { PreviewCompileRequest } from '../plugins/preview/src/preview-compiler.ts'
-import { createPreviewEngine } from '../plugins/preview/src/preview-engine.ts'
-import type { PreviewWorkerRequest, PreviewWorkerResponse } from '../plugins/preview/src/preview-worker.ts'
+import { createStoreRuntimeCatalog } from '../packages/core/src/application/hot-reload.ts'
+import type { PreviewCompileRequest } from '../packages/core/src/preview/compiler.ts'
+import { createPreviewEngine } from '../packages/core/src/preview/engine.ts'
+import type { PreviewWorkerRequest, PreviewWorkerResponse } from '../packages/core/src/preview/worker.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
-import { previewWorker } from './lib/plugin-fixtures.ts'
 
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
 test('HTML 内嵌编译器与函数包装', async () => {
@@ -152,18 +151,8 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
   let engine: ReturnType<typeof createPreviewEngine> | undefined
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
-    engine = createPreviewEngine(store, { worker: previewWorker(store) })
+    engine = createPreviewEngine(store)
     const request: PreviewCompileRequest = {
-      components: [
-        {
-          path: 'Button.tsx',
-          title: 'Button',
-          contentType: 'text/tsx',
-          pool: 'components',
-          source:
-            "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Worker</button> }"
-        }
-      ],
       contentHandlers: readContentHandlers(store),
       currentEntity: {
         path: 'Worker 测试',
@@ -173,17 +162,31 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
         source:
           'import Button from \'$:/components/Button.tsx\'\nimport RuntimeNotes from \'运行时说明\' with { resolver: \'documents\' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |'
       },
-      documents: [
-        {
-          path: '运行时说明',
-          title: '运行时说明',
-          contentType: 'text/markdown',
-          pool: 'documents',
-          source: '# 运行时说明\n\n[返回首页](Worker 测试)'
-        }
-      ],
+      dependencyResolver: readDependencyResolver(store),
+      hostModules: ['react', 'react/jsx-runtime'],
       importResolvers,
       modules: [],
+      pools: {
+        components: [
+          {
+            path: 'Button.tsx',
+            title: 'Button',
+            contentType: 'text/tsx',
+            pool: 'components',
+            source:
+              'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Worker</button> }'
+          }
+        ],
+        documents: [
+          {
+            path: '运行时说明',
+            title: '运行时说明',
+            contentType: 'text/markdown',
+            pool: 'documents',
+            source: '# 运行时说明\n\n[返回首页](Worker 测试)'
+          }
+        ]
+      },
       styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }]
     }
     const result = await Promise.race([
@@ -198,8 +201,8 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
       { path: 'Button.tsx', pool: 'components' },
       { path: '运行时说明', pool: 'documents' }
     ])
-    expect(result.components['Button.tsx'].source).toMatch(/react\/jsx-runtime/)
-    expect(result.documents['运行时说明'].source).toMatch(/react\/jsx-runtime/)
+    expect(result.pools.components?.['Button.tsx']?.source).toMatch(/react\/jsx-runtime/)
+    expect(result.pools.documents?.['运行时说明']?.source).toMatch(/react\/jsx-runtime/)
     expect(result.styles['Button.module.css']).toBeTruthy()
     const cached = await engine.compile(request)
     expect(cached.cache.hits >= 3).toBeTruthy()
@@ -235,4 +238,14 @@ function readContentHandlers(store: ResourceStore): Record<string, string> {
       .flatMap((bundle) => bundle.manifest.contentTypes ?? [])
       .map((entry) => [entry.contentType, entry.module])
   )
+}
+
+/** 与应用运行时同源：从插件 Bundle manifest 收集依赖解析模块。 */
+function readDependencyResolver(store: ResourceStore): string {
+  const resolvers = store
+    .listBundles()
+    .flatMap((bundle) => (isPluginResourceBundle(bundle) ? [bundle] : []))
+    .flatMap((bundle) => (bundle.manifest.dependencyResolver ? [bundle.manifest.dependencyResolver] : []))
+  if (resolvers.length !== 1) throw new Error('Test Store must declare exactly one dependency resolver.')
+  return resolvers[0]
 }

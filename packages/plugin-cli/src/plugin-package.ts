@@ -1,4 +1,4 @@
-import { assertPluginId, assertPluginManifest, type PluginManifest, type PluginWorker } from '@lite-wiki/core'
+import { assertPluginId, assertPluginManifest, type PluginManifest } from '@lite-wiki/core'
 import { existsSync, readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -12,9 +12,9 @@ export type LiteWikiPackageJson = {
     kind?: unknown
     html?: unknown
     build?: unknown
-    workers?: unknown
     importResolvers?: unknown
     contentTypes?: unknown
+    dependencyResolver?: unknown
   }
   name?: unknown
   scripts?: Record<string, unknown>
@@ -37,8 +37,8 @@ export type LoadedPluginPackage = {
   sourceRoot: string
   buildEntry?: string
   htmlEntry?: string
-  workerSources: readonly PluginWorker[]
   contentTypeSources: readonly PluginContentTypeSource[]
+  dependencyResolverSource?: string
   browserEntries: readonly string[]
 }
 
@@ -79,23 +79,13 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const metadata = packageJson.liteWiki
   const buildEntry = metadata.build === undefined ? undefined : resolveSource(metadata.build)
   const htmlEntry = metadata.html === undefined ? undefined : resolveSource(metadata.html)
-  if (metadata.workers !== undefined && !Array.isArray(metadata.workers))
-    throw new Error('liteWiki.workers must be an array.')
   if (metadata.importResolvers !== undefined && !Array.isArray(metadata.importResolvers))
     throw new Error('liteWiki.importResolvers must be an array.')
   if (metadata.contentTypes !== undefined && !Array.isArray(metadata.contentTypes))
     throw new Error('liteWiki.contentTypes must be an array.')
+  if (metadata.dependencyResolver !== undefined && typeof metadata.dependencyResolver !== 'string')
+    throw new Error('liteWiki.dependencyResolver must be a module path.')
   const importResolvers = metadata.importResolvers as readonly string[] | undefined
-  const workerSources = ((metadata.workers ?? []) as PluginWorker[]).map((worker) => ({
-    name: worker.name,
-    entry: normalizePath(path.relative(sourceRoot, resolveSource(worker.entry))),
-    ...(worker.bootstrap
-      ? { bootstrap: worker.bootstrap.map((file) => normalizePath(path.relative(sourceRoot, resolveSource(file)))) }
-      : {}),
-    ...(worker.modules
-      ? { modules: worker.modules.map((file) => normalizePath(path.relative(sourceRoot, resolveSource(file)))) }
-      : {})
-  }))
   const contentTypeSources = ((metadata.contentTypes ?? []) as { contentType?: unknown; module?: unknown }[]).map(
     (entry): PluginContentTypeSource => {
       if (typeof entry?.contentType !== 'string' || !entry.contentType.trim() || typeof entry.module !== 'string') {
@@ -107,20 +97,14 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
       }
     }
   )
+  const dependencyResolverSource =
+    metadata.dependencyResolver === undefined
+      ? undefined
+      : normalizePath(path.relative(sourceRoot, resolveSource(metadata.dependencyResolver)))
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
     entry: toResource(entryFile),
-    workers: workerSources.map((worker) => ({
-      name: worker.name,
-      entry: '$:/plugins/' + packageJson.name + '/' + worker.entry,
-      ...(worker.bootstrap
-        ? { bootstrap: worker.bootstrap.map((file) => '$:/plugins/' + packageJson.name + '/' + file) }
-        : {}),
-      ...(worker.modules
-        ? { modules: worker.modules.map((file) => '$:/plugins/' + packageJson.name + '/' + file) }
-        : {})
-    })),
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
     ...(importResolvers !== undefined ? { importResolvers } : {}),
     ...(contentTypeSources.length > 0
@@ -130,6 +114,9 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
           module: '$:/plugins/' + packageJson.name + '/' + entry.file
         }))
       }
+      : {}),
+    ...(dependencyResolverSource !== undefined
+      ? { dependencyResolver: '$:/plugins/' + packageJson.name + '/' + dependencyResolverSource }
       : {})
   }
   assertPluginManifest(manifest)
@@ -149,8 +136,8 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     manifest,
     sourceRoot,
     sourceDirectory: normalizePath(path.relative(projectRoot, sourceRoot)),
-    workerSources,
     contentTypeSources,
+    ...(dependencyResolverSource !== undefined ? { dependencyResolverSource } : {}),
     browserEntries: [...browserEntries],
     ...(buildEntry ? { buildEntry } : {}),
     ...(htmlEntry ? { htmlEntry } : {})
@@ -168,15 +155,10 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
   return {
     ...structuredClone(manifest),
     entry: sourceMode ? manifest.entry : compiled(manifest.entry),
-    workers: manifest.workers.map((worker) => ({
-      ...worker,
-      entry: compiled(worker.entry),
-      ...(worker.bootstrap ? { bootstrap: worker.bootstrap.map(compiled) } : {}),
-      ...(worker.modules ? { modules: worker.modules.map(compiled) } : {})
-    })),
     ...(manifest.contentTypes
       ? { contentTypes: manifest.contentTypes.map((entry) => ({ ...entry, module: compiled(entry.module) })) }
       : {}),
+    ...(manifest.dependencyResolver ? { dependencyResolver: compiled(manifest.dependencyResolver) } : {}),
     ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {})
   }
 }
@@ -217,6 +199,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
               'html',
               'importResolvers',
               'contentTypes',
+              'dependencyResolver',
               'consumes',
               'provides',
               'extensionPoints'

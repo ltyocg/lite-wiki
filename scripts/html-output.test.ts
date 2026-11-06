@@ -91,12 +91,12 @@ function testDomTextSerialization() {
     const div = document.createElement('div')
     div.textContent = value
     expect(div.outerHTML).toMatch(/&lt;\/script&gt;/)
-    const script = ensureHtmlStoreScript(document, 'store')
+    const script = ensureHtmlStoreScript(document)
     script.textContent = JSON.stringify({ value })
     expect(script.outerHTML.includes('</script><p')).toBeTruthy()
     const unsafe = new JSDOM(dom.serialize())
     try {
-      expect(() => JSON.parse(findHtmlStoreScript(unsafe.window.document, 'store')?.textContent ?? '')).toThrow()
+      expect(() => JSON.parse(findHtmlStoreScript(unsafe.window.document)?.textContent ?? '')).toThrow()
       expect(unsafe.window.document.getElementById('injected')).toBeTruthy()
     } finally {
       unsafe.window.close()
@@ -104,10 +104,10 @@ function testDomTextSerialization() {
 
     syncApplicationHtmlDocument(document, items, [noscriptPlugin])
     const rawJson = JSON.stringify(items)
-    expect(findHtmlStoreScript(document, 'store')?.textContent).toBe(rawJson)
+    expect(findHtmlStoreScript(document)?.textContent).toBe(rawJson)
     expect(resourceIds(document)).toStrictEqual(items.map(({ id }) => id))
     const serialized = serializeApplicationHtmlDocument(document)
-    expect(findHtmlStoreScript(document, 'store')?.textContent).toBe(rawJson)
+    expect(findHtmlStoreScript(document)?.textContent).toBe(rawJson)
     expect(serialized).toBe(serializeApplicationHtmlDocument(document))
     const safe = new JSDOM(serialized)
     try {
@@ -425,7 +425,8 @@ async function testPersistenceAndExport() {
     } finally {
       reopened.window.close()
     }
-    expect(persistence.createHtmlDocument(title)).toBe(exported)
+    persistence.flush()
+    expect(createApplicationHtmlDocument(store, title, plugins, document)).toBe(exported)
 
     const withoutPlugin = new JSDOM(createApplicationHtmlDocument(store, title, [], document))
     try {
@@ -480,9 +481,9 @@ async function testPersistenceAndExport() {
     expect(resourceIds(document).includes('停止期间')).toBe(false)
     persistence.start()
     expect(resourceIds(document).includes('停止期间')).toBe(true)
-    const snapshot = findHtmlStoreScript(document, 'store')?.textContent
+    const snapshot = findHtmlStoreScript(document)?.textContent
     store.writeResource('pagehide 写入', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
-    expect(findHtmlStoreScript(document, 'store')?.textContent).toBe(snapshot)
+    expect(findHtmlStoreScript(document)?.textContent).toBe(snapshot)
     dom.window.dispatchEvent(new dom.window.Event('pagehide'))
     expect(readStore(document)).toStrictEqual(store.exportItems())
 
@@ -491,7 +492,7 @@ async function testPersistenceAndExport() {
       syncPluginHtmlNodes(secondDom.window.document, store.exportItems(), plugins)
       expect(secondDom.window.document.querySelector('section')?.ownerDocument).toBe(secondDom.window.document)
       const detachedRoot = secondDom.window.document.documentElement.cloneNode(true) as HTMLHtmlElement
-      ensureHtmlStoreScript(detachedRoot, 'store')
+      ensureHtmlStoreScript(detachedRoot)
       syncApplicationHtmlDocument(detachedRoot, store.exportItems(), plugins)
       expect(readStore(detachedRoot)).toStrictEqual(store.exportItems())
     } finally {
@@ -523,9 +524,6 @@ async function testLoadingLifecycle() {
       compiler: {} as import('@lite-wiki/runtime').RuntimeCompiler,
       localization: {} as import('@lite-wiki/core').ApplicationHost['localization'],
       saveHtml() {},
-      worker() {
-        throw new Error('No Worker')
-      },
       onReady(listener, options) {
         readyListeners.add(listener)
         const stop = () => {
@@ -576,7 +574,8 @@ async function testLoadingLifecycle() {
     await Promise.resolve()
     expect(document.adoptedStyleSheets.length, '持久化重新渲染静态节点后隐藏样式表仍然生效').toBe(1)
 
-    const exportedHtml = persistence.createHtmlDocument('Loading 测试')
+    persistence.flush()
+    const exportedHtml = createApplicationHtmlDocument(store, 'Loading 测试', plugins, document)
     const exported = new JSDOM(exportedHtml, { runScripts: 'dangerously' })
     try {
       const nextDocument = exported.window.document
@@ -667,5 +666,5 @@ function resourceIds(root: ParentNode): string[] {
 }
 
 function readStore(root: ParentNode): unknown {
-  return JSON.parse(findHtmlStoreScript(root, 'store')?.textContent ?? '')
+  return JSON.parse(findHtmlStoreScript(root)?.textContent ?? '')
 }

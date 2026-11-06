@@ -1,12 +1,12 @@
-import { createPluginResourcePath, type PluginManifest, type PluginWorker } from '@lite-wiki/core'
+import { createPluginResourcePath, type PluginManifest } from '@lite-wiki/core'
 import path from 'node:path'
 
 export type BuildPluginDefinition = PluginManifest & {
-  workerSources: readonly PluginWorker[]
   contentTypeSources: readonly {
     contentType: string
     file: string
   }[]
+  dependencyResolverSource?: string
   packageDirectory: string
   buildEntry?: string
   htmlEntry?: string

@@ -152,7 +152,7 @@ export default function mountTiddlyWikiShell(
   renderHeader()
   renderContent()
 
-  resourceStore.subscribe({}, renderContent, { signal })
+  resourceStore.subscribe(renderContent, { signal })
   const languageChanged = () => {
     Object.assign(labels, createLabels(localization))
     renderHeader()

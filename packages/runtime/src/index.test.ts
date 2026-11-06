@@ -1,4 +1,4 @@
-import '../../core/src/compiler.ts'
+import '../../core/src/platform/compiler.ts'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'

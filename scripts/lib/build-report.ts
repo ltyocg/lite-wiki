@@ -1,16 +1,14 @@
 import {
-  createPluginResourcePath,
   flattenStoreItems,
   isPluginResourceBundle,
   isTextMimeType,
   type Resource,
   type StoreItem
 } from '@lite-wiki/core'
-import { readFileSync } from 'node:fs'
 
-const previewPluginId = (
-  JSON.parse(readFileSync(new URL('../../plugins/preview/package.json', import.meta.url), 'utf8')) as { name: string }
-).name
+/** Core 自带的预览编译 Worker 资源；入口与编译核心在应用构建中固定生成。 */
+const previewWorkerResourceId = '$:/core/preview-worker.js'
+const previewCompilerResourceId = '$:/core/preview-compiler.js'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
@@ -48,17 +46,8 @@ export function createLiteWikiBuildReport(options: {
     },
     { bytes: 0, path: '' }
   )
-  const previewManifest = options.resourceItems.find(
-    (item) =>
-      'bundleType' in item &&
-      item.bundleType === 'plugin' &&
-      'manifest' in item &&
-      (item.manifest as { id: string }).id === previewPluginId
-  ) as import('@lite-wiki/core').PluginResourceBundle | undefined
-  const previewRuntimeModuleBytes = (
-    previewManifest?.manifest.workers.flatMap((worker) => worker.modules ?? []) ?? []
-  ).reduce((total, id) => total + getRecordBytesById(records, id), 0)
-  const previewWorkerBytes = getRecordBytesById(records, createPluginResourcePath(previewPluginId, 'preview-worker.js'))
+  const previewRuntimeModuleBytes = getRecordBytesById(records, previewCompilerResourceId)
+  const previewWorkerBytes = getRecordBytesById(records, previewWorkerResourceId)
   // 内容编译 handler 经 Preview Worker 加载，不进入应用模块图；单独计量，避免口径混入 applicationBytes。
   const contentHandlerModuleIds = new Set(
     options.resourceItems.flatMap((item) =>

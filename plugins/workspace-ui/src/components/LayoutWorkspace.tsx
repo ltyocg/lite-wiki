@@ -1,4 +1,3 @@
-import type { PreviewProvider } from '@lite-wiki/preview/provider'
 import type { LiteWikiUserComponentContentType } from '@lite-wiki/wiki-domain/helpers'
 import {
   countCharacters,
@@ -23,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { PreviewProvider } from '../preview-provider.ts'
 import sharedClasses from '../utilities.module.css'
 import { getDraftComponentPath, getEditorDisplayTitle, type PreviewWorkspaceData } from '../workspace-helpers.ts'
 import type { EditorState } from '../workspace-state.ts'
