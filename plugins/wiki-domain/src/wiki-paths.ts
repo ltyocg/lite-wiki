@@ -3,6 +3,9 @@ import { createWikiDomainError } from './domain-errors.ts'
 const localStyleSuffix = '.module.css'
 const fileLikeSegmentPattern = /\.(jsx|tsx|module\.css)$/i
 
+/** 组件/样式松散资源的 ResourceId 前缀；路径部分即内容路径。 */
+export const componentResourcePrefix = '$:/components/'
+
 /**
  * 创建组件路径；路径即条目 title，层级由路径段派生。
  * 任何父路径段都不能是文件（.jsx/.tsx/.module.css 结尾），文件不能当目录。
@@ -11,6 +14,26 @@ export function createComponentPath(path: string): string {
   const value = path.trim()
   assertComponentResourceId(value)
   return value
+}
+
+/** 组件/样式资源的 id 由内容路径派生：`$:/components/<路径>`。 */
+export function createComponentResourceId(path: string): string {
+  return componentResourcePrefix + path
+}
+
+export type ComponentResourceReference = {
+  kind: 'component' | 'style'
+  path: string
+}
+
+/** 解析 `$:/components/<路径>` 形式的资源 id；路径部分必须仍是合法的组件或样式路径。 */
+export function parseComponentResourceId(id: string): ComponentResourceReference | null {
+  if (!id.startsWith(componentResourcePrefix)) return null
+  const path = id.slice(componentResourcePrefix.length)
+  if (path === '') return null
+  if (isComponentFilePath(path)) return { kind: 'component', path }
+  if (path.endsWith(localStyleSuffix) && isValidStylePath(path)) return { kind: 'style', path }
+  return null
 }
 
 /** 创建 CSS Module 路径；路径即条目 title，层级由路径段派生。 */
@@ -123,6 +146,24 @@ function assertParentSegmentsAreDirectories(value: string): void {
     if (fileLikeSegmentPattern.test(segment)) {
       throw new Error(`Parent segments of a resource path cannot be files: ${value}`)
     }
+  }
+}
+
+function isComponentFilePath(path: string): boolean {
+  try {
+    createComponentPath(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function isValidStylePath(path: string): boolean {
+  try {
+    createLocalStylePath(path)
+    return true
+  } catch {
+    return false
   }
 }
 

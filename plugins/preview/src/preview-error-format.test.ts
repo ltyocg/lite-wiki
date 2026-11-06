@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { formatMdxError } from './mdx-controlled-imports.ts'
+import { formatPreviewError } from './preview-error-format.ts'
 
 /** 把 key 和排序后的插值参数编码成可断言的确定性字符串。 */
 const translate = (key: string, options?: Record<string, unknown>): string => {
@@ -16,27 +16,27 @@ test('错误自带的 translationKey 直接翻译并透传插值 values', () => 
     values: { path: 'Missing' }
   })
 
-  const details = formatMdxError('# Hello', error, translate)
+  const details = formatPreviewError('# Hello', error, translate)
 
   expect(details.message).toBe('@lite-wiki/preview:documentNotFound(path=Missing)')
-  expect(details.title).toBe('@lite-wiki/preview:mdxCompileFailed')
+  expect(details.title).toBe('@lite-wiki/preview:compileFailed')
   expect(details.origin).toBe('lite-wiki:document-import')
 })
 
 test('其他插件的错误使用各自 namespace 的 translationKey', () => {
-  const error = Object.assign(new Error('Unsupported bundle import attribute value: foo'), {
-    origin: 'lite-wiki:bundle-import',
-    translationKey: '@lite-wiki/wiki-domain:invalidBundleAttributeValue',
-    values: { available: 'components, documents', bundle: 'foo' }
+  const error = Object.assign(new Error('Unsupported resolver import attribute value: foo'), {
+    origin: 'lite-wiki:resolver-import',
+    translationKey: '@lite-wiki/preview:invalidResolverAttributeValue',
+    values: { available: 'documents', resolver: 'foo' }
   })
   const cssError = Object.assign(new Error('Cross-file composes is not supported in live CSS modules.'), {
     translationKey: '@lite-wiki/css-modules:crossFileComposes'
   })
 
-  expect(formatMdxError('', error, translate).message).toBe(
-    '@lite-wiki/wiki-domain:invalidBundleAttributeValue(available=components, documents,bundle=foo)'
+  expect(formatPreviewError('', error, translate).message).toBe(
+    '@lite-wiki/preview:invalidResolverAttributeValue(available=documents,resolver=foo)'
   )
-  expect(formatMdxError('', cssError, translate).message).toBe('@lite-wiki/css-modules:crossFileComposes')
+  expect(formatPreviewError('', cssError, translate).message).toBe('@lite-wiki/css-modules:crossFileComposes')
 })
 
 test('带标题和提示 key 的错误同时翻译 message、title 和 hint', () => {
@@ -47,7 +47,7 @@ test('带标题和提示 key 的错误同时翻译 message、title 和 hint', ()
     translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
   })
 
-  const details = formatMdxError('', error, translate)
+  const details = formatPreviewError('', error, translate)
 
   expect(details.message).toBe('@lite-wiki/preview:jsxDefaultExportRequiredMessage')
   expect(details.title).toBe('@lite-wiki/preview:jsxDefaultExportRequiredTitle')
@@ -58,7 +58,7 @@ test('没有翻译信息的错误回退到自带的 reason 或 message', () => {
   const withReason = Object.assign(new Error('vendor failure'), { reason: 'vendor failure' })
   const plain = new Error('plain failure')
 
-  expect(formatMdxError('', withReason, translate).message).toBe('vendor failure')
-  expect(formatMdxError('', plain, translate).message).toBe('plain failure')
-  expect(formatMdxError('', plain, translate).title).toBe('@lite-wiki/preview:mdxCompileFailed')
+  expect(formatPreviewError('', withReason, translate).message).toBe('vendor failure')
+  expect(formatPreviewError('', plain, translate).message).toBe('plain failure')
+  expect(formatPreviewError('', plain, translate).title).toBe('@lite-wiki/preview:compileFailed')
 })

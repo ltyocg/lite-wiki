@@ -1,18 +1,14 @@
 {
   "translation": {
     "emptyEntry": "This entry is still empty.",
-    "compilingMdx": "Compiling MDX…",
-    "mdxCompileFailedKeepPrevious": "MDX compilation failed. The last valid result was kept.",
-    "mdxRuntimeFailed": "MDX preview failed",
-    "mdxRuntimeFailedKeepPrevious": "MDX preview failed. The last valid result was kept.",
-    "mdxErrorLine": "Line {{line}}",
-    "mdxErrorColumn": ", column {{column}}",
-    "jsxDefaultExportRequiredTitle": "Unsupported JSX document format",
-    "jsxDefaultExportRequiredMessage": "JSX documents must explicitly use export default to expose the preview component. Bare JSX fragments are not supported.",
-    "jsxDefaultExportRequiredHint": "Use something like: export default function Entry() { return (<>...</>) }",
-    "jsxNamedExportUnsupportedMessage": "JSX documents currently support only import statements and export default.",
-    "mdxCompileFailed": "MDX compilation failed",
-    "mdxHintRuntimeGeneric": "Check whether the nearby JSX tag, props, and expression values are valid. The last valid preview was kept.",
+    "compilingContent": "Compiling content…",
+    "compileFailedKeepPrevious": "Compilation failed. The last valid result was kept.",
+    "runtimeFailed": "Preview failed",
+    "runtimeFailedKeepPrevious": "Preview failed. The last valid result was kept.",
+    "errorLine": "Line {{line}}",
+    "errorColumn": ", column {{column}}",
+    "compileFailed": "Compilation failed",
+    "hintRuntimeGeneric": "Check whether the nearby tags, props, and expression values are valid. The last valid preview was kept.",
     "componentPreviewDefaultExportRequiredTitle": "Invalid preview module format",
     "componentPreviewDefaultExportRequiredMessage": "Component preview modules must explicitly use export default to expose the preview config.",
     "componentPreviewDefaultExportRequiredHint": "Use something like: export default { props: { title: 'Preview title' } }",
@@ -28,7 +24,9 @@
     "componentNotFound": "Cannot find an importable component: {{path}}.",
     "componentImportCycle": "Cyclic component imports are not supported: {{chain}}",
     "unsupportedImport": "Unsupported module import: {{specifier}}",
+    "invalidResolverAttributeValue": "Unsupported resolver import attribute value: {{resolver}} (available: {{available}})",
     "dynamicImportNotStatic": "Dynamic import must use a string literal, and import attributes must be static objects.",
+    "contentHandlerMissing": "No compile plugin is registered for content type {{contentType}}.",
     "previewWorkerUnknownError": "The preview worker encountered an unknown error."
   }
 }

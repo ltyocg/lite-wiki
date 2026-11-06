@@ -76,7 +76,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
     const records: ModuleResource[] = [
       createModuleRecord(
         '$:/core/entry.js',
-        `import value from '$:/core/value.js'\nimport user from 'user-value' with { bundle: 'components' }\nexport default value + user`
+        `import value from '$:/core/value.js'\nimport user from 'user-value' with { resolver: 'documents' }\nexport default value + user`
       ),
       createModuleRecord('$:/core/value.js', 'export default 2'),
       createModuleRecord('user-value', 'export default 3'),
@@ -100,7 +100,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
       ),
       createModuleRecord(
         '$:/core/dynamic-expression.js',
-        `export default (resourceName) => import(resourceName, { with: { bundle: 'components' } })`
+        `export default (resourceName) => import(resourceName, { with: { resolver: 'documents' } })`
       ),
       createModuleRecord(
         '$:/core/template-expression.js',

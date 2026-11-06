@@ -4,7 +4,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./jsx": "./src/jsx.ts",
     "./module-supply": "./src/module-supply.ts"
   },
   "scripts": {
@@ -25,6 +24,16 @@
   },
   "liteWiki": {
     "kind": "plugin",
-    "build": "./src/build.ts"
+    "build": "./src/build.ts",
+    "contentTypes": [
+      {
+        "contentType": "text/jsx",
+        "module": "./src/jsx-handler.ts"
+      },
+      {
+        "contentType": "text/tsx",
+        "module": "./src/jsx-handler.ts"
+      }
+    ]
   }
 }

@@ -4,6 +4,7 @@ export type LiteWikiPerformanceBudget = {
   applicationBytes: number
   builtInResourceBytes: number
   contentBundleBytes: number
+  contentHandlerBytes: number
   duplicateResourceCount: number
   htmlBytes: number
   largestModuleBytes: number
@@ -23,10 +24,11 @@ export const defaultPerformanceBudget: LiteWikiPerformanceBudget = {
   applicationBytes: 1_000_000,
   builtInResourceBytes: 128_000,
   contentBundleBytes: 256_000,
+  contentHandlerBytes: 600_000,
   duplicateResourceCount: 0,
   htmlBytes: 2_400_000,
   largestModuleBytes: 900_000,
-  previewRuntimeBytes: 900_000,
+  previewRuntimeBytes: 128_000,
   previewWorkerBytes: 128_000,
   vendorBytes: 1_300_000
 }
@@ -45,6 +47,7 @@ export function checkPerformanceBudget(
     applicationBytes: report.applicationBytes,
     builtInResourceBytes: report.builtInResourceBytes,
     contentBundleBytes: report.contentBundleBytes,
+    contentHandlerBytes: report.contentHandlerBytes,
     duplicateResourceCount: report.duplicateResourceCount,
     htmlBytes: report.htmlBytes,
     largestModuleBytes: report.largestModule.bytes,

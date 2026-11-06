@@ -1,4 +1,9 @@
-import { type DependencyResourceBundle, type PluginWorker, type StoreReader } from '@lite-wiki/core'
+import {
+  type DependencyResourceBundle,
+  isPluginResourceBundle,
+  type PluginWorker,
+  type StoreReader
+} from '@lite-wiki/core'
 import { createRuntimeModuleWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
 import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './preview-compiler.ts'
 import type { PreviewWorkerRequest, PreviewWorkerResponse } from './preview-worker.ts'
@@ -35,6 +40,9 @@ export function createPreviewEngine(
   let needsRestart = false
   const readAliases = () => JSON.stringify(collectPreviewWorkerRecords(resourceStore, workerDefinition).moduleAliases)
   let aliases = readAliases()
+  /** 声明 contentTypes 的插件整段前缀；这些插件的 JS 资源变化需要重启 Worker。 */
+  const readHandlerPrefixes = () => collectPreviewHandlerPluginPrefixes(resourceStore)
+  let handlerPrefixes = readHandlerPrefixes()
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
 
@@ -61,15 +69,16 @@ export function createPreviewEngine(
     {},
     ({ changes, bundleIds }) => {
       const nextAliases = bundleIds.length > 0 ? readAliases() : aliases
+      const nextHandlerPrefixes = bundleIds.length > 0 ? readHandlerPrefixes() : handlerPrefixes
       if (
         nextAliases !== aliases ||
+        JSON.stringify(nextHandlerPrefixes) !== JSON.stringify(handlerPrefixes) ||
         changes.some(
           ({ id, previous, next }) =>
             (id.startsWith('$:/dependencies/') ||
               id.startsWith('$:/core/') ||
               id.startsWith('$:/plugins/@lite-wiki/preview/') ||
-              id.startsWith('$:/plugins/@lite-wiki/css-modules/') ||
-              id.startsWith('$:/plugins/@lite-wiki/wiki-domain/')) &&
+              nextHandlerPrefixes.some((prefix) => id.startsWith(prefix))) &&
             [previous?.content.mimeType, next?.content.mimeType].some(
               (mimeType) => mimeType === 'application/javascript'
             ) &&
@@ -81,6 +90,7 @@ export function createPreviewEngine(
         pendingRequests.clear()
       }
       aliases = nextAliases
+      handlerPrefixes = nextHandlerPrefixes
     },
     { signal: controller.signal }
   )
@@ -173,14 +183,10 @@ function collectPreviewWorkerRecords(
   moduleAliases: Readonly<Record<string, string>>
   records: ModuleResource[]
 } {
-  // preview-compiler 构建为自包含单文件（external: []、codeSplitting: false），
-  // @lite-wiki/react/jsx 等跨插件导入会内联进产物，因此前缀表无需包含 react 插件。
-  const prefixes = [
-    '$:/core/',
-    '$:/plugins/@lite-wiki/css-modules/',
-    '$:/plugins/@lite-wiki/preview/',
-    '$:/plugins/@lite-wiki/wiki-domain/'
-  ]
+  // preview-compiler 与各内容编译 handler 均构建为自包含单文件（external: []、codeSplitting: false），
+  // 跨插件导入会内联进产物，因此 records 只需要 core、底座自身、依赖别名表和按声明收集的 handler 模块。
+  const prefixes = ['$:/core/', '$:/plugins/@lite-wiki/preview/']
+  const handlerModuleIds = collectPreviewHandlerModuleIds(resourceStore)
   const bootstrapPaths = new Set([definition.entry, ...(definition.bootstrap ?? []), runtimeCompilerPath])
   const moduleAliases: Record<string, string> = {}
   for (const bundle of resourceStore.listBundles()) {
@@ -198,7 +204,9 @@ function collectPreviewWorkerRecords(
     if (
       bootstrapPaths.has(record.id) ||
       !isTextMimeType(record.content.mimeType) ||
-      (!record.id.startsWith('$:/dependencies/') && !prefixes.some((prefix) => record.id.startsWith(prefix)))
+      (!handlerModuleIds.has(record.id) &&
+        !record.id.startsWith('$:/dependencies/') &&
+        !prefixes.some((prefix) => record.id.startsWith(prefix)))
     ) {
       return []
     }
@@ -212,6 +220,26 @@ function collectPreviewWorkerRecords(
     ]
   })
   return { moduleAliases, records }
+}
+
+/** 插件 manifest 声明的 contentTypes handler 模块 ResourceId；精确收集，避免整插件前缀涌入 Worker。 */
+function collectPreviewHandlerModuleIds(resourceStore: StoreReader): Set<string> {
+  const ids = new Set<string>()
+  for (const bundle of resourceStore.listBundles()) {
+    if (!isPluginResourceBundle(bundle)) continue
+    for (const entry of bundle.manifest.contentTypes ?? []) ids.add(entry.module)
+  }
+  return ids
+}
+
+/** 声明了 contentTypes 的插件整段前缀，按 id 排序保证比较稳定。 */
+function collectPreviewHandlerPluginPrefixes(resourceStore: StoreReader): string[] {
+  const prefixes: string[] = []
+  for (const bundle of resourceStore.listBundles()) {
+    if (!isPluginResourceBundle(bundle)) continue
+    if ((bundle.manifest.contentTypes ?? []).length > 0) prefixes.push(`$:/plugins/${bundle.manifest.id}/`)
+  }
+  return prefixes.toSorted()
 }
 
 function requireTextResource(resourceStore: StoreReader, id: string): string {

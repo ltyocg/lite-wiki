@@ -29,15 +29,11 @@ export type WorkspaceDomainState = {
 }
 
 export type WorkspaceSessionState = {
+  activeDraft: EditorState
   activeEntityPath: string | null
-  drafts: {
-    active: EditorState
-  }
-  navigatorState: {
-    isEditing: boolean
-    sidebarTreeMode: WorkspaceSidebarMode
-  }
+  isEditing: boolean
   openTabs: string[]
+  sidebarTreeMode: WorkspaceSidebarMode
 }
 
 export type WorkspacePreviewState = {
@@ -56,9 +52,9 @@ export type WorkspaceState = {
 }
 
 export function createWorkspaceState(options: {
+  activeDraft: EditorState
   activeEntityPath: string | null
   documents: LiteWikiDocument[]
-  editorState: EditorState
   isEditing: boolean
   openTabs: string[]
   savedPageSignature: string
@@ -79,15 +75,11 @@ export function createWorkspaceState(options: {
       componentPreviewRequirement: null
     },
     session: {
+      activeDraft: options.activeDraft,
       activeEntityPath: options.activeEntityPath,
-      drafts: {
-        active: options.editorState
-      },
-      navigatorState: {
-        isEditing: options.isEditing,
-        sidebarTreeMode: options.sidebarTreeMode
-      },
-      openTabs: options.openTabs
+      isEditing: options.isEditing,
+      openTabs: options.openTabs,
+      sidebarTreeMode: options.sidebarTreeMode
     }
   }
 }

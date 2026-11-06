@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
-import { componentsBundle, documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
-import { encodeWikiEntityId } from '../../plugins/wiki-domain/src/entity-id.ts'
+import { documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
+import { createComponentResourceId } from '../../plugins/wiki-domain/src/wiki-paths.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
@@ -62,8 +61,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
 
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: createDeterministicContentId(relativePath),
-        bundle: componentsBundle,
+        path: createComponentResourceId(relativePath),
         fields: {
           resourceType: 'component',
           title: relativePath,
@@ -83,8 +81,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
       return {
         createdAt: stats.birthtime.toISOString(),
-        path: createDeterministicContentId(relativePath),
-        bundle: componentsBundle,
+        path: createComponentResourceId(relativePath),
         fields: { resourceType: 'style', title: relativePath },
         data: text,
         type: 'text/css',
@@ -172,12 +169,6 @@ async function loadAssetEntries(contentDirectory: string): Promise<BuildResource
       } satisfies BuildResourceEntry
     })
   )
-}
-
-/** 由内容相对路径推导确定性条目 id，保证同一份 content 的构建产物 id 稳定。 */
-function createDeterministicContentId(relativePath: string): string {
-  const digest = createHash('sha256').update(`lite-wiki-content:${relativePath}`).digest()
-  return encodeWikiEntityId(digest.subarray(0, 16))
 }
 
 async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {

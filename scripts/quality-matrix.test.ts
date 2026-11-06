@@ -8,9 +8,18 @@ import { expect, test } from 'vitest'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
 import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
+import { compile as compileCssHandler } from '../plugins/css-modules/src/css-handler.ts'
 import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
+import { compile as compileMdxHandler } from '../plugins/mdx/src/mdx-handler.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
-import { compilePreviewRequest, createPreviewCompilerCache } from '../plugins/preview/src/preview-compiler.ts'
+import {
+  compilePreviewRequest,
+  createPreviewCompilerCache,
+  type PreviewCompileRequest,
+  type PreviewCompilerOptions,
+  type PreviewContentHandler
+} from '../plugins/preview/src/preview-compiler.ts'
+import { compile as compileJsxHandler } from '../plugins/react/src/jsx-handler.ts'
 import { createLiteWikiBuildReport } from './lib/build-report.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
@@ -18,7 +27,6 @@ import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performa
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
 import '../packages/core/src/compiler.ts'
-import '../plugins/preview/src/preview-compiler-vendor.ts'
 
 const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
 
@@ -236,23 +244,45 @@ async function testCssModuleMatrix() {
 }
 
 async function testPreviewMatrix() {
+  const handlerModules: Record<string, PreviewContentHandler> = {
+    '$:/plugins/@lite-wiki/css-modules/css-handler.js': { compile: compileCssHandler },
+    '$:/plugins/@lite-wiki/mdx/mdx-handler.js': { compile: compileMdxHandler },
+    '$:/plugins/@lite-wiki/react/jsx-handler.js': { compile: compileJsxHandler }
+  }
+  const compile = (request: PreviewCompileRequest, options?: PreviewCompilerOptions) =>
+    compilePreviewRequest(request, {
+      loadContentHandler: (moduleId) => {
+        const handler = handlerModules[moduleId]
+        if (!handler) throw new Error('测试缺少 handler 模块：' + moduleId)
+        return handler
+      },
+      ...options
+    })
   const baseRequest = {
     components: [
       {
         contentType: 'text/tsx' as const,
-        kind: 'component' as const,
         path: 'Button.tsx',
+        pool: 'components' as const,
         source: 'export default function Button() { return <button>Button</button> }',
         title: 'Button.tsx'
       }
     ],
+    contentHandlers: {
+      'text/css': '$:/plugins/@lite-wiki/css-modules/css-handler.js',
+      'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
+      'text/markdown': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
+      'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
+      'text/tsx': '$:/plugins/@lite-wiki/react/jsx-handler.js'
+    },
     documents: [] as Array<{
-      contentType: 'text/markdown' | 'text/mdx'
-      kind: 'document'
+      contentType: string
       path: string
+      pool: 'documents'
       source: string
       title: string
     }>,
+    importResolvers: ['documents'],
     modules: [
       {
         moduleAlias: 'demo-dependency',
@@ -272,17 +302,17 @@ async function testPreviewMatrix() {
       },
       {
         path: '$:/plugins/@lite-wiki/preview/user.js',
-        text: 'export const createMdxComponents = () => ({})',
+        text: 'export const useOpenDocument = () => async () => true',
         type: 'application/javascript'
       }
     ],
     styles: []
   }
-  const markdown = await compilePreviewRequest({
+  const markdown = await compile({
     ...baseRequest,
     currentEntity: {
       contentType: 'text/markdown',
-      kind: 'document',
+      pool: 'documents',
       path: 'Markdown',
       source: '# Markdown',
       title: 'Markdown'
@@ -290,23 +320,23 @@ async function testPreviewMatrix() {
   })
   expect(markdown.current.source).toMatch(/react\/jsx-runtime/)
 
-  const mdx = await compilePreviewRequest({
+  const mdx = await compile({
     ...baseRequest,
     currentEntity: {
       contentType: 'text/mdx',
-      kind: 'document',
+      pool: 'documents',
       path: 'MDX',
-      source: "import Button from 'Button.tsx' with { bundle: 'components' }\n\n<Button />",
+      source: 'import Button from \'$:/components/Button.tsx\'\n\n<Button />',
       title: 'MDX'
     }
   })
-  expect(mdx.current.dependencies).toStrictEqual([{ bundle: 'components', path: 'Button.tsx' }])
+  expect(mdx.current.dependencies).toStrictEqual([{ path: 'Button.tsx', pool: 'components' }])
 
-  const dependency = await compilePreviewRequest({
+  const dependency = await compile({
     ...baseRequest,
     currentEntity: {
       contentType: 'text/mdx',
-      kind: 'document',
+      pool: 'documents',
       path: 'Dependency',
       source:
         "import dependency from 'demo-dependency'\nimport runtime from '$:/plugins/demo/runtime.js'\n\n# Dependency",
@@ -315,11 +345,11 @@ async function testPreviewMatrix() {
   })
   expect(dependency.current.source).toMatch(/demo-dependency/)
 
-  const standardJson = await compilePreviewRequest({
+  const standardJson = await compile({
     ...baseRequest,
     currentEntity: {
       contentType: 'text/mdx',
-      kind: 'document',
+      pool: 'documents',
       path: 'StandardJson',
       source: "import data from 'data.json' with { type: 'json' }\n\n# Standard JSON",
       title: 'Standard JSON'
@@ -329,14 +359,14 @@ async function testPreviewMatrix() {
     collectModuleRequests(standardJson.current.source).find((request) => request.specifier === 'data.json')?.attributes
   ).toStrictEqual({ type: 'json' })
 
-  const publicApis = await compilePreviewRequest({
+  const publicApis = await compile({
     ...baseRequest,
     currentEntity: {
       contentType: 'text/mdx',
-      kind: 'document',
+      pool: 'documents',
       path: 'PublicApis',
       source:
-        'import { createPluginResourcePath } from \'@lite-wiki/core\'\nimport { createMdxComponents } from \'@lite-wiki/preview\'\n\n# Public APIs',
+        'import { createPluginResourcePath } from \'@lite-wiki/core\'\nimport { useOpenDocument } from \'@lite-wiki/preview\'\n\n# Public APIs',
       title: 'Public APIs'
     }
   })
@@ -344,119 +374,138 @@ async function testPreviewMatrix() {
   expect(publicApis.current.source).toMatch(/@lite-wiki\/preview/)
 
   const cache = createPreviewCompilerCache()
-  const first = await compilePreviewRequest(
+  const first = await compile(
     {
       ...baseRequest,
-      currentEntity: { contentType: 'text/mdx', kind: 'document', path: 'Cache', source: '# Cache', title: 'Cache' }
+      currentEntity: { contentType: 'text/mdx', pool: 'documents', path: 'Cache', source: '# Cache', title: 'Cache' }
     },
     { cache }
   )
-  const second = await compilePreviewRequest(
+  const second = await compile(
     {
       ...baseRequest,
-      currentEntity: { contentType: 'text/mdx', kind: 'document', path: 'Cache', source: '# Cache', title: 'Cache' }
+      currentEntity: { contentType: 'text/mdx', pool: 'documents', path: 'Cache', source: '# Cache', title: 'Cache' }
     },
     { cache }
   )
   expect(first.cache.misses > 0).toBeTruthy()
   expect(second.cache.hits > 0).toBeTruthy()
 
-  const runtimeNotes: { contentType: 'text/markdown'; kind: 'document'; path: string; source: string; title: string } =
-    {
-      contentType: 'text/markdown',
-      kind: 'document',
-      path: '系统首页/运行时说明',
-      source: '# 运行时说明\n\n[返回首页](系统首页)',
-      title: '运行时说明'
-    }
-  const documentImport = await compilePreviewRequest({
+  const runtimeNotes: {
+    contentType: 'text/markdown'
+    pool: 'documents'
+    path: string
+    source: string
+    title: string
+  } = {
+    contentType: 'text/markdown',
+    pool: 'documents',
+    path: '系统首页/运行时说明',
+    source: '# 运行时说明\n\n[返回首页](系统首页)',
+    title: '运行时说明'
+  }
+  const documentImport = await compile({
     ...baseRequest,
     documents: [runtimeNotes],
     currentEntity: {
       contentType: 'text/mdx',
-      kind: 'document',
+      pool: 'documents',
       path: '系统首页/写作说明/MDX 示例',
       source:
-        "import RuntimeNotes from '系统首页/运行时说明' with { bundle: 'documents' }\n\n# MDX 示例\n\n<RuntimeNotes />",
+        'import RuntimeNotes from \'系统首页/运行时说明\' with { resolver: \'documents\' }\n\n# MDX 示例\n\n<RuntimeNotes />',
       title: 'MDX 示例'
     }
   })
-  expect(documentImport.current.dependencies).toStrictEqual([{ bundle: 'documents', path: '系统首页/运行时说明' }])
+  expect(documentImport.current.dependencies).toStrictEqual([{ path: '系统首页/运行时说明', pool: 'documents' }])
   expect(documentImport.documents['系统首页/运行时说明']!.source).toMatch(/react\/jsx-runtime/)
 
   await expect(() =>
-    compilePreviewRequest({
+    compile({
       ...baseRequest,
       documents: [
         runtimeNotes,
         {
           contentType: 'text/mdx',
-          kind: 'document',
+          pool: 'documents',
           path: 'A',
-          source: 'import B from \'B\' with { bundle: \'documents\' }\n\n# A',
+          source: 'import B from \'B\' with { resolver: \'documents\' }\n\n# A',
           title: 'A'
         },
         {
           contentType: 'text/mdx',
-          kind: 'document',
+          pool: 'documents',
           path: 'B',
-          source: 'import A from \'A\' with { bundle: \'documents\' }\n\n# B',
+          source: 'import A from \'A\' with { resolver: \'documents\' }\n\n# B',
           title: 'B'
         }
       ],
       currentEntity: {
         contentType: 'text/mdx',
-        kind: 'document',
+        pool: 'documents',
         path: 'A',
-        source: 'import B from \'B\' with { bundle: \'documents\' }\n\n# A',
+        source: 'import B from \'B\' with { resolver: \'documents\' }\n\n# A',
         title: 'A'
       }
     })
   ).rejects.toThrow(/Cyclic document imports/)
 
   await expect(() =>
-    compilePreviewRequest({
+    compile({
       ...baseRequest,
       documents: [
         {
           contentType: 'text/mdx',
-          kind: 'document',
+          pool: 'documents',
           path: 'Self',
-          source: 'import Self from \'Self\' with { bundle: \'documents\' }\n\n# Self',
+          source: 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self',
           title: 'Self'
         }
       ],
       currentEntity: {
         contentType: 'text/mdx',
-        kind: 'document',
+        pool: 'documents',
         path: 'Self',
-        source: 'import Self from \'Self\' with { bundle: \'documents\' }\n\n# Self',
+        source: 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self',
         title: 'Self'
       }
     })
   ).rejects.toThrow(/Cyclic document imports/)
 
   await expect(() =>
-    compilePreviewRequest({
+    compile({
       ...baseRequest,
       currentEntity: {
         contentType: 'text/mdx',
-        kind: 'document',
+        pool: 'documents',
         path: 'InvalidBundle',
-        source: 'import Broken from \'Broken.tsx\' with { bundle: \'foo\' }\n\n# Invalid',
+        source: 'import Broken from \'Broken.tsx\' with { resolver: \'foo\' }\n\n# Invalid',
         title: 'InvalidBundle'
       }
     })
-  ).rejects.toThrow(/Unsupported bundle import attribute value/)
+  ).rejects.toThrow(/Unsupported resolver import attribute value/)
 
   await expect(() =>
-    compilePreviewRequest({
+    compile({
+      ...baseRequest,
+      importResolvers: [],
+      currentEntity: {
+        contentType: 'text/mdx',
+        pool: 'documents',
+        path: 'UnregisteredRule',
+        source: 'import Missing from \'系统首页/运行时说明\' with { resolver: \'documents\' }\n\n# Missing',
+        title: 'UnregisteredRule'
+      }
+    })
+  ).rejects.toThrow(/Unsupported resolver import attribute value: documents \(available: none\)/)
+
+  await expect(() =>
+    compile({
       ...baseRequest,
       currentEntity: {
         contentType: 'text/mdx',
-        kind: 'document',
+        pool: 'documents',
         path: 'MissingDocument',
-        source: 'import Missing from \'不存在的文档\' with { bundle: \'documents\' }\n\n# Missing',
+        source: 'import Missing from \'不存在的文档\' with { resolver: \'documents\' }\n\n# Missing',
         title: 'MissingDocument'
       }
     })

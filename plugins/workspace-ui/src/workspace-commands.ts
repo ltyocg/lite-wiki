@@ -7,9 +7,8 @@ import type {
   LiteWikiUserStyleEntity,
   WikiDomainServices
 } from '@lite-wiki/wiki-domain/helpers'
-import { getDocumentSlug } from '@lite-wiki/wiki-domain/helpers'
+import { createComponentResourceId, getDocumentSlug } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
-import { isEditorDirty } from './layout-helpers.ts'
 import {
   appendUniquePath,
   buildEditorState,
@@ -18,16 +17,18 @@ import {
   createNextComponentFileName,
   createNextComponentFilePathInDirectory,
   createNextDocumentNameInParent,
+  findEntityByPath,
   formatDomainError,
+  getEntityPath,
+  isEditorDirty,
   updateOpenTabs
 } from './workspace-helpers.ts'
-import type { WorkspaceAction } from './workspace-reducer.ts'
-import { getActiveDraft, getActiveEntity, getEntityMap, getEntityPath } from './workspace-selectors.ts'
 import type { WorkspaceState } from './workspace-state.ts'
+import { updateWorkspace } from './workspace-update.ts'
 
 export type WorkspaceCommandResult =
-  | { action: WorkspaceAction; error?: undefined }
-  | { action?: undefined; error: string }
+  | { state: WorkspaceState; error?: undefined }
+  | { state?: undefined; error: string }
   | null
 
 export type CommitEditorOptions = {
@@ -59,7 +60,7 @@ export function createWorkspaceUiActions(options: { wikiDomain: WikiDomainServic
   return {
     cancelEditing,
     commitEditorDraft: (state, t, now, commitOptions) => commitEditorDraft(state, t, domain, now, commitOptions),
-    createComponentDraft: (state, directory, t) => createComponentDraft(state, directory, t, domain),
+    createComponentDraft: (state, directory, t) => createComponentDraft(state, directory, t),
     createDocumentDraft: (state, options, t) => createDocumentDraft(state, options, t, domain),
     deleteActiveEntity: (state, t) => deleteActiveEntity(state, t, domain),
     openEntityCommand: (state, path, t) => openEntityCommand(state, path, t, domain)
@@ -86,37 +87,43 @@ export function createDocumentDraft(
   })
 
   return {
-    action: {
-      activeEntityPath: editorState.path,
-      editorState,
-      sidebarTreeMode: 'documents',
-      type: 'session/start-new'
-    }
+    state: updateWorkspace(state, {
+      session: {
+        activeDraft: editorState,
+        activeEntityPath: editorState.path,
+        isEditing: true,
+        openTabs: appendUniquePath(state.session.openTabs, editorState.path),
+        sidebarTreeMode: 'documents'
+      }
+    })
   }
 }
 
 export function createComponentDraft(
   state: WorkspaceState,
   directory: string | undefined,
-  t: TFunction,
-  domain: WorkspaceDomainServices
+  t: TFunction
 ): WorkspaceCommandResult {
+  const path = directory
+    ? createNextComponentFilePathInDirectory(state.domain.userComponents, directory)
+    : createNextComponentFileName(state.domain.userComponents)
   const editorState = createNewEditorState({
-    id: domain.createWikiEntityId(),
+    id: createComponentResourceId(path),
     kind: 'component',
-    path: directory
-      ? createNextComponentFilePathInDirectory(state.domain.userComponents, directory)
-      : createNextComponentFileName(state.domain.userComponents),
+    path,
     t
   })
 
   return {
-    action: {
-      activeEntityPath: editorState.path,
-      editorState,
-      sidebarTreeMode: 'components',
-      type: 'session/start-new'
-    }
+    state: updateWorkspace(state, {
+      session: {
+        activeDraft: editorState,
+        activeEntityPath: editorState.path,
+        isEditing: true,
+        openTabs: appendUniquePath(state.session.openTabs, editorState.path),
+        sidebarTreeMode: 'components'
+      }
+    })
   }
 }
 
@@ -127,22 +134,31 @@ export function openEntityCommand(
   domain: WorkspaceDomainServices
 ): WorkspaceCommandResult {
   const resolvedPath = domain.resolveDocumentReferencePath(path, state.domain.documents) ?? path
-  const existingEntity = getEntityMap(state).get(resolvedPath)
+  const existingEntity = findEntityByPath(
+    resolvedPath,
+    state.domain.documents,
+    state.domain.userComponents,
+    state.domain.userStyles
+  )
   if (existingEntity) {
     if (
       resolvedPath === state.session.activeEntityPath &&
-      !state.session.navigatorState.isEditing &&
-      !isEditorDirty(getActiveDraft(state), existingEntity)
+      !state.session.isEditing &&
+      !isEditorDirty(state.session.activeDraft, existingEntity)
     )
       return null
 
     return {
-      action: {
-        activeEntityPath: resolvedPath,
-        editorState: buildEditorState(existingEntity),
-        sidebarTreeMode: existingEntity.kind === 'document' ? 'documents' : 'components',
-        type: 'session/open-existing'
-      }
+      state: updateWorkspace(state, {
+        preview: resolvedPath === state.session.activeEntityPath ? undefined : { componentPreviewRequirement: null },
+        session: {
+          activeDraft: buildEditorState(existingEntity),
+          activeEntityPath: resolvedPath,
+          isEditing: false,
+          openTabs: appendUniquePath(state.session.openTabs, resolvedPath),
+          sidebarTreeMode: existingEntity.kind === 'document' ? 'documents' : 'components'
+        }
+      })
     }
   }
 
@@ -171,8 +187,13 @@ export function commitEditorDraft(
   now = new Date().toISOString(),
   options: CommitEditorOptions = {}
 ): WorkspaceCommandResult {
-  const editorState = getActiveDraft(state)
-  const activeEntity = getActiveEntity(state)
+  const editorState = state.session.activeDraft
+  const activeEntity = findEntityByPath(
+    state.session.activeEntityPath,
+    state.domain.documents,
+    state.domain.userComponents,
+    state.domain.userStyles
+  )
   const previousEntity = activeEntity?.kind === editorState.kind ? activeEntity : null
   const metadata = {
     createdAt: previousEntity?.createdAt ?? now,
@@ -249,6 +270,7 @@ export function commitEditorDraft(
     const nextStyle: LiteWikiUserStyleEntity = {
       ...metadata,
       contentType: 'text/css',
+      id: createComponentResourceId(editorState.path),
       kind: 'style',
       path: editorState.path,
       source: editorState.source,
@@ -285,6 +307,7 @@ export function commitEditorDraft(
   const nextComponent: LiteWikiUserComponentEntity = {
     ...metadata,
     contentType: editorState.contentType as LiteWikiUserComponentContentType,
+    id: createComponentResourceId(nextComponentPath),
     kind: 'component',
     path: nextComponentPath,
     previewSource: editorState.previewSource,
@@ -327,7 +350,7 @@ export function commitEditorDraft(
   }
 }
 
-/** 提交动作只声明变化的集合，其余集合和标签数组继续复用。 */
+/** 提交结果只声明变化的集合，其余集合和标签数组继续复用。 */
 function createEntityCommitResult(
   state: WorkspaceState,
   entity: LiteWikiEntity,
@@ -339,20 +362,21 @@ function createEntityCommitResult(
 ): WorkspaceCommandResult {
   const activeEntityPath = getEntityPath(entity)
   return {
-    action: {
-      type: 'entity/commit',
-      ...state.domain,
-      ...options.domain,
-      activeEntityPath,
-      editorState: buildEditorState(entity),
-      isEditing: options.keepEditing === true,
-      openTabs: options.openTabs ?? appendUniquePath(state.session.openTabs, activeEntityPath)
-    }
+    state: updateWorkspace(state, {
+      domain: options.domain,
+      preview: { componentPreviewRequirement: null },
+      session: {
+        activeDraft: buildEditorState(entity),
+        activeEntityPath,
+        isEditing: options.keepEditing === true,
+        openTabs: options.openTabs ?? appendUniquePath(state.session.openTabs, activeEntityPath)
+      }
+    })
   }
 }
 
 export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
-  const editorState = getActiveDraft(state)
+  const editorState = state.session.activeDraft
   if (editorState.mode === 'new') {
     const openTabs = state.session.openTabs.filter((path) => path !== editorState.path)
     const activeEntityPath =
@@ -361,29 +385,33 @@ export function cancelEditing(state: WorkspaceState): WorkspaceCommandResult {
       state.domain.userComponents[0]?.path ??
       state.domain.userStyles[0]?.path ??
       null
-    const activeEntity = activeEntityPath ? getEntityMap(state).get(activeEntityPath) : null
+    const activeEntity = activeEntityPath
+      ? findEntityByPath(activeEntityPath, state.domain.documents, state.domain.userComponents, state.domain.userStyles)
+      : null
 
     return {
-      action: {
-        activeEntityPath,
-        editorState: activeEntity ? buildEditorState(activeEntity) : editorState,
-        isEditing: activeEntityPath === null,
-        openTabs,
-        type: 'session/cancel'
-      }
+      state: updateWorkspace(state, {
+        session: {
+          activeDraft: activeEntity ? buildEditorState(activeEntity) : editorState,
+          activeEntityPath,
+          isEditing: activeEntityPath === null,
+          openTabs
+        }
+      })
     }
   }
 
-  const activeEntity = getActiveEntity(state)
+  const activeEntity = findEntityByPath(
+    state.session.activeEntityPath,
+    state.domain.documents,
+    state.domain.userComponents,
+    state.domain.userStyles
+  )
   if (!activeEntity) return null
   return {
-    action: {
-      activeEntityPath: state.session.activeEntityPath,
-      editorState: buildEditorState(activeEntity),
-      isEditing: false,
-      openTabs: state.session.openTabs,
-      type: 'session/cancel'
-    }
+    state: updateWorkspace(state, {
+      session: { activeDraft: buildEditorState(activeEntity), isEditing: false }
+    })
   }
 }
 
@@ -392,10 +420,15 @@ export function deleteActiveEntity(
   t: TFunction,
   domain: WorkspaceDomainServices
 ): WorkspaceCommandResult {
-  const editorState = getActiveDraft(state)
+  const editorState = state.session.activeDraft
   if (editorState.mode === 'new') return cancelEditing(state)
 
-  const targetEntity = getActiveEntity(state)
+  const targetEntity = findEntityByPath(
+    state.session.activeEntityPath,
+    state.domain.documents,
+    state.domain.userComponents,
+    state.domain.userStyles
+  )
   if (!targetEntity) return null
 
   let documents = state.domain.documents
@@ -415,27 +448,22 @@ export function deleteActiveEntity(
     targetEntity.kind === 'style'
       ? state.domain.userStyles.filter((style) => style.path !== targetEntity.path)
       : state.domain.userStyles
-  const targetPath = targetEntity.kind === 'document' ? targetEntity.canonicalPath : targetEntity.path
+  const targetPath = getEntityPath(targetEntity)
   const openTabs = state.session.openTabs.filter((path) => path !== targetPath)
   const activeEntityPath =
     openTabs[0] ?? documents[0]?.canonicalPath ?? userComponents[0]?.path ?? userStyles[0]?.path ?? null
-  const nextEntity = activeEntityPath
-    ? (documents.find((document) => document.canonicalPath === activeEntityPath) ??
-      userComponents.find((component) => component.path === activeEntityPath) ??
-      userStyles.find((style) => style.path === activeEntityPath) ??
-      null)
-    : null
+  const nextEntity = activeEntityPath ? findEntityByPath(activeEntityPath, documents, userComponents, userStyles) : null
 
   return {
-    action: {
-      activeEntityPath,
-      documents,
-      editorState: nextEntity ? buildEditorState(nextEntity) : editorState,
-      isEditing: activeEntityPath === null,
-      openTabs,
-      type: 'entity/delete',
-      userComponents,
-      userStyles
-    }
+    state: updateWorkspace(state, {
+      domain: { documents, userComponents, userStyles },
+      preview: { componentPreviewRequirement: null },
+      session: {
+        activeDraft: nextEntity ? buildEditorState(nextEntity) : editorState,
+        activeEntityPath,
+        isEditing: activeEntityPath === null,
+        openTabs
+      }
+    })
   }
 }

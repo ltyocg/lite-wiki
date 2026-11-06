@@ -13,11 +13,18 @@ export type LiteWikiPackageJson = {
     html?: unknown
     build?: unknown
     workers?: unknown
+    importResolvers?: unknown
+    contentTypes?: unknown
   }
   name?: unknown
   scripts?: Record<string, unknown>
   type?: unknown
   version?: unknown
+}
+
+export type PluginContentTypeSource = {
+  contentType: string
+  file: string
 }
 
 export type LoadedPluginPackage = {
@@ -31,6 +38,7 @@ export type LoadedPluginPackage = {
   buildEntry?: string
   htmlEntry?: string
   workerSources: readonly PluginWorker[]
+  contentTypeSources: readonly PluginContentTypeSource[]
   browserEntries: readonly string[]
 }
 
@@ -73,6 +81,11 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const htmlEntry = metadata.html === undefined ? undefined : resolveSource(metadata.html)
   if (metadata.workers !== undefined && !Array.isArray(metadata.workers))
     throw new Error('liteWiki.workers must be an array.')
+  if (metadata.importResolvers !== undefined && !Array.isArray(metadata.importResolvers))
+    throw new Error('liteWiki.importResolvers must be an array.')
+  if (metadata.contentTypes !== undefined && !Array.isArray(metadata.contentTypes))
+    throw new Error('liteWiki.contentTypes must be an array.')
+  const importResolvers = metadata.importResolvers as readonly string[] | undefined
   const workerSources = ((metadata.workers ?? []) as PluginWorker[]).map((worker) => ({
     name: worker.name,
     entry: normalizePath(path.relative(sourceRoot, resolveSource(worker.entry))),
@@ -83,6 +96,17 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
       ? { modules: worker.modules.map((file) => normalizePath(path.relative(sourceRoot, resolveSource(file)))) }
       : {})
   }))
+  const contentTypeSources = ((metadata.contentTypes ?? []) as { contentType?: unknown; module?: unknown }[]).map(
+    (entry): PluginContentTypeSource => {
+      if (typeof entry?.contentType !== 'string' || !entry.contentType.trim() || typeof entry.module !== 'string') {
+        throw new Error('liteWiki.contentTypes entries must be { contentType, module } objects.')
+      }
+      return {
+        contentType: entry.contentType,
+        file: normalizePath(path.relative(sourceRoot, resolveSource(entry.module)))
+      }
+    }
+  )
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
@@ -97,7 +121,16 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
         ? { modules: worker.modules.map((file) => '$:/plugins/' + packageJson.name + '/' + file) }
         : {})
     })),
-    ...(htmlEntry ? { html: toResource(htmlEntry) } : {})
+    ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
+    ...(importResolvers !== undefined ? { importResolvers } : {}),
+    ...(contentTypeSources.length > 0
+      ? {
+        contentTypes: contentTypeSources.map((entry) => ({
+          contentType: entry.contentType,
+          module: '$:/plugins/' + packageJson.name + '/' + entry.file
+        }))
+      }
+      : {})
   }
   assertPluginManifest(manifest)
   const browserEntries = new Set<string>([entryFile])
@@ -117,6 +150,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     sourceRoot,
     sourceDirectory: normalizePath(path.relative(projectRoot, sourceRoot)),
     workerSources,
+    contentTypeSources,
     browserEntries: [...browserEntries],
     ...(buildEntry ? { buildEntry } : {}),
     ...(htmlEntry ? { htmlEntry } : {})
@@ -140,6 +174,9 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
       ...(worker.bootstrap ? { bootstrap: worker.bootstrap.map(compiled) } : {}),
       ...(worker.modules ? { modules: worker.modules.map(compiled) } : {})
     })),
+    ...(manifest.contentTypes
+      ? { contentTypes: manifest.contentTypes.map((entry) => ({ ...entry, module: compiled(entry.module) })) }
+      : {}),
     ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {})
   }
 }
@@ -178,6 +215,8 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
               'assets',
               'workers',
               'html',
+              'importResolvers',
+              'contentTypes',
               'consumes',
               'provides',
               'extensionPoints'

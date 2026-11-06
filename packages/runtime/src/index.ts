@@ -20,7 +20,7 @@ import {
   rewriteDynamicImportExpressions,
   rewriteImportMetaExpressions,
   rewriteModuleRequests,
-  runtimeBundleAttributeKey
+  runtimeResolverAttributeKey
 } from './module-requests.ts'
 import { createRuntimeWorker, type RuntimeWorker, type RuntimeWorkerBootstrapScript } from './worker.ts'
 
@@ -67,7 +67,7 @@ type RuntimeModuleInstance = {
 
 type DecodedModuleRequest = {
   attributes: Readonly<Record<string, unknown>>
-  bundleResourceId: string | null
+  directResourceId: string | null
   specifier: string
 }
 
@@ -160,7 +160,7 @@ export function createRuntimeModuleLoader(
   }
 
   async function notify(event: RuntimeModuleUpdateEvent): Promise<void> {
-    for (const listener of [...listeners]) if (listeners.has(listener)) await listener(event)
+    for (const listener of listeners) await listener(event)
   }
 
   async function finishFailedCleanups(): Promise<void> {
@@ -207,7 +207,7 @@ export function createRuntimeModuleLoader(
     // 源码不变但别名或相对导入的目标变化，同样需要重新执行使用方。
     for (const [origin, entries] of requests) {
       for (const { request, target } of entries.values()) {
-        const nextTarget = resolveResourceRequest(request, origin, nextCatalog)
+        const nextTarget = resolverResourceRequest(request, origin, nextCatalog)
         const deleted = target !== null && nextTarget === null && !nextCatalog.read(target)
         if (nextTarget !== target && !deleted) changed.add(origin)
       }
@@ -374,7 +374,7 @@ export function createRuntimeModuleLoader(
       execute(module, module.exports, require, id, getResourceDirectory(id), dynamicImport, {
         url: id,
         hot: createModuleHotContext(hotState, (specifier) => {
-          const target = resolveResourceRequest(decodeModuleRequest(specifier, undefined), id)
+          const target = resolverResourceRequest(decodeModuleRequest(specifier, undefined), id)
           if (!target) throw new Error(`Unable to resolve hot dependency: ${specifier} (from ${id})`)
           return target
         })
@@ -415,7 +415,7 @@ export function createRuntimeModuleLoader(
 
   function requireModule(specifierValue: unknown, optionsValue: unknown, originId: string): Record<string, unknown> {
     const request = decodeModuleRequest(specifierValue, optionsValue)
-    const targetId = resolveResourceRequest(request, originId)
+    const targetId = resolverResourceRequest(request, originId)
     requests.get(originId)?.set(JSON.stringify(request), { request, target: targetId })
     if (targetId) dependencies.get(originId)?.add(targetId)
     if (targetId) return executeModule(targetId, request.attributes)
@@ -429,20 +429,20 @@ export function createRuntimeModuleLoader(
     originId: string
   ): Promise<Record<string, unknown>> {
     const request = decodeModuleRequest(specifierValue, optionsValue)
-    if (request.bundleResourceId === null && isNativeModuleUrl(request.specifier)) {
+    if (request.directResourceId === null && isNativeModuleUrl(request.specifier)) {
       return (await import(request.specifier)) as Record<string, unknown>
     }
     return requireModule(specifierValue, optionsValue, originId)
   }
 
-  function resolveResourceRequest(
+  function resolverResourceRequest(
     request: DecodedModuleRequest,
     originId: string,
     sourceCatalog: RuntimeResourceCatalog = catalog
   ): string | null {
-    // 内容 Bundle 资源（with { bundle: 'components' | 'documents' }）不参与模块解析，ResourceId 由调用方直接指定。
-    if (request.bundleResourceId !== null) {
-      return request.bundleResourceId
+    // 带 resolver attribute 的请求（with { resolver: '<名称>' }）不参与模块解析，说明符本身就是目标 ResourceId。
+    if (request.directResourceId !== null) {
+      return request.directResourceId
     }
 
     if (request.specifier.startsWith('$:/')) {
@@ -587,8 +587,8 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
       const attributes = isRecord(request.attributes) ? request.attributes : {}
       return {
         attributes,
-        bundleResourceId:
-          typeof attributes[runtimeBundleAttributeKey] === 'string' && typeof request.specifier === 'string'
+        directResourceId:
+          typeof attributes[runtimeResolverAttributeKey] === 'string' && typeof request.specifier === 'string'
             ? request.specifier
             : null,
         specifier: typeof request.specifier === 'string' ? request.specifier : specifier
@@ -601,7 +601,7 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
   const attributes = readImportAttributes(optionsValue)
   return {
     attributes,
-    bundleResourceId: typeof attributes[runtimeBundleAttributeKey] === 'string' ? specifier : null,
+    directResourceId: typeof attributes[runtimeResolverAttributeKey] === 'string' ? specifier : null,
     specifier
   }
 }

@@ -4,6 +4,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
 import { type BuildPluginDefinition, normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import { loadPluginPackageSync } from '../../packages/plugin-cli/src/plugin-package.ts'
+import { assertPreviewContentTypes } from '../../plugins/preview/src/content-types.ts'
+import { assertPreviewImportResolvers } from '../../plugins/preview/src/import-resolvers.ts'
 import type { ApplicationPluginReference } from './first-party-plugin-catalog.ts'
 
 export function resolveBuildPluginDefinitions(
@@ -11,22 +13,61 @@ export function resolveBuildPluginDefinitions(
   root: string
 ): readonly BuildPluginDefinition[] {
   const ids = new Set<string>()
-  return pluginReferences.map((reference) => {
+  const importResolverOwners = new Map<string, string>()
+  const importResolvers: string[] = []
+  const contentTypeOwners = new Map<string, string>()
+  const contentTypes: { contentType: string }[] = []
+  const definitions = pluginReferences.map((reference) => {
     const sourceFile = fileURLToPath(reference.sourceUrl)
     const pkg = loadPluginPackageSync(path.dirname(path.dirname(sourceFile)), root)
     if (ids.has(pkg.manifest.id)) throw new Error('Duplicate Plugin ID: ' + pkg.manifest.id)
     ids.add(pkg.manifest.id)
+    for (const name of pkg.manifest.importResolvers ?? []) {
+      if (importResolverOwners.has(name)) {
+        throw new Error(
+          'Duplicate Plugin import resolver name: ' +
+          name +
+          ' (' +
+          importResolverOwners.get(name) +
+          ', ' +
+          pkg.manifest.id +
+          ')'
+        )
+      }
+      importResolverOwners.set(name, pkg.manifest.id)
+      importResolvers.push(name)
+    }
+    for (const entry of pkg.manifest.contentTypes ?? []) {
+      if (contentTypeOwners.has(entry.contentType)) {
+        throw new Error(
+          'Duplicate Plugin content type: ' +
+          entry.contentType +
+          ' (' +
+          contentTypeOwners.get(entry.contentType) +
+          ', ' +
+          pkg.manifest.id +
+          ')'
+        )
+      }
+      contentTypeOwners.set(entry.contentType, pkg.manifest.id)
+      contentTypes.push(entry)
+    }
     return {
       ...pkg.manifest,
       dependencies: getThirdPartyDependencies(pkg.packageJson.dependencies, root),
       sourceDirectory: getPluginSourceDirectory(reference.sourceUrl, root),
       workerSources: pkg.workerSources,
+      contentTypeSources: pkg.contentTypeSources,
       packageDirectory: pkg.directory,
       browserEntries: pkg.browserEntries,
       ...(pkg.buildEntry ? { buildEntry: pkg.buildEntry } : {}),
       ...(pkg.htmlEntry ? { htmlEntry: pkg.htmlEntry } : {})
     }
   })
+  // 名称 pattern 校验复用 Preview 的规则，保证构建期与运行时一致。
+  assertPreviewImportResolvers(importResolvers)
+  assertPreviewContentTypes(contentTypes)
+  return definitions
 }
 
 export function getPluginSourceDirectory(sourceUrl: string, root: string): string {

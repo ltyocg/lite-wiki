@@ -1,11 +1,11 @@
+import { collectModuleRequests, type ModuleRequest, runtimeResolverAttributeKey } from '@lite-wiki/runtime'
 import {
-  collectModuleRequests,
   isRelativeImportSpecifier,
-  type ModuleRequest,
-  parseLiteWikiBundleResourceSpecifier,
+  parseComponentResourceId,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath
 } from '@lite-wiki/wiki-domain/helpers'
+import { parseResolverResourceSpecifier } from './import-resolvers.ts'
 
 export type PreviewRuntimeModuleResolver = (request: ModuleRequest) => boolean
 
@@ -21,8 +21,9 @@ export function collectPreviewRuntimeDependencies(
   return collectModuleRequests(source).filter((request) => {
     const specifier = request.specifier
     return (
-      parseLiteWikiBundleResourceSpecifier(specifier) !== null ||
-      request.attributes.bundle !== undefined ||
+      parseResolverResourceSpecifier(specifier) !== null ||
+      parseComponentResourceId(specifier) !== null ||
+      request.attributes[runtimeResolverAttributeKey] !== undefined ||
       (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
       (isRelativeImportSpecifier(specifier) && resolveLocalCssModuleFilePath(specifier, originPath) !== null) ||
       isPreviewRuntimeModuleSpecifier(request, isRuntimeModule)

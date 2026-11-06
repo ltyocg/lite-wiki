@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getEntityMap } from '../workspace-selectors.ts'
+import { getEntityMap } from '../workspace-helpers.ts'
 import type { WorkspaceDomainState } from '../workspace-state.ts'
 import classes from './LayoutWorkspace.module.css'
 

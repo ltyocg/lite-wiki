@@ -8,35 +8,35 @@ import {
   type StoreReader
 } from '@lite-wiki/core'
 import type { PreviewProvider } from '@lite-wiki/preview/api'
-import { isMdxPreviewErrorBoundary } from '@lite-wiki/preview/view'
+import { isPreviewErrorBoundary } from '@lite-wiki/preview/view'
 import { type OpenDocumentRequest, wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import { parseDocumentReference } from '@lite-wiki/wiki-domain/helpers'
-import { StrictMode, useCallback, useEffect, useEffectEvent, useReducer } from 'react'
+import { StrictMode, useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { initReactI18next, useTranslation } from 'react-i18next'
 import { type WorkspaceShellDependencies } from './api.ts'
 import LayoutSidebar from './components/LayoutSidebar.tsx'
 import LayoutWorkspace from './components/LayoutWorkspace.tsx'
-import {
-  buildDocumentParentOptions,
-  createInitialWorkspaceState,
-  createPageSnapshotSignature,
-  getEditorDisplayTitle,
-  isEditorDirty
-} from './layout-helpers.ts'
 import { getComponentCreateDirectory, type SidebarTreeNode } from './layout-tree.ts'
 import classes from './layout.module.css'
 import sheet from './main.css' with { type: 'css' }
 import { useEditorSession } from './use-editor-session.ts'
-import { usePreviewWorkspace } from './use-preview-workspace.ts'
 import { useComponentSidebarTree, useDocumentSidebarTree } from './use-sidebar-tree.ts'
 import { useWorkspaceCommands } from './use-workspace-commands.ts'
 import { useWorkspacePersistence } from './use-workspace-persistence.ts'
 import type { WorkspaceDomainServices } from './workspace-commands.ts'
-import { workspaceReducer } from './workspace-reducer.ts'
-import { getActiveDraft, getActiveEntity } from './workspace-selectors.ts'
-import type { WorkspaceState } from './workspace-state.ts'
+import {
+  buildDocumentParentOptions,
+  buildPreviewWorkspace,
+  createInitialWorkspaceState,
+  createPageSnapshotSignature,
+  getActiveEntity,
+  getEditorDisplayTitle,
+  isEditorDirty
+} from './workspace-helpers.ts'
+import type { EditorState, WorkspaceState } from './workspace-state.ts'
+import { updateWorkspace, updateWorkspaceDraft, type WorkspacePatch } from './workspace-update.ts'
 
 type RootLayoutProps = {
   previewProvider: PreviewProvider
@@ -87,7 +87,7 @@ export default async function mountWorkspaceUi(
     rootState?.root ??
     createRoot(document.createElement('div'), {
       onCaughtError(error, errorInfo) {
-        if (isMdxPreviewErrorBoundary(errorInfo.errorBoundary)) return
+        if (isPreviewErrorBoundary(errorInfo.errorBoundary)) return
         console.error(error)
       }
     })
@@ -137,7 +137,7 @@ function RootLayout({
   session
 }: RootLayoutProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
-  const [workspace, dispatch] = useReducer(workspaceReducer, null, () =>
+  const [workspace, setWorkspace] = useState<WorkspaceState>(() =>
     createInitialWorkspaceState({ domain, resources, saved: session.read(), t })
   )
   // React 每次提交之后保存完整草稿和导航状态，Shell 重挂载时按原状态恢复。
@@ -145,43 +145,55 @@ function RootLayout({
     session.save(workspace)
   }, [session, workspace])
 
+  // 小型状态更新走纯 patch，保持无变化分支的引用稳定。
+  const patchWorkspace = useCallback(
+    (patch: WorkspacePatch) => setWorkspace((current) => updateWorkspace(current, patch)),
+    []
+  )
+  const patchDraft = useCallback(
+    (partial: Partial<EditorState>) => setWorkspace((current) => updateWorkspaceDraft(current, partial)),
+    []
+  )
+
   const { documents, userComponents, userStyles } = workspace.domain
-  const { activeEntityPath } = workspace.session
-  const editorState = getActiveDraft(workspace)
-  const { isEditing, sidebarTreeMode } = workspace.session.navigatorState
+  const { activeEntityPath, isEditing, sidebarTreeMode } = workspace.session
+  const editorState = workspace.session.activeDraft
   const { componentPreviewRequirement } = workspace.preview
   const activeEntity = getActiveEntity(workspace)
   const isDirty = isEditorDirty(editorState, activeEntity)
   const currentPageSignature = createPageSnapshotSignature({ documents, userComponents, userStyles })
   const hasPageChanges = isDirty || currentPageSignature !== workspace.persistence.savedPageSignature
-  const previewWorkspace = usePreviewWorkspace(documents, userComponents, userStyles, editorState, t)
+  const previewWorkspace = useMemo(
+    () => buildPreviewWorkspace(documents, userComponents, userStyles, editorState, t),
+    [documents, userComponents, userStyles, editorState, t]
+  )
   const onSetComponentPreviewRequirement = useCallback(
-    (value: boolean | null) => dispatch({ type: 'preview/set-component-requirement', value }),
-    [dispatch]
+    (value: boolean | null) => patchWorkspace({ preview: { componentPreviewRequirement: value } }),
+    [patchWorkspace]
   )
   const documentParentOptions = buildDocumentParentOptions(documents, editorState, domain, t)
 
   const commands = useWorkspaceCommands({
     application,
-    dispatch,
     domain,
     resourceStore,
+    setWorkspace,
     t,
     workspace,
     workspaceUi
   })
   useEditorSession({
-    commitWorkspaceAction: commands.commitWorkspaceAction,
-    dispatch,
+    applyWorkspaceState: commands.applyWorkspaceState,
+    patchWorkspace,
     t,
     workspace,
     workspaceUi
   })
   useWorkspacePersistence({
     currentSignature: currentPageSignature,
-    dispatch,
     hasPageChanges,
     isDirty,
+    patchWorkspace,
     savedSignature: workspace.persistence.savedPageSignature
   })
 
@@ -248,22 +260,22 @@ function RootLayout({
           createComponentAtNode,
           createDocument: commands.createDocument,
           createDocumentAtNode,
-          setTreeMode: (value) => dispatch({ type: 'session/set-sidebar-mode', value })
+          setTreeMode: (value) => patchWorkspace({ session: { sidebarTreeMode: value } })
         }}
         tree={{ api: sidebarTree.api, mode: sidebarTreeMode, nodes: sidebarTree.nodes }}
       />
       <LayoutWorkspace
         commands={{
           cancelEditing: commands.cancelEditing,
-          changeComponentFileType: (value) => dispatch({ patch: { contentType: value }, type: 'editor/update' }),
-          changeDocumentParent: (parentId) => dispatch({ patch: { parent: parentId }, type: 'editor/update' }),
-          changePreviewSource: (value) => dispatch({ patch: { previewSource: value }, type: 'editor/update' }),
-          changeSource: (value) => dispatch({ patch: { source: value }, type: 'editor/update' }),
-          changeTitle: (value) => dispatch({ patch: { title: value }, type: 'editor/update' }),
+          changeComponentFileType: (value) => patchDraft({ contentType: value }),
+          changeDocumentParent: (parentId) => patchDraft({ parent: parentId }),
+          changePreviewSource: (value) => patchDraft({ previewSource: value }),
+          changeSource: (value) => patchDraft({ source: value }),
+          changeTitle: (value) => patchDraft({ title: value }),
           deleteEntity: commands.deleteEntity,
           openEntity: commands.openEntity,
           saveEntry: commands.saveEntry,
-          startEditing: () => dispatch({ type: 'session/set-editing', value: true })
+          startEditing: () => patchWorkspace({ session: { isEditing: true } })
         }}
         editor={{
           isEditing,

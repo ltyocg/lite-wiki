@@ -313,7 +313,7 @@ $:/dependencies/...         -> Bundle $:/dependencies/<package-name>
 
 - Core Bundle 的 `bundleType` 是 `core`，ID 为 `$:/core`。
 - 插件 Bundle 的 `bundleType` 是 `plugin`；`title` 和 `manifest.id/version` 自动来自包的 `name/version`。运行时模块不重复维护身份、版本或构建字段。
-- `manifest` 包含 `entry`、`assets`、`workers` 和可选 `html`。Worker 的 `entry/bootstrap/modules` 都是包内资源 ID；`modules` 声明该 Worker 需要的独立运行时模块入口。
+- `manifest` 包含 `entry`、`assets`、`workers`、可选 `html` 和可选 `importResolvers`（`with { resolver: '<名称>' }` 导入属性的名称声明，字符串数组）。Worker 的 `entry/bootstrap/modules` 都是包内资源 ID；`modules` 声明该 Worker 需要的独立运行时模块入口。
 - 插件 Bundle 必须包含且只包含 `manifest.entry` 指向的 `index.js`、`index.ts` 或 `index.tsx` 入口；Manifest 中列出的 HTML、assets 和 Worker 资源必须存在，且都属于该插件命名空间。
 - 依赖 Bundle 的 `bundleType` 是 `dependency`，`title` 是包名，`version` 来自依赖构建计划。
 - 依赖 Bundle 的 `moduleAliases` 将裸模块说明符映射到 Bundle 内的资源 ID，例如 `{ "react": "$:/dependencies/react.js", "react/jsx-runtime": "$:/dependencies/react-jsx-runtime.js" }`。多个别名可以指向同一资源。
@@ -402,7 +402,7 @@ Runtime Loader 支持：
 - 解析相对模块路径，并按 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt` 顺序尝试扩展名。
 - 通过调用方提供的 `moduleAliases` 映射解析 Core、插件和第三方裸模块说明符，不推导插件身份或公开文件名。
 - 对 `text/typescript`、`text/tsx` 和 `text/jsx` 在运行时执行类型擦除、JSX 和 import 转换。
-- 对带 `with { bundle: 'components' | 'documents' }` 的导入按调用方给出的资源 ID 直接读取。
+- 对带 `with { resolver: '<规则名>' }` 的导入按调用方给出的资源 ID 直接读取。
 - 对 JSON 和纯文本资源按 import attributes 解析。
 
 如果 Runtime Compiler 尚未通过全局 Runtime API 发布，Loader 会先加载 `$:/core/compiler.js`，执行后读取 Compiler，再继续执行应用模块。

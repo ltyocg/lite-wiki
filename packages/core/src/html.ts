@@ -231,7 +231,7 @@ export function pruneHtmlRuntimeNodes(root: ParentNode): void {
 
   // 只处理 body 的直接子节点：未标记节点属于运行时内容，深层节点不递归处理。
   // childNodes 是 live NodeList，边遍历边删除会跳过节点，必须先复制成静态数组。
-  for (const child of [...body.childNodes])
+  for (const child of Array.from(body.childNodes))
     if (child.nodeType !== 1 || !(child as Element).hasAttribute(liteWikiDataAttribute)) child.remove()
 }
 

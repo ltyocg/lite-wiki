@@ -1,20 +1,19 @@
-import { cssModuleServices, type CssModuleServices } from '@lite-wiki/css-modules/compiler'
-import { transpileJsxModule } from '@lite-wiki/react/jsx'
-import { iterateModuleRequests } from '@lite-wiki/runtime'
 import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   isRelativeImportSpecifier,
-  type LiteWikiEntityContentType,
   type ModuleRequest,
-  normalizeLiteWikiImportAttributes,
   normalizeModuleAttributesForCompiler,
-  parseLiteWikiBundleResourceSpecifier,
+  parseComponentResourceId,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   restoreModuleAttributesAfterCompiler
 } from '@lite-wiki/wiki-domain/helpers'
-import { getPreviewCompilerDependencies } from './preview-compiler-dependencies.ts'
+import {
+  createPreviewResolverNameSet,
+  normalizeImportResolverAttributes,
+  parseResolverResourceSpecifier
+} from './import-resolvers.ts'
 import {
   collectPreviewRuntimeDependencies,
   createPreviewModuleRequestKey,
@@ -22,10 +21,15 @@ import {
 } from './preview-module-resolution.ts'
 import { resolvePublicRuntimeModuleId } from './public-runtime-modules.ts'
 
+/**
+ * 编译请求的实体：contentType 决定交给哪个内容编译 handler，pool 表达实体属于哪个池
+ * （documents 池由 resolver 按标题路径寻址，components 池是 preview 的原生处理）。
+ * 分类是领域概念，编译层只认池与 contentType；具体编译实现由上层 handler 插件提供。
+ */
 export type PreviewCompileEntity = {
-  contentType: LiteWikiEntityContentType
-  kind: 'component' | 'document'
+  contentType: string
   path: string
+  pool: 'components' | 'documents'
   previewSource?: string
   source: string
   title: string
@@ -65,8 +69,9 @@ export type PreviewDiagnostic = {
 }
 
 export type PreviewModuleDependency = {
-  bundle: 'components' | 'documents'
+  /** 依赖寻址的实体池。 */
   path: string
+  pool: 'components' | 'documents'
 }
 
 export type CompiledPreviewModule = {
@@ -95,10 +100,27 @@ export type PreviewCompileResult = {
   styles: Record<string, CompiledPreviewResource>
 }
 
+/** 内容编译 handler 协议；具体类型实现（MDX/TSX/CSS 等）由插件声明 contentTypes 提供。 */
+export type PreviewContentCompileOptions = {
+  contentType: string
+  path: string
+  /** entity = 实体本体编译；preview = 组件 previewSource 编译（默认导出是预览配置）。 */
+  purpose: 'entity' | 'preview'
+  title: string
+}
+
+export type PreviewContentHandler = {
+  compile(source: string, options: PreviewContentCompileOptions): string | Promise<string>
+}
+
 export type PreviewCompileRequest = {
   components: PreviewCompileEntity[]
+  /** contentType -> 内容编译 handler 的 worker 模块 ResourceId；由 Preview 从插件 manifest 收集。 */
+  contentHandlers: Readonly<Record<string, string>>
   currentEntity: PreviewCompileEntity
   documents: PreviewCompileEntity[]
+  /** 已注册的 `with { resolver: '<name>' }` resolver 名称；由 Preview 从插件 manifest 收集并随请求传入。 */
+  importResolvers: readonly string[]
   modules: PreviewCompileResource[]
   styles: PreviewCompileResource[]
 }
@@ -111,8 +133,9 @@ export type PreviewCompilerCache = {
 
 export type PreviewCompilerOptions = {
   cache?: PreviewCompilerCache
-  cssModuleServices?: CssModuleServices
   isCancelled?: () => boolean
+  /** 按 ResourceId 加载内容编译 handler；Worker 与进程内测试共用同一机制。 */
+  loadContentHandler?: (moduleId: string) => PreviewContentHandler | Promise<PreviewContentHandler>
 }
 
 export function createPreviewCompilerCache(maxEntries = 128): PreviewCompilerCache {
@@ -128,19 +151,19 @@ export async function compilePreviewRequest(
   options: PreviewCompilerOptions = {}
 ): Promise<PreviewCompileResult> {
   const cache = options.cache ?? createPreviewCompilerCache()
+  // postMessage 边界的防御性校验；非法 resolver 名称直接视为编程错误。
+  const importResolverNames = createPreviewResolverNameSet(request.importResolvers)
   const stats = { hits: 0, misses: 0 }
   const componentMap = new Map<string, PreviewCompileEntity>()
   const documentMap = new Map<string, PreviewCompileEntity>()
   const styleMap = new Map<string, PreviewCompileResource>()
   const moduleIds = new Set(request.modules.map((module) => module.path))
   const moduleAliases = new Set(request.modules.flatMap((module) => (module.moduleAlias ? [module.moduleAlias] : [])))
+  /** contentType -> 已解析的 handler；请求内复用。 */
+  const resolvedHandlers = new Map<string, Promise<PreviewContentHandler>>()
 
-  for (const component of request.components) {
-    if (component.kind === 'component') componentMap.set(component.path, component)
-  }
-  for (const document of request.documents) {
-    if (document.kind === 'document') documentMap.set(document.path, document)
-  }
+  for (const component of request.components) componentMap.set(component.path, component)
+  for (const document of request.documents) documentMap.set(document.path, document)
   for (const style of request.styles) styleMap.set(style.path, style)
 
   const compiledComponents = new Map<string, CompiledPreviewModule>()
@@ -149,12 +172,13 @@ export async function compilePreviewRequest(
   const current = await compileEntity(request.currentEntity)
   const componentStack: string[] = []
   const documentStack: string[] = []
+  const currentPool = request.currentEntity.pool
 
-  if (request.currentEntity.kind === 'component') {
+  if (currentPool === 'components') {
     compiledComponents.set(request.currentEntity.path, current)
   }
 
-  if (request.currentEntity.kind === 'component') {
+  if (currentPool === 'components') {
     componentStack.push(request.currentEntity.path)
     try {
       await ensureDependencies(current)
@@ -171,13 +195,13 @@ export async function compilePreviewRequest(
   }
 
   let previewSource: string | null = null
-  if (request.currentEntity.kind === 'component' && (request.currentEntity.previewSource?.trim() ?? '') !== '') {
-    previewSource = compileComponentPreviewSource(request.currentEntity, moduleIds, moduleAliases)
+  if (currentPool === 'components' && (request.currentEntity.previewSource?.trim() ?? '') !== '') {
+    previewSource = await compileEntitySource(request.currentEntity, 'preview')
   }
 
   const runtimeSources = [
     {
-      originPath: request.currentEntity.kind === 'component' ? request.currentEntity.path : undefined,
+      originPath: currentPool === 'components' ? request.currentEntity.path : undefined,
       source: current.source
     },
     ...[...compiledComponents.values()].map((module) => ({
@@ -188,7 +212,7 @@ export async function compilePreviewRequest(
       originPath: undefined,
       source: module.source
     })),
-    ...(previewSource && request.currentEntity.kind === 'component'
+    ...(previewSource && currentPool === 'components'
       ? [{ originPath: request.currentEntity.path, source: previewSource }]
       : [])
   ]
@@ -203,27 +227,24 @@ export async function compilePreviewRequest(
 
   for (const { originPath, request } of runtimeDependencies.values()) {
     const specifier = request.specifier
-    const bundleResource = parseLiteWikiBundleResourceSpecifier(specifier)
-    if (bundleResource?.bundle === 'components') {
-      const directStyle = styleMap.get(bundleResource.resourceId)
+    const componentResource = parseComponentResourceId(specifier)
+    if (componentResource?.kind === 'style') {
+      const directStyle = styleMap.get(componentResource.path)
       if (directStyle) {
-        const compiledStyle = getCachedResource(
+        const compiledStyle = await getCachedResource(
           cache,
           'style',
-          bundleResource.resourceId,
+          componentResource.path,
           directStyle.type,
           directStyle.text,
-          () => ({
-            cacheKey: createPreviewCacheKey('style', bundleResource.resourceId, directStyle.type, directStyle.text),
-            path: bundleResource.resourceId,
-            source: (options.cssModuleServices ?? cssModuleServices).createRuntimeModuleSource(
-              directStyle.text,
-              bundleResource.resourceId
-            )
+          async () => ({
+            cacheKey: createPreviewCacheKey('style', componentResource.path, directStyle.type, directStyle.text),
+            path: componentResource.path,
+            source: await compileStyleSource(directStyle.text, componentResource.path)
           }),
           stats
         )
-        compiledStyles.set(bundleResource.resourceId, compiledStyle)
+        compiledStyles.set(componentResource.path, compiledStyle)
         continue
       }
     }
@@ -247,16 +268,16 @@ export async function compilePreviewRequest(
           }
         )
       }
-      const compiledStyle = getCachedResource(
+      const compiledStyle = await getCachedResource(
         cache,
         'style',
         stylePath,
         style.type,
         style.text,
-        () => ({
+        async () => ({
           cacheKey: createPreviewCacheKey('style', stylePath, style.type, style.text),
           path: stylePath,
-          source: (options.cssModuleServices ?? cssModuleServices).createRuntimeModuleSource(style.text, stylePath)
+          source: await compileStyleSource(style.text, stylePath)
         }),
         stats
       )
@@ -274,21 +295,121 @@ export async function compilePreviewRequest(
     styles: Object.fromEntries(compiledStyles)
   }
 
+  /** 请求内按 contentType 解析并缓存 handler；缺失或形状非法都是编程错误。 */
+  function getHandler(contentType: string): Promise<PreviewContentHandler> {
+    const existing = resolvedHandlers.get(contentType)
+    if (existing) return existing
+
+    const moduleId = request.contentHandlers[contentType]
+    if (moduleId === undefined) {
+      return Promise.reject(
+        createPreviewCompileError(
+          `No content handler is registered for content type: ${contentType}`,
+          'lite-wiki:content-handler',
+          {
+            translationKey: '@lite-wiki/preview:contentHandlerMissing',
+            values: { contentType }
+          }
+        )
+      )
+    }
+    const pending = Promise.resolve(
+      options.loadContentHandler?.(moduleId) ??
+      Promise.reject(
+        createPreviewCompileError('Preview compile has no content handler loader.', 'lite-wiki:content-handler', {
+          translationKey: '@lite-wiki/preview:contentHandlerMissing',
+          values: { contentType }
+        })
+      )
+    ).then((handler) => {
+      if (!handler || typeof handler.compile !== 'function') {
+        throw createPreviewCompileError(
+          `Content handler did not provide a valid runtime module: ${moduleId}`,
+          'lite-wiki:content-handler',
+          { translationKey: '@lite-wiki/preview:contentHandlerMissing', values: { contentType } }
+        )
+      }
+      return handler
+    })
+    resolvedHandlers.set(contentType, pending)
+    return pending
+  }
+
+  async function compileStyleSource(cssText: string, stylePath: string): Promise<string> {
+    const handler = await getHandler('text/css')
+    const source = await handler.compile(cssText, {
+      contentType: 'text/css',
+      path: stylePath,
+      purpose: 'entity',
+      title: stylePath
+    })
+    if (typeof source !== 'string') {
+      throw createPreviewCompileError(
+        `Content handler returned a non-string module source: ${stylePath}`,
+        'lite-wiki:content-handler'
+      )
+    }
+    return source
+  }
+
+  /**
+   * 底座统一包裹 resolver 说明符改写与 import attributes 编解码：handler 只接收和输出
+   * 纯 JS 模块源，不感知 wiki-domain 约定；输出后再做导入白名单校验。
+   */
+  async function compileEntitySource(entity: PreviewCompileEntity, purpose: 'entity' | 'preview'): Promise<string> {
+    assertNotCancelled()
+    const rawSource = purpose === 'preview' ? (entity.previewSource ?? '') : entity.source
+    const normalizedSource = normalizeModuleAttributesForCompiler(
+      normalizeImportResolverAttributes(rawSource, importResolverNames)
+    )
+    if (purpose === 'preview') {
+      validatePreviewModuleSource(normalizedSource)
+    }
+    const handler = await getHandler(entity.contentType)
+    const compiledSource = await handler.compile(normalizedSource, {
+      contentType: entity.contentType,
+      path: entity.path,
+      purpose,
+      title: entity.title
+    })
+    if (typeof compiledSource !== 'string') {
+      throw createPreviewCompileError(
+        `Content handler returned a non-string module source: ${entity.path}`,
+        'lite-wiki:content-handler'
+      )
+    }
+    const restoredSource = restoreModuleAttributesAfterCompiler(compiledSource)
+    validateSupportedImports(
+      restoredSource,
+      purpose === 'preview'
+        ? 'lite-wiki:component-preview'
+        : entity.pool === 'documents'
+          ? 'lite-wiki:document-import'
+          : 'lite-wiki:component-import',
+      entity.pool === 'components' ? entity.path : undefined,
+      moduleIds,
+      moduleAliases,
+      importResolverNames
+    )
+    return restoredSource
+  }
+
   async function compileEntity(entity: PreviewCompileEntity): Promise<CompiledPreviewModule> {
     assertNotCancelled()
-    const cacheKey = createPreviewCacheKey(entity.kind, entity.path, entity.contentType, entity.source)
+    const cacheKey = createPreviewCacheKey(entity.pool, entity.path, entity.contentType, entity.source)
     return getCachedModule(
       cache,
       cacheKey,
       entity.path,
       async () => {
-        const source =
-          entity.kind === 'component'
-            ? compileComponentSource(entity, moduleIds, moduleAliases)
-            : await compileDocumentSource(entity, moduleIds, moduleAliases)
+        const source = await compileEntitySource(entity, 'entity')
         return {
           cacheKey,
-          dependencies: collectEntityDependencies(source, entity.kind === 'component' ? entity.path : undefined),
+          dependencies: collectEntityDependencies(
+            source,
+            entity.pool === 'components' ? entity.path : undefined,
+            importResolverNames
+          ),
           path: entity.path,
           source
         }
@@ -301,7 +422,7 @@ export async function compilePreviewRequest(
     assertNotCancelled()
     await Promise.all(
       module.dependencies.map((dependency) =>
-        dependency.bundle === 'documents'
+        dependency.pool === 'documents'
           ? ensureCompiledDocument(dependency.path)
           : ensureCompiledComponent(dependency.path)
       )
@@ -394,9 +515,9 @@ export function invalidatePreviewCompilerCache(cache: PreviewCompilerCache, path
   for (const [key, resource] of cache.resources) if (pathSet.has(resource.path)) cache.resources.delete(key)
 }
 
-export function createPreviewCacheKey(kind: string, path: string, contentType: string, source: string): string {
+export function createPreviewCacheKey(category: string, path: string, contentType: string, source: string): string {
   // 前缀是编译器版本标记；编译输出逻辑变化时递增，避免复用旧缓存条目。
-  return `v1:${kind}:${path}:${contentType}:${hashString(source)}`
+  return `v2:${category}:${path}:${contentType}:${hashString(source)}`
 }
 
 export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
@@ -444,16 +565,16 @@ async function getCachedModule(
   return compiled
 }
 
-function getCachedResource(
+async function getCachedResource(
   cache: PreviewCompilerCache,
-  kind: string,
+  category: string,
   path: string,
   contentType: string,
   source: string,
-  create: () => CompiledPreviewResource,
+  create: () => CompiledPreviewResource | Promise<CompiledPreviewResource>,
   stats: { hits: number; misses: number }
-): CompiledPreviewResource {
-  const cacheKey = createPreviewCacheKey(kind, path, contentType, source)
+): Promise<CompiledPreviewResource> {
+  const cacheKey = createPreviewCacheKey(category, path, contentType, source)
   const cached = cache.resources.get(cacheKey)
   if (cached) {
     stats.hits += 1
@@ -461,7 +582,7 @@ function getCachedResource(
   }
 
   stats.misses += 1
-  const compiled = create()
+  const compiled = await create()
   setBoundedCacheValue(cache.resources, cache.maxEntries, cacheKey, compiled)
   for (const [key, entry] of cache.resources) if (entry.path === path && key !== cacheKey) cache.resources.delete(key)
   return compiled
@@ -477,67 +598,28 @@ function setBoundedCacheValue<T>(cache: Map<string, T>, maxEntries: number, key:
   }
 }
 
-async function compileDocumentSource(
-  entity: PreviewCompileEntity,
-  moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>
-): Promise<string> {
-  const source = await getPreviewCompilerDependencies().compileMdx(
-    normalizeModuleAttributesForCompiler(normalizeLiteWikiImportAttributes(entity.source)),
-    entity.contentType === 'text/markdown' ? 'md' : 'mdx'
-  )
-  const restoredSource = restoreModuleAttributesAfterCompiler(source)
-  validateSupportedImports(restoredSource, 'lite-wiki:document-import', undefined, moduleIds, moduleAliases)
-  return restoredSource
-}
-
-function compileComponentSource(
-  entity: PreviewCompileEntity,
-  moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>
-): string {
-  const normalizedSource = normalizeModuleAttributesForCompiler(normalizeLiteWikiImportAttributes(entity.source))
-  validateJsxModuleSource(normalizedSource)
-  const source = restoreModuleAttributesAfterCompiler(
-    transpileJsxModule(normalizedSource, {
-      fileName: entity.path,
-      typescript: entity.contentType === 'text/tsx'
-    })
-  )
-  validateSupportedImports(source, 'lite-wiki:component-import', entity.path, moduleIds, moduleAliases)
-  return source
-}
-
-function compileComponentPreviewSource(
-  entity: PreviewCompileEntity,
-  moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>
-): string {
-  const previewSource = normalizeModuleAttributesForCompiler(
-    normalizeLiteWikiImportAttributes(entity.previewSource ?? '')
-  )
-  validatePreviewModuleSource(previewSource)
-  const source = restoreModuleAttributesAfterCompiler(
-    transpileJsxModule(previewSource, {
-      fileName: `${entity.path}.preview`,
-      typescript: entity.contentType === 'text/tsx'
-    })
-  )
-  validateSupportedImports(source, 'lite-wiki:component-preview', entity.path, moduleIds, moduleAliases)
-  return source
-}
-
-function collectEntityDependencies(source: string, originPath: string | undefined): PreviewModuleDependency[] {
+function collectEntityDependencies(
+  source: string,
+  originPath: string | undefined,
+  importResolverNames: ReadonlySet<string>
+): PreviewModuleDependency[] {
   const dependencies: PreviewModuleDependency[] = []
   for (const request of collectModuleRequests(source)) {
-    const bundleResource = parseLiteWikiBundleResourceSpecifier(request.specifier)
-    if (bundleResource !== null) {
-      dependencies.push({ bundle: bundleResource.bundle, path: bundleResource.resourceId })
+    const resolverResource = parseResolverResourceSpecifier(request.specifier)
+    if (resolverResource !== null) {
+      if (importResolverNames.has(resolverResource.name)) {
+        dependencies.push({ path: resolverResource.resourceId, pool: 'documents' })
+      }
+      continue
+    }
+    const componentResource = parseComponentResourceId(request.specifier)
+    if (componentResource?.kind === 'component') {
+      dependencies.push({ path: componentResource.path, pool: 'components' })
       continue
     }
     if (isRelativeImportSpecifier(request.specifier)) {
       const componentPath = resolveComponentDependencyPath(request.specifier, originPath)
-      if (componentPath) dependencies.push({ bundle: 'components', path: componentPath })
+      if (componentPath) dependencies.push({ path: componentPath, pool: 'components' })
     }
   }
   return dependencies
@@ -548,7 +630,8 @@ function validateSupportedImports(
   origin: string,
   originPath: string | undefined,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>
+  moduleAliases: ReadonlySet<string>,
+  importResolverNames: ReadonlySet<string>
 ) {
   const dynamicImportPositions = collectDynamicImportDiagnostics(source)
   if (dynamicImportPositions.length > 0) {
@@ -558,8 +641,8 @@ function validateSupportedImports(
       { translationKey: '@lite-wiki/preview:dynamicImportNotStatic' }
     )
   }
-  for (const request of iterateModuleRequests(source)) {
-    if (!isSupportedSpecifier(request, originPath, moduleIds, moduleAliases)) {
+  for (const request of collectModuleRequests(source)) {
+    if (!isSupportedSpecifier(request, originPath, moduleIds, moduleAliases, importResolverNames)) {
       throw createPreviewCompileError(`Unsupported module import: ${request.specifier}`, origin, {
         translationKey: '@lite-wiki/preview:unsupportedImport',
         values: { specifier: request.specifier }
@@ -572,11 +655,14 @@ function isSupportedSpecifier(
   request: ModuleRequest,
   originPath: string | undefined,
   moduleIds: ReadonlySet<string>,
-  moduleAliases: ReadonlySet<string>
+  moduleAliases: ReadonlySet<string>,
+  importResolverNames: ReadonlySet<string>
 ): boolean {
   const specifier = request.specifier
+  const resolverResource = parseResolverResourceSpecifier(specifier)
   return (
-    parseLiteWikiBundleResourceSpecifier(specifier) !== null ||
+    (resolverResource !== null && importResolverNames.has(resolverResource.name)) ||
+    parseComponentResourceId(specifier) !== null ||
     specifier === 'react' ||
     specifier === 'react/jsx-runtime' ||
     (isRelativeImportSpecifier(specifier) && resolveComponentDependencyPath(specifier, originPath) !== null) ||
@@ -625,28 +711,6 @@ function validatePreviewModuleSource(source: string) {
         translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
       }
     )
-  }
-}
-
-function validateJsxModuleSource(source: string) {
-  if (!hasDefaultExport(source)) {
-    throw createPreviewCompileError(
-      'JSX document must explicitly export a default component.',
-      'lite-wiki:jsx-module',
-      {
-        translationHintKey: '@lite-wiki/preview:jsxDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/preview:jsxDefaultExportRequiredMessage',
-        translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
-      }
-    )
-  }
-
-  if (hasUnsupportedNamedExport(source)) {
-    throw createPreviewCompileError('JSX document only supports import and export default.', 'lite-wiki:jsx-module', {
-      translationHintKey: '@lite-wiki/preview:jsxDefaultExportRequiredHint',
-      translationKey: '@lite-wiki/preview:jsxNamedExportUnsupportedMessage',
-      translationTitleKey: '@lite-wiki/preview:jsxDefaultExportRequiredTitle'
-    })
   }
 }
 

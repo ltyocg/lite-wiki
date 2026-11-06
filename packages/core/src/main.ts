@@ -214,7 +214,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     htmlPersistence.flush()
     state.restarting = false
     ready = true
-    for (const listener of [...readyListeners]) listener()
+    for (const listener of readyListeners) listener()
     readyListeners.clear()
     return runtime
   } catch (error) {

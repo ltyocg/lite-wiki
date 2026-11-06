@@ -2,7 +2,7 @@ const base62Alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrst
 const wikiEntityIdByteLength = 16
 
 /**
- * 生成 22 位 base62 条目 id。
+ * 生成文档条目的 22 位 base62 id。
  * 128 位随机熵与 UUID v4 相同（62^22 > 2^128），仅编码更紧凑。
  */
 export function createWikiEntityId(): string {
@@ -16,8 +16,7 @@ export function createWikiEntityId(): string {
   return encodeWikiEntityId(bytes)
 }
 
-/** 把 16 字节确定性编码为条目 id，供构建脚本从内容路径派生稳定 id。 */
-export function encodeWikiEntityId(bytes: Uint8Array): string {
+function encodeWikiEntityId(bytes: Uint8Array): string {
   if (bytes.length !== wikiEntityIdByteLength) {
     throw new Error(`Entity id requires ${wikiEntityIdByteLength} bytes, received ${bytes.length}.`)
   }

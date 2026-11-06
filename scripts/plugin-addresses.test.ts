@@ -52,6 +52,10 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
     firstPartyPluginDefinitions.every((plugin) => plugin.version === '0.1.0'),
     '版本从 package.json 生成'
   ).toBe(true)
+  expect(firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/mdx')?.contentTypes).toStrictEqual([
+    { contentType: 'text/markdown', module: '$:/plugins/@lite-wiki/mdx/mdx-handler.ts' },
+    { contentType: 'text/mdx', module: '$:/plugins/@lite-wiki/mdx/mdx-handler.ts' }
+  ])
 
   const sourcePathMapper = createPluginSourcePathMapper(
     resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
@@ -61,7 +65,11 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
     }
   )
   expect(sourcePathMapper('plugins/preview/src/index.ts')).toBe('$:/plugins/@lite-wiki/preview/index.js')
-  expect(sourcePathMapper('plugins/react/src/jsx.ts')).toBe('$:/plugins/@lite-wiki/react/jsx.js')
+  expect(sourcePathMapper('plugins/react/src/jsx-handler.ts')).toBe('$:/plugins/@lite-wiki/react/jsx-handler.js')
+  expect(sourcePathMapper('plugins/css-modules/src/css-handler.ts')).toBe(
+    '$:/plugins/@lite-wiki/css-modules/css-handler.js'
+  )
+  expect(sourcePathMapper('plugins/mdx/src/mdx-handler.ts')).toBe('$:/plugins/@lite-wiki/mdx/mdx-handler.js')
   expect(sourcePathMapper('packages/core/src/main.ts')).toBe('$:/core/main.js')
   expect(sourcePathMapper('packages/core/src/application.ts')).toBe('$:/core/application.js')
 

@@ -13,6 +13,7 @@
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/css-modules": "workspace:*",
+    "@lite-wiki/mdx": "workspace:*",
     "@lite-wiki/preview": "workspace:*",
     "@lite-wiki/react": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",

@@ -1,4 +1,4 @@
-import { ResourceStore } from '@lite-wiki/core'
+import { isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
 import { createRuntimeModuleLoader, runtimeApi, runtimeCompilerResourceId } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
@@ -32,6 +32,10 @@ test('HTML 内嵌编译器与函数包装', async () => {
   const reactBundle = store.listBundles().find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react')
   expect(reactBundle?.bundleType, 'React 设施作为 Plugin Bundle 发布').toBe('plugin')
   expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
+  expect(
+    readWikiDomainImportResolvers(store),
+    'liteWiki.importResolvers 声明随 manifest 进入插件 Bundle'
+  ).toStrictEqual(['documents'])
   const checked: string[] = []
   const loader = createRuntimeModuleLoader(catalog, {
     runtimeCompiler: {
@@ -72,6 +76,7 @@ test('HTML 内嵌编译器与函数包装', async () => {
 
 /** 在独立 realm 中执行真实 Worker 和 bootstrap，避免主进程的编译器掩盖初始化问题。 */
 async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
+  const importResolvers = readWikiDomainImportResolvers(store)
   const sources = new Map<string, string>()
   const originalDescriptors = new Map(
     ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
@@ -153,29 +158,31 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
         {
           path: 'Button.tsx',
           title: 'Button',
-          kind: 'component',
           contentType: 'text/tsx',
+          pool: 'components',
           source:
             "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Worker</button> }"
         }
       ],
+      contentHandlers: readContentHandlers(store),
       currentEntity: {
         path: 'Worker 测试',
         title: 'Worker 测试',
-        kind: 'document',
         contentType: 'text/mdx',
+        pool: 'documents',
         source:
-          "import Button from 'Button.tsx' with { bundle: 'components' }\nimport RuntimeNotes from '运行时说明' with { bundle: 'documents' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
+          'import Button from \'$:/components/Button.tsx\'\nimport RuntimeNotes from \'运行时说明\' with { resolver: \'documents\' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |'
       },
       documents: [
         {
           path: '运行时说明',
           title: '运行时说明',
-          kind: 'document',
           contentType: 'text/markdown',
+          pool: 'documents',
           source: '# 运行时说明\n\n[返回首页](Worker 测试)'
         }
       ],
+      importResolvers,
       modules: [],
       styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }]
     }
@@ -188,15 +195,16 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     expect(result.current.source).toMatch(/react\/jsx-runtime/)
     expect(result.current.source).toMatch(/table/)
     expect(result.current.dependencies).toStrictEqual([
-      { bundle: 'components', path: 'Button.tsx' },
-      { bundle: 'documents', path: '运行时说明' }
+      { path: 'Button.tsx', pool: 'components' },
+      { path: '运行时说明', pool: 'documents' }
     ])
     expect(result.components['Button.tsx'].source).toMatch(/react\/jsx-runtime/)
     expect(result.documents['运行时说明'].source).toMatch(/react\/jsx-runtime/)
     expect(result.styles['Button.module.css']).toBeTruthy()
     const cached = await engine.compile(request)
     expect(cached.cache.hits >= 3).toBeTruthy()
-    expect(importedScripts.length).toBe(protocol === 'http:' ? 3 : 0)
+    // bootstrap 只剩 core 编译器；内容编译 handler 经初始化 records 走模块目录加载。
+    expect(importedScripts.length).toBe(protocol === 'http:' ? 1 : 0)
   } finally {
     if (timeout) clearTimeout(timeout)
     engine?.dispose()
@@ -207,4 +215,24 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
       else Reflect.deleteProperty(globalThis, name)
     }
   }
+}
+
+function readWikiDomainImportResolvers(store: ResourceStore): readonly string[] {
+  return (
+    store
+      .listBundles()
+      .flatMap((bundle) => (isPluginResourceBundle(bundle) ? [bundle] : []))
+      .find((bundle) => bundle.manifest.id === '@lite-wiki/wiki-domain')?.manifest.importResolvers ?? []
+  )
+}
+
+/** 与应用运行时同源：从插件 Bundle manifest 收集 contentType -> handler 模块映射。 */
+function readContentHandlers(store: ResourceStore): Record<string, string> {
+  return Object.fromEntries(
+    store
+      .listBundles()
+      .flatMap((bundle) => (isPluginResourceBundle(bundle) ? [bundle] : []))
+      .flatMap((bundle) => bundle.manifest.contentTypes ?? [])
+      .map((entry) => [entry.contentType, entry.module])
+  )
 }

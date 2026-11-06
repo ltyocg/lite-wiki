@@ -1,6 +1,7 @@
 import {
   createPluginResourcePath,
   flattenStoreItems,
+  isPluginResourceBundle,
   isTextMimeType,
   type Resource,
   type StoreItem
@@ -16,13 +17,13 @@ export type LiteWikiBuildReport = {
   bootstrapBytes: number
   builtInResourceBytes: number
   contentBundleBytes: number
+  contentHandlerBytes: number
   duplicateResourceCount: number
   htmlBytes: number
   largestModule: {
     bytes: number
     path: string
   }
-  previewCompilerVendorBytes: number
   previewRuntimeBytes: number
   previewWorkerBytes: number
   resourceBundleSnapshotBytes: number
@@ -58,21 +59,31 @@ export function createLiteWikiBuildReport(options: {
     previewManifest?.manifest.workers.flatMap((worker) => worker.modules ?? []) ?? []
   ).reduce((total, id) => total + getRecordBytesById(records, id), 0)
   const previewWorkerBytes = getRecordBytesById(records, createPluginResourcePath(previewPluginId, 'preview-worker.js'))
-  const previewCompilerVendorBytes = getRecordBytesById(
-    records,
-    createPluginResourcePath(previewPluginId, 'preview-compiler-vendor.js')
+  // 内容编译 handler 经 Preview Worker 加载，不进入应用模块图；单独计量，避免口径混入 applicationBytes。
+  const contentHandlerModuleIds = new Set(
+    options.resourceItems.flatMap((item) =>
+      'bundleType' in item && isPluginResourceBundle(item)
+        ? (item.manifest.contentTypes ?? []).map((entry) => entry.module)
+        : []
+    )
+  )
+  const contentHandlerBytes = [...contentHandlerModuleIds].reduce(
+    (total, id) => total + getRecordBytesById(records, id),
+    0
   )
 
   return {
-    applicationBytes: sumBytes(records.filter(isApplicationModule)),
+    applicationBytes: sumBytes(
+      records.filter((record) => isApplicationModule(record) && !contentHandlerModuleIds.has(record.id))
+    ),
     bootstrapBytes: byteLength(options.bootScript),
     builtInResourceBytes: sumBytes(records.filter(isBuiltInResource)),
     contentBundleBytes: sumBytes(contentBundleRecords),
+    contentHandlerBytes,
     duplicateResourceCount: records.length - new Set(records.map((record) => record.id)).size,
     htmlBytes: byteLength(options.html),
     largestModule,
-    previewCompilerVendorBytes,
-    previewRuntimeBytes: previewWorkerBytes + previewCompilerVendorBytes + previewRuntimeModuleBytes,
+    previewRuntimeBytes: previewWorkerBytes + previewRuntimeModuleBytes,
     previewWorkerBytes,
     resourceBundleSnapshotBytes: byteLength(serializeJson(options.resourceItems)),
     totalResourceCount: records.length,

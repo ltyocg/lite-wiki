@@ -8,6 +8,15 @@ export interface PluginManifest {
   entry: string
   workers: readonly PluginWorker[]
   html?: string
+  /** 插件在 package.json liteWiki.importResolvers 声明的 resolver 名称；纯数据，非资源路径，语义对 Core 透明。 */
+  importResolvers?: readonly string[]
+  /** 插件在 package.json liteWiki.contentTypes 声明的内容类型编译 handler；module 指向 handler worker 模块，语义对 Core 透明。 */
+  contentTypes?: readonly PluginContentType[]
+}
+
+export interface PluginContentType {
+  contentType: string
+  module: string
 }
 
 export interface PluginWorker {
@@ -74,6 +83,40 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
     for (const path of [...(worker.bootstrap ?? []), ...(worker.modules ?? [])]) assertPath(path)
   }
   if (manifest.html !== undefined) assertPath(manifest.html)
+  if (manifest.importResolvers !== undefined) {
+    if (!Array.isArray(manifest.importResolvers)) {
+      throw new Error('Plugin Manifest importResolvers must be an array: ' + manifest.id)
+    }
+    const resolverNames = new Set<string>()
+    for (const name of manifest.importResolvers) {
+      if (typeof name !== 'string' || !name.trim()) {
+        throw new Error('Invalid Plugin Manifest import resolver: ' + manifest.id)
+      }
+      if (resolverNames.has(name)) {
+        throw new Error('Duplicate Plugin Manifest import resolver: ' + manifest.id + '/' + name)
+      }
+      resolverNames.add(name)
+    }
+  }
+  if (manifest.contentTypes !== undefined) {
+    if (!Array.isArray(manifest.contentTypes)) {
+      throw new Error('Plugin Manifest contentTypes must be an array: ' + manifest.id)
+    }
+    const contentTypes = new Set<string>()
+    for (const contentType of manifest.contentTypes) {
+      if (!contentType || typeof contentType !== 'object' || Array.isArray(contentType)) {
+        throw new Error('Invalid Plugin Manifest content type entry: ' + manifest.id)
+      }
+      if (typeof contentType.contentType !== 'string' || !contentType.contentType.trim()) {
+        throw new Error('Invalid Plugin Manifest content type: ' + manifest.id)
+      }
+      if (contentTypes.has(contentType.contentType)) {
+        throw new Error('Duplicate Plugin Manifest content type: ' + manifest.id + '/' + contentType.contentType)
+      }
+      contentTypes.add(contentType.contentType)
+      assertPath(contentType.module)
+    }
+  }
 }
 
 export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition): void {

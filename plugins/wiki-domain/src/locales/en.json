@@ -8,10 +8,10 @@
     "contentTypeJsx": "JSX",
     "contentTypeTsx": "TSX",
     "editorPlaceholderMarkdown": "Supports standard Markdown, GFM, and internal links by document name.",
-    "editorPlaceholderMdx": "Supports Markdown, JSX expressions, resource links, and imports with { bundle: 'components' | 'documents' }",
+    "editorPlaceholderMdx": "Supports Markdown, JSX expressions, resource links, $:/components/... imports, and document imports with { resolver: 'documents' }",
     "editorPlaceholderCss": "Supports local class hashing and :global(...). Other CSS Module syntax is not enabled yet.",
-    "editorPlaceholderJsx": "Write an export default component. You can import React and user components or styles from the components bundle.",
-    "editorPlaceholderTsx": "Write an export default TSX component. You can import React and user components or styles from the components bundle.",
+    "editorPlaceholderJsx": "Write an export default component. You can import React and user components or styles via $:/components/....",
+    "editorPlaceholderTsx": "Write an export default TSX component. You can import React and user components or styles via $:/components/....",
     "loadingMarkdownPreview": "Updating Markdown preview…",
     "loadingMdxPreview": "Updating MDX preview…",
     "loadingJsxPreview": "Updating JSX preview…",
@@ -27,7 +27,6 @@
     "styleNameEmpty": "Style resource name cannot be empty.",
     "styleNameInvalid": "Style resource name cannot contain line breaks: {{value}}",
     "styleNameSuffix": "Style resource name must end with .module.css: {{value}}",
-    "documentHasChildren": "Cannot delete \"{{title}}\": resolve its child documents first.",
-    "invalidBundleAttributeValue": "Unsupported bundle import attribute value: {{bundle}} (available: {{available}})"
+    "documentHasChildren": "Cannot delete \"{{title}}\": resolve its child documents first."
   }
 }

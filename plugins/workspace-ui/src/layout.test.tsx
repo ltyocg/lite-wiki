@@ -12,8 +12,8 @@ import { act, createElement, type FormEvent } from 'react'
 import { expect, test, vi } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
 import { createWorkspaceNavigation, createWorkspaceUiActions } from './api.ts'
-import { buildEditorState, createPageSnapshotSignature } from './layout-helpers.ts'
 import mountWorkspaceUi from './layout.tsx'
+import { buildEditorState, createPageSnapshotSignature } from './workspace-helpers.ts'
 import { createWorkspaceState } from './workspace-state.ts'
 
 const probe = vi.hoisted(() => {
@@ -53,15 +53,15 @@ vi.mock('./components/CodeEditor.tsx', () => ({
       value
     })
 }))
-vi.mock('./workspace-reducer.ts', async (importOriginal) => {
-  const original = await importOriginal<typeof import('./workspace-reducer.ts')>()
+vi.mock('./workspace-update.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./workspace-update.ts')>()
   return {
     ...original,
-    workspaceReducer: (...args: Parameters<typeof original.workspaceReducer>) => {
+    updateWorkspace: (...args: Parameters<typeof original.updateWorkspace>) => {
       // 限制故障版本的反馈次数，让回归测试可以明确失败而不是无限运行。
-      if (args[1].type === 'preview/set-component-requirement' && ++probe.counters.requirementUpdates > 20)
+      if (args[1]?.preview?.componentPreviewRequirement !== undefined && ++probe.counters.requirementUpdates > 20)
         return args[0]
-      return original.workspaceReducer(...args)
+      return original.updateWorkspace(...args)
     }
   }
 })
@@ -113,8 +113,8 @@ test.each([true, false])('组件预览需求为 %s 时，标签切换和状态�
   const collections = { documents: [document, relatedDocument], userComponents: [component], userStyles: [] }
   const savedWorkspace = createWorkspaceState({
     ...collections,
+    activeDraft: buildEditorState(document),
     activeEntityPath: document.canonicalPath,
-    editorState: buildEditorState(document),
     isEditing: false,
     openTabs,
     savedPageSignature: createPageSnapshotSignature(collections),

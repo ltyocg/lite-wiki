@@ -1,13 +1,13 @@
-const mdxPreviewErrorBoundaries = new WeakSet<object>()
+const previewErrorBoundaries = new WeakSet<object>()
 
-export function registerMdxPreviewErrorBoundary(boundary: object | null): void {
-  if (boundary) mdxPreviewErrorBoundaries.add(boundary)
+export function registerPreviewErrorBoundary(boundary: object | null): void {
+  if (boundary) previewErrorBoundaries.add(boundary)
 }
 
-export function unregisterMdxPreviewErrorBoundary(boundary: object | null): void {
-  if (boundary) mdxPreviewErrorBoundaries.delete(boundary)
+export function unregisterPreviewErrorBoundary(boundary: object | null): void {
+  if (boundary) previewErrorBoundaries.delete(boundary)
 }
 
-export function isMdxPreviewErrorBoundary(boundary: object | null | undefined): boolean {
-  return boundary !== null && boundary !== undefined && mdxPreviewErrorBoundaries.has(boundary)
+export function isPreviewErrorBoundary(boundary: object | null | undefined): boolean {
+  return boundary !== null && boundary !== undefined && previewErrorBoundaries.has(boundary)
 }

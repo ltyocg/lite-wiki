@@ -1,3 +1,4 @@
+import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import type {
   LiteWikiDocument,
   LiteWikiEntity,
@@ -5,12 +6,10 @@ import type {
   LiteWikiUserStyleEntity,
   WikiDomainServices
 } from '@lite-wiki/wiki-domain/helpers'
-import { wikiDomainServices } from '@lite-wiki/wiki-domain/api'
 import type { TFunction } from 'i18next'
 import { expect, test } from 'vitest'
 import { commitEditorDraft, openEntityCommand } from './workspace-commands.ts'
 import { buildEditorState } from './workspace-helpers.ts'
-import { workspaceReducer } from './workspace-reducer.ts'
 import { createWorkspaceState } from './workspace-state.ts'
 
 const t = ((key: string) => key) as TFunction
@@ -29,9 +28,7 @@ const domain = {
 
 test('提交新文档时草稿标签页原位替换为正式路径,其余标签页顺序不变', () => {
   const state = createWorkspaceState({
-    activeEntityPath: '新建文档',
-    documents: [],
-    editorState: {
+    activeDraft: {
       contentType: 'text/mdx',
       id: 'editor-id',
       kind: 'document',
@@ -43,6 +40,8 @@ test('提交新文档时草稿标签页原位替换为正式路径,其余标签�
       source: '# 正文',
       title: '我的笔记'
     },
+    activeEntityPath: '新建文档',
+    documents: [],
     isEditing: true,
     openTabs: ['a', '新建文档', 'b'],
     savedPageSignature: 'initial',
@@ -53,10 +52,11 @@ test('提交新文档时草稿标签页原位替换为正式路径,其余标签�
 
   const result = commitEditorDraft(state, t, domain, '2026-01-01T00:00:00.000Z')
   expect(result).not.toBeNull()
-  if (!result?.action || result.action.type !== 'entity/commit') return
+  if (!result?.state) return
 
-  expect(result.action.activeEntityPath).toBe('我的笔记')
-  expect(result.action.openTabs).toStrictEqual(['a', '我的笔记', 'b'])
+  expect(result.state.session.activeEntityPath).toBe('我的笔记')
+  expect(result.state.session.openTabs).toStrictEqual(['a', '我的笔记', 'b'])
+  expect(result.state.session.isEditing).toBe(false)
 })
 
 test('打开标签时同一次状态更新就切换活动路径与草稿，重复打开活动标签保持状态不变', () => {
@@ -73,22 +73,22 @@ test('打开标签时同一次状态更新就切换活动路径与草稿，重�
     updatedAt: '2026-01-01T00:00:00.000Z'
   }))
   const state = createWorkspaceState({
+    activeDraft: buildEditorState(documents[0]),
     activeEntityPath: '首页',
     documents,
-    userComponents: [],
-    userStyles: [],
-    editorState: buildEditorState(documents[0]),
     isEditing: false,
     openTabs: ['首页', '运行时说明'],
     savedPageSignature: 'saved',
-    sidebarTreeMode: 'documents'
+    sidebarTreeMode: 'documents',
+    userComponents: [],
+    userStyles: []
   })
   const result = openEntityCommand(state, '运行时说明', t, domain)
-  expect(result?.action?.type).toBe('session/open-existing')
-  if (!result?.action) return
-  const opened = workspaceReducer(state, result.action)
+  expect(result?.state).toBeDefined()
+  if (!result?.state) return
+  const opened = result.state
   expect(opened.session.activeEntityPath).toBe('运行时说明')
-  expect(opened.session.drafts.active).toEqual(buildEditorState(documents[1]))
+  expect(opened.session.activeDraft).toEqual(buildEditorState(documents[1]))
   expect(opened.domain).toBe(state.domain)
   expect(opened.session.openTabs).toBe(state.session.openTabs)
   expect(openEntityCommand(opened, '运行时说明', t, domain)).toBeNull()
@@ -97,7 +97,7 @@ test('打开标签时同一次状态更新就切换活动路径与草稿，重�
 test.each(['component', 'style'] as const)('提交 %s 源码复用无关集合与标签，保留实体身份和编辑状态', (kind) => {
   const userComponents: LiteWikiUserComponentEntity[] = [
     {
-      id: 'component',
+      id: '$:/components/Button.tsx',
       kind: 'component',
       path: 'Button.tsx',
       title: 'Button.tsx',
@@ -110,7 +110,7 @@ test.each(['component', 'style'] as const)('提交 %s 源码复用无关集合�
   ]
   const userStyles: LiteWikiUserStyleEntity[] = [
     {
-      id: 'style',
+      id: '$:/components/Button.module.css',
       kind: 'style',
       path: 'Button.module.css',
       title: 'Button.module.css',
@@ -122,30 +122,30 @@ test.each(['component', 'style'] as const)('提交 %s 源码复用无关集合�
   ]
   const entity: LiteWikiEntity = kind === 'component' ? userComponents[0] : userStyles[0]
   const state = createWorkspaceState({
+    activeDraft: { ...buildEditorState(entity), source: '已修改' },
     activeEntityPath: entity.path,
     documents: [],
-    userComponents,
-    userStyles,
-    editorState: { ...buildEditorState(entity), source: '已修改' },
     isEditing: true,
     openTabs: ['其他文档', entity.path],
     savedPageSignature: 'saved',
-    sidebarTreeMode: 'components'
+    sidebarTreeMode: 'components',
+    userComponents,
+    userStyles
   })
   const result = commitEditorDraft(state, t, wikiDomainServices, '2026-01-02T00:00:00.000Z', { keepEditing: true })
-  expect(result?.action?.type).toBe('entity/commit')
-  if (!result?.action || result.action.type !== 'entity/commit') return
-  const action = result.action
-  expect(action.documents).toBe(state.domain.documents)
-  expect(action.openTabs).toBe(state.session.openTabs)
-  expect(action.isEditing).toBe(true)
-  const updated = kind === 'component' ? action.userComponents[0] : action.userStyles[0]
+  expect(result?.state).toBeDefined()
+  if (!result?.state) return
+  const next = result.state
+  expect(next.domain.documents).toBe(state.domain.documents)
+  expect(next.session.openTabs).toBe(state.session.openTabs)
+  expect(next.session.isEditing).toBe(true)
+  const updated = kind === 'component' ? next.domain.userComponents[0] : next.domain.userStyles[0]
   expect(updated.id).toBe(entity.id)
   expect(updated.createdAt).toBe(entity.createdAt)
   expect(updated.source).toBe('已修改')
   expect(updated.updatedAt).toBe('2026-01-02T00:00:00.000Z')
-  if (kind === 'component') expect(action.userStyles).toBe(userStyles)
-  else expect(action.userComponents).toBe(userComponents)
+  if (kind === 'component') expect(next.domain.userStyles).toBe(userStyles)
+  else expect(next.domain.userComponents).toBe(userComponents)
 })
 
 test('提交父文档重命名时原位更新已打开的后代标签', () => {
@@ -176,21 +176,21 @@ test('提交父文档重命名时原位更新已打开的后代标签', () => {
     }
   ]
   const state = createWorkspaceState({
+    activeDraft: { ...buildEditorState(documents[0]), title: '新首页' },
     activeEntityPath: '首页',
     documents,
-    userComponents: [],
-    userStyles: [],
-    editorState: { ...buildEditorState(documents[0]), title: '新首页' },
     isEditing: true,
     openTabs: ['帮助', '首页/子页', '首页'],
     savedPageSignature: 'saved',
-    sidebarTreeMode: 'documents'
+    sidebarTreeMode: 'documents',
+    userComponents: [],
+    userStyles: []
   })
   const result = commitEditorDraft(state, t, wikiDomainServices, '2026-01-02T00:00:00.000Z')
-  expect(result?.action?.type).toBe('entity/commit')
-  if (!result?.action || result.action.type !== 'entity/commit') return
-  expect(result.action.openTabs).toEqual(['帮助', '新首页/子页', '新首页'])
-  expect(result.action.userComponents).toBe(state.domain.userComponents)
-  expect(result.action.userStyles).toBe(state.domain.userStyles)
+  expect(result?.state).toBeDefined()
+  if (!result?.state) return
+  expect(result.state.session.openTabs).toEqual(['帮助', '新首页/子页', '新首页'])
+  expect(result.state.domain.userComponents).toBe(state.domain.userComponents)
+  expect(result.state.domain.userStyles).toBe(state.domain.userStyles)
   expect(state.session.openTabs).toEqual(['帮助', '首页/子页', '首页'])
 })

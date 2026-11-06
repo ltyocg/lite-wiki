@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts",
-    "./compiler": "./src/compiler.ts"
+    "./api": "./src/api.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",
@@ -19,6 +18,12 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin"
+    "kind": "plugin",
+    "contentTypes": [
+      {
+        "contentType": "text/css",
+        "module": "./src/css-handler.ts"
+      }
+    ]
   }
 }

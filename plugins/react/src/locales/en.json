@@ -1,0 +1,8 @@
+{
+  "translation": {
+    "jsxDefaultExportRequiredTitle": "Unsupported JSX document format",
+    "jsxDefaultExportRequiredMessage": "JSX documents must explicitly use export default to expose the preview component. Bare JSX fragments are not supported.",
+    "jsxDefaultExportRequiredHint": "Use something like: export default function Entry() { return (<>...</>) }",
+    "jsxNamedExportUnsupportedMessage": "JSX documents currently support only import statements and export default."
+  }
+}

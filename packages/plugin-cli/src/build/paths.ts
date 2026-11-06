@@ -3,6 +3,10 @@ import path from 'node:path'
 
 export type BuildPluginDefinition = PluginManifest & {
   workerSources: readonly PluginWorker[]
+  contentTypeSources: readonly {
+    contentType: string
+    file: string
+  }[]
   packageDirectory: string
   buildEntry?: string
   htmlEntry?: string

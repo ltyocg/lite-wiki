@@ -4,12 +4,19 @@ import '../packages/core/src/compiler.ts'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test } from 'vitest'
 import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
 import { createStoreRuntimeCatalog } from '../packages/core/src/hot-reload.ts'
 import { buildSourceModuleResources } from '../packages/plugin-cli/src/build/resources.ts'
 import { buildPluginPackage } from '../packages/plugin-cli/src/plugin-build.ts'
-import { createPluginPackage, getPluginName, inspectPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
+import {
+  createPluginPackage,
+  getPluginName,
+  inspectPluginPackage,
+  loadPluginPackageSync
+} from '../packages/plugin-cli/src/plugin-package.ts'
+import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 
 test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查', async () => {
   const projectRoot = process.cwd()
@@ -38,7 +45,7 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     const packageJson = JSON.parse(await fs.readFile(path.join(packageDirectory, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>
       devDependencies?: Record<string, string>
-      liteWiki?: { kind?: unknown; html?: string }
+      liteWiki?: { kind?: unknown; html?: string; importResolvers?: unknown; contentTypes?: unknown }
       exports?: Record<string, string>
       scripts?: Record<string, string>
     }
@@ -58,6 +65,8 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
       './consumer': './src/alias-consumer.ts',
       './provider': './src/nested/preview-provider.ts'
     }
+    packageJson.liteWiki!.importResolvers = ['documents']
+    packageJson.liteWiki!.contentTypes = [{ contentType: 'text/x-fixture', module: './src/fixture-handler.ts' }]
     await fs.mkdir(path.join(packageDirectory, 'src', 'nested'), { recursive: true })
     await fs.writeFile(
       path.join(packageDirectory, 'src', 'nested', 'preview-provider.ts'),
@@ -69,6 +78,11 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
       'export async function load(request: string) { return (await import(request)).answer }\n',
       'utf8'
     )
+    await fs.writeFile(
+      path.join(packageDirectory, 'src', 'fixture-handler.ts'),
+      'export async function compile(source: string): Promise<string> {\n  return \'export default \' + JSON.stringify(source)\n}\n',
+      'utf8'
+    )
     await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
     const installedReact = path.dirname(
       createRequire(new URL('../plugins/workspace-ui/package.json', import.meta.url)).resolve('react/package.json')
@@ -78,7 +92,7 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     await fs.writeFile(
       path.join(packageDirectory, 'src', 'jsx-reexport.ts'),
       `
-    export { transpileJsxModule } from '@lite-wiki/react/jsx'
+    export { createReactModuleSupply } from '@lite-wiki/react/module-supply'
   `,
       'utf8'
     )
@@ -98,21 +112,39 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
       entry: string
       files: readonly { path: string }[]
       resourceBundles: string
+      contentTypes?: readonly { contentType: string; module: string }[]
     }
     expect(manifest.entry).toBe('$:/plugins/@acme/plugin-cli-fixture/index.js')
     expect(manifest.resourceBundles).toBe('resource-bundles.json')
     expect(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js'))).toBeTruthy()
+    expect(manifest.contentTypes, 'contentTypes 声明进入构建 manifest，module 编译为 .js').toStrictEqual([
+      { contentType: 'text/x-fixture', module: '$:/plugins/@acme/plugin-cli-fixture/fixture-handler.js' }
+    ])
+    expect(
+      manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/fixture-handler.js')),
+      'handler 构建为自包含单文件产物'
+    ).toBeTruthy()
+    await fs.access(
+      path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'fixture-handler.js')
+    )
     await fs.access(path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'layout.js'))
     const jsxArtifact = await fs.readFile(
       path.join(outputDirectory, 'system', 'plugins', '@acme', 'plugin-cli-fixture', 'jsx-reexport.js'),
       'utf8'
     )
-    expect(jsxArtifact.includes('$:/plugins/@lite-wiki/react/jsx.js'), '独立构建保留依赖插件 API 的资源身份').toBe(true)
+    expect(
+      jsxArtifact.includes('$:/plugins/@lite-wiki/react/module-supply.js'),
+      '独立构建保留依赖插件 API 的资源身份'
+    ).toBe(true)
     const resourceBundles = JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')) as readonly {
       id: string
       bundleType: string
       title?: string
-      manifest?: { version?: string }
+      manifest?: {
+        version?: string
+        importResolvers?: readonly string[]
+        contentTypes?: readonly { contentType: string; module: string }[]
+      }
       entries: readonly { id: string }[]
     }[]
     expect(resourceBundles.filter((bundle) => bundle.bundleType === 'plugin').length).toBe(1)
@@ -124,6 +156,13 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     expect(resourceBundles[0]?.bundleType).toBe('plugin')
     expect(resourceBundles[0]?.title).toBe('@acme/plugin-cli-fixture')
     expect(resourceBundles[0]?.manifest?.version).toBe('0.1.0')
+    expect(
+      resourceBundles[0]?.manifest?.importResolvers,
+      'importResolvers 声明随 manifest 进入插件 Bundle'
+    ).toStrictEqual(['documents'])
+    expect(resourceBundles[0]?.manifest?.contentTypes, 'contentTypes 声明随 manifest 进入插件 Bundle').toStrictEqual([
+      { contentType: 'text/x-fixture', module: '$:/plugins/@acme/plugin-cli-fixture/fixture-handler.js' }
+    ])
     expect(resourceBundles[0]?.entries.some(({ id }) => id.endsWith('/index.js'))).toBeTruthy()
 
     const sourceBuild = await buildPluginPackage({
@@ -211,11 +250,109 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
       files: readonly { path: string }[]
     }
     expect(htmlManifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/html.js'))).toBeTruthy()
+
+    const guardedEntry = await fs.readFile(entryFile, 'utf8')
+    await fs.writeFile(
+      entryFile,
+      guardedEntry.replace('definePlugin({', 'definePlugin({ importResolvers: [], '),
+      'utf8'
+    )
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /Runtime entry contains package or legacy field/
+    )
+    await fs.writeFile(entryFile, guardedEntry.replace('definePlugin({', 'definePlugin({ contentTypes: [], '), 'utf8')
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /Runtime entry contains package or legacy field/
+    )
+    await fs.writeFile(entryFile, guardedEntry, 'utf8')
+
+    const writePackageJson = async () => {
+      await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
+    }
+    const buildReference = (directory: string) => {
+      const pkg = loadPluginPackageSync(directory, projectRoot)
+      return { definition: pkg.manifest, sourceUrl: pathToFileURL(pkg.entryFile).href, package: pkg }
+    }
+    // 校验分层：plugin-cli/Core 管结构，Preview 的 pattern 与跨插件重名在应用组装构建时校验。
+    packageJson.liteWiki!.importResolvers = ['Documents']
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors).toStrictEqual([])
+    expect(() => resolveBuildPluginDefinitions([buildReference(packageDirectory)], projectRoot)).toThrow(
+      /Invalid preview import resolver name/
+    )
+    packageJson.liteWiki!.importResolvers = ['']
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /Invalid Plugin Manifest import resolver/
+    )
+    packageJson.liteWiki!.importResolvers = 'documents'
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /liteWiki.importResolvers must be an array/
+    )
+
+    packageJson.liteWiki!.importResolvers = ['documents']
+    await writePackageJson()
+    const secondDirectory = path.join(projectRoot, 'plugins', '.plugin-cli-fixture-b')
+    await fs.rm(secondDirectory, { recursive: true, force: true })
+    await createPluginPackage({ directory: secondDirectory, pluginId: 'fixture-b' })
+    const secondPackageJson = JSON.parse(await fs.readFile(path.join(secondDirectory, 'package.json'), 'utf8')) as {
+      liteWiki?: { importResolvers?: unknown }
+    }
+    secondPackageJson.liteWiki!.importResolvers = ['documents']
+    await fs.writeFile(path.join(secondDirectory, 'package.json'), JSON.stringify(secondPackageJson, null, 2), 'utf8')
+    expect((await inspectPluginPackage(secondDirectory)).errors).toStrictEqual([])
+    expect(() =>
+      resolveBuildPluginDefinitions([buildReference(packageDirectory), buildReference(secondDirectory)], projectRoot)
+    ).toThrow(/Duplicate Plugin import resolver name/)
+
+    // contentTypes 校验分层同 importResolvers：结构归 plugin-cli/Core，pattern 与跨插件重名归应用组装构建。
+    packageJson.liteWiki!.contentTypes = [{ contentType: 'Text/MDX', module: './src/fixture-handler.ts' }]
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors).toStrictEqual([])
+    expect(() => resolveBuildPluginDefinitions([buildReference(packageDirectory)], projectRoot)).toThrow(
+      /Invalid preview content type/
+    )
+    packageJson.liteWiki!.contentTypes = [{ contentType: 'text/x-fixture', module: './src/missing-handler.ts' }]
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(/Plugin source is missing/)
+    packageJson.liteWiki!.contentTypes = [
+      { contentType: 'text/x-fixture', module: './src/fixture-handler.ts' },
+      { contentType: 'text/x-fixture', module: './src/fixture-handler.ts' }
+    ]
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /Duplicate Plugin Manifest content type/
+    )
+    packageJson.liteWiki!.contentTypes = ['text/x-fixture']
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /liteWiki.contentTypes entries must be/
+    )
+    packageJson.liteWiki!.contentTypes = 'text/x-fixture'
+    await writePackageJson()
+    expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
+      /liteWiki.contentTypes must be an array/
+    )
+
+    packageJson.liteWiki!.contentTypes = [{ contentType: 'text/x-fixture', module: './src/fixture-handler.ts' }]
+    await writePackageJson()
+    const secondFixtureJson = JSON.parse(await fs.readFile(path.join(secondDirectory, 'package.json'), 'utf8')) as {
+      liteWiki?: { importResolvers?: unknown; contentTypes?: unknown }
+    }
+    secondFixtureJson.liteWiki!.importResolvers = ['fixture-docs']
+    secondFixtureJson.liteWiki!.contentTypes = [{ contentType: 'text/x-fixture', module: './src/index.ts' }]
+    await fs.writeFile(path.join(secondDirectory, 'package.json'), JSON.stringify(secondFixtureJson, null, 2), 'utf8')
+    expect((await inspectPluginPackage(secondDirectory)).errors).toStrictEqual([])
+    expect(() =>
+      resolveBuildPluginDefinitions([buildReference(packageDirectory), buildReference(secondDirectory)], projectRoot)
+    ).toThrow(/Duplicate Plugin content type/)
   } finally {
     expect(path.resolve(packageDirectory)).toBe(path.join(path.resolve(projectRoot), 'plugins', '.plugin-cli-fixture'))
     await fs.rm(packageDirectory, { recursive: true, force: true })
     await fs.rm(outputDirectory, { recursive: true, force: true })
     await fs.rm(sourceOutputDirectory, { recursive: true, force: true })
     await fs.rm(path.join(projectRoot, 'dist', '.plugin-cli-fixture-html'), { recursive: true, force: true })
+    await fs.rm(path.join(projectRoot, 'plugins', '.plugin-cli-fixture-b'), { recursive: true, force: true })
   }
 }, 180_000)

@@ -10,18 +10,17 @@ import {
   rewriteModuleSpecifiers,
   type StaticImportStatement
 } from '@lite-wiki/runtime'
-import { isLiteWikiBundleName, liteWikiBundleNames, type LiteWikiResourceBundleName } from './content-bundles.ts'
-import type { WikiDomainError } from './domain-errors.ts'
 import {
   createComponentPath,
+  createComponentResourceId,
   createLocalStylePath,
   getComponentRelativePath,
   parseComponentReference,
+  parseComponentResourceId,
   parseStyleReference
 } from './wiki-paths.ts'
 
 const localCssModuleSuffix = '.module.css'
-const liteWikiBundleResourceSpecifierPrefix = 'litewiki-bundle:'
 
 export {
   collectDynamicImportDiagnostics,
@@ -32,23 +31,6 @@ export {
   rewriteModuleSpecifiers
 }
 export type { ModuleRequest, ModuleRequestAttributes, StaticImportStatement }
-
-export function normalizeLiteWikiImportAttributes(source: string): string {
-  for (const request of collectModuleRequests(source)) {
-    const bundleName = request.attributes.bundle
-    if (bundleName !== undefined && !isLiteWikiBundleName(bundleName)) {
-      throw createInvalidBundleAttributeError(bundleName)
-    }
-  }
-  return rewriteModuleRequests(
-    source,
-    (request) =>
-      isLiteWikiBundleName(request.attributes.bundle)
-        ? createLiteWikiBundleResourceSpecifier(request.attributes.bundle, request.specifier)
-        : null,
-    { removeAttribute: 'bundle' }
-  )
-}
 
 const compilerAttributeSpecifierPrefix = 'litewiki-attributes:'
 
@@ -103,38 +85,9 @@ export function restoreModuleAttributesAfterCompiler(source: string): string {
   return restoredSource
 }
 
-export function createLiteWikiBundleResourceSpecifier(bundle: LiteWikiResourceBundleName, resourceId: string): string {
-  return `${liteWikiBundleResourceSpecifierPrefix}${bundle}:${encodeURIComponent(resourceId)}`
-}
-
-export function parseLiteWikiBundleResourceSpecifier(specifier: string): {
-  bundle: LiteWikiResourceBundleName
-  resourceId: string
-} | null {
-  if (!specifier.startsWith(liteWikiBundleResourceSpecifierPrefix)) return null
-  const separatedAt = specifier.indexOf(':', liteWikiBundleResourceSpecifierPrefix.length)
-  if (separatedAt === -1) return null
-  const bundle = specifier.slice(liteWikiBundleResourceSpecifierPrefix.length, separatedAt)
-  if (!isLiteWikiBundleName(bundle)) return null
-  try {
-    return { bundle, resourceId: decodeURIComponent(specifier.slice(separatedAt + 1)) }
-  } catch {
-    return null
-  }
-}
-
-/** 错误字段与预览诊断形状一致（origin/reason/translationKey/values），供错误卡片直接消费。 */
-function createInvalidBundleAttributeError(bundleName: string): Error {
-  const message = `Unsupported bundle import attribute value: ${bundleName} (available: ${liteWikiBundleNames.join(', ')})`
-  const error = new Error(message) as WikiDomainError & { origin?: string; reason?: string }
-  error.origin = 'lite-wiki:bundle-import'
-  error.reason = message
-  error.translationKey = '@lite-wiki/wiki-domain:invalidBundleAttributeValue'
-  error.values = { available: liteWikiBundleNames.join(', '), bundle: bundleName }
-  return error
-}
-
 export function resolveComponentDependencyPath(specifier: string, originPath?: string): string | null {
+  const resource = parseComponentResourceId(specifier)
+  if (resource?.kind === 'component') return resource.path
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
   if (relativePath)
     try {
@@ -147,6 +100,8 @@ export function resolveComponentDependencyPath(specifier: string, originPath?: s
 
 export function resolveLocalCssModuleFilePath(specifier: string, originPath?: string): string | null {
   if (isAbsoluteStyleSpecifier(specifier)) return parseStyleReference(specifier)?.path ?? null
+  const resource = parseComponentResourceId(specifier)
+  if (resource?.kind === 'style') return resource.path
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
   if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) return null
   try {
@@ -165,6 +120,7 @@ export function rewriteComponentImportSpecifier(options: {
   originPath: string | undefined
   specifier: string
 }): string {
+  if (parseComponentResourceId(options.specifier) !== null) return createComponentResourceId(options.nextPath)
   if (isRelativeImportSpecifier(options.specifier)) {
     if (!options.originPath) return options.specifier
     return createRelativeImportSpecifier(getComponentRelativePath(options.originPath), options.nextPath)
@@ -177,6 +133,7 @@ export function rewriteLocalStyleImportSpecifier(options: {
   originPath: string | undefined
   specifier: string
 }): string {
+  if (parseComponentResourceId(options.specifier) !== null) return createComponentResourceId(options.nextPath)
   if (isRelativeImportSpecifier(options.specifier)) {
     if (!options.originPath) return options.specifier
 

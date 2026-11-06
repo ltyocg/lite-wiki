@@ -23,8 +23,8 @@ import {
 } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getDraftComponentPath, getEditorDisplayTitle, type PreviewWorkspaceData } from '../layout-helpers.ts'
 import sharedClasses from '../utilities.module.css'
+import { getDraftComponentPath, getEditorDisplayTitle, type PreviewWorkspaceData } from '../workspace-helpers.ts'
 import type { EditorState } from '../workspace-state.ts'
 import Button from './Button.tsx'
 import { CodeEditor } from './CodeEditor.tsx'
@@ -103,12 +103,12 @@ export default function LayoutWorkspace({ commands, editor, preview, tabs, toolb
   const currentTitle = getEditorDisplayTitle(editorState, t)
   const CurrentEntityIcon =
     editorState.kind === 'component' ? Component : editorState.kind === 'style' ? FileCode2 : FileText
-  const currentEntityKindLabel =
+  const currentEntryTypeLabel =
     editorState.kind === 'component'
-      ? t('entityKindComponent')
+      ? t('entryTypeComponent')
       : editorState.kind === 'style'
-        ? t('entityKindStyle')
-        : t('entityKindDocument')
+        ? t('entryTypeStyle')
+        : t('entryTypeDocument')
   const componentExtension =
     editorState.kind === 'component'
       ? getComponentContentTypeExtension(editorState.contentType as LiteWikiUserComponentContentType)
@@ -123,9 +123,9 @@ export default function LayoutWorkspace({ commands, editor, preview, tabs, toolb
   const workspaceStatusLabel = toolbar.hasPageChanges ? t('workspaceDirty') : t('workspaceReady')
   const pageMetaItems: PageMetaItem[] = [
     {
-      key: 'entity-kind',
+      key: 'entry-type',
       icon: CurrentEntityIcon,
-      label: currentEntityKindLabel
+      label: currentEntryTypeLabel
     },
     {
       key: 'content-type',
@@ -158,7 +158,7 @@ export default function LayoutWorkspace({ commands, editor, preview, tabs, toolb
             <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
             <span className={classes.breadcrumb}>
               <CurrentEntityIcon className={sharedClasses.inlineIcon} aria-hidden="true"/>
-              <span>{currentEntityKindLabel}</span>
+              <span>{currentEntryTypeLabel}</span>
             </span>
             <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
             <span className={clsx(classes.breadcrumb, classes.breadcrumbCurrent)}>

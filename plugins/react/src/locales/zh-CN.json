@@ -1,0 +1,8 @@
+{
+  "translation": {
+    "jsxDefaultExportRequiredTitle": "不支持的 JSX 文档格式",
+    "jsxDefaultExportRequiredMessage": "JSX 文档必须显式使用 export default 导出默认组件，不能直接写裸 JSX 片段。",
+    "jsxDefaultExportRequiredHint": "请改成例如：export default function Entry() { return (<>...</>) }",
+    "jsxNamedExportUnsupportedMessage": "JSX 文档当前只支持 import 与 export default，不支持其他 export 语句。"
+  }
+}

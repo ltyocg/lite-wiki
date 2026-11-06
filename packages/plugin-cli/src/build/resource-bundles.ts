@@ -50,7 +50,7 @@ export function toResources(entries: readonly BuildResourceEntry[]): Resource[] 
   return entries.map((entry) => ({
     id: entry.path,
     content: { mimeType: entry.type, data: entry.data },
-    fields: { ...(entry.fields ?? {}) },
+    fields: { ...entry.fields },
     readonly: entry.writable === true ? undefined : true,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt

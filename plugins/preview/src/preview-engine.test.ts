@@ -1,38 +1,60 @@
-import { type DependencyResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
+import { type DependencyResourceBundle, type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
 import '../../../packages/core/src/compiler.ts'
 import { expect, test } from 'vitest'
+import { compile as compileCssHandler } from '../../../plugins/css-modules/src/css-handler.ts'
+import { compile as compileMdxHandler } from '../../../plugins/mdx/src/mdx-handler.ts'
+import { compile as compileJsxHandler } from '../../../plugins/react/src/jsx-handler.ts'
 import { packageManifest } from '../../../scripts/lib/plugin-fixtures.ts'
-import { compilePreviewRequest, createPreviewCompilerCache } from './preview-compiler.ts'
-import './preview-compiler-vendor.ts'
+import { compilePreviewRequest, createPreviewCompilerCache, type PreviewContentHandler } from './preview-compiler.ts'
 import { createPreviewEngine } from './preview-engine.ts'
 import type { PreviewWorkerRequest } from './preview-worker.ts'
+
+const contentHandlers = {
+  'text/css': '$:/plugins/@lite-wiki/css-modules/css-handler.js',
+  'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
+  'text/markdown': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
+  'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
+  'text/tsx': '$:/plugins/@lite-wiki/react/jsx-handler.js'
+} as const
+const handlerModules: Record<string, PreviewContentHandler> = {
+  '$:/plugins/@lite-wiki/css-modules/css-handler.js': { compile: compileCssHandler },
+  '$:/plugins/@lite-wiki/mdx/mdx-handler.js': { compile: compileMdxHandler },
+  '$:/plugins/@lite-wiki/react/jsx-handler.js': { compile: compileJsxHandler }
+}
+const loadContentHandler = (moduleId: string): PreviewContentHandler => {
+  const handler = handlerModules[moduleId]
+  if (!handler) throw new Error('测试缺少 handler 模块：' + moduleId)
+  return handler
+}
 
 const cache = createPreviewCompilerCache()
 const request = {
   components: [
     {
       contentType: 'text/tsx' as const,
-      kind: 'component' as const,
       path: 'Button.tsx',
+      pool: 'components' as const,
       source:
         "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
       title: 'Button.tsx'
     }
   ],
+  contentHandlers,
   currentEntity: {
     contentType: 'text/mdx' as const,
-    kind: 'document' as const,
     path: '测试',
-    source: "import Button from 'Button.tsx' with { bundle: 'components' }\n\n# 测试\n\n<Button />",
+    pool: 'documents' as const,
+    source: 'import Button from \'$:/components/Button.tsx\'\n\n# 测试\n\n<Button />',
     title: '测试'
   },
   documents: [] as Array<{
-    contentType: 'text/markdown' | 'text/mdx'
-    kind: 'document'
+    contentType: string
     path: string
+    pool: 'documents'
     source: string
     title: string
   }>,
+  importResolvers: ['documents'],
   modules: [],
   styles: [
     {
@@ -43,7 +65,7 @@ const request = {
   ]
 }
 
-const firstResult = await compilePreviewRequest(request, { cache })
+const firstResult = await compilePreviewRequest(request, { cache, loadContentHandler })
 
 test('预览编译、缓存和受控用户 API', async () => {
   expect(firstResult.current.source).toMatch(/react\/jsx-runtime/)
@@ -51,37 +73,43 @@ test('预览编译、缓存和受控用户 API', async () => {
   expect(firstResult.styles['Button.module.css']).toBeTruthy()
   expect(firstResult.cache.misses >= 3).toBeTruthy()
 
-  const secondResult = await compilePreviewRequest(request, { cache })
+  const secondResult = await compilePreviewRequest(request, { cache, loadContentHandler })
   expect(secondResult.cache.hits >= 3).toBeTruthy()
   expect(secondResult.current.cacheKey).toBe(firstResult.current.cacheKey)
 
   await expect(
-    compilePreviewRequest({
-      ...request,
-      currentEntity: {
-        contentType: 'text/tsx',
-        kind: 'component',
-        path: 'Broken.tsx',
-        source: '<div />',
-        title: 'Broken'
-      }
-    })
-  ).rejects.toMatchObject({ translationKey: '@lite-wiki/preview:jsxDefaultExportRequiredMessage' })
+    compilePreviewRequest(
+      {
+        ...request,
+        currentEntity: {
+          contentType: 'text/tsx',
+          path: 'Broken.tsx',
+          pool: 'components',
+          source: '<div />',
+          title: 'Broken'
+        }
+      },
+      { loadContentHandler }
+    )
+  ).rejects.toMatchObject({ translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage' })
 
-  const userApiResult = await compilePreviewRequest({
-    ...request,
-    components: [],
-    styles: [],
-    modules: [],
-    currentEntity: {
-      kind: 'component',
-      path: 'Navigation.tsx',
-      contentType: 'text/tsx',
-      title: 'Navigation',
-      source:
-        'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open(\'test\')}>go</button> }'
-    }
-  })
+  const userApiResult = await compilePreviewRequest(
+    {
+      ...request,
+      components: [],
+      styles: [],
+      modules: [],
+      currentEntity: {
+        path: 'Navigation.tsx',
+        contentType: 'text/tsx',
+        pool: 'components',
+        title: 'Navigation',
+        source:
+          'import { useOpenDocument } from \'@lite-wiki/preview/user\'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open(\'test\')}>go</button> }'
+      }
+    },
+    { loadContentHandler }
+  )
   expect(userApiResult.current.source, '受控用户 API 不依赖生产或源码目标的模块文件后缀').toMatch(
     /@lite-wiki\/preview\/user/
   )
@@ -122,13 +150,30 @@ function testWorkerResourceCatalog(): void {
     moduleAliases: { dep: '$:/dependencies/dep.js' },
     entries: [module('$:/dependencies/dep.js', 'original')]
   }
+  const handlerModuleId = '$:/plugins/@lite-wiki/mdx/mdx-handler.js'
+  const mdxPlugin: PluginResourceBundle = {
+    id: '$:/plugins/@lite-wiki/mdx',
+    bundleType: 'plugin',
+    title: '@lite-wiki/mdx',
+    manifest: {
+      id: '@lite-wiki/mdx',
+      version: 'test',
+      entry: '$:/plugins/@lite-wiki/mdx/index.js',
+      workers: [],
+      contentTypes: [
+        { contentType: 'text/markdown', module: handlerModuleId },
+        { contentType: 'text/mdx', module: handlerModuleId }
+      ]
+    },
+    entries: [module('$:/plugins/@lite-wiki/mdx/index.js', ''), module(handlerModuleId, 'handler')]
+  }
   const store = new ResourceStore([
     module('$:/plugins/@lite-wiki/preview/preview-worker.js', ''),
-    module('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js', ''),
-    module('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js', ''),
+    module('$:/plugins/@lite-wiki/preview/preview-compiler.js', ''),
     module('$:/core/compiler.js', ''),
     dependency,
-    module('$:/dependencies/dep.js', 'shadow', false)
+    module('$:/dependencies/dep.js', 'shadow', false),
+    mdxPlugin
   ])
   try {
     const engine = createPreviewEngine(store, { worker: packageManifest('preview').workers[0] })
@@ -137,9 +182,26 @@ function testWorkerResourceCatalog(): void {
       expect(initialization?.type).toBe('initialize')
       if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
       expect(initialization.moduleAliases).toStrictEqual(dependency.moduleAliases)
-      expect(initialization.records).toStrictEqual([
-        { id: '$:/dependencies/dep.js', content: { mimeType: 'application/javascript', data: 'shadow' } }
-      ])
+      // 依赖别名资源 + 底座 worker 模块 + 按 manifest 声明收集的 handler 模块；bootstrap 与 core 编译器不进 records。
+      expect(initialization.records).toContainEqual({
+        id: '$:/dependencies/dep.js',
+        content: { mimeType: 'application/javascript', data: 'shadow' }
+      })
+      expect(initialization.records).toContainEqual({
+        id: '$:/plugins/@lite-wiki/preview/preview-compiler.js',
+        content: { mimeType: 'application/javascript', data: '' }
+      })
+      expect(initialization.records).toContainEqual({
+        id: handlerModuleId,
+        content: { mimeType: 'application/javascript', data: 'handler' }
+      })
+      expect(initialization.records.map((record) => record.id).sort()).toStrictEqual(
+        [
+          '$:/dependencies/dep.js',
+          '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
+          '$:/plugins/@lite-wiki/preview/preview-compiler.js'
+        ].sort()
+      )
     } finally {
       engine.dispose()
     }
@@ -184,8 +246,7 @@ async function testWorkerHotUpdate(): Promise<void> {
   const depId = '$:/dependencies/dep.js'
   const store = new ResourceStore([
     resource('$:/plugins/@lite-wiki/preview/preview-worker.js'),
-    resource('$:/plugins/@lite-wiki/preview/preview-worker-dom-shim.js'),
-    resource('$:/plugins/@lite-wiki/preview/preview-compiler-vendor.js'),
+    resource('$:/plugins/@lite-wiki/preview/preview-compiler.js'),
     resource('$:/core/compiler.js'),
     resource(depId, 'original')
   ])

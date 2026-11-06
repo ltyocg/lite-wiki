@@ -194,13 +194,13 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     const writable = versions.find(({ resource }) => resource.readonly !== true)
     const readonly = versions.find(({ resource }) => resource.readonly === true)
     const selected = (writable ?? readonly)?.resource
-    return selected ? cloneResource(selected) : null
+    return selected ? structuredClone(selected) : null
   }
 
   getBundle(id: string): ResourceBundle | null {
     assertResourceId(id)
     const bundle = this.#findBundle(id)
-    return bundle ? cloneBundle(this.#resolveBundle(bundle)) : null
+    return bundle ? structuredClone(this.#resolveBundle(bundle)) : null
   }
 
   listResources(query?: ResourceQuery): readonly Resource[] {
@@ -216,11 +216,11 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     return [...resources.values()]
       .filter((resource) => matchesResourceQuery(resource, query))
       .toSorted((left, right) => left.id.localeCompare(right.id))
-      .map(cloneResource)
+      .map((resource) => structuredClone(resource))
   }
 
   listBundles(): readonly ResourceBundle[] {
-    return this.#items.filter(isResourceBundle).map((bundle) => cloneBundle(this.#resolveBundle(bundle)))
+    return this.#items.filter(isResourceBundle).map((bundle) => structuredClone(this.#resolveBundle(bundle)))
   }
 
   getResourceVersions(id: string): readonly Resource[] {
@@ -228,7 +228,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     return this.#findResourceLocations(id)
       .map(({ resource }) => resource)
       .toSorted((left, right) => Number(right.readonly === true) - Number(left.readonly === true))
-      .map(cloneResource)
+      .map((resource) => structuredClone(resource))
   }
 
   subscribe(query: ResourceQuery, listener: ResourceListener, options?: ResourceSubscriptionOptions): void {
@@ -259,13 +259,13 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       const nextItems = cloneStoreItems(this.#items)
       replaceResourceAtLocation(nextItems, writable, next)
       this.#commit(nextItems)
-      return cloneResource(next)
+      return structuredClone(next)
     }
 
     const nextItems = cloneStoreItems(this.#items)
     nextItems.push(next)
     this.#commit(nextItems)
-    return cloneResource(next)
+    return structuredClone(next)
   }
 
   deleteResource(id: string): void {
@@ -294,14 +294,12 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     if (existing && existing.bundle.readonly) {
       throw new Error('Readonly ResourceBundle cannot be modified or shadowed: ' + id)
     }
-
-    const nextBundle = cloneBundle(projectBundleWrite(id, write))
-
+    const nextBundle = structuredClone(projectBundleWrite(id, write))
     const nextItems = cloneStoreItems(this.#items)
     if (existing) nextItems[existing.index] = nextBundle
     else nextItems.push(nextBundle)
     this.#commit(nextItems)
-    return cloneBundle(this.#resolveBundle(nextBundle))
+    return structuredClone(this.#resolveBundle(nextBundle))
   }
 
   addResourceToBundle(bundleId: string, resource: ResourceWrite & { id: string }): Resource {
@@ -325,7 +323,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     if (!isResourceBundle(nextBundle)) throw new Error('ResourceBundle state changed during write.')
     nextBundle.entries = [...nextBundle.entries, nextResource]
     this.#commit(nextItems)
-    return cloneResource(nextResource)
+    return structuredClone(nextResource)
   }
 
   removeResourceFromBundle(bundleId: string, resourceId: string): void {
@@ -391,8 +389,8 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
 
   #resolveBundle(bundle: ResourceBundle): ResourceBundle {
     return {
-      ...cloneBundle(bundle),
-      entries: bundle.entries.map((entry) => this.getResource(entry.id) ?? cloneResource(entry))
+      ...structuredClone(bundle),
+      entries: bundle.entries.map((entry) => this.getResource(entry.id) ?? structuredClone(entry))
     }
   }
 
@@ -424,13 +422,13 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     for (const id of ids) {
       const before = previous.get(id)
       const after = next.get(id)
-      if (!before && after) changes.push({ id, next: cloneResource(after), type: 'create' })
-      else if (before && !after) changes.push({ id, previous: cloneResource(before), type: 'delete' })
+      if (!before && after) changes.push({ id, next: structuredClone(after), type: 'create' })
+      else if (before && !after) changes.push({ id, previous: structuredClone(before), type: 'delete' })
       else if (before && after && !sameResource(before, after)) {
         changes.push({
           id,
-          next: cloneResource(after),
-          previous: cloneResource(before),
+          next: structuredClone(after),
+          previous: structuredClone(before),
           type: before.readonly !== true && after.readonly === true ? 'reveal' : 'update'
         })
       }
@@ -464,7 +462,7 @@ export function createResourceBundleSnapshot(
     assertResource(resource)
     const selection = resolveBundle(resource)
     if (!selection) {
-      looseResources.push(cloneResource(resource))
+      looseResources.push(structuredClone(resource))
       continue
     }
 
@@ -485,22 +483,19 @@ export function createResourceBundleSnapshot(
           ...selection.moduleAliases
         }
       }
-      existing.entries = [...existing.entries, cloneResource(resource)]
+      existing.entries = [...existing.entries, structuredClone(resource)]
       continue
     }
-
-    bundles.set(selection.id, {
-      ...cloneBundle(selection),
-      entries: [cloneResource(resource)]
-    })
+    bundles.set(selection.id, { ...structuredClone(selection), entries: [structuredClone(resource)] })
   }
-
-  return [...looseResources, ...bundles.values()].map(cloneStoreItem)
+  return [...looseResources, ...bundles.values()].map((item) => structuredClone(item))
 }
 
 export function flattenStoreItems(items: readonly StoreItem[]): Resource[] {
   assertStoreItems(items)
-  return items.flatMap((item) => (isResourceBundle(item) ? item.entries.map(cloneResource) : [cloneResource(item)]))
+  return items.flatMap((item) =>
+    isResourceBundle(item) ? item.entries.map((resource) => structuredClone(resource)) : [structuredClone(item)]
+  )
 }
 
 export function isResourceBundle(item: StoreItem): item is ResourceBundle {
@@ -760,20 +755,8 @@ function matchesResourceQuery(resource: Resource, query?: ResourceQuery): boolea
   return true
 }
 
-function cloneStoreItem(item: StoreItem): StoreItem {
-  return isResourceBundle(item) ? cloneBundle(item) : cloneResource(item)
-}
-
 function cloneStoreItems(items: readonly StoreItem[]): StoreItem[] {
-  return items.map(cloneStoreItem)
-}
-
-function cloneResource(resource: Resource): Resource {
-  return structuredClone(resource)
-}
-
-function cloneBundle(bundle: ResourceBundle): ResourceBundle {
-  return structuredClone(bundle)
+  return items.map((item) => structuredClone(item))
 }
 
 function bundleMetadataKey(bundle: ResourceBundle): string {

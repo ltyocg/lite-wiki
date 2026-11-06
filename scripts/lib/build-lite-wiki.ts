@@ -337,7 +337,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
         ...module,
         ...(moduleAlias ? { moduleAlias } : {}),
         fields: {
-          ...(module.fields ?? {}),
+          ...module.fields,
           resourceType: 'module'
         }
       }
@@ -503,15 +503,24 @@ function extractBootScript(artifacts: BuiltCodeArtifact[]): string {
 }
 
 function createWorkerRuntimeEntries(
-  definitions: readonly { id: string; sourceDirectory: string; workerSources: readonly PluginWorker[] }[],
+  definitions: readonly {
+    id: string
+    sourceDirectory: string
+    workerSources: readonly PluginWorker[]
+    contentTypeSources: readonly { contentType: string; file: string }[]
+  }[],
   root: string
 ): { absolutePath: string; name: string }[] {
-  return definitions.flatMap((plugin) =>
-    plugin.workerSources.flatMap((worker) =>
+  return definitions.flatMap((plugin) => [
+    ...plugin.workerSources.flatMap((worker) =>
       (worker.modules ?? []).map((file) => {
         const absolutePath = path.resolve(root, plugin.sourceDirectory, file)
         return { absolutePath, name: normalizePath(path.relative(root, absolutePath)).replace(/\.[^.]+$/, '') }
       })
-    )
-  )
+    ),
+    ...plugin.contentTypeSources.map(({ file }) => {
+      const absolutePath = path.resolve(root, plugin.sourceDirectory, file)
+      return { absolutePath, name: normalizePath(path.relative(root, absolutePath)).replace(/\.[^.]+$/, '') }
+    })
+  ])
 }

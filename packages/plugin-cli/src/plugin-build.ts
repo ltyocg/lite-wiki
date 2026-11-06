@@ -87,12 +87,18 @@ export async function buildPluginPackage(options: {
     const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
     return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
   })
-  const workerRuntimeEntries = pluginPackage.workerSources.flatMap((worker) =>
-    (worker.modules ?? []).map((file) => {
+  const workerRuntimeEntries = [
+    ...pluginPackage.workerSources.flatMap((worker) =>
+      (worker.modules ?? []).map((file) => {
+        const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
+        return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
+      })
+    ),
+    ...pluginPackage.contentTypeSources.map(({ file }) => {
       const absolutePath = path.resolve(pluginPackage.sourceRoot, file)
       return { absolutePath, name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '') }
     })
-  )
+  ]
   const workerPaths = new Set([...workerEntries, ...workerRuntimeEntries].map((entry) => entry.absolutePath))
   const sourceRootDirectory = projectRoot
   const moduleEntries = (
@@ -199,7 +205,7 @@ export async function buildPluginPackage(options: {
       ...entry,
       ...(moduleAlias ? { moduleAlias } : {}),
       fields: {
-        ...(entry.fields ?? {}),
+        ...entry.fields,
         resourceType: 'module'
       }
     }
@@ -248,6 +254,7 @@ function createBuildDefinition(pluginPackage: LoadedPluginPackage, projectRoot: 
     dependencies: getThirdPartyDependencies(pluginPackage.packageJson.dependencies, projectRoot),
     sourceDirectory: pluginPackage.sourceDirectory,
     workerSources: pluginPackage.workerSources,
+    contentTypeSources: pluginPackage.contentTypeSources,
     packageDirectory: pluginPackage.directory,
     browserEntries: pluginPackage.browserEntries,
     ...(pluginPackage.buildEntry ? { buildEntry: pluginPackage.buildEntry } : {}),

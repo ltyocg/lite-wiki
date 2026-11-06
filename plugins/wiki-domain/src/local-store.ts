@@ -1,17 +1,25 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
-import { componentsBundleId, documentsBundleId } from './content-bundles.ts'
+import { documentsBundleId } from './content-bundles.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 import type {
   LiteWikiDocumentContentType,
   LiteWikiUserComponentContentType,
   LiteWikiUserStyleContentType
 } from './wiki-content.ts'
-import { assertUniqueContentPaths, createComponentPath, createLocalStylePath } from './wiki-paths.ts'
+import {
+  assertUniqueContentPaths,
+  createComponentPath,
+  createComponentResourceId,
+  createLocalStylePath
+} from './wiki-paths.ts'
 
 /** 工作区实体模型；由下方 Resource 记录读写函数产出和回收。 */
 type LiteWikiBaseEntity = {
   createdAt: string
-  /** 22 位 base62 随机串，是条目在 ResourceBundle 中的 ResourceId。 */
+  /**
+   * Store 中的 ResourceId：文档是 22 位 base62 随机串（位于 documents Bundle），
+   * 组件/样式由内容路径派生（`$:/components/<路径>`，顶层松散资源）。
+   */
   id: string
   source: string
   system?: boolean
@@ -75,13 +83,37 @@ export function syncWorkspaceResources(
     ['document'],
     options.documents.map(createDocumentResourceRecord)
   )
-  syncManagedBundle(
+  syncLooseResources(
     resourceStore,
-    componentsBundleId,
-    'components',
     ['component', 'style'],
     [...options.userComponents.map(createComponentResourceRecord), ...options.userStyles.map(createStyleResourceRecord)]
   )
+}
+
+/** 组件和样式是 Store 顶层的松散 Resource，不归入任何 Bundle。 */
+function syncLooseResources(
+  resourceStore: StoreReader & StoreWriter,
+  resourceTypes: readonly string[],
+  nextRecords: Resource[]
+): void {
+  const nextIds = new Set(nextRecords.map((record) => record.id))
+  const currentIds = resourceStore
+    .listResources()
+    .filter(
+      (record) => typeof record.fields.resourceType === 'string' && resourceTypes.includes(record.fields.resourceType)
+    )
+    .map((record) => record.id)
+  for (const id of currentIds) {
+    if (!nextIds.has(id)) resourceStore.deleteResource(id)
+  }
+  for (const record of nextRecords) {
+    resourceStore.writeResource(record.id, {
+      content: record.content,
+      fields: record.fields,
+      ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
+      ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
+    })
+  }
 }
 
 function syncManagedBundle(
@@ -138,7 +170,7 @@ function createDocumentResourceRecord(document: LiteWikiDocument): Resource {
 
 function createComponentResourceRecord(component: LiteWikiUserComponentEntity): Resource {
   return {
-    id: component.id,
+    id: createComponentResourceId(component.path),
     content: { mimeType: component.contentType, data: component.source },
     fields: {
       resourceType: 'component',
@@ -153,7 +185,7 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
 
 function createStyleResourceRecord(style: LiteWikiUserStyleEntity): Resource {
   return {
-    id: style.id,
+    id: createComponentResourceId(style.path),
     content: { mimeType: style.contentType, data: style.source },
     fields: {
       resourceType: 'style',

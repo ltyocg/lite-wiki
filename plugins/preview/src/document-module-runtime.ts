@@ -1,11 +1,12 @@
-import type { DependencyResourceBundle, StoreReader } from '@lite-wiki/core'
+import { type DependencyResourceBundle, isPluginResourceBundle, type StoreReader } from '@lite-wiki/core'
 import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { createReactModuleSupply, type ReactModuleSupply } from '@lite-wiki/react/module-supply'
 import {
   defineSharedKey,
   getSharedSingletons,
   isTextMimeType,
-  runtimeGlobalSymbolDescription
+  runtimeGlobalSymbolDescription,
+  runtimeResolverAttributeKey
 } from '@lite-wiki/runtime'
 import type {
   LiteWikiDocumentContentType,
@@ -15,7 +16,7 @@ import type {
 import {
   isRelativeImportSpecifier,
   type ModuleRequest,
-  parseLiteWikiBundleResourceSpecifier,
+  parseComponentResourceId,
   readComponentResourceRecord,
   readStyleResourceRecord,
   readWorkspaceDocuments,
@@ -25,7 +26,9 @@ import {
 } from '@lite-wiki/wiki-domain/helpers'
 import type { ReactNode } from 'react'
 import * as React from 'react'
-import type { PreviewCompileEntity, PreviewModuleDependency } from './preview-compiler.ts'
+import { assertPreviewContentTypes } from './content-types.ts'
+import { assertPreviewImportResolvers, parseResolverResourceSpecifier } from './import-resolvers.ts'
+import type { PreviewCompileEntity } from './preview-compiler.ts'
 import { createPreviewEngine } from './preview-engine.ts'
 import { collectPreviewRuntimeDependencies, createPreviewModuleRequestKey } from './preview-module-resolution.ts'
 import type { PreviewProviderOptions } from './preview-provider.ts'
@@ -105,8 +108,8 @@ let previewScopeCounter = 0
 
 export type CompileEntityForPreviewOptions = {
   currentEntity: PreviewEntity
-  /** 渲染层注入的 MDX 组件；被导入文档经共享单例读取作为默认 components。 */
-  mdxComponents?: Record<string, unknown>
+  /** 渲染层注入的文档默认 components；被导入文档经共享单例读取。 */
+  defaultComponents?: Record<string, unknown>
   signal?: AbortSignal
   userComponents: PreviewComponent[]
   userDocuments: PreviewDocument[]
@@ -126,25 +129,23 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
     const availableStyles = mergePreviewStyles(resourceStore, userStyles)
     const availableDocuments = mergePreviewDocuments(resourceStore, userDocuments)
     const currentComponentPath = currentEntity.kind === 'component' ? currentEntity.path : undefined
+    const importResolvers = collectPreviewImportResolvers(resourceStore)
+    const contentHandlers = collectPreviewContentHandlers(resourceStore)
     const compileResult = await previewEngine.compile(
       {
         components: availableComponents.map(toPreviewCompileEntity),
+        contentHandlers,
         currentEntity: toPreviewCompileEntity(currentEntity),
         documents: availableDocuments.map(toPreviewCompileEntity),
+        importResolvers,
         modules: listRuntimeModuleResources(resourceStore),
         styles: availableStyles.map((style) => ({ path: style.path, text: style.source, type: style.contentType }))
       },
       { signal: options.signal }
     )
     dependencies.signal?.throwIfAborted()
-    const compiledModuleCache = new Map<string, { dependencies: PreviewModuleDependency[]; source: string }>(
-      Object.entries(compileResult.components).map(([path, module]) => [
-        path,
-        {
-          dependencies: module.dependencies,
-          source: module.source
-        }
-      ])
+    const compiledModuleCache = new Map<string, string>(
+      Object.entries(compileResult.components).map(([path, module]) => [path, module.source])
     )
     const compiledDocuments = compileResult.documents
     const moduleUrls = new Map<string, string>()
@@ -153,7 +154,7 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
     const runtimeModuleUrls = new Map<string, string>()
     const resolvingRuntimeModules = new Set<string>()
     const auxiliaryModuleUrls = new Map<string, string>()
-    const scopeId = registerPreviewScope(options.mdxComponents)
+    const scopeId = registerPreviewScope(options.defaultComponents)
     let reactSupply: ReactModuleSupply | null = null
 
     try {
@@ -240,37 +241,23 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
       unregisterPreviewScope(scopeId)
     }
 
-    async function ensureCompiledComponent(
-      path: string,
-      stack: string[]
-    ): Promise<{ dependencies: PreviewModuleDependency[]; source: string }> {
-      if (stack.includes(path)) {
-        const chain = [...stack, path].join(' -> ')
-        throw createDocumentModuleError(
-          `Cyclic component imports are not supported: ${chain}`,
-          'lite-wiki:component-import',
-          {
-            translationKey: '@lite-wiki/preview:componentImportCycle',
-            values: { chain }
-          }
-        )
+    /** 运行时只回放 worker 已编译的组件产物；依赖解析与循环检测都在编译期完成。 */
+    function getCompiledComponentSource(path: string): string {
+      const source = compiledModuleCache.get(path)
+      if (source === undefined) {
+        throw createDocumentModuleError(`Component not found for import: ${path}`, 'lite-wiki:component-import', {
+          translationKey: '@lite-wiki/preview:componentNotFound',
+          values: { path }
+        })
       }
-
-      const existingPromise = compiledModuleCache.get(path)
-      if (existingPromise) return existingPromise
-
-      throw createDocumentModuleError(`Component not found for import: ${path}`, 'lite-wiki:component-import', {
-        translationKey: '@lite-wiki/preview:componentNotFound',
-        values: { path }
-      })
+      return source
     }
 
     async function createComponentModuleUrl(path: string): Promise<string> {
       const existingUrl = moduleUrls.get(path)
       if (existingUrl) return existingUrl
 
-      const compiledModule = await ensureCompiledComponent(path, [])
-      const nextUrl = await createRuntimeModuleUrl(compiledModule.source, path)
+      const nextUrl = await createRuntimeModuleUrl(getCompiledComponentSource(path), path)
       moduleUrls.set(path, nextUrl)
       return nextUrl
     }
@@ -310,8 +297,9 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
         source,
         (request) => {
           if (
-            request.attributes.bundle !== undefined ||
-            parseLiteWikiBundleResourceSpecifier(request.specifier) !== null
+            request.attributes[runtimeResolverAttributeKey] !== undefined ||
+            parseResolverResourceSpecifier(request.specifier) !== null ||
+            parseComponentResourceId(request.specifier) !== null
           ) {
             return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
           }
@@ -319,23 +307,26 @@ export function createEntityPreviewCompiler(resourceStore: StoreReader, dependen
           if (request.specifier === 'react/jsx-runtime') return reactSupply?.jsxRuntimeModuleUrl ?? null
           return dependencyUrls.get(createPreviewModuleRequestKey(request)) ?? null
         },
-        { removeAttribute: (request) => (request.attributes.type === 'text' ? 'type' : 'bundle') }
+        { removeAttribute: (request) => (request.attributes.type === 'text' ? 'type' : runtimeResolverAttributeKey) }
       )
       return createImportableModuleUrl(rewrittenSource)
     }
 
     async function resolveDependencyModuleUrl(request: ModuleRequest, originPath?: string): Promise<string> {
       const specifier = request.specifier
-      const bundleResource = parseLiteWikiBundleResourceSpecifier(specifier)
-      if (bundleResource !== null) {
-        if (bundleResource.bundle === 'documents') {
-          return createDocumentModuleUrl(bundleResource.resourceId)
+      const resolverResource = parseResolverResourceSpecifier(specifier)
+      if (resolverResource !== null) {
+        // resolver 名称标记说明符按文档标题路径解析；未注册名称到不了运行时（编译期已拒绝）。
+        return createDocumentModuleUrl(resolverResource.resourceId)
+      }
+
+      const componentResource = parseComponentResourceId(specifier)
+      if (componentResource !== null) {
+        if (compiledModuleCache.has(componentResource.path)) {
+          return createComponentModuleUrl(componentResource.path)
         }
-        if (compiledModuleCache.has(bundleResource.resourceId)) {
-          return createComponentModuleUrl(bundleResource.resourceId)
-        }
-        const directStyle = compileResult.styles[bundleResource.resourceId]
-        if (directStyle) return createAuxiliaryModuleUrl(bundleResource.resourceId, directStyle.source)
+        const directStyle = compileResult.styles[componentResource.path]
+        if (directStyle) return createAuxiliaryModuleUrl(componentResource.path, directStyle.source)
       }
 
       const componentPath = isRelativeImportSpecifier(specifier)
@@ -510,7 +501,7 @@ function findRuntimeModuleRecord(resourceStore: StoreReader, specifier: string) 
 }
 
 function isRuntimeModuleSpecifier(request: ModuleRequest, resourceStore: StoreReader): boolean {
-  if (request.attributes.bundle !== undefined) return false
+  if (request.attributes[runtimeResolverAttributeKey] !== undefined) return false
   if (request.specifier === 'react' || request.specifier === 'react/jsx-runtime') return false
   if (resolvePublicRuntimeModuleId(request.specifier) !== null) return true
   if (request.specifier.startsWith('$:/')) {
@@ -536,6 +527,24 @@ function getDependencyModuleAliases(resourceStore: StoreReader): Map<string, str
     }
   }
   return aliases
+}
+
+/** 从插件 Bundle 的 manifest 收集已注册的 resolver 名称；每次编译时读取，store 热更新后自然生效。 */
+export function collectPreviewImportResolvers(resourceStore: StoreReader): readonly string[] {
+  const names = resourceStore
+    .listBundles()
+    .flatMap((bundle) => (isPluginResourceBundle(bundle) ? (bundle.manifest.importResolvers ?? []) : []))
+  assertPreviewImportResolvers(names)
+  return names
+}
+
+/** 从插件 Bundle 的 manifest 收集 contentType -> handler 模块映射；每次编译时读取，store 热更新后自然生效。 */
+export function collectPreviewContentHandlers(resourceStore: StoreReader): Record<string, string> {
+  const entries = resourceStore
+    .listBundles()
+    .flatMap((bundle) => (isPluginResourceBundle(bundle) ? (bundle.manifest.contentTypes ?? []) : []))
+  assertPreviewContentTypes(entries)
+  return Object.fromEntries(entries.map((entry) => [entry.contentType, entry.module]))
 }
 
 function createImportableModuleUrl(source: string): string {
@@ -692,8 +701,8 @@ function toPreviewCompileEntity(entity: PreviewEntity): PreviewCompileEntity {
   return {
     contentType: entity.contentType,
     ...(entity.kind === 'component' ? { previewSource: entity.previewSource } : {}),
-    kind: entity.kind,
     path: entity.path,
+    pool: entity.kind === 'component' ? 'components' : 'documents',
     source: entity.source,
     title: entity.title
   }

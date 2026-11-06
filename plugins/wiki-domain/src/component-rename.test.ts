@@ -32,7 +32,7 @@ function document(source: string): LiteWikiDocument {
 }
 
 test('组件重命名只复制引用发生变化的实体，输入对象不被修改', () => {
-  const page = document('import Button from \'Button.tsx\' with { bundle: \'components\' }')
+  const page = document('import Button from \'Button.tsx\' with { resolver: \'components\' }')
   const untouchedPage = { ...document('# 无引用'), id: 'untouched', canonicalPath: '帮助' }
   const panel = component('Panel.tsx', 'import Button from \'./Button.tsx\'', 'import Button from \'./Button.tsx\'')
   const untouchedComponent = component('Other.tsx', 'export default function Other() { return null }')

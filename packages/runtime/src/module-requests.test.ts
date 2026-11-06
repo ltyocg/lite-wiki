@@ -26,24 +26,24 @@ test('模块导入收集与改写', () => {
   }
 
   const attributedSource =
-    `import UserReact from 'react' with { bundle: 'components' }\n` +
+    `import UserReact from 'react' with { resolver: 'documents' }\n` +
     `import JsonData from 'data.json' with { type: 'json' }\n` +
-    `const load = () => import('lazy', { with: { bundle: 'documents' } })`
+    `const load = () => import('lazy', { with: { resolver: 'documents' } })`
   expect(
     collectModuleRequests(attributedSource).map((request) => ({
       attributes: request.attributes,
       specifier: request.specifier
     }))
   ).toStrictEqual([
-    { attributes: { bundle: 'components' }, specifier: 'react' },
+    { attributes: { resolver: 'documents' }, specifier: 'react' },
     { attributes: { type: 'json' }, specifier: 'data.json' },
-    { attributes: { bundle: 'documents' }, specifier: 'lazy' }
+    { attributes: { resolver: 'documents' }, specifier: 'lazy' }
   ])
   expect(
     rewriteModuleRequests(
       attributedSource,
-      (request) => (request.attributes.bundle !== undefined ? `blob:${request.specifier}` : null),
-      { removeAttribute: 'bundle' }
+      (request) => (request.attributes.resolver !== undefined ? `blob:${request.specifier}` : null),
+      { removeAttribute: 'resolver' }
     )
   ).toBe(
     `import UserReact from 'blob:react'\nimport JsonData from 'data.json' with { type: 'json' }\n` +
@@ -58,11 +58,11 @@ test('模块导入收集与改写', () => {
     'const load = () => __liteWikiImport()'
   )
   expect(
-    rewriteModuleRequests(`import value from 'data' with { bundle: 'other' }`, () => 'blob:data', {
-      removeAttribute: 'bundle'
+    rewriteModuleRequests(`import value from 'data' with { resolver: 'other' }`, () => 'blob:data', {
+      removeAttribute: 'resolver'
     })
   ).toBe(
-    // bundle 是运行时协议保留 key：任何值都随改写剥离，值的合法性由领域层校验。
+    // resolver 是运行时协议保留 key：任何值都随改写剥离，值的合法性由 Preview 校验。
     `import value from 'blob:data'`
   )
 })

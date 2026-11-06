@@ -1,6 +1,6 @@
 export type PreviewTranslator = (key: string, options?: Record<string, unknown>) => string
 
-export type MdxErrorDetails = {
+export type PreviewErrorDetails = {
   excerpt: string | null
   hint: string | null
   line: number | null
@@ -10,7 +10,7 @@ export type MdxErrorDetails = {
   column: number | null
 }
 
-export function formatMdxError(source: string, error: unknown, translate: PreviewTranslator): MdxErrorDetails {
+export function formatPreviewError(source: string, error: unknown, translate: PreviewTranslator): PreviewErrorDetails {
   const record = error as Record<string, unknown> | null
   const line =
     getNestedNumber(record, ['position', 'start', 'line']) ??
@@ -33,7 +33,7 @@ export function formatMdxError(source: string, error: unknown, translate: Previe
   const title =
     (translationKey && getDirectString(record, 'translationTitleKey')) ||
     getDirectString(record, 'title') ||
-    translate('@lite-wiki/preview:mdxCompileFailed')
+    translate('@lite-wiki/preview:compileFailed')
 
   return {
     excerpt: createExcerpt(source, line, column),
@@ -56,13 +56,17 @@ function getDiagnosticValues(record: Record<string, unknown> | null): Record<str
   return Object.keys(values).length > 0 ? values : null
 }
 
-export function formatMdxRuntimeError(source: string, error: unknown, translate: PreviewTranslator): MdxErrorDetails {
-  const formattedError = formatMdxError(source, error, translate)
+export function formatPreviewRuntimeError(
+  source: string,
+  error: unknown,
+  translate: PreviewTranslator
+): PreviewErrorDetails {
+  const formattedError = formatPreviewError(source, error, translate)
 
   return {
     ...formattedError,
-    hint: translate('@lite-wiki/preview:mdxHintRuntimeGeneric'),
-    title: translate('@lite-wiki/preview:mdxRuntimeFailed')
+    hint: translate('@lite-wiki/preview:hintRuntimeGeneric'),
+    title: translate('@lite-wiki/preview:runtimeFailed')
   }
 }
 

@@ -19,11 +19,9 @@
     "@lite-wiki/react": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",
-    "@mdx-js/mdx": "^3.1.1",
     "react": "^19.3.1",
     "react-error-boundary": "^6.1.6",
-    "react-i18next": "^17.1.0",
-    "remark-gfm": "^4.0.1"
+    "react-i18next": "^17.1.0"
   },
   "devDependencies": {
     "@lite-wiki/plugin-cli": "workspace:*"
@@ -34,10 +32,6 @@
       {
         "name": "lite-wiki-preview",
         "entry": "./src/preview-worker.ts",
-        "bootstrap": [
-          "./src/preview-worker-dom-shim.ts",
-          "./src/preview-compiler-vendor.ts"
-        ],
         "modules": [
           "./src/preview-compiler.ts"
         ]

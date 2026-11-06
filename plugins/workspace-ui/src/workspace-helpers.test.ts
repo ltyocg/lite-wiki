@@ -6,7 +6,7 @@ import type {
 } from '@lite-wiki/wiki-domain/helpers'
 import type { TFunction } from 'i18next'
 import { expect, test } from 'vitest'
-import { buildEditorState, buildPreviewWorkspace, createInitialWorkspaceState } from './layout-helpers.ts'
+import { buildEditorState, buildPreviewWorkspace, createInitialWorkspaceState } from './workspace-helpers.ts'
 
 // newEntryTitleBase 会成为文档路径，fake 需要返回合法的文档名。
 const t = ((key: string) => (key === '@lite-wiki/wiki-domain:newEntryTitleBase' ? '新建文档' : key)) as TFunction
@@ -71,10 +71,10 @@ test('createInitialWorkspaceState 从资源构建初始工作区并定位活动�
     t
   })
   expect(state.session.activeEntityPath).toBe('首页')
-  expect(state.session.drafts.active.path).toBe('首页')
-  expect(state.session.drafts.active.mode).toBe('edit')
-  expect(state.session.navigatorState.isEditing).toBe(false)
-  expect(state.session.navigatorState.sidebarTreeMode).toBe('documents')
+  expect(state.session.activeDraft.path).toBe('首页')
+  expect(state.session.activeDraft.mode).toBe('edit')
+  expect(state.session.isEditing).toBe(false)
+  expect(state.session.sidebarTreeMode).toBe('documents')
   expect(state.session.openTabs).toStrictEqual(['首页'])
 })
 
@@ -85,8 +85,8 @@ test('createInitialWorkspaceState 活动实体是组件时切换到组件树', (
     saved: undefined,
     t
   })
-  expect(state.session.drafts.active.path).toBe('Button.tsx')
-  expect(state.session.navigatorState.sidebarTreeMode).toBe('components')
+  expect(state.session.activeDraft.path).toBe('Button.tsx')
+  expect(state.session.sidebarTreeMode).toBe('components')
 })
 
 test('createInitialWorkspaceState 空工作区进入新建草稿', () => {
@@ -96,10 +96,10 @@ test('createInitialWorkspaceState 空工作区进入新建草稿', () => {
     saved: undefined,
     t
   })
-  expect(state.session.drafts.active.mode).toBe('new')
-  expect(state.session.drafts.active.id).toBe('entity-id')
-  expect(state.session.drafts.active.kind).toBe('document')
-  expect(state.session.navigatorState.isEditing).toBe(true)
+  expect(state.session.activeDraft.mode).toBe('new')
+  expect(state.session.activeDraft.id).toBe('entity-id')
+  expect(state.session.activeDraft.kind).toBe('document')
+  expect(state.session.isEditing).toBe(true)
 })
 
 test('预览未修改的实体复用持久化集合，编辑草稿只更新对应集合', () => {

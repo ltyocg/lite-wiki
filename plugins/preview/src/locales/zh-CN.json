@@ -1,18 +1,14 @@
 {
   "translation": {
     "emptyEntry": "这篇文档还是空的。",
-    "compilingMdx": "正在编译 MDX…",
-    "mdxCompileFailedKeepPrevious": "MDX 编译失败，已保留上一次可用结果",
-    "mdxRuntimeFailed": "MDX 预览失败",
-    "mdxRuntimeFailedKeepPrevious": "MDX 预览失败，已保留上一次可用结果",
-    "mdxErrorLine": "第 {{line}} 行",
-    "mdxErrorColumn": "，第 {{column}} 列",
-    "jsxDefaultExportRequiredTitle": "不支持的 JSX 文档格式",
-    "jsxDefaultExportRequiredMessage": "JSX 文档必须显式使用 export default 导出默认组件，不能直接写裸 JSX 片段。",
-    "jsxDefaultExportRequiredHint": "请改成例如：export default function Entry() { return (<>...</>) }",
-    "jsxNamedExportUnsupportedMessage": "JSX 文档当前只支持 import 与 export default，不支持其他 export 语句。",
-    "mdxCompileFailed": "MDX 编译失败",
-    "mdxHintRuntimeGeneric": "检查附近的 JSX 标签、属性和表达式值是否合法。已保留上一次可用预览。",
+    "compilingContent": "正在编译内容…",
+    "compileFailedKeepPrevious": "编译失败，已保留上一次可用结果",
+    "runtimeFailed": "预览失败",
+    "runtimeFailedKeepPrevious": "预览失败，已保留上一次可用结果",
+    "errorLine": "第 {{line}} 行",
+    "errorColumn": "，第 {{column}} 列",
+    "compileFailed": "编译失败",
+    "hintRuntimeGeneric": "检查附近的标签、属性和表达式值是否合法。已保留上一次可用预览。",
     "componentPreviewDefaultExportRequiredTitle": "预览模块格式不正确",
     "componentPreviewDefaultExportRequiredMessage": "组件预览模块必须显式使用 export default 导出预览配置。",
     "componentPreviewDefaultExportRequiredHint": "请改成例如：export default { props: { title: '示例标题' } }",
@@ -28,7 +24,9 @@
     "componentNotFound": "未找到可导入的组件“{{path}}”。",
     "componentImportCycle": "暂不支持循环组件导入：{{chain}}",
     "unsupportedImport": "不支持的模块导入：{{specifier}}",
+    "invalidResolverAttributeValue": "不支持的 resolver 导入属性值：{{resolver}}（可用值：{{available}}）",
     "dynamicImportNotStatic": "动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。",
+    "contentHandlerMissing": "没有为内容类型 {{contentType}} 注册编译插件。",
     "previewWorkerUnknownError": "预览 Worker 发生未知错误。"
   }
 }

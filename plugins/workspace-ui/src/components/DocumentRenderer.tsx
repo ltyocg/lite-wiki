@@ -1,12 +1,13 @@
+import { createMdxComponents } from '@lite-wiki/mdx/components'
 import type { ComponentPreviewNotice } from '@lite-wiki/preview/api'
 import type { PreviewProvider } from '@lite-wiki/preview/provider'
 import {
   EmptyEntryMessage,
-  formatMdxError,
-  formatMdxRuntimeError,
-  MdxErrorCard,
-  type MdxErrorDetails,
-  MdxRenderer
+  formatPreviewError,
+  formatPreviewRuntimeError,
+  PreviewErrorCard,
+  type PreviewErrorDetails,
+  PreviewRenderer
 } from '@lite-wiki/preview/view'
 import type {
   LiteWikiDocument,
@@ -15,7 +16,7 @@ import type {
   LiteWikiUserStyleEntity
 } from '@lite-wiki/wiki-domain/helpers'
 import { getLoadingLabel } from '@lite-wiki/wiki-domain/helpers'
-import { type ReactNode, startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary'
 import { useTranslation } from 'react-i18next'
 import classes from './DocumentRenderer.module.css'
@@ -47,7 +48,7 @@ type ComponentRendererState =
   | {
       status: 'error'
       Content: PreviewContentComponent | null
-      error: MdxErrorDetails
+  error: PreviewErrorDetails
       previewNotice: ComponentPreviewNotice
     }
 
@@ -62,6 +63,11 @@ export function DocumentRenderer({
   userStyles
 }: DocumentRendererProps) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
+  const resolveResourceSrc = useCallback((src: string) => previewProvider.createResourceSrc(src), [previewProvider])
+  const mdxComponents = useMemo(
+    () => createMdxComponents({ documents, openDocument, resolveResourceSrc }),
+    [documents, openDocument, resolveResourceSrc]
+  )
   if (entity.kind !== 'style' && entity.source.trim() === '') {
     return <EmptyEntryMessage/>
   }
@@ -70,11 +76,11 @@ export function DocumentRenderer({
     <div>
       {entity.kind === 'document' ? (
         <article className={`${classes.markdownPreview} markdown-body`}>
-          <MdxRenderer
+          <PreviewRenderer
+            components={mdxComponents}
+            contentType={entity.contentType}
             documents={documents}
-            format={entity.contentType === 'text/markdown' ? 'md' : 'mdx'}
             loadingLabel={loadingLabel ?? getLoadingLabel(t, entity.contentType)}
-            openDocument={openDocument}
             previewProvider={previewProvider}
             path={entity.canonicalPath}
             source={entity.source}
@@ -201,7 +207,7 @@ function ComponentRenderer({
           setState((currentState) => ({
             status: 'error',
             Content: currentState.Content,
-            error: formatMdxError(deferredSource, error, t),
+            error: formatPreviewError(deferredSource, error, t),
             previewNotice: currentState.previewNotice
           }))
         })
@@ -212,7 +218,7 @@ function ComponentRenderer({
   }, [deferredPreview, deferredSource, onComponentPreviewRequirementChange, previewProvider, t])
 
   if (state.status === 'error' && !state.Content) {
-    return <MdxErrorCard error={state.error} />
+    return <PreviewErrorCard error={state.error}/>
   }
 
   if (!state.Content) {
@@ -224,12 +230,12 @@ function ComponentRenderer({
 
   return (
     <>
-      {state.status === 'error' ? <MdxErrorCard error={state.error} /> : null}
+      {state.status === 'error' ? <PreviewErrorCard error={state.error}/> : null}
       {state.previewNotice ? <ComponentPreviewHintCard notice={state.previewNotice} /> : null}
       <ErrorBoundary
         fallbackRender={({ error }: FallbackProps) => (
           <>
-            <MdxErrorCard error={formatMdxRuntimeError(deferredSource, error, t)} />
+            <PreviewErrorCard error={formatPreviewRuntimeError(deferredSource, error, t)}/>
             {StableContent ? <StableContent /> : null}
           </>
         )}

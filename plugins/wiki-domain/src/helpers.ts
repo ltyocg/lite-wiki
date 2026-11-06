@@ -3,11 +3,8 @@ export {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
-  createLiteWikiBundleResourceSpecifier,
   isRelativeImportSpecifier,
-  normalizeLiteWikiImportAttributes,
   normalizeModuleAttributesForCompiler,
-  parseLiteWikiBundleResourceSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
   restoreModuleAttributesAfterCompiler,
@@ -16,24 +13,20 @@ export {
   rewriteModuleRequests,
   rewriteModuleSpecifiers
 } from './component-imports.ts'
-export {
-  type LiteWikiResourceBundleName,
-  componentsBundle,
-  componentsBundleId,
-  documentsBundle,
-  documentsBundleId,
-  isLiteWikiBundleName,
-  liteWikiBundleNames
-} from './content-bundles.ts'
+export { documentsBundle, documentsBundleId } from './content-bundles.ts'
 export { createWikiEntityId } from './entity-id.ts'
 export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'
 export {
+  type ComponentResourceReference,
   assertUniqueContentPaths,
+  componentResourcePrefix,
   createComponentPath,
+  createComponentResourceId,
   createUniqueComponentPath,
   getComponentFileName,
   getComponentRelativePath,
   parseComponentReference,
+  parseComponentResourceId,
   parseStyleReference
 } from './wiki-paths.ts'
 export {

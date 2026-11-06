@@ -2,8 +2,8 @@
 // 因此只处理 import/export 这类受限语法。
 export type ModuleRequestAttributes = Readonly<Record<string, string>>
 
-/** bundle attribute 是运行时协议保留 key；Runtime 只负责剥离与透传，值的合法性由领域层校验。 */
-export const runtimeBundleAttributeKey = 'bundle'
+/** resolver attribute 是运行时协议保留 key；Runtime 只负责剥离与透传，值（resolver 名称）的合法性由 Preview 校验。 */
+export const runtimeResolverAttributeKey = 'resolver'
 
 export type ModuleRequest = {
   attributeSyntax: 'dynamic' | 'static'

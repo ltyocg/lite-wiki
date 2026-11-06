@@ -1,7 +1,7 @@
 import * as core from '@lite-wiki/core'
 import { expect, test } from 'vitest'
 import { createPluginManifest } from '../../../scripts/lib/plugin-fixtures.ts'
-import { definePlugin, PluginHost, type PluginModule } from './plugins.ts'
+import { assertPluginManifest, definePlugin, PluginHost, type PluginModule } from './plugins.ts'
 
 const add = (host: PluginHost, id: string, module: PluginModule) => host.register(createPluginManifest(id), module)
 
@@ -9,6 +9,7 @@ test('插件生命周期与启动/停止错误处理', testLifecycle)
 test('Shell 扩展的挂载与唯一性校验', testShell)
 test('启动取消与延迟 dispose', testCancellation)
 test('Core 边界与插件注册校验', testBoundary)
+test('Plugin Manifest importResolvers 结构校验', testManifestImportRules)
 
 async function testLifecycle() {
   const log: string[] = []
@@ -229,6 +230,25 @@ async function testCancellation() {
   await lateStopped
   expect(disposed).toBe(1)
   expect(() => host.requireShell()).toThrow(/exactly one Shell/)
+}
+
+function testManifestImportRules() {
+  expect(() => assertPluginManifest(createPluginManifest('plugin-a', { importResolvers: ['documents'] }))).not.toThrow()
+  expect(() => assertPluginManifest(createPluginManifest('plugin-a', { importResolvers: [] }))).not.toThrow()
+  expect(() =>
+    assertPluginManifest(
+      createPluginManifest('plugin-a', { importResolvers: 'documents' as unknown as readonly string[] })
+    )
+  ).toThrow(/Plugin Manifest importResolvers must be an array/)
+  expect(() => assertPluginManifest(createPluginManifest('plugin-a', { importResolvers: [''] }))).toThrow(
+    /Invalid Plugin Manifest import resolver/
+  )
+  expect(() =>
+    assertPluginManifest(createPluginManifest('plugin-a', { importResolvers: [123 as unknown as string] }))
+  ).toThrow(/Invalid Plugin Manifest import resolver/)
+  expect(() =>
+    assertPluginManifest(createPluginManifest('plugin-a', { importResolvers: ['documents', 'documents'] }))
+  ).toThrow(/Duplicate Plugin Manifest import resolver/)
 }
 
 async function testBoundary() {

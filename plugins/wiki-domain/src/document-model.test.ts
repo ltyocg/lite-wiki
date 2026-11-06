@@ -4,7 +4,6 @@ import {
   assertUniqueContentPaths,
   buildDocumentCanonicalPathMap,
   commitDocumentWorkspaceMutation,
-  componentsBundleId,
   createComponentPath,
   createInitialComponentSource,
   deleteDocumentFromWorkspace,
@@ -20,8 +19,8 @@ import {
 const rootId = '55VqPoJH29YOgBbKhNNufG'
 const childId = '0SIiyZQZkcsR1Sl5xf21Vd'
 const grandchildId = '3naDMTMm6O7AbOxXMbxspR'
-const componentId = '1h9qGB52fLKz2MUBydGsmv'
-const styleId = '3rDi1q6ksIUNVZmNyDwrfz'
+const componentId = '$:/components/Button.tsx'
+const styleId = '$:/components/styles/theme.module.css'
 
 test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => {
   expect(createComponentPath('a/b/C.tsx')).toBe('a/b/C.tsx')
@@ -185,7 +184,11 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
     childId,
     grandchildId
   ])
-  expect(resourceStore.getBundle(componentsBundleId)?.entries.map((entry) => entry.id)).toStrictEqual([
+  const persistedItems = resourceStore.exportItems()
+  expect(persistedItems.filter((item) => 'bundleType' in item).map((item) => item.id)).toStrictEqual([
+    documentsBundleId
+  ])
+  expect(persistedItems.filter((item) => !('bundleType' in item)).map((item) => item.id)).toStrictEqual([
     componentId,
     styleId
   ])
@@ -219,7 +222,8 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
     childId,
     grandchildId
   ])
-  expect(resourceStore.getBundle(componentsBundleId)?.entries.map((entry) => entry.id)).toStrictEqual([componentId])
+  expect(resourceStore.getResource(styleId)).toBe(null)
+  expect(resourceStore.getResource(componentId)?.id).toBe(componentId)
 })
 
 function createDocument(options: {
