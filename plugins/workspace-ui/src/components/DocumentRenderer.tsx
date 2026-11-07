@@ -48,7 +48,7 @@ type ComponentRendererState =
   | {
       status: 'error'
       Content: PreviewContentComponent | null
-  error: PreviewErrorDetails
+      error: PreviewErrorDetails
       previewNotice: ComponentPreviewNotice
     }
 
@@ -69,7 +69,7 @@ export function DocumentRenderer({
     [documents, openDocument, resolveResourceSrc]
   )
   if (entity.kind !== 'style' && entity.source.trim() === '') {
-    return <EmptyEntryMessage/>
+    return <EmptyEntryMessage />
   }
 
   return (
@@ -218,7 +218,7 @@ function ComponentRenderer({
   }, [deferredPreview, deferredSource, onComponentPreviewRequirementChange, previewProvider, t])
 
   if (state.status === 'error' && !state.Content) {
-    return <PreviewErrorCard error={state.error}/>
+    return <PreviewErrorCard error={state.error} />
   }
 
   if (!state.Content) {
@@ -230,12 +230,12 @@ function ComponentRenderer({
 
   return (
     <>
-      {state.status === 'error' ? <PreviewErrorCard error={state.error}/> : null}
+      {state.status === 'error' ? <PreviewErrorCard error={state.error} /> : null}
       {state.previewNotice ? <ComponentPreviewHintCard notice={state.previewNotice} /> : null}
       <ErrorBoundary
         fallbackRender={({ error }: FallbackProps) => (
           <>
-            <PreviewErrorCard error={formatPreviewRuntimeError(deferredSource, error, t)}/>
+            <PreviewErrorCard error={formatPreviewRuntimeError(deferredSource, error, t)} />
             {StableContent ? <StableContent /> : null}
           </>
         )}

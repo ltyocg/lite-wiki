@@ -39,7 +39,7 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       id: prefix + 'entry.ts',
       content: {
         mimeType: 'text/typescript',
-        data: 'import classes from \'./Button.module.css\'; export default classes.root'
+        data: "import classes from './Button.module.css'; export default classes.root"
       }
     }
     records.push(entry)
@@ -53,9 +53,9 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       const next = records.map((record) =>
         record.id === source.id
           ? {
-            ...record,
-            content: { mimeType: 'text/css', data: '.root { color: blue }' }
-          }
+              ...record,
+              content: { mimeType: 'text/css', data: '.root { color: blue }' }
+            }
           : record
       )
       const update = await loader.update(createRecordCatalog(next))

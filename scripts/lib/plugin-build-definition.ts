@@ -29,10 +29,10 @@ export function resolveBuildPluginDefinitions(
     if (pkg.manifest.dependencyResolver !== undefined && dependencyResolverOwner !== undefined) {
       throw new Error(
         'Duplicate Plugin dependency resolver: ' +
-        pkg.manifest.id +
-        ' (' +
-        dependencyResolverOwner +
-        ' already declares one)'
+          pkg.manifest.id +
+          ' (' +
+          dependencyResolverOwner +
+          ' already declares one)'
       )
     }
     if (pkg.manifest.dependencyResolver !== undefined) dependencyResolverOwner = pkg.manifest.id
@@ -40,12 +40,12 @@ export function resolveBuildPluginDefinitions(
       if (importResolverOwners.has(name)) {
         throw new Error(
           'Duplicate Plugin import resolver name: ' +
-          name +
-          ' (' +
-          importResolverOwners.get(name) +
-          ', ' +
-          pkg.manifest.id +
-          ')'
+            name +
+            ' (' +
+            importResolverOwners.get(name) +
+            ', ' +
+            pkg.manifest.id +
+            ')'
         )
       }
       importResolverOwners.set(name, pkg.manifest.id)
@@ -55,12 +55,12 @@ export function resolveBuildPluginDefinitions(
       if (contentTypeOwners.has(entry.contentType)) {
         throw new Error(
           'Duplicate Plugin content type: ' +
-          entry.contentType +
-          ' (' +
-          contentTypeOwners.get(entry.contentType) +
-          ', ' +
-          pkg.manifest.id +
-          ')'
+            entry.contentType +
+            ' (' +
+            contentTypeOwners.get(entry.contentType) +
+            ', ' +
+            pkg.manifest.id +
+            ')'
         )
       }
       contentTypeOwners.set(entry.contentType, pkg.manifest.id)

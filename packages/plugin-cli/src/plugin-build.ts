@@ -89,14 +89,14 @@ export async function buildPluginPackage(options: {
     }),
     ...(pluginPackage.dependencyResolverSource
       ? [
-        (() => {
-          const absolutePath = path.resolve(pluginPackage.sourceRoot, pluginPackage.dependencyResolverSource)
-          return {
-            absolutePath,
-            name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '')
-          }
-        })()
-      ]
+          (() => {
+            const absolutePath = path.resolve(pluginPackage.sourceRoot, pluginPackage.dependencyResolverSource)
+            return {
+              absolutePath,
+              name: normalizePath(path.relative(projectRoot, absolutePath)).replace(/\.[^.]+$/, '')
+            }
+          })()
+        ]
       : [])
   ]
   const workerPaths = new Set(workerRuntimeEntries.map((entry) => entry.absolutePath))

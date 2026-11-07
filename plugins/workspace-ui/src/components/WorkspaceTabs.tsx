@@ -13,12 +13,12 @@ export type WorkspaceTabsModel = {
 }
 
 const WorkspaceTabs = memo(function WorkspaceTabs({
-                                                    activePath,
-                                                    activeTitle,
-                                                    domain,
-                                                    onOpen,
-                                                    paths
-                                                  }: WorkspaceTabsModel & { onOpen(path: string): void }) {
+  activePath,
+  activeTitle,
+  domain,
+  onOpen,
+  paths
+}: WorkspaceTabsModel & { onOpen(path: string): void }) {
   const { t } = useTranslation('@lite-wiki/workspace-ui')
   if (paths.length < 2) return null
   const entities = getEntityMap({ domain })
@@ -38,11 +38,11 @@ const WorkspaceTabs = memo(function WorkspaceTabs({
 })
 
 const WorkspaceTabButton = memo(function WorkspaceTabButton({
-                                                              active,
-                                                              label,
-                                                              onOpen,
-                                                              path
-                                                            }: {
+  active,
+  label,
+  onOpen,
+  path
+}: {
   active: boolean
   label: string
   onOpen(path: string): void

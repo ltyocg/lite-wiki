@@ -197,11 +197,11 @@ Runtime 和 Core 的 effective 选择规则都是：同一个 ID 下，可写资
 ```text
 StoreItem[]
 ├─ ResourceBundle $:/core (readonly: true)
-│  └─ Resource $:/core/main.js (readonly: true, 内容为构建版本)
-└─ Resource $:/core/main.js (readonly: omitted, 内容为用户修改版本)
+│  └─ Resource $:/core/application/main.js (readonly: true, 内容为构建版本)
+└─ Resource $:/core/application/main.js (readonly: omitted, 内容为用户修改版本)
 ```
 
-对 `$:/core/main.js` 的读取结果是顶层可写版本，但 `exportItems()` 仍然保留 Bundle 内的只读版本和顶层可写版本。删除可写版本后，只读版本重新成为 effective 资源，并产生 `reveal` 类型的资源变化。
+对 `$:/core/application/main.js` 的读取结果是顶层可写版本，但 `exportItems()` 仍然保留 Bundle 内的只读版本和顶层可写版本。删除可写版本后，只读版本重新成为 effective 资源，并产生 `reveal` 类型的资源变化。
 
 ### 4.1 ResourceStore 的读接口
 
@@ -370,7 +370,7 @@ createRuntimeModuleLoader(catalog)
 Runtime Bridge 发布原始快照、最小资源目录和 Loader
         │
         ▼
-Runtime Loader.import('$:/core/main.js')
+Runtime Loader.import('$:/core/application/main.js')
         │
         ▼
 Core：创建 ResourceStore，加载插件和资源，挂载 Shell
@@ -386,7 +386,7 @@ Boot 位于 `packages/boot`，不依赖 Core。它会：
 4. 在 Boot 内展开 Bundle 条目和顶层资源，按 ID 选择可写版本，并收集依赖模块别名、拒绝别名冲突。
 5. 将生效资源投影为只包含 `id` 和 `content` 的 `ModuleResource[]`，创建 Runtime Resource Catalog 和 Runtime Module Loader。
 6. 通过 `runtimeInitializationApi.set(items, catalog, loader)` 一起发布原始快照、最小资源目录和 Loader。
-7. 加载 `$:/core/main.js`，要求其 default export 是启动函数并执行它。
+7. 加载 `$:/core/application/main.js`，要求其 default export 是启动函数并执行它。
 
 Boot 只负责启动期的运行时资源视图，不创建 Core 的 `ResourceStore`。
 
@@ -405,7 +405,7 @@ Runtime Loader 支持：
 - 对带 `with { resolver: '<规则名>' }` 的导入按调用方给出的资源 ID 直接读取。
 - 对 JSON 和纯文本资源按 import attributes 解析。
 
-如果 Runtime Compiler 尚未通过全局 Runtime API 发布，Loader 会先加载 `$:/core/compiler.js`，执行后读取 Compiler，再继续执行应用模块。
+如果 Runtime Compiler 尚未通过全局 Runtime API 发布，Loader 会先加载 `$:/core/platform/compiler.js`，执行后读取 Compiler，再继续执行应用模块。
 
 ### 7.3 Core
 
@@ -490,7 +490,7 @@ Boot 读取 Store 时使用 `JSON.parse()`，因此序列化后的 `\\u003C` 会
     "bundleType": "core",
     "entries": [
       {
-        "id": "$:/core/main.js",
+        "id": "$:/core/application/main.js",
         "readonly": true,
         "content": {
           "mimeType": "application/javascript",

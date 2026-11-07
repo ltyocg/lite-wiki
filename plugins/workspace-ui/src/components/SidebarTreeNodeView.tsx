@@ -74,7 +74,7 @@ export default function SidebarTreeNodeView({
             onClick={handleCreateClick}
             onMouseDown={handleCreateMouseDown}
           >
-            <Plus className={sharedClasses.inlineIcon} aria-hidden="true"/>
+            <Plus className={sharedClasses.inlineIcon} aria-hidden="true" />
           </button>
         </div>
         <div {...api.getBranchContentProps(nodeProps)} className={classes.documentTreeBranchContent}>
@@ -116,7 +116,7 @@ export default function SidebarTreeNodeView({
         onClick={handleCreateClick}
         onMouseDown={handleCreateMouseDown}
       >
-        <Plus className={sharedClasses.inlineIcon} aria-hidden="true"/>
+        <Plus className={sharedClasses.inlineIcon} aria-hidden="true" />
       </button>
     </div>
   )

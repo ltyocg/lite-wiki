@@ -7,7 +7,7 @@
 const globalScope = globalThis as Record<string, unknown>
 
 if (typeof globalScope.document === 'undefined') {
-  const workerDocument = {
+  globalScope.document = {
     createElement() {
       let innerHtml = ''
       return {
@@ -23,14 +23,12 @@ if (typeof globalScope.document === 'undefined') {
       }
     }
   }
-
-  globalScope.document = workerDocument
 }
 
 function decodeHtmlCharacterReferences(value: string): string {
   return value.replace(/&(#x[\da-f]+|#\d+|amp|apos|gt|lt|nbsp|quot);/gi, (match, reference: string) => {
     if (reference.toLowerCase() === 'amp') return '&'
-    if (reference.toLowerCase() === 'apos') return '\''
+    if (reference.toLowerCase() === 'apos') return "'"
     if (reference.toLowerCase() === 'gt') return '>'
     if (reference.toLowerCase() === 'lt') return '<'
     if (reference.toLowerCase() === 'nbsp') return ' '

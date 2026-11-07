@@ -1,6 +1,6 @@
 /** Boot、Core 和共享 Runtime 之间的浏览器启动协议。 */
-export const runtimeCompilerResourceId = '$:/core/compiler.js'
-export const systemMainPath = '$:/core/main.js'
+export const runtimeCompilerResourceId = '$:/core/platform/compiler.js'
+export const systemMainPath = '$:/core/application/main.js'
 
 /** 模块加载器需要的最小资源输入；调用方已完成资源版本选择。 */
 export type ModuleResource = {

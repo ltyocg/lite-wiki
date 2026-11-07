@@ -2,6 +2,7 @@ import '../../core/src/platform/compiler.ts'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
+import { runtimeCompilerResourceId } from './bridge.ts'
 import { runtimeInitializationApi } from './global.ts'
 import {
   createRecordCatalog,
@@ -68,8 +69,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
   })
   Object.defineProperty(URL, 'revokeObjectURL', {
     configurable: true,
-    value() {
-    }
+    value() {}
   })
 
   try {
@@ -410,7 +410,7 @@ async function testAcceptBoundaries() {
     import.meta.hot.accept('./dep.js', (module) => { current = module?.default })
   `
   )
-  const sibling = resource('$:/core/sibling.js', 'import value from \'./dep.js\'; export default value + 10')
+  const sibling = resource('$:/core/sibling.js', "import value from './dep.js'; export default value + 10")
   const loader = makeLoader([dep, entry, sibling])
   try {
     const accepted = await loader.import(entry.id)
@@ -477,8 +477,8 @@ async function testSelfAcceptanceAndRecovery() {
 }
 
 async function testDynamicImportsAndCycles() {
-  const a = resource('$:/core/a.js', 'import { b } from \'./b.js\'; export const a = 1; export const value = b')
-  const b = resource('$:/core/b.js', 'import { a } from \'./a.js\'; export const b = 2; export const value = a')
+  const a = resource('$:/core/a.js', "import { b } from './b.js'; export const a = 1; export const value = b")
+  const b = resource('$:/core/b.js', "import { a } from './a.js'; export const b = 2; export const value = a")
   const entry = resource('$:/core/lazy.js', 'export const read = (name) => import(`./${name}.js`)')
   const loader = makeLoader([a, b, entry])
   try {
@@ -540,10 +540,9 @@ async function testCompilerReplacement() {
   })
   Object.defineProperty(URL, 'revokeObjectURL', {
     configurable: true,
-    value: () => {
-    }
+    value: () => {}
   })
-  const compilerId = '$:/core/compiler.js'
+  const compilerId = runtimeCompilerResourceId
   const id = '$:/core/compiler-consumer.js'
   const consumer = resource(id, 'export default 1')
   const source = (value: number) => `
@@ -558,7 +557,7 @@ async function testCompilerReplacement() {
     await loader.update(createRecordCatalog([resource(compilerId, source(2)), consumer]))
     expect((await loader.import(id)).default, '编译器变更会重新编译已经加载的模块').toBe(2)
     await expect(
-      loader.update(createRecordCatalog([resource(compilerId, 'throw new Error(\'compiler failed\')'), consumer]))
+      loader.update(createRecordCatalog([resource(compilerId, "throw new Error('compiler failed')"), consumer]))
     ).rejects.toThrow(/Failed to load/)
     await loader.update(createRecordCatalog([resource(compilerId, source(3)), consumer]))
     expect((await loader.import(id)).default, '编译器修复后重建之前失败的入口').toBe(3)

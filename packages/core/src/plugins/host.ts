@@ -119,8 +119,7 @@ export class PluginHost {
       for (const item of this.#order) if (item.state === 'activating') item.controller?.abort()
     } else this.#state = 'stopping'
     this.#stop = (async () => {
-      await this.#start?.catch(() => {
-      })
+      await this.#start?.catch(() => {})
       this.#state = 'stopping'
       try {
         await this.#deactivate()
@@ -158,8 +157,7 @@ export class PluginHost {
                 .catch((error) => this.#diagnose(item, 'plugin-late-stop-failed', error))
             }
           })
-          .catch(() => {
-          })
+          .catch(() => {})
         const result = await abortable(pending, controller.signal)
         if (result !== undefined) {
           if (!result || typeof result !== 'object' || Array.isArray(result))

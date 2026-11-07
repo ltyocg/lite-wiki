@@ -41,7 +41,7 @@ const request = {
     contentType: 'text/mdx' as const,
     path: '测试',
     pool: 'documents' as const,
-    source: 'import Button from \'$:/components/Button.tsx\'\n\n# 测试\n\n<Button />',
+    source: "import Button from '$:/components/Button.tsx'\n\n# 测试\n\n<Button />",
     title: '测试'
   },
   dependencyResolver: dependencyResolverModuleId,
@@ -55,7 +55,7 @@ const request = {
         path: 'Button.tsx',
         pool: 'components' as const,
         source:
-          'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Button</button> }',
+          "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
         title: 'Button.tsx'
       }
     ],
@@ -116,7 +116,7 @@ test('预览编译、缓存和受控用户 API', async () => {
         pool: 'components',
         title: 'Navigation',
         source:
-          'import { useOpenDocument } from \'@lite-wiki/workspace-ui/user\'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open(\'test\')}>go</button> }'
+          "import { useOpenDocument } from '@lite-wiki/workspace-ui/user'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open('test')}>go</button> }"
       }
     },
     { loadContentHandler, loadDependencyResolver }
@@ -191,9 +191,9 @@ function testWorkerResourceCatalog(): void {
     entries: [module('$:/plugins/@lite-wiki/wiki-domain/index.js', ''), module(resolverModuleId, 'resolver')]
   }
   const store = new ResourceStore([
-    module('$:/core/preview-worker.js', ''),
-    module('$:/core/preview-compiler.js', ''),
-    module('$:/core/compiler.js', ''),
+    module('$:/core/preview/worker.js', ''),
+    module('$:/core/preview/compiler.js', ''),
+    module('$:/core/platform/compiler.js', ''),
     dependency,
     module('$:/dependencies/dep.js', 'shadow', false),
     mdxPlugin,
@@ -212,7 +212,7 @@ function testWorkerResourceCatalog(): void {
         content: { mimeType: 'application/javascript', data: 'shadow' }
       })
       expect(initialization.records).toContainEqual({
-        id: '$:/core/preview-compiler.js',
+        id: '$:/core/preview/compiler.js',
         content: { mimeType: 'application/javascript', data: '' }
       })
       expect(initialization.records).toContainEqual({
@@ -227,7 +227,7 @@ function testWorkerResourceCatalog(): void {
         [
           '$:/dependencies/dep.js',
           '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
-          '$:/core/preview-compiler.js',
+          '$:/core/preview/compiler.js',
           resolverModuleId
         ].sort()
       )
@@ -274,9 +274,9 @@ async function testWorkerHotUpdate(): Promise<void> {
   })
   const depId = '$:/dependencies/dep.js'
   const store = new ResourceStore([
-    resource('$:/core/preview-worker.js'),
-    resource('$:/core/preview-compiler.js'),
-    resource('$:/core/compiler.js'),
+    resource('$:/core/preview/worker.js'),
+    resource('$:/core/preview/compiler.js'),
+    resource('$:/core/platform/compiler.js'),
     resource(depId, 'original')
   ])
   const controller = new AbortController()

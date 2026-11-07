@@ -23,8 +23,7 @@ test('Workspace UI 自定义 API 的绑定、调用和释放，无 Core 注册�
   expect(() => navigation.save()).toThrow(/not mounted/)
   navigation.bind({
     openDocument: () => false,
-    save() {
-    }
+    save() {}
   })
   navigation.dispose()
   expect(() => navigation.openDocument('首页')).toThrow(/not mounted/)

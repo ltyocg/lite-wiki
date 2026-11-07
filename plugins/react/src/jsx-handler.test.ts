@@ -31,7 +31,7 @@ test('JSX handler 按 contentType 分派 TypeScript 转译', () => {
 
 test('JSX handler 的 preview 用途跳过实体 default export 校验', () => {
   expect(
-    compile('export default { props: { label: \'示例\' } }', {
+    compile("export default { props: { label: '示例' } }", {
       ...options,
       contentType: 'text/tsx',
       purpose: 'preview'

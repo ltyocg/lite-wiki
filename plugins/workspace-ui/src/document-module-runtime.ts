@@ -646,9 +646,9 @@ async function resolveComponentPreview(options: {
       mode: 'fallback',
       notice: hasParameters
         ? {
-          translationKey: '@lite-wiki/workspace-ui:componentPreviewMissingMessage',
-          translationTitleKey: '@lite-wiki/workspace-ui:componentPreviewMissingTitle'
-        }
+            translationKey: '@lite-wiki/workspace-ui:componentPreviewMissingMessage',
+            translationTitleKey: '@lite-wiki/workspace-ui:componentPreviewMissingTitle'
+          }
         : null
     }
   }

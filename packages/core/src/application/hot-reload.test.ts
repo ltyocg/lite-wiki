@@ -15,7 +15,7 @@ const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, st
 test('Runtime Resource Store 连接的资源同步与别名更新', async () => {
   const dep = resource('$:/dependencies/dep.js', 'export default 1')
   const other = resource('$:/dependencies/other.js', 'export default 8')
-  const entry = resource('$:/core/entry.js', 'import value from \'dep\'; export default value * 2')
+  const entry = resource('$:/core/entry.js', "import value from 'dep'; export default value * 2")
   const bundle = {
     id: '$:/dependencies/dep',
     bundleType: 'dependency',

@@ -80,7 +80,7 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     )
     await fs.writeFile(
       path.join(packageDirectory, 'src', 'fixture-handler.ts'),
-      'export async function compile(source: string): Promise<string> {\n  return \'export default \' + JSON.stringify(source)\n}\n',
+      "export async function compile(source: string): Promise<string> {\n  return 'export default ' + JSON.stringify(source)\n}\n",
       'utf8'
     )
     await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
@@ -232,14 +232,14 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     const entrySource = await fs.readFile(entryFile, 'utf8')
     await fs.writeFile(
       entryFile,
-      'if (typeof document === \'undefined\') throw new Error(\'Browser entry was evaluated by CLI\')\n' + entrySource,
+      "if (typeof document === 'undefined') throw new Error('Browser entry was evaluated by CLI')\n" + entrySource,
       'utf8'
     )
     expect((await inspectPluginPackage(packageDirectory)).errors, 'CLI 检查不得求值浏览器入口').toStrictEqual([])
     packageJson.liteWiki!.html = './src/html.ts'
     await fs.writeFile(
       path.join(packageDirectory, 'src', 'html.ts'),
-      'import { definePluginHtml } from \'@lite-wiki/core\'\n\nexport default definePluginHtml(() => [document.createElement(\'noscript\')])\n',
+      "import { definePluginHtml } from '@lite-wiki/core'\n\nexport default definePluginHtml(() => [document.createElement('noscript')])\n",
       'utf8'
     )
     await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')

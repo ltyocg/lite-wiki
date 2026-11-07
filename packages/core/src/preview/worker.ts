@@ -14,32 +14,32 @@ import type {
 export type PreviewWorkerRequest =
   | RuntimeModuleWorkerInitializeMessage
   | {
-  request: PreviewCompileRequest
-  requestId: number
-  type: 'compile'
-}
+      request: PreviewCompileRequest
+      requestId: number
+      type: 'compile'
+    }
   | {
-  requestId: number
-  type: 'cancel'
-}
+      requestId: number
+      type: 'cancel'
+    }
 
 export type PreviewWorkerResponse =
   | {
-  requestId: number
-  result: PreviewCompileResult
-  type: 'compiled'
-}
+      requestId: number
+      result: PreviewCompileResult
+      type: 'compiled'
+    }
   | {
-  diagnostic: PreviewDiagnostic
-  requestId: number
-  type: 'failed'
-}
+      diagnostic: PreviewDiagnostic
+      requestId: number
+      type: 'failed'
+    }
 
 const workerScope = globalThis as unknown as {
   addEventListener(type: 'message', listener: (event: MessageEvent<PreviewWorkerRequest>) => void): void
   postMessage(message: PreviewWorkerResponse): void
 }
-const previewCompilerPath = '$:/core/preview-compiler.js'
+const previewCompilerPath = '$:/core/preview/compiler.js'
 
 const cancelledRequests = new Set<number>()
 type PreviewCompilerModule = typeof import('./compiler.ts')

@@ -116,7 +116,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     title: 'dep',
     version: '1',
     moduleAliases: { dep: depId },
-    entries: [resource(depId, 'export const version = \'v1\'', 'application/javascript', true)]
+    entries: [resource(depId, "export const version = 'v1'", 'application/javascript', true)]
   }
   const shellBundle: PluginResourceBundle = {
     manifest: createPluginManifest(shellId as string, {
@@ -232,7 +232,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     expect(events.length).toBe(count)
     writeVersion('v6')
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(loader.catalog.read(depId)?.content.data, '应用释放后取消资源订阅').toBe('export const version = \'v5\'')
+    expect(loader.catalog.read(depId)?.content.data, '应用释放后取消资源订阅').toBe("export const version = 'v5'")
   } finally {
     await latest?.dispose()
     await loader.dispose()

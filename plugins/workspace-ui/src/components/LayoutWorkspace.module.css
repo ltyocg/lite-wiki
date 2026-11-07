@@ -171,8 +171,9 @@
     border: 1px solid var(--lw-border);
     border-radius: var(--lw-radius-1);
     background: var(--lw-bg);
-    transition: border-color var(--lw-transition),
-    box-shadow var(--lw-transition);
+    transition:
+      border-color var(--lw-transition),
+      box-shadow var(--lw-transition);
   }
 
   .pageTitleInlineGroup.withSuffix:hover {
@@ -202,8 +203,9 @@
     line-height: var(--lw-title-line-height);
     letter-spacing: var(--lw-tracking-tight);
     field-sizing: content;
-    transition: border-color var(--lw-transition),
-    box-shadow var(--lw-transition);
+    transition:
+      border-color var(--lw-transition),
+      box-shadow var(--lw-transition);
   }
 
   .pageTitleInput.withSuffix {

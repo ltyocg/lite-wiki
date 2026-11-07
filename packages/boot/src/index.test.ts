@@ -1,5 +1,5 @@
 import '../../core/src/platform/compiler.ts'
-import { type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
+import { type ModuleResource, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import { applicationRuntimeContext } from '../../core/src/application/runtime.ts'
@@ -11,8 +11,8 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
       bundleType: 'core',
       entries: [
         createModuleRecord(
-          '$:/core/main.js',
-          'import value from \'dep\'\nexport { value }\nexport default function start() {}'
+          systemMainPath,
+          "import value from 'dep'\nexport { value }\nexport default function start() {}"
         ),
         createModuleRecord('$:/core/value.js', 'export default 2'),
         { ...createModuleRecord('$:/core/metadata.js', 'export default 3'), fields: { resourceType: 'module' } }
@@ -31,7 +31,7 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
   ]
   await initializeBootBridge(bridgeItems)
   expect(runtimeApi.readStoreItems()).toStrictEqual(bridgeItems)
-  expect((await runtimeApi.readRuntimeLoader().import('$:/core/main.js')).value).toBe(11)
+  expect((await runtimeApi.readRuntimeLoader().import(systemMainPath)).value).toBe(11)
   for (const record of runtimeApi.readRuntimeRecords())
     expect(Object.keys(record).sort()).toStrictEqual(['content', 'id'])
   const { resourceStore } = applicationRuntimeContext

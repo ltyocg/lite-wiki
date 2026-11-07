@@ -332,7 +332,7 @@ async function testPreviewMatrix() {
       contentType: 'text/mdx',
       pool: 'documents',
       path: 'MDX',
-      source: 'import Button from \'$:/components/Button.tsx\'\n\n<Button />',
+      source: "import Button from '$:/components/Button.tsx'\n\n<Button />",
       title: 'MDX'
     }
   })
@@ -372,7 +372,7 @@ async function testPreviewMatrix() {
       pool: 'documents',
       path: 'PublicApis',
       source:
-        'import { createPluginResourcePath } from \'@lite-wiki/core\'\nimport { useOpenDocument } from \'@lite-wiki/workspace-ui/user\'\n\n# Public APIs',
+        "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { useOpenDocument } from '@lite-wiki/workspace-ui/user'\n\n# Public APIs",
       title: 'Public APIs'
     }
   })
@@ -418,7 +418,7 @@ async function testPreviewMatrix() {
       pool: 'documents',
       path: '系统首页/写作说明/MDX 示例',
       source:
-        'import RuntimeNotes from \'系统首页/运行时说明\' with { resolver: \'documents\' }\n\n# MDX 示例\n\n<RuntimeNotes />',
+        "import RuntimeNotes from '系统首页/运行时说明' with { resolver: 'documents' }\n\n# MDX 示例\n\n<RuntimeNotes />",
       title: 'MDX 示例'
     }
   })
@@ -436,14 +436,14 @@ async function testPreviewMatrix() {
             contentType: 'text/mdx',
             pool: 'documents',
             path: 'A',
-            source: 'import B from \'B\' with { resolver: \'documents\' }\n\n# A',
+            source: "import B from 'B' with { resolver: 'documents' }\n\n# A",
             title: 'A'
           },
           {
             contentType: 'text/mdx',
             pool: 'documents',
             path: 'B',
-            source: 'import A from \'A\' with { resolver: \'documents\' }\n\n# B',
+            source: "import A from 'A' with { resolver: 'documents' }\n\n# B",
             title: 'B'
           }
         ]
@@ -452,7 +452,7 @@ async function testPreviewMatrix() {
         contentType: 'text/mdx',
         pool: 'documents',
         path: 'A',
-        source: 'import B from \'B\' with { resolver: \'documents\' }\n\n# A',
+        source: "import B from 'B' with { resolver: 'documents' }\n\n# A",
         title: 'A'
       }
     })
@@ -468,7 +468,7 @@ async function testPreviewMatrix() {
             contentType: 'text/mdx',
             pool: 'documents',
             path: 'Self',
-            source: 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self',
+            source: "import Self from 'Self' with { resolver: 'documents' }\n\n# Self",
             title: 'Self'
           }
         ]
@@ -477,7 +477,7 @@ async function testPreviewMatrix() {
         contentType: 'text/mdx',
         pool: 'documents',
         path: 'Self',
-        source: 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self',
+        source: "import Self from 'Self' with { resolver: 'documents' }\n\n# Self",
         title: 'Self'
       }
     })
@@ -490,7 +490,7 @@ async function testPreviewMatrix() {
         contentType: 'text/mdx',
         pool: 'documents',
         path: 'InvalidBundle',
-        source: 'import Broken from \'Broken.tsx\' with { resolver: \'foo\' }\n\n# Invalid',
+        source: "import Broken from 'Broken.tsx' with { resolver: 'foo' }\n\n# Invalid",
         title: 'InvalidBundle'
       }
     })
@@ -504,7 +504,7 @@ async function testPreviewMatrix() {
         contentType: 'text/mdx',
         pool: 'documents',
         path: 'UnregisteredRule',
-        source: 'import Missing from \'系统首页/运行时说明\' with { resolver: \'documents\' }\n\n# Missing',
+        source: "import Missing from '系统首页/运行时说明' with { resolver: 'documents' }\n\n# Missing",
         title: 'UnregisteredRule'
       }
     })
@@ -517,7 +517,7 @@ async function testPreviewMatrix() {
         contentType: 'text/mdx',
         pool: 'documents',
         path: 'MissingDocument',
-        source: 'import Missing from \'不存在的文档\' with { resolver: \'documents\' }\n\n# Missing',
+        source: "import Missing from '不存在的文档' with { resolver: 'documents' }\n\n# Missing",
         title: 'MissingDocument'
       }
     })
@@ -528,7 +528,7 @@ function testPerformanceBudgetMatrix() {
   const resourceBundleSnapshot: StoreItem[] = createResourceBundleSnapshot(
     [
       {
-        id: '$:/core/main.js',
+        id: '$:/core/application/main.js',
         content: { mimeType: 'application/javascript', data: 'x'.repeat(100) },
         fields: {},
         readonly: true
@@ -562,7 +562,7 @@ function testPerformanceBudgetMatrix() {
   expect(report.totalResourceCount).toBe(4)
   expect(report.userComponentCount).toBe(1)
   expect(report.userDocumentCount).toBe(1)
-  expect(report.largestModule.path).toBe('$:/core/main.js')
+  expect(report.largestModule.path).toBe('$:/core/application/main.js')
   expect(checkPerformanceBudget(report)).toStrictEqual([])
   expect(checkPerformanceBudget(report, { ...defaultPerformanceBudget, htmlBytes: 1 }).length).toBe(1)
 }

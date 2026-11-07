@@ -266,10 +266,10 @@ export function createInitialWorkspaceState(options: {
   const initialEditorState = initialEntity
     ? buildEditorState(initialEntity)
     : createNewEditorState({
-      id: options.domain.createWikiEntityId(),
-      kind: 'document',
-      t: options.t
-    })
+        id: options.domain.createWikiEntityId(),
+        kind: 'document',
+        t: options.t
+      })
 
   return createWorkspaceState({
     activeDraft: initialEditorState,

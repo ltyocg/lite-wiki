@@ -1,5 +1,4 @@
 import { flattenStoreItems, type PluginManifest } from '@lite-wiki/core'
-import { runtimeCompilerResourceId, systemMainPath } from '@lite-wiki/runtime'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -101,16 +100,8 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
   const sourceRootDir = rootDir
   const coreSourceDirectory = 'packages/core/src'
   const coreSourceDir = path.join(rootDir, 'packages', 'core', 'src')
-  // Core 固定入口移入职能子目录后，契约 ResourceId 由 entryMappings 保持不变。
-  const coreEntryMappings = [
-    { sourcePath: `${coreSourceDirectory}/application/main.ts`, targetPath: systemMainPath },
-    { sourcePath: `${coreSourceDirectory}/platform/compiler.ts`, targetPath: runtimeCompilerResourceId },
-    { sourcePath: `${coreSourceDirectory}/preview/worker.ts`, targetPath: '$:/core/preview-worker.js' },
-    { sourcePath: `${coreSourceDirectory}/preview/compiler.ts`, targetPath: '$:/core/preview-compiler.js' }
-  ]
   const buildPluginDefinitions = resolveBuildPluginDefinitions(pluginReferences, rootDir)
   const sourcePathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
-    entryMappings: coreEntryMappings,
     preserveExtensionsForPluginIds: sourcePluginIds,
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
@@ -123,9 +114,10 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     // Core 自带的预览编译 Worker：入口打 IIFE，编译核心打自包含 ES 模块（Worker 内按 ResourceId 加载）。
     const previewWorkerFile = path.join(coreSourceDir, 'preview', 'worker.ts')
     const previewCompilerFile = path.join(coreSourceDir, 'preview', 'compiler.ts')
+    // 入口名用仓库相对路径，让 sourcePathMapper 的 systemMappings 产出与源码位置一致的 ResourceId。
     const coreWorkerEntries = [
-      { absolutePath: previewWorkerFile, name: 'preview-worker' },
-      { absolutePath: previewCompilerFile, name: 'preview-compiler' }
+      { absolutePath: previewWorkerFile, name: `${coreSourceDirectory}/preview/worker` },
+      { absolutePath: previewCompilerFile, name: `${coreSourceDirectory}/preview/compiler` }
     ]
     const coreWorkerPaths = new Set(coreWorkerEntries.map((entry) => entry.absolutePath))
     const distDir = path.join(rootDir, 'dist')
@@ -164,7 +156,11 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       sucrase: '^3.35.1'
     })
     await assertDependencyDeclarations(
-      [...moduleEntries, { absolutePath: compilerFile, name: 'compiler' }, ...coreWorkerEntries],
+      [
+        ...moduleEntries,
+        { absolutePath: compilerFile, name: `${coreSourceDirectory}/platform/compiler` },
+        ...coreWorkerEntries
+      ],
       rootDir,
       dependencyDeclarations
     )
@@ -208,7 +204,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     })
     const runtimeCompilerArtifacts = await buildCodeArtifacts({
       distDir,
-      entries: [{ absolutePath: compilerFile, name: 'compiler' }],
+      entries: [{ absolutePath: compilerFile, name: `${coreSourceDirectory}/platform/compiler` }],
       external: [],
       format: 'iife',
       pathMapper: sourcePathMapper,
@@ -252,7 +248,6 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       rootDir
     })
     const workerPathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
-      entryMappings: coreEntryMappings,
       systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
     })
     const workerRuntimeArtifacts = workerRuntimeEntries.length
@@ -518,11 +513,11 @@ function createWorkerRuntimeEntries(
     }),
     ...(plugin.dependencyResolverSource
       ? [
-        (() => {
-          const absolutePath = path.resolve(root, plugin.sourceDirectory, plugin.dependencyResolverSource)
-          return { absolutePath, name: normalizePath(path.relative(root, absolutePath)).replace(/\.[^.]+$/, '') }
-        })()
-      ]
+          (() => {
+            const absolutePath = path.resolve(root, plugin.sourceDirectory, plugin.dependencyResolverSource)
+            return { absolutePath, name: normalizePath(path.relative(root, absolutePath)).replace(/\.[^.]+$/, '') }
+          })()
+        ]
       : [])
   ])
 }

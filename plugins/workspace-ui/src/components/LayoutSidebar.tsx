@@ -68,7 +68,7 @@ export default function LayoutSidebar({ commands, tree }: LayoutSidebarProps) {
               className={classes.sidebarSectionMetaAction}
               onClick={isDocumentsMode ? () => commands.createDocument() : () => commands.createComponent()}
             >
-              {isDocumentsMode ? <FilePlus2 aria-hidden="true"/> : <Component aria-hidden="true"/>}
+              {isDocumentsMode ? <FilePlus2 aria-hidden="true" /> : <Component aria-hidden="true" />}
               <span>{createLabel}</span>
             </Button>
           </div>

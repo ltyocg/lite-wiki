@@ -29,8 +29,7 @@ const probe = vi.hoisted(() => {
 
 vi.mock('react-i18next', () => ({
   initReactI18next: {
-    init() {
-    }
+    init() {}
   },
   useTranslation: () => ({ t: probe.t })
 }))
@@ -41,11 +40,11 @@ vi.mock('./use-sidebar-tree.ts', () => ({
 }))
 vi.mock('./components/CodeEditor.tsx', () => ({
   CodeEditor: ({
-                 ariaLabel,
-                 onChange,
-                 readOnly,
-                 value
-               }: Parameters<typeof import('./components/CodeEditor.tsx').CodeEditor>[0]) =>
+    ariaLabel,
+    onChange,
+    readOnly,
+    value
+  }: Parameters<typeof import('./components/CodeEditor.tsx').CodeEditor>[0]) =>
     createElement('textarea', {
       'aria-label': ariaLabel,
       onInput: (event: FormEvent<HTMLTextAreaElement>) => onChange(event.currentTarget.value),
@@ -97,7 +96,7 @@ test.each([true, false])('组件预览需求为 %s 时，标签切换和状态�
     id: createWikiEntityId(),
     kind: 'component',
     path: 'StoryLink.tsx',
-    previewSource: 'export default { props: { path: \'运行时说明\' } }',
+    previewSource: "export default { props: { path: '运行时说明' } }",
     source: 'export default function StoryLink({ path }) { return <button>{path}</button> }',
     title: 'StoryLink.tsx',
     updatedAt: document.updatedAt
@@ -175,8 +174,7 @@ test.each([true, false])('组件预览需求为 %s 时，标签切换和状态�
         preview: {
           compileEntityForPreview: compile,
           createResourceSrc: () => null,
-          dispose() {
-          }
+          dispose() {}
         }
       })
     )

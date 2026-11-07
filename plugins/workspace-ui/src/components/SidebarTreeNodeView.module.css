@@ -25,8 +25,9 @@
     color: var(--lw-muted);
     cursor: pointer;
     user-select: none;
-    transition: background-color var(--lw-transition),
-    color var(--lw-transition);
+    transition:
+      background-color var(--lw-transition),
+      color var(--lw-transition);
   }
 
   .documentTreeNode:hover {
@@ -44,8 +45,9 @@
     height: var(--lw-icon-sm);
     flex: none;
     color: var(--lw-subtle);
-    transition: transform var(--lw-transition),
-    color var(--lw-transition);
+    transition:
+      transform var(--lw-transition),
+      color var(--lw-transition);
   }
 
   .documentTreeIndicator.isExpanded {
@@ -108,9 +110,10 @@
     cursor: pointer;
     opacity: 0;
     pointer-events: none;
-    transition: background-color var(--lw-transition),
-    color var(--lw-transition),
-    opacity var(--lw-transition);
+    transition:
+      background-color var(--lw-transition),
+      color var(--lw-transition),
+      opacity var(--lw-transition);
   }
 
   .documentTreeAction:hover {

@@ -250,12 +250,12 @@ export async function compilePreviewRequest(
     }
     const pending = Promise.resolve(
       options.loadContentHandler?.(moduleId) ??
-      Promise.reject(
-        createPreviewCompileError('Preview compile has no content handler loader.', 'lite-wiki:content-handler', {
-          translationKey: '@lite-wiki/workspace-ui:contentHandlerMissing',
-          values: { contentType }
-        })
-      )
+        Promise.reject(
+          createPreviewCompileError('Preview compile has no content handler loader.', 'lite-wiki:content-handler', {
+            translationKey: '@lite-wiki/workspace-ui:contentHandlerMissing',
+            values: { contentType }
+          })
+        )
     ).then((handler) => {
       if (!handler || typeof handler.compile !== 'function') {
         throw createPreviewCompileError(
@@ -276,11 +276,11 @@ export async function compilePreviewRequest(
     const moduleId = request.dependencyResolver
     const pending = Promise.resolve(
       options.loadDependencyResolver?.(moduleId) ??
-      Promise.reject(
-        createPreviewCompileError('Preview compile has no dependency resolver loader.', 'lite-wiki:preview-import', {
-          translationKey: '@lite-wiki/workspace-ui:dependencyResolverMissing'
-        })
-      )
+        Promise.reject(
+          createPreviewCompileError('Preview compile has no dependency resolver loader.', 'lite-wiki:preview-import', {
+            translationKey: '@lite-wiki/workspace-ui:dependencyResolverMissing'
+          })
+        )
     ).then((resolver) => {
       if (!resolver || typeof resolver.resolveDependency !== 'function') {
         throw createPreviewCompileError(

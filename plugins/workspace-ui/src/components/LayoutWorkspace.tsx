@@ -157,17 +157,17 @@ export default function LayoutWorkspace({ commands, editor, preview, tabs, toolb
             <span className={classes.breadcrumb}>{t('appTitle')}</span>
             <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
             <span className={classes.breadcrumb}>
-              <CurrentEntityIcon className={sharedClasses.inlineIcon} aria-hidden="true"/>
+              <CurrentEntityIcon className={sharedClasses.inlineIcon} aria-hidden="true" />
               <span>{currentEntryTypeLabel}</span>
             </span>
             <ChevronRight className={classes.breadcrumbSeparator} aria-hidden="true" />
             <span className={clsx(classes.breadcrumb, classes.breadcrumbCurrent)}>
-              <CurrentEntityIcon className={sharedClasses.inlineIcon} aria-hidden="true"/>
+              <CurrentEntityIcon className={sharedClasses.inlineIcon} aria-hidden="true" />
               <span>{currentTitle}</span>
             </span>
           </div>
 
-          <WorkspaceTabs {...tabs} onOpen={commands.openEntity}/>
+          <WorkspaceTabs {...tabs} onOpen={commands.openEntity} />
         </div>
 
         <div className={classes.topbarActions}>
@@ -279,7 +279,7 @@ export default function LayoutWorkspace({ commands, editor, preview, tabs, toolb
             {pageMetaItems.map(({ icon: Icon, key, label }) =>
               key === 'content-type' && editorState.kind === 'component' && isEditing ? (
                 <label key={key} className={clsx(classes.metaPill, classes.withSelect)}>
-                  <Icon className={sharedClasses.inlineIcon} aria-hidden="true"/>
+                  <Icon className={sharedClasses.inlineIcon} aria-hidden="true" />
                   <span className={sharedClasses.visuallyHidden}>{t('componentFileTypeLabel')}</span>
                   <select
                     aria-label={t('componentFileTypeLabel')}
@@ -298,7 +298,7 @@ export default function LayoutWorkspace({ commands, editor, preview, tabs, toolb
                 </label>
               ) : (
                 <span key={key} className={classes.metaPill}>
-                  <Icon className={sharedClasses.inlineIcon} aria-hidden="true"/>
+                  <Icon className={sharedClasses.inlineIcon} aria-hidden="true" />
                   <span>{label}</span>
                 </span>
               )

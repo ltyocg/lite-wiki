@@ -1,13 +1,18 @@
-import { createRuntimeModuleWorker, isTextMimeType, type ModuleResource, type RuntimeWorker } from '@lite-wiki/runtime'
+import {
+  createRuntimeModuleWorker,
+  isTextMimeType,
+  type ModuleResource,
+  runtimeCompilerResourceId,
+  type RuntimeWorker
+} from '@lite-wiki/runtime'
 import { type DependencyResourceBundle, isPluginResourceBundle, type StoreReader } from '../resources.ts'
 import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './compiler.ts'
 import { collectPreviewWorkerModuleIds } from './manifest.ts'
 import type { PreviewWorkerRequest, PreviewWorkerResponse } from './worker.ts'
 
-const runtimeCompilerPath = '$:/core/compiler.js'
 /** Core 自带的预览编译 Worker；入口与模块是构建期固定生成的 core 资源。 */
 const previewWorkerName = 'lite-wiki-preview'
-const previewWorkerEntryPath = '$:/core/preview-worker.js'
+const previewWorkerEntryPath = '$:/core/preview/worker.js'
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -153,7 +158,7 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
 
 function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
   const workerContent = requireTextResource(resourceStore, previewWorkerEntryPath)
-  const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerPath)
+  const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerResourceId)
   const workerResources = collectPreviewWorkerRecords(resourceStore)
   return createRuntimeModuleWorker({
     bootstrapScripts: [{ source: runtimeCompilerContent }],
@@ -171,7 +176,7 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): {
   // 跨包导入会内联进产物，因此 records 只需要 core、依赖别名表和按声明收集的 worker 模块。
   const prefixes = ['$:/core/']
   const workerModuleIds = collectPreviewWorkerModuleIds(resourceStore)
-  const bootstrapPaths = new Set([previewWorkerEntryPath, runtimeCompilerPath])
+  const bootstrapPaths = new Set([previewWorkerEntryPath, runtimeCompilerResourceId])
   const moduleAliases: Record<string, string> = {}
   for (const bundle of resourceStore.listBundles()) {
     if (bundle.bundleType !== 'dependency') continue

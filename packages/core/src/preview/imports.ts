@@ -94,11 +94,11 @@ export function normalizeModuleAttributesForCompiler(source: string): string {
     (request) =>
       request.attributeEntries.length > 0
         ? `${compilerAttributeSpecifierPrefix}${encodeURIComponent(
-          JSON.stringify({
-            entries: request.attributeEntries.map(({ key, value }) => ({ key, value })),
-            specifier: request.specifier
-          })
-        )}`
+            JSON.stringify({
+              entries: request.attributeEntries.map(({ key, value }) => ({ key, value })),
+              specifier: request.specifier
+            })
+          )}`
         : null,
     { removeAllAttributes: true }
   )

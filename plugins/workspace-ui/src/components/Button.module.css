@@ -11,8 +11,9 @@
     cursor: pointer;
     user-select: none;
     white-space: nowrap;
-    transition: background-color var(--lw-transition),
-    color var(--lw-transition);
+    transition:
+      background-color var(--lw-transition),
+      color var(--lw-transition);
   }
 
   .root :global(svg) {

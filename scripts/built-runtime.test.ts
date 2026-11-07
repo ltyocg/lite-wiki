@@ -160,7 +160,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
         contentType: 'text/mdx',
         pool: 'documents',
         source:
-          'import Button from \'$:/components/Button.tsx\'\nimport RuntimeNotes from \'运行时说明\' with { resolver: \'documents\' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |'
+          "import Button from '$:/components/Button.tsx'\nimport RuntimeNotes from '运行时说明' with { resolver: 'documents' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
       },
       dependencyResolver: readDependencyResolver(store),
       hostModules: ['react', 'react/jsx-runtime'],
@@ -174,7 +174,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
             contentType: 'text/tsx',
             pool: 'components',
             source:
-              'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Worker</button> }'
+              "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Worker</button> }"
           }
         ],
         documents: [

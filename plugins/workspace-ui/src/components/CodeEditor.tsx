@@ -3,13 +3,13 @@ import { useLayoutEffect, useRef } from 'react'
 import classes from './CodeEditor.module.css'
 
 export function CodeEditor({
-                             ariaLabel,
-                             minHeight,
-                             onChange,
-                             placeholder,
-                             readOnly,
-                             value
-                           }: {
+  ariaLabel,
+  minHeight,
+  onChange,
+  placeholder,
+  readOnly,
+  value
+}: {
   ariaLabel: string
   minHeight?: string
   onChange: (value: string) => void

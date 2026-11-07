@@ -17,8 +17,8 @@ test('注册的 resolver 改写 resolver 导入说明符并剥离属性', () => 
     `const load = () => import('${documentPath}', { with: { resolver: 'documents' } })`
   expect(normalizeImportResolverAttributes(source, createPreviewResolverNameSet(['documents']))).toBe(
     `import RuntimeNotes from 'litewiki-resolver:documents:${encodedPath}'\n` +
-    `import Button from '$:/components/Button.tsx'\n` +
-    `const load = () => import('litewiki-resolver:documents:${encodedPath}')`
+      `import Button from '$:/components/Button.tsx'\n` +
+      `const load = () => import('litewiki-resolver:documents:${encodedPath}')`
   )
 })
 

@@ -23,8 +23,8 @@ type PreviewRendererState =
   | { status: 'error'; Content: PreviewContentComponent | null; error: PreviewErrorDetails }
 
 export function PreviewRenderer({
-                                  components,
-                                  contentType,
+  components,
+  contentType,
   documents,
   source,
   loadingLabel,
@@ -126,11 +126,11 @@ export function PreviewRenderer({
   }, [deferredPreview, deferredSource, t])
 
   if (deferredSource.trim() === '') {
-    return <EmptyEntryMessage/>
+    return <EmptyEntryMessage />
   }
 
   if (state.status === 'error' && !state.Content) {
-    return <PreviewErrorCard error={state.error}/>
+    return <PreviewErrorCard error={state.error} />
   }
 
   if (!state.Content) {
@@ -143,7 +143,7 @@ export function PreviewRenderer({
   return (
     <>
       {state.status === 'error' ? (
-        <PreviewErrorCard error={state.error} titleOverride={t('@lite-wiki/workspace-ui:compileFailedKeepPrevious')}/>
+        <PreviewErrorCard error={state.error} titleOverride={t('@lite-wiki/workspace-ui:compileFailedKeepPrevious')} />
       ) : null}
       <PreviewErrorBoundary
         resetKeys={[deferredSource]}

@@ -30,10 +30,6 @@ export function toSourcePath(relativePath: string): string {
 export function createPluginSourcePathMapper(
   pluginDefinitions: readonly Pick<BuildPluginDefinition, 'id' | 'sourceDirectory'>[],
   options?: {
-    entryMappings?: readonly {
-      sourcePath: string
-      targetPath: string
-    }[]
     preserveExtensionsForPluginIds?: ReadonlySet<string>
     systemMappings?: readonly {
       outputDirectory: string
@@ -48,18 +44,9 @@ export function createPluginSourcePathMapper(
       sourceDirectory: normalizePath(plugin.sourceDirectory).replace(/\/+$/, '')
     }))
     .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
-  const entryMappings = (options?.entryMappings ?? []).map((mapping) => ({
-    sourcePath: normalizePath(mapping.sourcePath).replace(/\.(?:tsx?|jsx?)$/, '.js'),
-    targetPath: mapping.targetPath
-  }))
 
   return (relativePath) => {
     const normalizedPath = normalizePath(relativePath)
-    const normalizedOutputPath = normalizedPath.replace(/\.(?:tsx?|jsx?)$/, '.js')
-    const entryMapping = entryMappings.find(
-      ({ sourcePath }) => sourcePath === normalizedPath || sourcePath === normalizedOutputPath
-    )
-    if (entryMapping) return entryMapping.targetPath
     const mapping = mappings.find(
       ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`)
     )
@@ -81,7 +68,7 @@ export function createPluginSourcePathMapper(
         : systemRelativePath
       return toSourcePath(systemOutputPath)
     }
-    if (!mapping) return toSourcePath(normalizedPath)
+    if (!mapping) throw new Error(`Unmapped source path: ${relativePath}`)
 
     const pluginRelativePath = normalizedPath.slice(mapping.sourceDirectory.length).replace(/^\/+/, '')
     if (!pluginRelativePath) throw new Error(`Plugin resource path cannot be empty: ${relativePath}`)

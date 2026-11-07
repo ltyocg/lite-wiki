@@ -109,11 +109,11 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     ...(importResolvers !== undefined ? { importResolvers } : {}),
     ...(contentTypeSources.length > 0
       ? {
-        contentTypes: contentTypeSources.map((entry) => ({
-          contentType: entry.contentType,
-          module: '$:/plugins/' + packageJson.name + '/' + entry.file
-        }))
-      }
+          contentTypes: contentTypeSources.map((entry) => ({
+            contentType: entry.contentType,
+            module: '$:/plugins/' + packageJson.name + '/' + entry.file
+          }))
+        }
       : {}),
     ...(dependencyResolverSource !== undefined
       ? { dependencyResolver: '$:/plugins/' + packageJson.name + '/' + dependencyResolverSource }

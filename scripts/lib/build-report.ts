@@ -7,8 +7,8 @@ import {
 } from '@lite-wiki/core'
 
 /** Core 自带的预览编译 Worker 资源；入口与编译核心在应用构建中固定生成。 */
-const previewWorkerResourceId = '$:/core/preview-worker.js'
-const previewCompilerResourceId = '$:/core/preview-compiler.js'
+const previewWorkerResourceId = '$:/core/preview/worker.js'
+const previewCompilerResourceId = '$:/core/preview/compiler.js'
 
 export type LiteWikiBuildReport = {
   applicationBytes: number
