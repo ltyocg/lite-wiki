@@ -1,13 +1,11 @@
 import { ResourceStore } from '@lite-wiki/core'
-import { createRecordCatalog, createRuntimeModuleLoader, runtimeApi } from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, createRuntimeModuleLoader, runtimeApi } from '@lite-wiki/runtime'
 import '../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from 'vitest'
-import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
-import { createStoreRuntimeCatalog } from '../packages/core/src/application/hot-reload.ts'
 import { buildSourceModuleResources } from '../packages/plugin-cli/src/build/resources.ts'
 import { buildPluginPackage } from '../packages/plugin-cli/src/plugin-build.ts'
 import {
@@ -195,20 +193,15 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     expect(sourceJsx?.content.data).toBe(jsxSource)
     expect(sourceJsx?.fields.sourceLanguage).toBe('jsx')
 
-    const prepared = prepareRuntimeResources(parseRuntimeStoreItems(sourceBundleSnapshot))
     const alias = '@acme/plugin-cli-fixture/provider'
     const providerId = '$:/plugins/@acme/plugin-cli-fixture/nested/preview-provider.ts'
-    expect(prepared.moduleAliases[alias], 'exports 别名不必与源码路径同名').toBe(providerId)
     const sourceStore = ResourceStore.fromSnapshot(sourceBundleSnapshot)
-    const storeCatalog = createStoreRuntimeCatalog(sourceStore)
-    expect(storeCatalog.resolve(alias)?.id, 'Core 重建资源目录时保留公开别名').toBe(providerId)
+    const storeCatalog = createRecordCatalogFrom(sourceStore.listResources(), sourceStore.listBundles())
+    expect(storeCatalog.resolve(alias)?.id, 'exports 别名不必与源码路径同名').toBe(providerId)
     expect(storeCatalog.resolve('@acme/plugin-cli-fixture/nested/preview-provider'), '内部路径不自动公开').toBe(null)
-    const sourceLoader = createRuntimeModuleLoader(
-      createRecordCatalog(prepared.records, { moduleAliases: prepared.moduleAliases }),
-      {
-        runtimeCompiler: runtimeApi.readRuntimeCompiler()
-      }
-    )
+    const sourceLoader = createRuntimeModuleLoader(storeCatalog, {
+      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+    })
     try {
       const consumer = await sourceLoader.import('$:/plugins/@acme/plugin-cli-fixture/alias-consumer.ts')
       expect(await (consumer.load as (request: string) => Promise<number>)(alias), '实际执行源码动态导入').toBe(42)

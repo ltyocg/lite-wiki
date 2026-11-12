@@ -1,6 +1,10 @@
-import { createRecordCatalog, createRuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
+import {
+  createRecordCatalogFrom,
+  createRuntimeModuleLoader,
+  type RuntimeResourceCatalog,
+  systemMainPath
+} from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
-import { parseRuntimeStoreItems, prepareRuntimeResources } from './resources.ts'
 
 try {
   await startLiteWiki()
@@ -8,19 +12,59 @@ try {
   renderBootstrapError(error)
 }
 
+interface RuntimeResource {
+  id: string
+  readonly?: boolean
+  content: {
+    mimeType: string
+    data: string
+  }
+  fields?: Readonly<Record<string, unknown>>
+  createdAt?: string
+  updatedAt?: string
+}
+
+interface RuntimeResourceBundle {
+  id: string
+  readonly?: boolean
+  bundleType: string
+  entries: readonly RuntimeResource[]
+  /** 裸模块说明符到 Bundle 内 ResourceId 的映射；唯一性由构建方保证。 */
+  moduleAliases?: Readonly<Record<string, string>>
+}
+
 async function startLiteWiki(): Promise<void> {
-  const items = parseRuntimeStoreItems(readHtmlJsonStore())
-  const { records, moduleAliases } = prepareRuntimeResources(items)
-  const catalog = createRecordCatalog(records, { moduleAliases })
+  const store = readHtmlJsonStore()
+  const catalog = prepareRuntimeCatalog(store)
   if (!catalog.read(systemMainPath)) throw new Error('Entry module not found: ' + systemMainPath)
 
   const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
-  runtimeInitializationApi.set(items, catalog, runtimeModuleLoader)
+  runtimeInitializationApi.set(store, catalog, runtimeModuleLoader)
 
   const { default: start } = await runtimeModuleLoader.import(systemMainPath)
   if (typeof start !== 'function')
     throw new Error('Core entry must default-export a startup function: ' + systemMainPath)
   await start()
+}
+
+/** 展开启动快照并交给 Runtime 完成生效资源选择、别名合并与目录构建。 */
+function prepareRuntimeCatalog(store: unknown): RuntimeResourceCatalog {
+  if (!Array.isArray(store)) throw new Error('Invalid LiteWiki Store content.')
+  const candidates: RuntimeResource[] = []
+  const aliasSources: RuntimeResourceBundle[] = []
+  for (const item of store) {
+    if (isRuntimeResourceBundle(item)) {
+      aliasSources.push(item)
+      candidates.push(...item.entries)
+      continue
+    }
+    candidates.push(item)
+  }
+  return createRecordCatalogFrom(candidates, aliasSources)
+}
+
+function isRuntimeResourceBundle(item: unknown): item is RuntimeResourceBundle {
+  return Boolean(item && typeof item === 'object' && 'bundleType' in item)
 }
 
 function renderBootstrapError(error: unknown) {

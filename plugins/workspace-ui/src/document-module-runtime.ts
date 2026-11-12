@@ -64,10 +64,6 @@ type DocumentRuntimeModule = {
   [key: string]: unknown
 }
 
-type PreviewEntityModuleProps = {
-  components?: Record<string, unknown>
-}
-
 type ResolvedComponentPreview =
   | {
       mode: 'fallback'
@@ -85,10 +81,12 @@ export type ComponentPreviewNotice = {
   translationTitleKey: string
 } | null
 
-export type CompiledEntityPreviewModule = {
+export interface CompiledEntityPreviewModule {
   componentHasParameters: boolean | null
   componentPreviewNotice: ComponentPreviewNotice
-  default: (props: PreviewEntityModuleProps) => ReactNode
+  default: (props: {
+    components?: Record<string, unknown>
+  }) => ReactNode
 }
 
 type PreviewModuleRegistry = Record<

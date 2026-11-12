@@ -1,11 +1,15 @@
 import { isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { createRuntimeModuleLoader, runtimeApi, runtimeCompilerResourceId } from '@lite-wiki/runtime'
+import {
+  createRecordCatalogFrom,
+  createRuntimeModuleLoader,
+  runtimeApi,
+  runtimeCompilerResourceId
+} from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
 import { expect, test } from 'vitest'
-import { createStoreRuntimeCatalog } from '../packages/core/src/application/hot-reload.ts'
 import type { PreviewCompileRequest } from '../packages/core/src/preview/compiler.ts'
 import { createPreviewEngine } from '../packages/core/src/preview/engine.ts'
 import type { PreviewWorkerRequest, PreviewWorkerResponse } from '../packages/core/src/preview/worker.ts'
@@ -27,7 +31,7 @@ test('HTML 内嵌编译器与函数包装', async () => {
   runtimeInitializationApi.clear()
   vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
   const compiler = runtimeApi.readRuntimeCompiler()
-  const catalog = createStoreRuntimeCatalog(store)
+  const catalog = createRecordCatalogFrom(store.listResources(), store.listBundles())
   const reactBundle = store.listBundles().find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react')
   expect(reactBundle?.bundleType, 'React 设施作为 Plugin Bundle 发布').toBe('plugin')
   expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()

@@ -1,13 +1,8 @@
-import {
-  createRuntimeModuleWorker,
-  isTextMimeType,
-  type ModuleResource,
-  runtimeCompilerResourceId,
-  type RuntimeWorker
-} from '@lite-wiki/runtime'
+import { isTextMimeType, type ModuleResource, runtimeCompilerResourceId } from '@lite-wiki/runtime'
 import { type DependencyResourceBundle, isPluginResourceBundle, type StoreReader } from '../resources.ts'
 import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './compiler.ts'
 import { collectPreviewWorkerModuleIds } from './manifest.ts'
+import { createRuntimeModuleWorker, type RuntimeWorker } from './module-worker.ts'
 import type { PreviewWorkerRequest, PreviewWorkerResponse } from './worker.ts'
 
 /** Core 自带的预览编译 Worker；入口与模块是构建期固定生成的 core 资源。 */

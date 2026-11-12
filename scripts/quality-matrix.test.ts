@@ -1,11 +1,15 @@
-import { createResourceBundleSnapshot, type DependencyResourceBundle, type StoreItem } from '@lite-wiki/core'
-import { collectModuleRequests, createRecordCatalog } from '@lite-wiki/runtime'
+import {
+  createResourceBundleSnapshot,
+  type DependencyResourceBundle,
+  ResourceStore,
+  type StoreItem
+} from '@lite-wiki/core'
+import { collectModuleRequests, createRecordCatalog, createRecordCatalogFrom } from '@lite-wiki/runtime'
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { parseRuntimeStoreItems, prepareRuntimeResources } from '../packages/boot/src/resources.ts'
 import {
   compilePreviewRequest,
   createPreviewCompilerCache,
@@ -55,7 +59,8 @@ function testRuntimeResolutionMatrix() {
     }
   ]
   const catalog = createRecordCatalog(records, {
-    moduleAliases: { react: '$:/dependencies/react.js', 'react/index': '$:/dependencies/react.js' }
+    react: '$:/dependencies/react.js',
+    'react/index': '$:/dependencies/react.js'
   })
   expect(catalog.resolve('react')?.id).toBe('$:/dependencies/react.js')
   expect(catalog.resolve('react/index')).toBe(catalog.resolve('react'))
@@ -66,7 +71,7 @@ function testRuntimeResolutionMatrix() {
   }
   expect(createRecordCatalog([coreRecord]).resolve('@lite-wiki/core'), 'Runtime 不按应用目录推导公开别名').toBe(null)
   expect(
-    createRecordCatalog([coreRecord], { moduleAliases: { '@lite-wiki/core': coreRecord.id } }).resolve(
+    createRecordCatalog([coreRecord], { '@lite-wiki/core': coreRecord.id }).resolve(
       '@lite-wiki/core'
     )?.id
   ).toBe(coreRecord.id)
@@ -76,7 +81,7 @@ function testRuntimeResolutionMatrix() {
         ...records,
         { id: '$:/core/index.js', content: { mimeType: 'application/javascript', data: 'export default 3' } }
       ],
-      { moduleAliases: { '$:/core/index.js': '$:/dependencies/react.js' } }
+      { '$:/core/index.js': '$:/dependencies/react.js' }
     )
   ).toThrow(/Runtime module specifier conflict/)
   expect(() => createRecordCatalog([records[0]!, records[0]!])).toThrow(/Duplicate runtime resource id/)
@@ -122,10 +127,8 @@ function testResourceIdMatrix() {
     pluginDefinitions: []
   })
   expect((builtItems[0] as DependencyResourceBundle).moduleAliases).toStrictEqual(expectedAliases)
-  const preparedResources = prepareRuntimeResources(parseRuntimeStoreItems(builtItems))
-  const builtCatalog = createRecordCatalog(preparedResources.records, {
-    moduleAliases: preparedResources.moduleAliases
-  })
+  const builtStore = ResourceStore.fromSnapshot(builtItems)
+  const builtCatalog = createRecordCatalogFrom(builtStore.listResources(), builtStore.listBundles())
   expect(builtCatalog.resolve('react')?.id).toBe(expectedAliases.react)
   expect(builtCatalog.resolve('react/jsx-runtime')?.id).toBe(expectedAliases['react/jsx-runtime'])
   expect(() =>

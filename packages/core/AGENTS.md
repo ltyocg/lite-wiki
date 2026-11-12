@@ -1,6 +1,7 @@
 # packages/core
 
-Kernel 契约、Platform 实现、应用入口和预览编译底座——编译协议、编译核心（contentType 分发、依赖图与循环检测、LRU 缓存、导入白名单、诊断协议）、Worker 调度与热重启。编译 Worker 是 Core 自带资源（`$:/core/preview/worker.js` 与 `$:/core/preview/compiler.js`），由应用构建按固定入口生成，不经插件声明。
+Kernel 契约、Platform 实现、应用入口和预览编译底座——编译协议、编译核心（contentType 分发、依赖图与循环检测、LRU 缓存、导入白名单、诊断协议）、Worker 调度与热重启。编译 Worker 是 Core 自带资源（`$:/core/preview/worker.js` 与 `$:/core/preview/compiler.js`），由应用构建按固定入口生成，不经插件声明；模块 Worker 协议（
+`preview/module-worker.ts`：主线程 `createRuntimeModuleWorker`、Worker 侧 `ModuleReadiness`）属于 Core，目录和加载器仍取自 Runtime。
 
 ## 边界
 

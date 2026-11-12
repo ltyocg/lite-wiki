@@ -22,7 +22,7 @@ import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import loadingHtml from '../plugins/loading/src/html.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
-import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
+import { installAdoptedStyleSheetsStub, installAttributeStyleMapStub } from './lib/dom-stubs.ts'
 import { buildHtml } from './lib/html.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
@@ -263,6 +263,7 @@ function testHtmlLineBreaks() {
 function testHtmlSerializationPreservesContent() {
   const dom = new JSDOM()
   const document = dom.window.document
+  installAttributeStyleMapStub(document)
   try {
     syncApplicationHtmlDocument(document, items, [noscriptPlugin])
     const list = document.querySelector('noscript > ul')
@@ -292,7 +293,7 @@ function testHtmlSerializationPreservesContent() {
     const spacedInline = inline.cloneNode(true) as HTMLElement
     spacedInline.insertBefore(document.createTextNode(' '), spacedInline.lastChild)
     const preserveSpace = document.createElement('div')
-    preserveSpace.style.whiteSpace = 'pre-wrap'
+    preserveSpace.attributeStyleMap.set('white-space', 'pre-wrap')
     preserveSpace.append(document.createElement('div'), document.createElement('div'))
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')

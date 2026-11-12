@@ -14,9 +14,7 @@ const bootSnapshotNames = new Set([
   'RuntimeResourceBundle',
   'RuntimeStoreItem',
   'RuntimeStoreItems',
-  'RuntimeBridgeItems',
-  'isRuntimeResourceBundle',
-  'selectEffectiveResources'
+  'isRuntimeResourceBundle'
 ])
 
 type BoundaryViolation = {

@@ -6,12 +6,11 @@ import { runtimeCompilerResourceId } from './bridge.ts'
 import { runtimeInitializationApi } from './global.ts'
 import {
   createRecordCatalog,
+  createRecordCatalogFrom,
   createRuntimeModuleLoader,
-  createRuntimeModuleWorker,
-  createRuntimeModuleWorkerRuntime,
   type ModuleResource,
-  runtimeApi,
-  type RuntimeModuleWorkerInitialization
+  type RecordCatalogCandidate,
+  runtimeApi
 } from './index.ts'
 
 const compiler = runtimeApi.readRuntimeCompiler()
@@ -20,29 +19,32 @@ const resource = (id: string, data: string, mimeType = 'application/javascript')
   content: { mimeType, data }
 })
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
-  createRuntimeModuleLoader(createRecordCatalog(records, { moduleAliases }), { runtimeCompiler: compiler })
+  createRuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
 
-class TestWorker {
-  static instances: TestWorker[] = []
-  messages: unknown[] = []
-  terminated = false
-  readonly url: string
-  readonly options: WorkerOptions
-
-  constructor(url: string, options: WorkerOptions) {
-    this.url = url
-    this.options = options
-    TestWorker.instances.push(this)
+test('createRecordCatalogFrom 生效选择、别名合并与 content 隔离', () => {
+  const readonlyDep: RecordCatalogCandidate = {
+    ...resource('$:/dependencies/dep.js', 'export default 1'),
+    readonly: true
   }
+  const writableDep: RecordCatalogCandidate = resource('$:/dependencies/dep.js', 'export default 2')
+  const catalog = createRecordCatalogFrom([readonlyDep, writableDep], [
+    { moduleAliases: { dep: '$:/dependencies/dep.js' } },
+    { moduleAliases: { dep: '$:/dependencies/dep.js', other: '$:/dependencies/dep.js' } }
+  ])
+  expect(catalog.read('$:/dependencies/dep.js')?.content.data, '可写版本覆盖只读版本').toBe('export default 2')
+  expect(Object.keys(catalog.read('$:/dependencies/dep.js')!).sort()).toStrictEqual(['content', 'id'])
+  expect(catalog.resolve('other')?.id).toBe('$:/dependencies/dep.js')
 
-  postMessage(message: unknown): void {
-    this.messages.push(message)
-  }
+  writableDep.content.data = 'mutated after preparation'
+  expect(catalog.read('$:/dependencies/dep.js')?.content.data, 'content 浅拷贝隔离输入').toBe('export default 2')
 
-  terminate(): void {
-    this.terminated = true
-  }
-}
+  expect(() =>
+    createRecordCatalogFrom([], [
+      { moduleAliases: { dep: '$:/dependencies/a.js' } },
+      { moduleAliases: { dep: '$:/dependencies/b.js' } }
+    ])
+  ).toThrow(/Module alias conflict/)
+})
 
 test('模块加载、编译缓存、循环引用与动态导入', async () => {
   const originalBlob = globalThis.Blob
@@ -127,7 +129,8 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
     ]
     const loader = createRuntimeModuleLoader(
       createRecordCatalog(records, {
-        moduleAliases: { dep: '$:/dependencies/dep.js', '@lite-wiki/core': '$:/core/index.js' }
+        dep: '$:/dependencies/dep.js',
+        '@lite-wiki/core': '$:/core/index.js'
       }),
       {
         runtimeCompiler: runtimeApi.readRuntimeCompiler()
@@ -287,118 +290,6 @@ test('动态导入与循环依赖的更新传播', testDynamicImportsAndCycles)
 test('串行更新排队与 loader 释放', testQueuedUpdatesAndDisposal)
 test('运行时编译器替换', testCompilerReplacement)
 test('执行失败的清理', testFailedExecutionCleanup)
-
-test('Module Worker 协议与生命周期', async () => {
-  const originalBlob = globalThis.Blob
-  const originalWorker = globalThis.Worker
-  const originalCreateObjectUrl = URL.createObjectURL
-  const originalRevokeObjectUrl = URL.revokeObjectURL
-  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
-  const createdBlobs: { source: string }[] = []
-  const revokedUrls: string[] = []
-
-  Object.defineProperty(globalThis, 'Blob', {
-    configurable: true,
-    value: class {
-      constructor(parts: BlobPart[]) {
-        this.source = parts.map(String).join('')
-        createdBlobs.push(this)
-      }
-
-      source: string
-    }
-  })
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
-  Object.defineProperty(URL, 'createObjectURL', {
-    configurable: true,
-    value(blob: { source: string }) {
-      return 'blob:test-' + createdBlobs.indexOf(blob)
-    }
-  })
-  Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true,
-    value(url: string) {
-      revokedUrls.push(url)
-    }
-  })
-
-  try {
-    Object.defineProperty(globalThis, 'location', {
-      configurable: true,
-      value: { protocol: 'file:' }
-    })
-
-    const initialization: RuntimeModuleWorkerInitialization = {
-      moduleAliases: { dep: '$:/dep.js' },
-      records: [
-        {
-          id: '$:/dep.js',
-          content: { mimeType: 'application/javascript', data: 'export const value = 41' }
-        }
-      ]
-    }
-
-    // 主线程：创建即下发初始化消息。
-    const moduleWorker = createRuntimeModuleWorker({
-      bootstrapScripts: [{ source: '/* bootstrap */' }],
-      initialization,
-      name: 'test-module-worker',
-      workerSource: '/* worker */'
-    })
-    const moduleWorkerInstance = TestWorker.instances[0]!
-    expect(moduleWorkerInstance.messages).toStrictEqual([{ ...initialization, type: 'initialize' }])
-    moduleWorker.dispose()
-    expect(moduleWorkerInstance.terminated).toBe(true)
-
-    // 主线程：初始化消息发送失败时终止 Worker 并回收 blob URL。
-    createdBlobs.length = 0
-    revokedUrls.length = 0
-    TestWorker.instances.length = 0
-    const originalPostMessage = TestWorker.prototype.postMessage
-    TestWorker.prototype.postMessage = (): void => {
-      throw new Error('postMessage 失败')
-    }
-    try {
-      expect(() =>
-        createRuntimeModuleWorker({ initialization, name: 'unreachable', workerSource: '/* worker */' })
-      ).toThrow(/postMessage 失败/)
-      expect(TestWorker.instances[0]?.terminated).toBe(true)
-      expect(revokedUrls.length).toBe(1)
-    } finally {
-      TestWorker.prototype.postMessage = originalPostMessage
-    }
-
-    // Worker 侧：未初始化抛错，初始化幂等且 setup 拿到可用的模块加载器。
-    const moduleWorkerRuntime = createRuntimeModuleWorkerRuntime()
-    await expect(() => moduleWorkerRuntime.requireInitialized()).rejects.toThrow(/尚未初始化/)
-    let setups = 0
-    moduleWorkerRuntime.initialize(initialization, async (loader) => {
-      setups += 1
-      const moduleExports = await loader.import('$:/dep.js')
-      expect((moduleExports as { value?: number }).value).toBe(41)
-    })
-    moduleWorkerRuntime.initialize(initialization, () => {
-      setups += 1
-    })
-    await moduleWorkerRuntime.requireInitialized()
-    expect(setups).toBe(1)
-
-    // Worker 侧：setup 失败记为初始化错误，requireInitialized 重复抛出同一错误。
-    const failingRuntime = createRuntimeModuleWorkerRuntime()
-    failingRuntime.initialize({ records: [] }, () => {
-      throw new Error('module worker setup failed')
-    })
-    await expect(() => failingRuntime.requireInitialized()).rejects.toThrow(/module worker setup failed/)
-    await expect(() => failingRuntime.requireInitialized()).rejects.toThrow(/module worker setup failed/)
-  } finally {
-    Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
-    Object.defineProperty(globalThis, 'Worker', { configurable: true, value: originalWorker })
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectUrl })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeObjectUrl })
-    if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation)
-    else Reflect.deleteProperty(globalThis, 'location')
-  }
-})
 
 async function testAcceptBoundaries() {
   const dep = resource('$:/core/dep.js', 'export default 1')

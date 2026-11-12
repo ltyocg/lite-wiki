@@ -22,7 +22,6 @@ import {
   rewriteModuleRequests,
   runtimeResolverAttributeKey
 } from './module-requests.ts'
-import { createRuntimeWorker, type RuntimeWorker, type RuntimeWorkerBootstrapScript } from './worker.ts'
 
 export * from './bridge.ts'
 export {
@@ -35,7 +34,6 @@ export {
   type SharedSingletons
 } from './global.ts'
 export * from './module-requests.ts'
-export * from './worker.ts'
 export * from './hot.ts'
 
 export type RuntimeResourceCatalog = {
@@ -470,7 +468,7 @@ export function createRuntimeModuleLoader(
 
 export function createRecordCatalog(
   records: readonly ModuleResource[],
-  options?: { moduleAliases?: Readonly<Record<string, string>> }
+  moduleAliases: Readonly<Record<string, string>> = {}
 ): RuntimeResourceCatalog {
   const recordsById = new Map<string, ModuleResource>()
   const recordsBySpecifier = new Map<string, ModuleResource>()
@@ -481,7 +479,6 @@ export function createRecordCatalog(
     setRecordSpecifier(recordsBySpecifier, record.id, record)
   }
 
-  const moduleAliases = options?.moduleAliases ?? {}
   for (const [moduleAlias, resourceId] of Object.entries(moduleAliases)) {
     const record = recordsById.get(resourceId)
     if (record) setRecordSpecifier(recordsBySpecifier, moduleAlias, record)
@@ -500,68 +497,38 @@ export function createRecordCatalog(
   }
 }
 
-/** 主线程随 Worker 启动下发的模块目录；Worker 据此构建资源目录和模块加载器。 */
-export type RuntimeModuleWorkerInitialization = {
-  moduleAliases?: Readonly<Record<string, string>>
-  records: readonly ModuleResource[]
-}
+/** 目录候选资源：最小资源形状上携带可选 readonly 标记，按“可写覆盖只读”选择生效版本。 */
+export type RecordCatalogCandidate = ModuleResource & { readonly?: boolean }
 
-export type RuntimeModuleWorkerInitializeMessage = RuntimeModuleWorkerInitialization & {
-  type: 'initialize'
-}
+/** 模块别名来源：携带可选 moduleAliases 的条目，通常是已展开的 Bundle。 */
+export type ModuleAliasSource = { moduleAliases?: Readonly<Record<string, string>> }
 
-/** 主线程使用：创建模块 Worker 并在入口执行前原子地下发初始化消息，失败时清理已创建的 Worker。 */
-export function createRuntimeModuleWorker(options: {
-  bootstrapScripts?: readonly RuntimeWorkerBootstrapScript[]
-  initialization: RuntimeModuleWorkerInitialization
-  name: string
-  workerSource: string
-}): RuntimeWorker {
-  const runtimeWorker = createRuntimeWorker(options)
-  try {
-    runtimeWorker.worker.postMessage({
-      ...options.initialization,
-      type: 'initialize'
-    } satisfies RuntimeModuleWorkerInitializeMessage)
-  } catch (error) {
-    runtimeWorker.dispose()
-    throw error
-  }
-  return runtimeWorker
-}
-
-/** Worker 侧使用：接收初始化消息并管理模块加载器的就绪状态。 */
-export type RuntimeModuleWorkerRuntime = {
-  /** 幂等初始化：构建目录和加载器后执行一次 setup，失败记为初始化错误。 */
-  initialize(
-    initialization: RuntimeModuleWorkerInitialization,
-    setup: (loader: RuntimeModuleLoader) => Promise<void> | void
-  ): void
-  /** 未初始化时抛错；初始化失败时重复抛出同一错误。 */
-  requireInitialized(): Promise<void>
-}
-
-export function createRuntimeModuleWorkerRuntime(): RuntimeModuleWorkerRuntime {
-  let initializationPromise: Promise<void> | null = null
-  let initializationError: unknown = null
-  return {
-    initialize(initialization, setup) {
-      if (initializationPromise) return
-      initializationPromise = (async () => {
-        const loader = createRuntimeModuleLoader(
-          createRecordCatalog(initialization.records, { moduleAliases: initialization.moduleAliases })
-        )
-        await setup(loader)
-      })().catch((error: unknown) => {
-        initializationError = error
-      })
-    },
-    async requireInitialized() {
-      if (!initializationPromise) throw new Error('Runtime module worker 尚未初始化。')
-      await initializationPromise
-      if (initializationError) throw initializationError
+/**
+ * 从候选资源构建目录：合并各来源的模块别名（同一别名指向不同 ResourceId 时抛错），
+ * 按可写覆盖只读选择生效版本，并浅拷贝 content 隔离调用方后续对输入的改动。
+ */
+export function createRecordCatalogFrom(
+  resources: readonly RecordCatalogCandidate[],
+  aliasSources: readonly ModuleAliasSource[] = []
+): RuntimeResourceCatalog {
+  const moduleAliases: Record<string, string> = {}
+  for (const source of aliasSources)
+    for (const [alias, id] of Object.entries(source.moduleAliases ?? {})) {
+      if (Object.hasOwn(moduleAliases, alias) && moduleAliases[alias] !== id)
+        throw new Error('Module alias conflict: ' + alias)
+      moduleAliases[alias] = id
     }
+
+  const effective = new Map<string, RecordCatalogCandidate>()
+  for (const resource of resources) {
+    const existing = effective.get(resource.id)
+    if (!existing || (existing.readonly && !resource.readonly)) effective.set(resource.id, resource)
   }
+
+  return createRecordCatalog(
+    [...effective.values()].map(({ id, content }) => ({ id, content: { ...content } })),
+    moduleAliases
+  )
 }
 
 function setRecordSpecifier(

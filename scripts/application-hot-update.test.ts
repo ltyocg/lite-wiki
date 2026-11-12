@@ -1,10 +1,9 @@
 import { definePlugin, type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { createRuntimeModuleLoader, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, createRuntimeModuleLoader, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
-import { createStoreRuntimeCatalog } from '../packages/core/src/application/hot-reload.ts'
 import startApplication, { type ApplicationRuntime } from '../packages/core/src/application/main.ts'
 import { applicationRuntimeContext } from '../packages/core/src/application/runtime.ts'
 import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
@@ -146,7 +145,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     shellBundle,
     resource('用户文档', '# 用户数据', 'text/mdx')
   ])
-  const loader = createRuntimeModuleLoader(createStoreRuntimeCatalog(initialStore), {
+  const loader = createRuntimeModuleLoader(createRecordCatalogFrom(initialStore.listResources(), initialStore.listBundles()), {
     runtimeCompiler: runtimeApi.readRuntimeCompiler()
   })
   runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)

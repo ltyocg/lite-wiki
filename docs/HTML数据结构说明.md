@@ -361,7 +361,7 @@ Boot：JSON.parse + StoreItem 结构校验
 Boot：Bundle 展开 + 生效资源选择 + moduleAliases 收集
         │
         ▼
-Runtime：createRecordCatalog(ModuleResource[], { moduleAliases })
+Runtime：createRecordCatalogFrom(候选资源[], 别名来源[])
         │
         ▼
 createRuntimeModuleLoader(catalog)
@@ -383,8 +383,8 @@ Boot 位于 `packages/boot`，不依赖 Core。它会：
 1. 查找 `script[data-lite-wiki="store"][type="application/json"]`。
 2. 解析 JSON，并验证每个 Resource、ResourceBundle 和 Bundle 条目。
 3. 验证 Bundle ID、资源版本数量、Bundle 嵌套和资源/Bundle ID 冲突。
-4. 在 Boot 内展开 Bundle 条目和顶层资源，按 ID 选择可写版本，并收集依赖模块别名、拒绝别名冲突。
-5. 将生效资源投影为只包含 `id` 和 `content` 的 `ModuleResource[]`，创建 Runtime Resource Catalog 和 Runtime Module Loader。
+4. 在 Boot 内展开 Bundle 条目和顶层资源，连同携带 `moduleAliases` 的 Bundle 一起交给 Runtime 的 `createRecordCatalogFrom`，由其完成可写版本选择、别名合并（冲突抛错）与最小投影。
+5. 创建 Runtime Resource Catalog 和 Runtime Module Loader。
 6. 通过 `runtimeInitializationApi.set(items, catalog, loader)` 一起发布原始快照、最小资源目录和 Loader。
 7. 加载 `$:/core/application/main.js`，要求其 default export 是启动函数并执行它。
 

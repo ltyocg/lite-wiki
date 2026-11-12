@@ -1,8 +1,4 @@
-import {
-  createRuntimeModuleWorkerRuntime,
-  type RuntimeModuleLoader,
-  type RuntimeModuleWorkerInitializeMessage
-} from '@lite-wiki/runtime'
+import { type RuntimeModuleLoader } from '@lite-wiki/runtime'
 import type {
   PreviewCompileRequest,
   PreviewCompileResult,
@@ -10,6 +6,7 @@ import type {
   PreviewDependencyResolver,
   PreviewDiagnostic
 } from './compiler.ts'
+import { ModuleReadiness, type RuntimeModuleWorkerInitializeMessage } from './module-worker.ts'
 
 export type PreviewWorkerRequest =
   | RuntimeModuleWorkerInitializeMessage
@@ -52,13 +49,13 @@ let moduleLoader: RuntimeModuleLoader | null = null
 /** handler 模块按 ResourceId 缓存；Worker 重建时自然清空。 */
 const contentHandlers = new Map<string, Promise<PreviewContentHandler>>()
 const dependencyResolvers = new Map<string, Promise<PreviewDependencyResolver>>()
-const moduleWorker = createRuntimeModuleWorkerRuntime()
+const readiness = new ModuleReadiness()
 
 workerScope.addEventListener('message', (event) => {
   const message = event.data
 
   if (message.type === 'initialize') {
-    moduleWorker.initialize(message, async (loader) => {
+    readiness.startInitialization(message, async (loader) => {
       moduleLoader = loader
       const module = (await loader.import(previewCompilerPath)) as unknown as PreviewCompilerModule
       if (
@@ -90,7 +87,7 @@ function loadContentHandler(moduleId: string): Promise<PreviewContentHandler> {
   if (existing) return existing
 
   const pending = (async () => {
-    await moduleWorker.requireInitialized()
+    await readiness.requireInitialized()
     const handler = (await moduleLoader!.import(moduleId)) as unknown as PreviewContentHandler
     if (!handler || typeof handler.compile !== 'function') {
       throw new Error(`Content handler did not provide a valid runtime module: ${moduleId}`)
@@ -107,7 +104,7 @@ function loadDependencyResolver(moduleId: string): Promise<PreviewDependencyReso
   if (existing) return existing
 
   const pending = (async () => {
-    await moduleWorker.requireInitialized()
+    await readiness.requireInitialized()
     const resolver = (await moduleLoader!.import(moduleId)) as unknown as PreviewDependencyResolver
     if (!resolver || typeof resolver.resolveDependency !== 'function') {
       throw new Error(`Dependency resolver did not provide a valid runtime module: ${moduleId}`)
@@ -120,7 +117,7 @@ function loadDependencyResolver(moduleId: string): Promise<PreviewDependencyReso
 
 async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'compile' }>): Promise<void> {
   try {
-    await moduleWorker.requireInitialized()
+    await readiness.requireInitialized()
     const compiler = compilerModule!
     const previewCache = cache!
     const result = await compiler.compilePreviewRequest(message.request, {
