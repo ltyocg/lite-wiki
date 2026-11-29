@@ -37,7 +37,7 @@ test('未注册的名称抛带翻译信息的错误，空注册表列出 none', 
   expect(emptyError?.message).toBe('Unsupported resolver import attribute value: documents (available: none)')
   expect(emptyError).toMatchObject({
     origin: 'lite-wiki:resolver-import',
-    translationKey: '@lite-wiki/workspace-ui:invalidResolverAttributeValue',
+    translationKey: '@lite-wiki/core:invalidResolverAttributeValue',
     values: { available: 'none', resolver: 'documents' }
   })
 

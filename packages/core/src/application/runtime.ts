@@ -48,8 +48,7 @@ class RuntimeResourceConnection {
     if (this.#scheduled || this.#controller.signal.aborted) return
     this.#scheduled = true
     this.#pending = this.#pending
-      .catch(() => {
-      })
+      .catch(() => {})
       .then(async () => {
         this.#scheduled = false
         if (!this.#controller.signal.aborted) {
@@ -63,8 +62,7 @@ class RuntimeResourceConnection {
         }
       })
     // 自动更新的错误通过 Loader 的 error 事件报告；whenIdle 仍保留拒绝结果。
-    void this.#pending.catch(() => {
-    })
+    void this.#pending.catch(() => {})
   }
 
   #readPluginManifest(): string {

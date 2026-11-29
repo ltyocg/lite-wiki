@@ -233,6 +233,7 @@ function createSidebarView(
       const title = document.createElement('span')
       title.textContent = tiddler.title
       const path = document.createElement('small')
+      path.className = 'lw-tiddly-link-path'
       path.textContent = tiddler.path
       button.append(title, path)
       list.append(button)
@@ -291,6 +292,7 @@ function createTiddlerCard(
   cardHeader.className = 'lw-tiddly-tiddler-header'
   const titleGroup = document.createElement('div')
   const title = document.createElement('h2')
+  title.className = 'lw-tiddly-tiddler-title'
   title.textContent = tiddler.title
   const path = document.createElement('div')
   path.className = 'lw-tiddly-tiddler-path'
@@ -301,7 +303,7 @@ function createTiddlerCard(
     state.openPaths = state.openPaths.filter((pathValue) => pathValue !== tiddler.path)
     card.remove()
   })
-  closeButton.classList.add('lw-tiddly-icon-button')
+  closeButton.classList.add('lw-tiddly-icon-button', 'lw-tiddly-tiddler-close')
   cardHeader.append(titleGroup, closeButton)
 
   const meta = document.createElement('div')
@@ -345,6 +347,7 @@ function renderMarkdown(
   const flushParagraph = () => {
     if (paragraph.length === 0) return
     const element = document.createElement('p')
+    element.className = 'lw-tiddly-markdown-paragraph'
     appendInlineMarkdown(element, paragraph.join(' '), currentPath, tiddlersByPath, openTiddler)
     container.append(element)
     paragraph = []
@@ -392,6 +395,8 @@ function renderMarkdown(
       flushList()
       flushQuote()
       const element = document.createElement(`h${heading[1].length}`)
+      element.classList.add('lw-tiddly-markdown-heading')
+      if (container.childElementCount === 0) element.classList.add('lw-tiddly-markdown-lead')
       appendInlineMarkdown(element, heading[2], currentPath, tiddlersByPath, openTiddler)
       container.append(element)
       continue
@@ -412,7 +417,10 @@ function renderMarkdown(
     if (quoteLine) {
       flushParagraph()
       flushList()
-      quote ??= document.createElement('blockquote')
+      if (!quote) {
+        quote = document.createElement('blockquote')
+        quote.className = 'lw-tiddly-markdown-quote'
+      }
       appendInlineMarkdown(quote, quoteLine[1], currentPath, tiddlersByPath, openTiddler)
       quote.append(document.createElement('br'))
       continue
@@ -444,6 +452,7 @@ function appendInlineMarkdown(
     if (match[1] !== undefined) {
       const target = match[2].trim().replace(/^<|>$/g, '')
       const link = document.createElement('a')
+      link.className = 'lw-tiddly-markdown-link'
       link.href = target
       link.textContent = match[1]
       const documentPath = resolveDocumentPath(target, currentPath, tiddlersByPath)
@@ -460,6 +469,7 @@ function appendInlineMarkdown(
       container.append(link)
     } else if (match[3] !== undefined) {
       const code = document.createElement('code')
+      code.className = 'lw-tiddly-inline-code'
       code.textContent = match[3]
       container.append(code)
     } else if (match[4] !== undefined) {
@@ -548,6 +558,7 @@ function createNavButton(label: string, count: string, onClick: () => void): HTM
   button.append(text)
   if (count) {
     const badge = document.createElement('small')
+    badge.className = 'lw-tiddly-nav-count'
     badge.textContent = count
     button.append(badge)
   }

@@ -70,11 +70,9 @@ function testRuntimeResolutionMatrix() {
     content: { mimeType: 'application/javascript', data: 'export default 3' }
   }
   expect(createRecordCatalog([coreRecord]).resolve('@lite-wiki/core'), 'Runtime 不按应用目录推导公开别名').toBe(null)
-  expect(
-    createRecordCatalog([coreRecord], { '@lite-wiki/core': coreRecord.id }).resolve(
-      '@lite-wiki/core'
-    )?.id
-  ).toBe(coreRecord.id)
+  expect(createRecordCatalog([coreRecord], { '@lite-wiki/core': coreRecord.id }).resolve('@lite-wiki/core')?.id).toBe(
+    coreRecord.id
+  )
   expect(() =>
     createRecordCatalog(
       [
@@ -232,8 +230,7 @@ async function testCssModuleMatrix() {
       pathMapper: (relativePath) => relativePath
     })
     const builtModule = builtResources.find((resource) => resource.path === 'Panel.module.css')
-    expect(builtModule).toBeTruthy()
-    expect(builtModule!.fields).toStrictEqual({ resourceType: 'style' })
+    expect(builtModule).toStrictEqual({ path: 'Panel.module.css', type: 'text/css', data: source })
     const builtRuntimeModule = builtResources.find((resource) => resource.path === 'Panel.module.css.js')
     expect(builtRuntimeModule).toBeTruthy()
     expect(builtRuntimeModule!.type).toBe('application/javascript')
@@ -272,7 +269,13 @@ async function testPreviewMatrix() {
       'text/tsx': '$:/plugins/@lite-wiki/react/jsx-handler.js'
     },
     dependencyResolver: '$:/plugins/@lite-wiki/wiki-domain/preview-dependency-resolver.js',
-    hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/core', '@lite-wiki/workspace-ui/user'],
+    hostModules: [
+      'react',
+      'react/jsx-runtime',
+      '@lite-wiki/mdx/components',
+      '@lite-wiki/core',
+      '@lite-wiki/wiki-shell/link'
+    ],
     importResolvers: ['documents'],
     modules: [
       {
@@ -292,8 +295,8 @@ async function testPreviewMatrix() {
         type: 'application/javascript'
       },
       {
-        path: '$:/plugins/@lite-wiki/workspace-ui/user.js',
-        text: 'export const useOpenDocument = () => async () => true',
+        path: '$:/plugins/@lite-wiki/wiki-shell/link.js',
+        text: 'export const DocumentLink = () => null',
         type: 'application/javascript'
       }
     ],
@@ -375,12 +378,12 @@ async function testPreviewMatrix() {
       pool: 'documents',
       path: 'PublicApis',
       source:
-        "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { useOpenDocument } from '@lite-wiki/workspace-ui/user'\n\n# Public APIs",
+        "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { DocumentLink } from '@lite-wiki/wiki-shell/link'\n\n# Public APIs",
       title: 'Public APIs'
     }
   })
   expect(publicApis.current.source).toMatch(/@lite-wiki\/core/)
-  expect(publicApis.current.source).toMatch(/@lite-wiki\/workspace-ui\/user/)
+  expect(publicApis.current.source).toMatch(/@lite-wiki\/wiki-shell\/link/)
 
   const cache = createPreviewCompilerCache()
   const first = await compile(

@@ -1,0 +1,391 @@
+import type { ApplicationHost } from '@lite-wiki/core'
+import {
+  createComponentResourceId,
+  createFileTreeDirectory,
+  type DocumentDropTarget,
+  type FileDropTarget,
+  getContentTypeLabel,
+  type LiteWikiEntity,
+  parseComponentReference,
+  readWikiContent,
+  rewriteResourceImports
+} from '@lite-wiki/wiki-domain/helpers'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useState } from 'react'
+import { CatalogPane } from './catalog-pane.tsx'
+import { ancestorsOf, Brand, Catalog } from './catalog.tsx'
+import {
+  deletePage,
+  entityKind,
+  formatError,
+  moveDocument,
+  moveFile,
+  type PageDraft,
+  sameEditablePage,
+  savePage
+} from './content.ts'
+import type { DocumentDraft } from './document-tree.tsx'
+import editorStyles from './editor.module.css'
+import { Editor } from './editor.tsx'
+import { pageHref } from './navigation.ts'
+import type { LoadPage } from './preview.ts'
+import readerStyles from './reader.module.css'
+import { Reader } from './reader.tsx'
+import { Search, searchCommand } from './search.tsx'
+import styles from './shell.module.css'
+
+type EditorSession = {
+  page: LiteWikiEntity | null
+  draft: PageDraft
+  dirty?: true
+  drop?: DocumentDropTarget
+  revision?: number
+}
+
+export function Shell({
+  application,
+  load,
+  initialPending,
+  onPendingChange
+}: {
+  application: ApplicationHost
+  load: LoadPage
+  initialPending: boolean
+  onPendingChange(pending: boolean): void
+}) {
+  const { resourceStore: store, localization } = application
+  const [wiki, setWiki] = useState(() => readWikiContent(store.listResources()))
+  const [hash, setHash] = useState(() => window.location.hash)
+  const [language, setLanguage] = useState(localization.language)
+  const [editors, setEditors] = useState(() => new Map<string, EditorSession>())
+  const [pending, setPending] = useState(initialPending)
+  const [exportError, setExportError] = useState('')
+  const catalogId = useId()
+  const t = useMemo(() => localization.getFixedT(language, '@lite-wiki/wiki-shell'), [language, localization])
+
+  const documents = wiki.documents.toSorted((a, b) => a.canonicalPath.localeCompare(b.canonicalPath, language))
+  const files = [...wiki.userComponents, ...wiki.userStyles].sort((a, b) => a.path.localeCompare(b.path, language))
+  const entries = [...documents, ...files]
+  const home = documents.find((entry) => entry.parentId === null && entry.system) ?? documents[0] ?? files[0]
+  const homeHref = home ? pageHref(home.id) : '#'
+  const params = new URLSearchParams(hash.slice(1))
+  const id = params.get('page')
+  const section = params.get('section')
+  const page = id ? entries.find((item) => item.id === id) : home
+  const editorKey = page?.id ?? id ?? ''
+  const editor = editors.get(editorKey)
+  const editing = Boolean(editor)
+  const creating = editor?.page === null
+  const documentDraft: DocumentDraft | undefined =
+    creating && entityKind(editor.draft.contentType) === 'document'
+      ? {
+          title: editor.draft.title,
+          parentId: editor.draft.parentId,
+          drop: editor.drop,
+          move: (parentId, drop) => setEditor({ ...editor, draft: { ...editor.draft, parentId }, dirty: true, drop })
+        }
+      : undefined
+  const hasUnappliedDrafts = [...editors.values()].some((session) => session.dirty)
+  const ancestors = ancestorsOf(page, documents)
+  const creationParent = creating ? documents.find(({ id }) => id === editor.draft.parentId) : undefined
+  const breadcrumbs = creating ? ancestorsOf(creationParent, documents) : ancestors
+  if (creationParent) breadcrumbs.push(creationParent)
+  const languageControl = (
+    <button
+      type="button"
+      className={styles.quiet}
+      lang={language === 'en' ? 'zh-CN' : 'en'}
+      onClick={() => void localization.changeLanguage(language === 'en' ? 'zh-CN' : 'en')}
+    >
+      {language === 'en' ? '简体中文' : 'English'}
+    </button>
+  )
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let queued = false
+    store.subscribe(
+      ({ changes }) => {
+        if (
+          changes.some(({ previous, next }) =>
+            [previous, next].some(
+              (record) =>
+                ['document', 'component', 'style', 'directory'].includes(String(record?.fields.resourceType)) &&
+                record?.readonly !== true
+            )
+          )
+        ) {
+          onPendingChange(true)
+          setPending(true)
+        }
+        if (queued) return
+        queued = true
+        queueMicrotask(() => {
+          queued = false
+          if (controller.signal.aborted) return
+          setWiki(readWikiContent(store.listResources()))
+        })
+      },
+      { signal: controller.signal }
+    )
+    window.addEventListener('hashchange', () => setHash(window.location.hash), { signal: controller.signal })
+    localization.on('languageChanged', setLanguage)
+    return () => {
+      controller.abort()
+      localization.off('languageChanged', setLanguage)
+    }
+  }, [localization, onPendingChange, store])
+
+  useEffect(() => {
+    if (!pending && !hasUnappliedDrafts) return
+    function beforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [hasUnappliedDrafts, pending])
+
+  useLayoutEffect(() => {
+    if (editing || !section) window.scrollTo(0, 0)
+  }, [editing, hash, section])
+
+  function download() {
+    try {
+      application.saveHtml()
+      onPendingChange(false)
+      setPending(false)
+      setExportError('')
+    } catch (error) {
+      setExportError(formatError(error, t))
+    }
+  }
+
+  function setEditor(session?: EditorSession) {
+    setEditors((current) => {
+      const next = new Map(current)
+      if (session) next.set(editorKey, session)
+      else next.delete(editorKey)
+      return next
+    })
+  }
+
+  function startEditor(original: LiteWikiEntity | null, parentId: string | null = null) {
+    setEditor({
+      page: original,
+      draft: {
+        contentType: original?.contentType ?? 'text/markdown',
+        title: original?.title ?? '',
+        parentId: original?.kind === 'document' ? original.parentId : parentId,
+        source: original?.source ?? '',
+        previewSource: original?.kind === 'component' ? original.previewSource : ''
+      }
+    })
+  }
+
+  function moveCatalogFile(sourcePath: string, drop: FileDropTarget) {
+    const moved = moveFile(store, sourcePath, drop, language, t)
+    if (!moved || moved.pathChanges.size === 0) return moved?.movedPath
+
+    const idChanges = new Map(
+      Array.from(moved.pathChanges, ([from, to]) => [createComponentResourceId(from), createComponentResourceId(to)])
+    )
+    setEditors((current) => rebaseEditors(current, moved, idChanges))
+    const nextId = page && idChanges.get(page.id)
+    if (nextId) {
+      history.replaceState(history.state, '', pageHref(nextId, section))
+      setHash(window.location.hash)
+    }
+    return moved.movedPath
+  }
+
+  const create = (parentId: string | null) => startEditor(null, parentId)
+  const createAtRoot = () => create(null)
+  const createFile = (parent: string) =>
+    setEditor({
+      page: null,
+      draft: {
+        contentType: 'text/tsx',
+        title: parent ? parent + '/' : '',
+        parentId: null,
+        source: '',
+        previewSource: ''
+      }
+    })
+
+  return (
+    <>
+      <CatalogPane catalogId={catalogId} label={t('catalog')}>
+        <Catalog
+          id={catalogId}
+          documents={documents}
+          files={files}
+          directories={wiki.userDirectories}
+          page={page}
+          ancestors={documentDraft ? breadcrumbs : ancestors}
+          draft={documentDraft}
+          locale={language}
+          onDocumentMove={(id, drop) => moveDocument(store, id, drop, language)}
+          onFileMove={moveCatalogFile}
+          onCreate={editing ? undefined : create}
+          onCreateFile={editing ? undefined : createFile}
+          onCreateDirectory={(parent, name) => createFileTreeDirectory(store, parent, name)}
+          homeHref={homeHref}
+          languageControl={languageControl}
+          t={t}
+        />
+      </CatalogPane>
+      <div className={editing ? styles.editingMain : undefined}>
+        <header className={styles.bar}>
+          <div className={styles.mobileBrand}>
+            <Brand href={homeHref} mobile />
+          </div>
+          <nav className={styles.crumbs} aria-label={t('location')}>
+            {breadcrumbs.map((parent) => (
+              <a key={parent.id} className={styles.crumbLink} href={pageHref(parent.id)}>
+                {parent.title}
+              </a>
+            ))}
+            <span className={styles.currentCrumb} aria-current="page">
+              {creating ? t('newPage') : (page?.title ?? t('documents'))}
+            </span>
+          </nav>
+          <div className={styles.barActions}>
+            <button
+              type="button"
+              className={`${styles.quiet} ${styles.mobileSearch}`}
+              {...searchCommand}
+              aria-haspopup="dialog"
+            >
+              {t('catalog')}
+            </button>
+            {editing ? (
+              <Fragment key="editor">
+                <button type="button" className={styles.quiet} onClick={() => setEditor()}>
+                  {t('cancel')}
+                </button>
+                <button type="submit" form="wiki-edit-form" className={styles.primary}>
+                  {t('apply')}
+                </button>
+              </Fragment>
+            ) : (
+              <Fragment key="reader">
+                <button type="button" className={`${styles.quiet} ${styles.mobileCreate}`} onClick={createAtRoot}>
+                  {t('newPage')}
+                </button>
+                {page && (
+                  <button type="button" className={styles.quiet} onClick={() => startEditor(page)}>
+                    {t('edit')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.download}
+                  data-pending={pending || undefined}
+                  title={pending ? t('pending') : undefined}
+                  aria-description={pending ? t('pending') : undefined}
+                  onClick={download}
+                >
+                  {t('download')}
+                </button>
+              </Fragment>
+            )}
+          </div>
+        </header>
+
+        <main id="wiki-content" className={editing ? editorStyles.editing : readerStyles.reading}>
+          {!editing && exportError && (
+            <p className={styles.error} role="alert">
+              {exportError}
+            </p>
+          )}
+          {editor ? (
+            <Editor
+              key={editorKey + ':' + (editor.revision ?? 0)}
+              page={editor.page}
+              draft={editor.draft}
+              wiki={wiki}
+              store={store}
+              load={load}
+              t={t}
+              onDraftChange={(draft) => setEditor({ ...editor, draft, dirty: true })}
+              save={(draft) => {
+                const savedId = savePage(store, editor.page, draft, t, { drop: editor.drop, locale: language })
+                setEditor()
+                window.location.hash = pageHref(savedId)
+              }}
+              remove={() => {
+                if (!editor.page) return
+                deletePage(store, editor.page)
+                setEditor()
+                window.location.hash =
+                  editor.page.kind === 'document' && editor.page.parentId ? pageHref(editor.page.parentId) : ''
+              }}
+            />
+          ) : page ? (
+            <article aria-label={page.title}>
+              <p className={readerStyles.format}>{getContentTypeLabel(t, page.contentType)}</p>
+              <div className={readerStyles.prose}>
+                {page.kind !== 'document' && <h1 className={readerStyles.pageTitle}>{page.title}</h1>}
+                <Reader key={page.id} page={page} wiki={wiki} store={store} load={load} section={section} t={t} />
+              </div>
+            </article>
+          ) : (
+            <div className={readerStyles.prose}>
+              <h1 className={readerStyles.pageTitle}>{id ? t('missingPage') : 'LiteWiki'}</h1>
+              <p>{t(id ? 'choosePage' : 'emptyWiki')}</p>
+              {id ? (
+                <button type="button" {...searchCommand}>
+                  {t('find')}
+                </button>
+              ) : (
+                <button type="button" className={styles.primary} onClick={createAtRoot}>
+                  {t('newPage')}
+                </button>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      <Search items={entries} current={page?.id} languageControl={languageControl} t={t} />
+    </>
+  )
+}
+
+function rebaseEditors(
+  editors: Map<string, EditorSession>,
+  { previous, wiki, pathChanges }: NonNullable<ReturnType<typeof moveFile>>,
+  idChanges: ReadonlyMap<string, string>
+): Map<string, EditorSession> {
+  if (editors.size === 0) return editors
+  const before = new Map(
+    [...previous.documents, ...previous.userComponents, ...previous.userStyles].map((page) => [page.id, page])
+  )
+  const after = new Map([...wiki.documents, ...wiki.userComponents, ...wiki.userStyles].map((page) => [page.id, page]))
+  const next = new Map<string, EditorSession>()
+
+  for (const [key, session] of editors) {
+    const { draft, page } = session
+    const path = page && page.kind !== 'document' ? page.path : undefined
+    const movedPath = path ? pathChanges.get(path) : undefined
+    const title = movedPath && draft.title === path ? movedPath : draft.title
+    const origin =
+      entityKind(draft.contentType) === 'component' ? (path ?? parseComponentReference(draft.title)?.path) : undefined
+    const nextOrigin = origin && (pathChanges.get(origin) ?? origin)
+    const source =
+      draft.contentType === 'text/css'
+        ? draft.source
+        : rewriteResourceImports(draft.source, pathChanges, origin, nextOrigin)
+    const previewSource = rewriteResourceImports(draft.previewSource, pathChanges, origin, nextOrigin)
+    const updated = title !== draft.title || source !== draft.source || previewSource !== draft.previewSource
+    const saved = page && before.get(page.id)
+    const nextPage =
+      page && saved && sameEditablePage(saved, page) ? (after.get(idChanges.get(page.id) ?? page.id) ?? page) : page
+    next.set(idChanges.get(key) ?? key, {
+      ...session,
+      page: nextPage,
+      ...(updated ? { draft: { ...draft, title, source, previewSource }, revision: (session.revision ?? 0) + 1 } : {})
+    })
+  }
+  return next
+}

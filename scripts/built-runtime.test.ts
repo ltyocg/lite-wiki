@@ -1,10 +1,5 @@
 import { isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
-import {
-  createRecordCatalogFrom,
-  createRuntimeModuleLoader,
-  runtimeApi,
-  runtimeCompilerResourceId
-} from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, runtimeApi, runtimeCompilerResourceId, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
@@ -40,7 +35,7 @@ test('HTML 内嵌编译器与函数包装', async () => {
     'liteWiki.importResolvers 声明随 manifest 进入插件 Bundle'
   ).toStrictEqual(['documents'])
   const checked: string[] = []
-  const loader = createRuntimeModuleLoader(catalog, {
+  const loader = new RuntimeModuleLoader(catalog, {
     runtimeCompiler: {
       transform(source, options) {
         const compiled = compiler.transform(source, options)
@@ -66,8 +61,8 @@ test('HTML 内嵌编译器与函数包装', async () => {
         await loader.import(record.id)
       }
     }
-    expect(checked.includes('$:/plugins/@lite-wiki/workspace-ui/components/LayoutSidebar.js')).toBeTruthy()
-    expect(checked.includes('$:/plugins/@lite-wiki/workspace-ui/layout.js')).toBeTruthy()
+    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-shell/catalog.js')
+    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-shell/mount.js')
     expect(checked.length > 50).toBeTruthy()
     await testBuiltPreviewWorker(store, 'http:')
     await testBuiltPreviewWorker(store, 'file:')
@@ -167,7 +162,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
           "import Button from '$:/components/Button.tsx'\nimport RuntimeNotes from '运行时说明' with { resolver: 'documents' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
       },
       dependencyResolver: readDependencyResolver(store),
-      hostModules: ['react', 'react/jsx-runtime'],
+      hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/mdx/components'],
       importResolvers,
       modules: [],
       pools: {

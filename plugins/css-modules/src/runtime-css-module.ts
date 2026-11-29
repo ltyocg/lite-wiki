@@ -134,14 +134,20 @@ function transformCssBlocks(
 ): string {
   let cursor = 0
   let segmentStart = 0
+  let parenthesisDepth = 0
   let result = ''
 
   while (cursor < source.length) {
-    if (source[cursor] === "'" || source[cursor] === '"') {
+    const character = source[cursor]
+    if (character === '\\') {
+      cursor += 2
+      continue
+    }
+    if (character === "'" || character === '"') {
       cursor = skipQuotedString(source, cursor)
       continue
     }
-    if (isLineCommentStart(source, cursor)) {
+    if (parenthesisDepth === 0 && isLineCommentStart(source, cursor)) {
       cursor = skipLineComment(source, cursor)
       continue
     }
@@ -149,7 +155,15 @@ function transformCssBlocks(
       cursor = skipBlockComment(source, cursor)
       continue
     }
-    if (source[cursor] !== '{') {
+    if (character === '(') parenthesisDepth += 1
+    else if (character === ')') parenthesisDepth = Math.max(0, parenthesisDepth - 1)
+    if (parenthesisDepth === 0 && character === ';') {
+      cursor += 1
+      result += source.slice(segmentStart, cursor)
+      segmentStart = cursor
+      continue
+    }
+    if (parenthesisDepth > 0 || character !== '{') {
       cursor += 1
       continue
     }

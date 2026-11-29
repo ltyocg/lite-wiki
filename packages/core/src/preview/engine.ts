@@ -234,6 +234,6 @@ function createPreviewDiagnosticError(diagnostic: PreviewDiagnostic): Error & Pr
 
 function createPreviewWorkerUnknownError(message: string | undefined): Error & PreviewDiagnostic {
   const error = new Error(message || 'Preview worker failed.') as Error & PreviewDiagnostic
-  error.translationKey = '@lite-wiki/workspace-ui:previewWorkerUnknownError'
+  error.translationKey = '@lite-wiki/core:previewWorkerUnknownError'
   return error
 }

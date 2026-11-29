@@ -45,7 +45,7 @@ const request = {
     title: '测试'
   },
   dependencyResolver: dependencyResolverModuleId,
-  hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/workspace-ui/user'],
+  hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/mdx/components', '@lite-wiki/wiki-shell/link'],
   importResolvers: ['documents'],
   modules: [],
   pools: {
@@ -116,14 +116,34 @@ test('预览编译、缓存和受控用户 API', async () => {
         pool: 'components',
         title: 'Navigation',
         source:
-          "import { useOpenDocument } from '@lite-wiki/workspace-ui/user'; export default function Navigation() { const open = useOpenDocument(); return <button onClick={() => open('test')}>go</button> }"
+          "import { DocumentLink } from '@lite-wiki/wiki-shell/link'; export default function Navigation() { return <DocumentLink path='test'>go</DocumentLink> }"
       }
     },
     { loadContentHandler, loadDependencyResolver }
   )
   expect(userApiResult.current.source, '受控用户 API 不依赖生产或源码目标的模块文件后缀').toMatch(
-    /@lite-wiki\/workspace-ui\/user/
+    /@lite-wiki\/wiki-shell\/link/
   )
+})
+
+test('组件的预览参数可以单独导入组件及样式依赖', async () => {
+  const result = await compilePreviewRequest(
+    {
+      ...request,
+      currentEntity: {
+        pool: 'components',
+        path: 'Panel.tsx',
+        title: 'Panel',
+        contentType: 'text/tsx',
+        source: 'export default function Panel({ children }) { return <section>{children}</section> }',
+        previewSource: "import Button from './Button.tsx'; export default { props: { children: <Button /> } }"
+      }
+    },
+    { loadContentHandler, loadDependencyResolver }
+  )
+  expect(result.previewSource).toContain('Button.tsx')
+  expect(result.pools.components?.['Button.tsx']).toBeDefined()
+  expect(result.styles['Button.module.css']).toBeDefined()
 })
 
 test('Worker 资源目录初始化', testWorkerResourceCatalog)

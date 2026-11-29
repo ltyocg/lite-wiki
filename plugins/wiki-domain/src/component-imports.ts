@@ -45,9 +45,9 @@ export function resolveComponentDependencyPath(specifier: string, originPath?: s
 }
 
 export function resolveLocalCssModuleFilePath(specifier: string, originPath?: string): string | null {
-  if (isAbsoluteStyleSpecifier(specifier)) return parseStyleReference(specifier)?.path ?? null
   const resource = parseComponentResourceId(specifier)
   if (resource?.kind === 'style') return resource.path
+  if (isAbsoluteStyleSpecifier(specifier)) return parseStyleReference(specifier)?.path ?? null
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
   if (!relativePath || !relativePath.endsWith(localCssModuleSuffix)) return null
   try {

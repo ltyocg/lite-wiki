@@ -541,7 +541,17 @@ async function testLoadingLifecycle() {
   const loadingSelector = `div[data-lite-wiki-plugin="${loadingPlugin.id}"]`
   const loading = document.querySelector(loadingSelector)!
   const display = () => dom.window.getComputedStyle(document.querySelector(loadingSelector)!).display
-  const hideRule = `body > [data-lite-wiki-plugin="${loadingPlugin.id}"] { display: none; }`
+  const hiddenByAdoptedStyle = () => {
+    const overlay = document.querySelector(loadingSelector)!
+    return document.adoptedStyleSheets.some((sheet) =>
+      Array.from(sheet.cssRules).some(
+        (rule) =>
+          rule instanceof dom.window.CSSStyleRule &&
+          rule.style.getPropertyValue('display') === 'none' &&
+          overlay.matches(rule.selectorText)
+      )
+    )
+  }
   try {
     expect(loading).toBeTruthy()
     expect(loading.getAttribute('data-lite-wiki-plugin')).toBe(loadingPlugin.id)
@@ -567,13 +577,10 @@ async function testLoadingLifecycle() {
     const shell = document.createElement('main')
     document.body.append(shell)
     for (const listener of readyListeners) listener()
-    expect(
-      document.adoptedStyleSheets.map((sheet) => sheet.cssRules[0]?.cssText),
-      '应用就绪后通过 adopted stylesheet 隐藏 loading'
-    ).toStrictEqual([hideRule])
+    expect(hiddenByAdoptedStyle(), '应用就绪后通过 adopted stylesheet 隐藏 loading').toBe(true)
     store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
-    expect(document.adoptedStyleSheets.length, '持久化重新渲染静态节点后隐藏样式表仍然生效').toBe(1)
+    expect(hiddenByAdoptedStyle(), '持久化重新渲染静态节点后隐藏样式表仍然生效').toBe(true)
 
     persistence.flush()
     const exportedHtml = createApplicationHtmlDocument(store, 'Loading 测试', plugins, document)
@@ -583,8 +590,7 @@ async function testLoadingLifecycle() {
       const nextLoading = nextDocument.querySelector(loadingSelector)!
       expect(exported.window.getComputedStyle(nextLoading).display, '导出的 HTML 恢复初始 loading').toBe('flex')
       expect(nextDocument.querySelector('main')).toBe(null)
-      expect(!exportedHtml.includes('body [data-lite-wiki'), '隐藏样式表不进入导出的 HTML').toBeTruthy()
-      expect(document.adoptedStyleSheets.length, '导出不会改变当前页面的隐藏状态').toBe(1)
+      expect(hiddenByAdoptedStyle(), '导出后当前页面维持隐藏状态').toBe(true)
 
       const error = nextDocument.createElement('pre')
       error.setAttribute('data-lite-wiki-bootstrap-error', '')

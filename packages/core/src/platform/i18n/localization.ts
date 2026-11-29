@@ -18,9 +18,6 @@ const defaultLocaleOrder: readonly string[] = Object.freeze([defaultLocale])
 /** 应用级共享 i18next 实例；插件经 ApplicationHost.localization 使用。 */
 export const localization = i18n
 
-/** Locale bundle 的注册目录；应用资源里的语言包在初始化时注册，跟随应用生命周期。 */
-const localeRegistry = new LocaleRegistry()
-
 let localizationInitialized = false
 let activeLocaleOrder: readonly string[] = Object.freeze([])
 let fallbackLocale = defaultLocale
@@ -30,9 +27,8 @@ let documentLanguageListener: ((language: string) => void) | undefined
 /** 读取应用资源并初始化共享 localization；重复调用时返回同一个实例。 */
 export function initializeLocalization(): typeof localization {
   if (localizationInitialized) return localization
-
-  const { resourceStore } = applicationRuntimeContext
-  const resources = readLocaleResources(resourceStore)
+  const localeRegistry = new LocaleRegistry()
+  const resources = readLocaleResources(applicationRuntimeContext.resourceStore, localeRegistry)
   const supportedLocales = localeRegistry.listLocales()
   const orderedLocales = orderLocales(defaultLocaleOrder, supportedLocales)
   activeLocaleOrder = Object.freeze([...orderedLocales])
@@ -87,10 +83,7 @@ function observeDocumentLanguage(): void {
       resolveSupportedLocale(navigator.language, activeLocaleOrder, activeLocaleOrder) ??
       fallbackLocale
     const currentLocale = resolveActiveLocale(localization.resolvedLanguage ?? localization.language)
-
-    if (documentElement.lang !== requestedLocale) {
-      documentElement.lang = requestedLocale
-    }
+    if (documentElement.lang !== requestedLocale) documentElement.lang = requestedLocale
     if (requestedLocale !== currentLocale) void localization.changeLanguage(requestedLocale)
   })
   documentLanguageObserver.observe(documentElement, { attributeFilter: ['lang'], attributes: true })
@@ -100,11 +93,15 @@ function resolveActiveLocale(language: string | null | undefined): string {
   return resolveSupportedLocale(language, activeLocaleOrder, activeLocaleOrder) ?? fallbackLocale
 }
 
-function readLocaleResources(resourceStore: StoreReader): Resource {
+function readLocaleResources(resourceStore: StoreReader, localeRegistry: LocaleRegistry): Resource {
   const resources: Resource = {}
   const bundles: LocaleBundle[] = []
   const bundleKeys = new Set<string>()
-  for (const record of resourceStore.listResources({ prefix: '$:/plugins/' })) {
+  const records = [
+    ...resourceStore.listResources({ prefix: '$:/core/locales/' }),
+    ...resourceStore.listResources({ prefix: '$:/plugins/' })
+  ]
+  for (const record of records) {
     const localeResource = parseLocaleResourceId(record.id)
     if (!localeResource || !isTextMimeType(record.content.mimeType)) continue
     const messages = parseLocaleMessages(record.id, record.content.data)
@@ -134,15 +131,13 @@ function readLocaleResources(resourceStore: StoreReader): Resource {
 function parseLocaleResourceId(resourceId: string): { locale: string; namespace: string } | null {
   const prefix = '$:/plugins/'
   const marker = '/locales/'
-  if (!resourceId.startsWith(prefix)) return null
-
-  const relativePath = resourceId.slice(prefix.length)
-  // 取最后一个 /locales/：插件 ID 或资源路径里可能包含同名目录；markerIndex 为 0 说明缺少插件 ID 部分。
-  const markerIndex = relativePath.lastIndexOf(marker)
-  if (markerIndex <= 0) return null
-
-  const namespace = relativePath.slice(0, markerIndex)
-  const localeName = relativePath.slice(markerIndex + marker.length).match(/^([^/]+)\.json$/i)?.[1]
+  // 插件 ID 或资源路径可能包含同名目录，所以取最后一个 /locales/。
+  const markerIndex = resourceId.lastIndexOf(marker)
+  if (markerIndex === -1) return null
+  const owner = resourceId.slice(0, markerIndex)
+  const namespace = owner === '$:/core' ? '@lite-wiki/core' : owner.startsWith(prefix) ? owner.slice(prefix.length) : ''
+  if (!namespace) return null
+  const localeName = resourceId.slice(markerIndex + marker.length).match(/^([^/]+)\.json$/i)?.[1]
   if (!localeName) return null
 
   return {

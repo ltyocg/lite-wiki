@@ -21,6 +21,7 @@ export async function compile(source: string, options: ContentCompileOptions): P
       format: options.contentType === 'text/markdown' ? 'md' : 'mdx',
       jsx: false,
       outputFormat: 'program',
+      providerImportSource: '@lite-wiki/mdx/components',
       remarkPlugins: [remarkGfm]
     })
   )

@@ -23,7 +23,7 @@
     "@lite-wiki/runtime": "workspace:*",
     "@lite-wiki/tiddlywiki-shell": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",
-    "@lite-wiki/workspace-ui": "workspace:*",
+    "@lite-wiki/wiki-shell": "workspace:*",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",

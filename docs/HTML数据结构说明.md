@@ -364,7 +364,7 @@ Boot：Bundle 展开 + 生效资源选择 + moduleAliases 收集
 Runtime：createRecordCatalogFrom(候选资源[], 别名来源[])
         │
         ▼
-createRuntimeModuleLoader(catalog)
+new RuntimeModuleLoader(catalog)
         │
         ▼
 Runtime Bridge 发布原始快照、最小资源目录和 Loader

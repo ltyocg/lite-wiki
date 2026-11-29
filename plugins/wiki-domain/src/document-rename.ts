@@ -1,5 +1,18 @@
+import { rewriteModuleRequests } from '@lite-wiki/runtime'
 import { updateEntities, updateEntity } from './entity-updates.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
+import { documentsPool } from './preview-dependency-resolver.ts'
+
+const fencedCode = /^ {0,3}(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*\r?$|(?![\s\S]))/gm
+const jsxTag = /<[A-Za-z][\w.:-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/
+const markdownMarkup = new RegExp(
+  [
+    /(?<!`)(`+)[\s\S]*?(?<!`)\1(?!`)/.source,
+    /(\]\([ \t]*|^ {0,3}\[[^\]\r\n]+\]:[ \t]*)(<[^<>\r\n]*>|(?:[^\s()<>\\]|\\[^\r\n]|\([^()\r\n]*\))+)/.source,
+    '(' + jsxTag.source + ')'
+  ].join('|'),
+  'gm'
+)
 
 export function renameDocumentReferencesInWorkspace(options: {
   documents: LiteWikiDocument[]
@@ -29,7 +42,7 @@ export function renameDocumentReferencesInWorkspace(options: {
 
   return {
     documents: updateEntities(options.documents, (document) => {
-      const source = rewriteDocumentReferences(document.source, changedPaths)
+      const source = rewriteDocumentReferences(document.source, changedPaths, document.contentType)
       return updateEntity(document, {
         source,
         updatedAt: source === document.source ? document.updatedAt : options.updatedAt
@@ -50,13 +63,66 @@ export function renameDocumentReferencesInWorkspace(options: {
   }
 }
 
-function rewriteDocumentReferences(source: string, changedPaths: ReadonlyMap<string, string>): string {
-  let rewrittenSource = source
-  const replacements = [...changedPaths.entries()].toSorted(([left], [right]) => right.length - left.length)
-  for (const [previousPath, nextPath] of replacements) {
-    const escapedPath = previousPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const pattern = new RegExp(`(?<![\\p{L}\\p{N}_$.-])${escapedPath}(?=$|\\s|#|[<>()[\\]{}])`, 'gu')
-    rewrittenSource = rewrittenSource.replace(pattern, nextPath)
+function rewriteDocumentReferences(
+  source: string,
+  changedPaths: ReadonlyMap<string, string>,
+  contentType?: LiteWikiDocument['contentType']
+): string {
+  function rewriteImports(text: string): string {
+    return rewriteModuleRequests(text, (request) => {
+      if (request.attributes.resolver !== documentsPool) return null
+      const next = changedPaths.get(request.specifier)
+      const quote = text[request.specifierStart - 1]
+      return next && quote ? next.replaceAll(quote, '\\' + quote) : null
+    })
   }
-  return rewrittenSource
+
+  function rewriteJsxAttributes(tag: string): string {
+    return tag.replace(
+      /(\s(?:href|path)\s*=\s*)(['"])(.*?)\2/g,
+      (match, prefix: string, quote: string, value: string) => {
+        const target = movedTarget(value, changedPaths)
+        if (target === null) return match
+        const escaped = target.replaceAll('&', '&amp;').replaceAll(quote, quote === '"' ? '&quot;' : '&#39;')
+        return prefix + quote + escaped + quote
+      }
+    )
+  }
+
+  const rewriteMarkup = (text: string) => {
+    const markup = contentType === 'text/markdown' ? text : rewriteImports(text)
+    return markup.replace(markdownMarkup, (match, _code, prefix?: string, destination?: string, tag?: string) => {
+      if (tag && contentType !== 'text/markdown') return rewriteJsxAttributes(tag)
+      if (!prefix || !destination) return match
+      const wrapped = destination.startsWith('<')
+      const target = movedTarget(wrapped ? destination.slice(1, -1) : destination, changedPaths)
+      if (target === null) return match
+      const escaped = target.replaceAll('<', '%3C').replaceAll('>', '%3E')
+      return prefix + (wrapped || /[\s()]/.test(escaped) ? '<' + escaped + '>' : escaped)
+    })
+  }
+
+  if (contentType === undefined) return rewriteMarkup(source)
+
+  let cursor = 0
+  let result = ''
+  for (const match of source.matchAll(fencedCode)) {
+    result += rewriteMarkup(source.slice(cursor, match.index)) + match[0]
+    cursor = match.index + match[0].length
+  }
+  return result + rewriteMarkup(source.slice(cursor))
+}
+
+function movedTarget(target: string, changedPaths: ReadonlyMap<string, string>): string | null {
+  const hash = target.indexOf('#')
+  const path = hash === -1 ? target : target.slice(0, hash)
+  let next = changedPaths.get(path)
+  if (next === undefined && path.includes('%')) {
+    try {
+      next = changedPaths.get(decodeURIComponent(path))
+    } catch {
+      return null
+    }
+  }
+  return next === undefined ? null : next + (hash === -1 ? '' : target.slice(hash))
 }

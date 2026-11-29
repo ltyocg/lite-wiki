@@ -8,10 +8,9 @@ import {
 } from './bridge.ts'
 import { runtimeApi, runtimeInitializationApi } from './global.ts'
 import {
-  createModuleHotContext,
-  createModuleHotState,
   type ModuleHotState,
   planModuleUpdate,
+  RuntimeHotContext,
   type RuntimeModuleUpdate,
   type RuntimeModuleUpdateEvent
 } from './hot.ts'
@@ -42,18 +41,6 @@ export type RuntimeResourceCatalog = {
   resolve(specifier: string): ModuleResource | null
 }
 
-export type RuntimeModuleLoader = {
-  readonly catalog: RuntimeResourceCatalog
-  createResourceUrl(id: string): string
-  dispose(): Promise<void>
-  import(id: string): Promise<Record<string, unknown>>
-  update(catalog: RuntimeResourceCatalog, options?: { invalidate?: readonly string[] }): Promise<RuntimeModuleUpdate>
-  subscribe(
-    listener: (event: RuntimeModuleUpdateEvent) => void | Promise<void>,
-    options?: { signal?: AbortSignal }
-  ): void
-}
-
 export type RuntimeModuleLoaderOptions = {
   runtimeCompiler?: RuntimeCompiler
 }
@@ -72,220 +59,286 @@ type DecodedModuleRequest = {
 // 构建期把 import attributes 编码进 specifier：运行时 require 只有一个字符串参数，请求上下文只能随字符串传递。
 const encodedRequestPrefix = 'litewiki-request:'
 
-export function createRuntimeModuleLoader(
-  catalog: RuntimeResourceCatalog,
-  options: RuntimeModuleLoaderOptions = {}
-): RuntimeModuleLoader {
-  const moduleInstances = new Map<string, RuntimeModuleInstance>()
-  const resourceUrls = new Map<string, string>()
-  const stylesheetModules = new Map<string, CSSStyleSheet>()
-  const roots = new Set<string>()
-  const dependencies = new Map<string, Set<string>>()
-  const requests = new Map<string, Map<string, { request: DecodedModuleRequest; target: string | null }>>()
-  const hotStates = new Map<string, ModuleHotState>()
-  const failedHotStates = new Map<string, ModuleHotState>()
-  const hotData = new Map<string, Record<string, unknown>>()
-  const moduleAttributes = new Map<string, Readonly<Record<string, unknown>>>()
-  const listeners = new Set<(event: RuntimeModuleUpdateEvent) => void | Promise<void>>()
-  const failedCleanups: Promise<void>[] = []
-  let updateQueue: Promise<unknown> = Promise.resolve()
-  let disposed = false
-  let runtimeCompiler = options.runtimeCompiler
-  let runtimeCompilerPromise: Promise<void> | undefined
+export class RuntimeModuleLoader {
+  readonly #options: RuntimeModuleLoaderOptions
+  #catalog: RuntimeResourceCatalog
+  #parent: RuntimeModuleLoader | undefined
+  readonly #moduleInstances = new Map<string, RuntimeModuleInstance>()
+  readonly #resourceUrls = new Map<string, string>()
+  readonly #stylesheetModules = new Map<string, CSSStyleSheet>()
+  readonly #roots = new Set<string>()
+  readonly #dependencies = new Map<string, Set<string>>()
+  readonly #requests = new Map<string, Map<string, { request: DecodedModuleRequest; target: string | null }>>()
+  readonly #hotStates = new Map<string, ModuleHotState>()
+  readonly #failedHotStates = new Map<string, ModuleHotState>()
+  readonly #hotData = new Map<string, Record<string, unknown>>()
+  readonly #moduleAttributes = new Map<string, Readonly<Record<string, unknown>>>()
+  readonly #listeners = new Set<(event: RuntimeModuleUpdateEvent) => void | Promise<void>>()
+  readonly #failedCleanups: Promise<void>[] = []
+  #updateQueue: Promise<unknown> = Promise.resolve()
+  #disposed = false
+  #runtimeCompiler: RuntimeCompiler | undefined
+  #runtimeCompilerPromise: Promise<void> | undefined
 
-  return {
-    get catalog() {
-      return catalog
-    },
-    createResourceUrl,
-    async dispose() {
-      if (disposed) return
-      disposed = true
-      for (const url of resourceUrls.values()) URL.revokeObjectURL(url)
-      resourceUrls.clear()
-      let cleanupError: unknown
+  constructor(catalog: RuntimeResourceCatalog, options: RuntimeModuleLoaderOptions = {}) {
+    this.#catalog = catalog
+    this.#options = options
+    this.#runtimeCompiler = options.runtimeCompiler
+  }
+
+  get catalog(): RuntimeResourceCatalog {
+    return this.#catalog
+  }
+
+  /** 本地资源独立求值。外部模块复用父加载器中的实例，释放作用域时仍由父加载器持有。 */
+  createScope(catalog: RuntimeResourceCatalog): RuntimeModuleLoader {
+    this.#assertActive()
+    const scope = new RuntimeModuleLoader(catalog)
+    scope.#parent = this
+    return scope
+  }
+
+  createResourceUrl(id: string): string {
+    this.#assertActive()
+    if (this.#parent && !this.#catalog.read(id)) return this.#parent.createResourceUrl(id)
+    const existingUrl = this.#resourceUrls.get(id)
+    if (existingUrl) return existingUrl
+    const record = readTextResource(this.#catalog, id)
+    const url = createBlobUrl(record.content.data, record.content.mimeType)
+    this.#resourceUrls.set(id, url)
+    return url
+  }
+
+  async dispose(): Promise<void> {
+    if (this.#disposed) return
+    this.#disposed = true
+    for (const url of this.#resourceUrls.values()) URL.revokeObjectURL(url)
+    this.#resourceUrls.clear()
+    let cleanupError: unknown
+    try {
+      await this.#disposeModuleInstances([...this.#hotStates.keys()].reverse())
+      await this.#finishFailedCleanups()
+    } catch (error) {
+      cleanupError = error
+    }
+    this.#moduleInstances.clear()
+    this.#hotStates.clear()
+    this.#failedHotStates.clear()
+    this.#hotData.clear()
+    this.#dependencies.clear()
+    this.#requests.clear()
+    this.#roots.clear()
+    this.#stylesheetModules.clear()
+    this.#listeners.clear()
+    if (cleanupError) throw cleanupError
+  }
+
+  async import(id: string): Promise<Record<string, unknown>> {
+    this.#assertActive()
+    this.#roots.add(id)
+    await this.#ensureRuntimeCompiler()
+    try {
+      const exports = this.#executeModule(id)
+      await this.#finishFailedCleanups()
+      return exports
+    } catch (error) {
       try {
-        await disposeModuleInstances([...hotStates.keys()].reverse())
-        await finishFailedCleanups()
-      } catch (error) {
-        cleanupError = error
+        await this.#finishFailedCleanups()
+      } catch (cleanup) {
+        throw new AggregateError([error, cleanup], `Runtime module execution and cleanup failed: ${id}`, {
+          cause: cleanup
+        })
       }
-      moduleInstances.clear()
-      hotStates.clear()
-      failedHotStates.clear()
-      hotData.clear()
-      dependencies.clear()
-      requests.clear()
-      roots.clear()
-      stylesheetModules.clear()
-      listeners.clear()
-      if (cleanupError) throw cleanupError
-    },
-    async import(id) {
-      assertActive()
-      roots.add(id)
-      await ensureRuntimeCompiler()
-      try {
-        const exports = executeModule(id)
-        await finishFailedCleanups()
-        return exports
-      } catch (error) {
-        try {
-          await finishFailedCleanups()
-        } catch (cleanup) {
-          throw new AggregateError([error, cleanup], `Runtime module execution and cleanup failed: ${id}`, {
-            cause: cleanup
-          })
-        }
-        throw error
-      }
-    },
-    update(nextCatalog, updateOptions) {
-      const result = updateQueue.then(() => applyUpdate(nextCatalog, updateOptions?.invalidate))
-      updateQueue = result.catch(() => {})
-      return result
-    },
-    subscribe(listener, options) {
-      assertActive()
-      if (options?.signal?.aborted) return
-      listeners.add(listener)
-      options?.signal?.addEventListener('abort', () => listeners.delete(listener), { once: true })
+      throw error
     }
   }
 
-  function assertActive(): void {
-    if (disposed) throw new Error('LiteWiki Runtime Module Loader has been disposed.')
+  update(
+    nextCatalog: RuntimeResourceCatalog,
+    options?: { invalidate?: readonly string[] }
+  ): Promise<RuntimeModuleUpdate> {
+    const result = this.#updateQueue.then(() => this.#applyUpdate(nextCatalog, options?.invalidate))
+    this.#updateQueue = result.catch(() => {})
+    return result
   }
 
-  async function notify(event: RuntimeModuleUpdateEvent): Promise<void> {
-    for (const listener of listeners) await listener(event)
+  subscribe(
+    listener: (event: RuntimeModuleUpdateEvent) => void | Promise<void>,
+    options?: { signal?: AbortSignal }
+  ): void {
+    this.#assertActive()
+    if (options?.signal?.aborted) return
+    this.#listeners.add(listener)
+    options?.signal?.addEventListener('abort', () => this.#listeners.delete(listener), { once: true })
   }
 
-  async function finishFailedCleanups(): Promise<void> {
+  #assertActive(): void {
+    if (this.#disposed) throw new Error('LiteWiki Runtime Module Loader has been disposed.')
+  }
+
+  async #notify(event: RuntimeModuleUpdateEvent): Promise<void> {
+    for (const listener of this.#listeners) await listener(event)
+  }
+
+  async #finishFailedCleanups(): Promise<void> {
     const errors: unknown[] = []
-    while (failedCleanups.length > 0) {
-      const settled = await Promise.allSettled(failedCleanups.splice(0))
+    while (this.#failedCleanups.length > 0) {
+      const settled = await Promise.allSettled(this.#failedCleanups.splice(0))
       for (const result of settled) if (result.status === 'rejected') errors.push(result.reason)
     }
     if (errors.length > 0) throw new AggregateError(errors, 'Runtime module cleanup failed.')
   }
 
-  async function disposeModuleInstances(ids: readonly string[]): Promise<void> {
+  /** 拆除模块实例：中止热更新信号、注销实例与热状态，返回延迟执行的 disposer 清理 Promise。 */
+  #teardownModuleInstance(id: string): Promise<void>[] {
+    const state = this.#hotStates.get(id)
+    this.#moduleInstances.delete(id)
+    if (!state) return []
+    state.controller.abort()
+    this.#hotStates.delete(id)
+    return state.disposers.map((dispose) => Promise.resolve().then(() => dispose(state.data)))
+  }
+
+  async #disposeModuleInstances(ids: readonly string[]): Promise<void> {
     const errors: unknown[] = []
-    for (const id of ids) {
-      const state = hotStates.get(id)
-      state?.controller.abort()
-      for (const dispose of state?.disposers ?? []) {
+    for (const id of ids)
+      for (const cleanup of this.#teardownModuleInstance(id)) {
         try {
-          await dispose(state!.data)
+          await cleanup
         } catch (error) {
           errors.push(error)
         }
       }
-      hotStates.delete(id)
-      moduleInstances.delete(id)
-    }
     if (errors.length > 0) throw new AggregateError(errors, 'Runtime module cleanup failed.')
   }
 
-  async function applyUpdate(
+  /** 清理既无实例也不在目录里的模块遗留状态：失效边、请求记录、热数据、入口与失败回滚状态。 */
+  #pruneStaleModuleState(): void {
+    for (const id of new Set<string>([
+      ...this.#dependencies.keys(),
+      ...this.#failedHotStates.keys(),
+      ...this.#hotData.keys(),
+      ...this.#moduleAttributes.keys(),
+      ...this.#requests.keys(),
+      ...this.#roots
+    ])) {
+      if (this.#moduleInstances.has(id) || this.#catalog.read(id)) continue
+      this.#dependencies.delete(id)
+      this.#failedHotStates.delete(id)
+      this.#hotData.delete(id)
+      this.#moduleAttributes.delete(id)
+      this.#requests.delete(id)
+      this.#roots.delete(id)
+    }
+  }
+
+  async #applyUpdate(
     nextCatalog: RuntimeResourceCatalog,
     invalidate: readonly string[] = []
   ): Promise<RuntimeModuleUpdate> {
-    assertActive()
+    this.#assertActive()
     const changed = new Set<string>(invalidate)
     for (const id of new Set([
-      ...catalog.list().map((record) => record.id),
+      ...this.#catalog.list().map((record) => record.id),
       ...nextCatalog.list().map((record) => record.id)
     ])) {
-      const before = catalog.read(id)?.content
+      const before = this.#catalog.read(id)?.content
       const after = nextCatalog.read(id)?.content
       if (before?.data !== after?.data || before?.mimeType !== after?.mimeType) changed.add(id)
     }
     // 源码不变但别名或相对导入的目标变化，同样需要重新执行使用方。
-    for (const [origin, entries] of requests) {
+    for (const [origin, entries] of this.#requests) {
       for (const { request, target } of entries.values()) {
-        const nextTarget = resolverResourceRequest(request, origin, nextCatalog)
+        const nextTarget = this.#resolverResourceRequest(request, origin, nextCatalog)
         const deleted = target !== null && nextTarget === null && !nextCatalog.read(target)
         if (nextTarget !== target && !deleted) changed.add(origin)
       }
     }
-    const compilerChanged = changed.has(runtimeCompilerResourceId) && !options.runtimeCompiler
-    if (compilerChanged) {
-      for (const id of new Set([...moduleInstances.keys(), ...failedHotStates.keys(), ...roots])) changed.add(id)
-    }
-    const previousStates = new Map([...failedHotStates, ...hotStates])
-    const update = planModuleUpdate([...changed], dependencies, previousStates, roots)
-    catalog = nextCatalog
+    const compilerChanged = changed.has(runtimeCompilerResourceId) && !this.#options.runtimeCompiler
+    if (compilerChanged)
+      for (const id of new Set([...this.#moduleInstances.keys(), ...this.#failedHotStates.keys(), ...this.#roots]))
+        changed.add(id)
+    const previousStates = new Map([...this.#failedHotStates, ...this.#hotStates])
+    const update = planModuleUpdate([...changed], this.#dependencies, previousStates, this.#roots)
+    this.#catalog = nextCatalog
     for (const id of changed) {
-      const url = resourceUrls.get(id)
+      const url = this.#resourceUrls.get(id)
       if (url) URL.revokeObjectURL(url)
-      resourceUrls.delete(id)
+      this.#resourceUrls.delete(id)
     }
     if (changed.size === 0) return update
 
     try {
-      await notify({ ...update, phase: 'before' })
-      await disposeModuleInstances([...update.invalidated].reverse())
+      await this.#notify({ ...update, phase: 'before' })
+      await this.#disposeModuleInstances([...update.invalidated].reverse())
       if (compilerChanged) {
         runtimeInitializationApi.clear()
-        runtimeCompiler = undefined
-        runtimeCompilerPromise = undefined
+        this.#runtimeCompiler = undefined
+        this.#runtimeCompilerPromise = undefined
       }
-      if (update.invalidated.some((id) => previousStates.has(id) || roots.has(id))) await ensureRuntimeCompiler()
-      await notify({ ...update, phase: 'reload' })
+      if (update.invalidated.some((id) => previousStates.has(id) || this.#roots.has(id)))
+        await this.#ensureRuntimeCompiler()
+      await this.#notify({ ...update, phase: 'reload' })
       // 从入口重新求值依赖图，未使用的资源只更新目录，不执行源码。
       for (const id of update.invalidated) {
-        if ((roots.has(id) || previousStates.get(id)?.selfAccepted) && catalog.read(id)) {
-          executeModule(id, moduleAttributes.get(id))
+        if ((this.#roots.has(id) || previousStates.get(id)?.selfAccepted) && this.#catalog.read(id)) {
+          this.#executeModule(id, this.#moduleAttributes.get(id))
         }
       }
       for (const [id, state] of previousStates) {
         if (update.invalidated.includes(id)) {
-          if (state.selfAccepted && state.selfCallback) await state.selfCallback(moduleInstances.get(id)?.exports)
+          if (state.selfAccepted && state.selfCallback) await state.selfCallback(this.#moduleInstances.get(id)?.exports)
           continue
         }
         for (const accepted of state.dependencies) {
-          if (!accepted.ids.some((target) => update.invalidated.includes(target))) continue
-          const modules = accepted.ids.map((target) =>
-            catalog.read(target) ? executeModule(target, moduleAttributes.get(target)) : undefined
-          )
-          await accepted.callback(modules)
+          if (!update.invalidated.includes(accepted.id)) continue
+          const module = this.#catalog.read(accepted.id)
+            ? this.#executeModule(accepted.id, this.#moduleAttributes.get(accepted.id))
+            : undefined
+          await accepted.callback(module)
         }
       }
-      await finishFailedCleanups()
-      await notify({ ...update, phase: 'after' })
-      failedHotStates.clear()
+      await this.#finishFailedCleanups()
+      await this.#notify({ ...update, phase: 'after' })
+      this.#failedHotStates.clear()
       return update
     } catch (error) {
       for (const id of update.invalidated) {
         const previous = previousStates.get(id)
-        if (previous) failedHotStates.set(id, previous)
+        if (previous) this.#failedHotStates.set(id, previous)
       }
       let failure = error
       try {
-        await finishFailedCleanups()
+        await this.#finishFailedCleanups()
       } catch (cleanup) {
         failure = new AggregateError([error, cleanup], 'Runtime update and cleanup failed.')
       }
-      await notify({ ...update, phase: 'error', error: failure })
+      await this.#notify({ ...update, phase: 'error', error: failure })
       throw failure
+    } finally {
+      // 每轮更新收尾清理：失效图按当前目录与存活实例收缩，删除的资源不再参与后续传播。
+      this.#pruneStaleModuleState()
     }
   }
 
-  async function ensureRuntimeCompiler(): Promise<void> {
-    if (runtimeCompiler) return
+  async #ensureRuntimeCompiler(): Promise<void> {
+    if (this.#runtimeCompiler) return
+    if (this.#parent) {
+      await this.#parent.#ensureRuntimeCompiler()
+      this.#runtimeCompiler = this.#parent.#runtimeCompiler
+      return
+    }
     try {
-      runtimeCompiler = runtimeApi.readRuntimeCompiler()
+      this.#runtimeCompiler = runtimeApi.readRuntimeCompiler()
       return
     } catch {
       // Core 资源可能已在同一页面发布过编译器；读不到才需要从 Resource Bundle 拉取并执行。
     }
 
     // 并发 import 共享同一次加载，避免重复执行编译器模块。
-    if (runtimeCompilerPromise) return runtimeCompilerPromise
-    runtimeCompilerPromise = (async () => {
-      const record = catalog.read(runtimeCompilerResourceId)
+    if (this.#runtimeCompilerPromise) return this.#runtimeCompilerPromise
+    this.#runtimeCompilerPromise = (async () => {
+      const record = this.#catalog.read(runtimeCompilerResourceId)
       if (!record || !isTextMimeType(record.content.mimeType)) {
         throw new Error(`LiteWiki Runtime Compiler not found: ${runtimeCompilerResourceId}`)
       }
@@ -300,45 +353,48 @@ export function createRuntimeModuleLoader(
       }
 
       try {
-        runtimeCompiler = runtimeApi.readRuntimeCompiler()
+        this.#runtimeCompiler = runtimeApi.readRuntimeCompiler()
       } catch (error) {
         throw new Error(`LiteWiki Runtime Compiler is not registered: ${runtimeCompilerResourceId}`, { cause: error })
       }
     })()
-    return runtimeCompilerPromise
+    return this.#runtimeCompilerPromise
   }
 
-  function executeModule(id: string, attributes: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
-    assertActive()
-    const existing = moduleInstances.get(id)
+  #executeModule(id: string, attributes: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+    this.#assertActive()
+    if (this.#parent && !this.#catalog.read(id)) return this.#parent.#executeModule(id, attributes)
+    const existing = this.#moduleInstances.get(id)
     if (existing) return existing.exports
-
-    const record = readTextResource(catalog, id)
-    dependencies.set(id, new Set())
-    requests.set(id, new Map())
-    moduleAttributes.set(id, attributes)
-    const data = hotData.get(id) ?? {}
-    hotData.set(id, data)
-    const hotState = createModuleHotState(data)
-    hotStates.set(id, hotState)
+    const record = readTextResource(this.#catalog, id)
+    this.#dependencies.set(id, new Set())
+    this.#requests.set(id, new Map())
+    this.#moduleAttributes.set(id, attributes)
+    const data = this.#hotData.get(id) ?? {}
+    this.#hotData.set(id, data)
+    const hotState: ModuleHotState = {
+      controller: new AbortController(),
+      data,
+      disposers: [],
+      selfAccepted: false,
+      dependencies: []
+    }
+    this.#hotStates.set(id, hotState)
     const instance: RuntimeModuleInstance = {
       exports: {},
       state: 'loading'
     }
     // 先注册再执行：循环依赖的另一方会拿到这份尚未填充的 exports，与原生 ESM 的部分初始化语义一致。
-    moduleInstances.set(id, instance)
-
+    this.#moduleInstances.set(id, instance)
     try {
       if (!isJavaScriptModule(record.content.mimeType)) {
         if (attributes.type === 'css') {
-          if (record.content.mimeType !== 'text/css') {
-            throw new Error(`Runtime resource is not a CSS stylesheet: ${id}`)
-          }
+          if (record.content.mimeType !== 'text/css') throw new Error(`Runtime resource is not a CSS stylesheet: ${id}`)
           // 样式表模块自接收更新：文本变更只原地 replaceSync，不失效依赖方。
           hotState.selfAccepted = true
-          hotState.disposers.push(() => blankStylesheetModule(id))
+          hotState.disposers.push(() => this.#blankStylesheetModule(id))
           instance.exports.__esModule = true
-          instance.exports.default = createStylesheetModule(id, record.content.data)
+          instance.exports.default = this.#createStylesheetModule(id, record.content.data)
           instance.state = 'loaded'
           return instance.exports
         }
@@ -347,10 +403,10 @@ export function createRuntimeModuleLoader(
         instance.state = 'loaded'
         return instance.exports
       }
-      const source = prepareRuntimeModuleSource(record.content.data, id, runtimeCompiler!)
+      const source = prepareRuntimeModuleSource(record.content.data, id, this.#runtimeCompiler!)
       const module = { exports: instance.exports }
-      const require = (specifier: unknown, options?: unknown) => requireModule(specifier, options, id)
-      const dynamicImport = (specifier: unknown, options?: unknown) => importModule(specifier, options, id)
+      const require = (specifier: unknown, options?: unknown) => this.#requireModule(specifier, options, id)
+      const dynamicImport = (specifier: unknown, options?: unknown) => this.#importModule(specifier, options, id)
       const execute = new Function(
         'module',
         'exports',
@@ -367,12 +423,12 @@ export function createRuntimeModuleLoader(
         filename: string,
         dirname: string,
         dynamicImport: (specifier: unknown, options?: unknown) => Promise<Record<string, unknown>>,
-        meta: { url: string; hot: ReturnType<typeof createModuleHotContext> }
+        meta: { url: string; hot: RuntimeHotContext }
       ) => void
       execute(module, module.exports, require, id, getResourceDirectory(id), dynamicImport, {
         url: id,
-        hot: createModuleHotContext(hotState, (specifier) => {
-          const target = resolverResourceRequest(decodeModuleRequest(specifier, undefined), id)
+        hot: new RuntimeHotContext(hotState, (specifier) => {
+          const target = this.#resolverResourceRequest(decodeModuleRequest(specifier, undefined), id)
           if (!target) throw new Error(`Unable to resolve hot dependency: ${specifier} (from ${id})`)
           return target
         })
@@ -382,46 +438,41 @@ export function createRuntimeModuleLoader(
       return instance.exports
     } catch (error) {
       // 执行失败时丢弃半成品实例，下一次 import 会重新执行，而不是永远拿到损坏的 exports。
-      moduleInstances.delete(id)
-      hotState.controller.abort()
-      for (const dispose of hotState.disposers) {
-        const cleanup = Promise.resolve().then(() => dispose(hotState.data))
-        failedCleanups.push(cleanup)
+      for (const cleanup of this.#teardownModuleInstance(id)) {
+        this.#failedCleanups.push(cleanup)
         void cleanup.catch(() => {})
       }
-      hotStates.delete(id)
       throw error
     }
   }
 
   /** text/css 资源以 with { type: 'css' } 导入时作为样式表模块执行；同一资源始终复用同一份样式表，由使用方以 adoptedStyleSheets 挂载。 */
-  function createStylesheetModule(id: string, cssText: string): CSSStyleSheet {
-    let stylesheet = stylesheetModules.get(id)
+  #createStylesheetModule(id: string, cssText: string): CSSStyleSheet {
+    let stylesheet = this.#stylesheetModules.get(id)
     if (!(stylesheet instanceof CSSStyleSheet)) {
       stylesheet = new CSSStyleSheet()
-      stylesheetModules.set(id, stylesheet)
+      this.#stylesheetModules.set(id, stylesheet)
     }
     stylesheet.replaceSync(cssText)
     return stylesheet
   }
 
   /** 失效或删除时清空内容，使用方挂载的引用随之失去样式；对象身份保持稳定，热更新重执行时原地刷新。 */
-  function blankStylesheetModule(id: string): void {
-    const stylesheet = stylesheetModules.get(id)
+  #blankStylesheetModule(id: string): void {
+    const stylesheet = this.#stylesheetModules.get(id)
     if (stylesheet instanceof CSSStyleSheet) stylesheet.replaceSync('')
   }
 
-  function requireModule(specifierValue: unknown, optionsValue: unknown, originId: string): Record<string, unknown> {
+  #requireModule(specifierValue: unknown, optionsValue: unknown, originId: string): Record<string, unknown> {
     const request = decodeModuleRequest(specifierValue, optionsValue)
-    const targetId = resolverResourceRequest(request, originId)
-    requests.get(originId)?.set(JSON.stringify(request), { request, target: targetId })
-    if (targetId) dependencies.get(originId)?.add(targetId)
-    if (targetId) return executeModule(targetId, request.attributes)
-
+    const targetId = this.#resolverResourceRequest(request, originId)
+    this.#requests.get(originId)?.set(JSON.stringify(request), { request, target: targetId })
+    if (targetId) this.#dependencies.get(originId)?.add(targetId)
+    if (targetId) return this.#executeModule(targetId, request.attributes)
     throw new Error(`Unable to resolve runtime module "${request.specifier}" (from "${originId}").`)
   }
 
-  async function importModule(
+  async #importModule(
     specifierValue: unknown,
     optionsValue: unknown,
     originId: string
@@ -430,14 +481,15 @@ export function createRuntimeModuleLoader(
     if (request.directResourceId === null && isNativeModuleUrl(request.specifier)) {
       return (await import(request.specifier)) as Record<string, unknown>
     }
-    return requireModule(specifierValue, optionsValue, originId)
+    return this.#requireModule(specifierValue, optionsValue, originId)
   }
 
-  function resolverResourceRequest(
+  #resolverResourceRequest(
     request: DecodedModuleRequest,
     originId: string,
-    sourceCatalog: RuntimeResourceCatalog = catalog
+    sourceCatalog?: RuntimeResourceCatalog
   ): string | null {
+    const catalog = sourceCatalog ?? this.#catalog
     // 带 resolver attribute 的请求（with { resolver: '<名称>' }）不参与模块解析，说明符本身就是目标 ResourceId。
     if (request.directResourceId !== null) {
       return request.directResourceId
@@ -447,22 +499,10 @@ export function createRuntimeModuleLoader(
       return request.specifier
     }
 
-    if (isRelativeSpecifier(request.specifier)) {
-      return resolveRelativeResourceId(sourceCatalog, originId, request.specifier, request.attributes.type === 'text')
-    }
-
-    const record = sourceCatalog.resolve(request.specifier)
-    return record?.id ?? null
-  }
-
-  function createResourceUrl(id: string): string {
-    assertActive()
-    const existingUrl = resourceUrls.get(id)
-    if (existingUrl) return existingUrl
-    const record = readTextResource(catalog, id)
-    const url = createBlobUrl(record.content.data, record.content.mimeType)
-    resourceUrls.set(id, url)
-    return url
+    const target = isRelativeSpecifier(request.specifier)
+      ? resolveRelativeResourceId(catalog, originId, request.specifier, request.attributes.type === 'text')
+      : (catalog.resolve(request.specifier)?.id ?? null)
+    return target ?? (this.#parent ? this.#parent.#resolverResourceRequest(request, originId) : null)
   }
 }
 

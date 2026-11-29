@@ -1,5 +1,5 @@
 import { ResourceStore } from '@lite-wiki/core'
-import { createRecordCatalogFrom, createRuntimeModuleLoader, runtimeApi } from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -83,7 +83,7 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     )
     await fs.writeFile(path.join(packageDirectory, 'package.json'), JSON.stringify(packageJson, null, 2), 'utf8')
     const installedReact = path.dirname(
-      createRequire(new URL('../plugins/workspace-ui/package.json', import.meta.url)).resolve('react/package.json')
+      createRequire(new URL('../plugins/wiki-shell/package.json', import.meta.url)).resolve('react/package.json')
     )
     await fs.mkdir(path.join(packageDirectory, 'node_modules'), { recursive: true })
     await fs.symlink(installedReact, path.join(packageDirectory, 'node_modules', 'react'), 'junction')
@@ -199,7 +199,7 @@ test('插件脚手架、源码模式构建、exports 别名与 HTML 声明检查
     const storeCatalog = createRecordCatalogFrom(sourceStore.listResources(), sourceStore.listBundles())
     expect(storeCatalog.resolve(alias)?.id, 'exports 别名不必与源码路径同名').toBe(providerId)
     expect(storeCatalog.resolve('@acme/plugin-cli-fixture/nested/preview-provider'), '内部路径不自动公开').toBe(null)
-    const sourceLoader = createRuntimeModuleLoader(storeCatalog, {
+    const sourceLoader = new RuntimeModuleLoader(storeCatalog, {
       runtimeCompiler: runtimeApi.readRuntimeCompiler()
     })
     try {

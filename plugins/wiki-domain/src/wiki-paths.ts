@@ -43,6 +43,19 @@ export function createLocalStylePath(path: string): string {
   return value
 }
 
+export function createDirectoryPath(path: string): string {
+  const value = path.trim()
+  if (
+    /[\r\n\0]/.test(value) ||
+    value
+      .split('/')
+      .some((segment) => !segment.trim() || segment === '.' || segment === '..' || fileLikeSegmentPattern.test(segment))
+  ) {
+    throw createWikiDomainError('Invalid component directory path: ' + value, 'directoryNameInvalid')
+  }
+  return value
+}
+
 export function parseComponentReference(value: string): { path: string; relativePath: string } | null {
   try {
     const path = createComponentPath(value)

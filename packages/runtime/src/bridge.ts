@@ -2,8 +2,7 @@
 export const runtimeCompilerResourceId = '$:/core/platform/compiler.js'
 export const systemMainPath = '$:/core/application/main.js'
 
-/** 模块加载器需要的最小资源输入；调用方已完成资源版本选择。 */
-export type ModuleResource = {
+export interface ModuleResource {
   id: string
   content: {
     mimeType: string
@@ -21,14 +20,14 @@ export function isTextMimeType(mimeType: string): boolean {
   )
 }
 
-export type RuntimeCompilerTransformOptions = {
+export interface RuntimeCompilerTransformOptions {
   filePath: string
   jsxRuntime?: 'automatic'
   production?: boolean
   transforms: readonly ('typescript' | 'jsx' | 'imports')[]
 }
 
-export type RuntimeCompiler = {
+export interface RuntimeCompiler {
   transform(source: string, options: RuntimeCompilerTransformOptions): string
 }
 

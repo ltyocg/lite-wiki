@@ -1,0 +1,148 @@
+import type { StoreReader } from '@lite-wiki/core'
+import { getContentTypeLabel, type LiteWikiEntity, type WikiContent } from '@lite-wiki/wiki-domain/helpers'
+import { type SubmitEvent, useLayoutEffect, useRef, useState } from 'react'
+import { contentTypes, entityKind, formatError, type PageDraft, readPageDraft, type Translate } from './content.ts'
+import { EditorPreview } from './editor-preview.tsx'
+import styles from './editor.module.css'
+import type { LoadPage } from './preview.ts'
+import shellStyles from './shell.module.css'
+
+export function Editor({
+  page,
+  draft,
+  wiki,
+  store,
+  load,
+  onDraftChange,
+  save,
+  remove,
+  t
+}: {
+  page: LiteWikiEntity | null
+  draft: PageDraft
+  wiki: WikiContent
+  store: StoreReader
+  load: LoadPage
+  onDraftChange(draft: PageDraft): void
+  save(draft: PageDraft): void
+  remove(): void
+  t: Translate
+}) {
+  const form = useRef<HTMLFormElement>(null)
+  const sourceEditor = useRef<HTMLTextAreaElement>(null)
+  const [error, setError] = useState('')
+  const type = draft.contentType
+  const kind = entityKind(type)
+  const availableTypes = contentTypes.filter((item) => {
+    const itemKind = entityKind(item)
+    return page ? itemKind === page.kind : (itemKind === 'document') === (kind === 'document')
+  })
+
+  useLayoutEffect(() => {
+    if (page) sourceEditor.current?.focus({ preventScroll: true })
+  }, [page])
+
+  function updateDraft() {
+    if (!form.current) return
+    onDraftChange(readPageDraft(new FormData(form.current), draft))
+  }
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    try {
+      save(readPageDraft(new FormData(event.currentTarget), draft))
+    } catch (failure) {
+      setError(formatError(failure, t))
+    }
+  }
+
+  function confirmDelete() {
+    if (!page || !window.confirm(t('confirmDelete', { title: page.title }))) return
+    try {
+      remove()
+    } catch (failure) {
+      setError(formatError(failure, t))
+    }
+  }
+
+  return (
+    <section id="wiki-editor" className={styles.editor} aria-label={t(page ? 'edit' : 'newPage')}>
+      <form id="wiki-edit-form" className={styles.fields} ref={form} onSubmit={submit} onChange={updateDraft}>
+        <label className={styles.label}>
+          {t(kind === 'document' ? 'title' : 'filePath')}
+          <input
+            className={shellStyles.field}
+            required
+            autoFocus={!page}
+            name="title"
+            defaultValue={draft.title}
+            placeholder={
+              kind === 'style'
+                ? 'Panel.module.css'
+                : kind === 'component'
+                  ? type === 'text/jsx'
+                    ? 'Panel.jsx'
+                    : 'Panel.tsx'
+                  : undefined
+            }
+          />
+        </label>
+        <label className={styles.label}>
+          {t('format')}
+          <select className={shellStyles.field} name="format" defaultValue={draft.contentType}>
+            {availableTypes.map((item) => (
+              <option key={item} value={item}>
+                {getContentTypeLabel(t, item)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </form>
+
+      <div className={styles.panes}>
+        <div className={styles.source} onChange={updateDraft}>
+          <textarea
+            className={`${shellStyles.field} ${styles.codeField} ${styles.mainSource}`}
+            id="wiki-source"
+            name="source"
+            form="wiki-edit-form"
+            aria-label={t('source')}
+            defaultValue={draft.source}
+            ref={sourceEditor}
+            spellCheck={kind === 'document'}
+          />
+          {kind === 'component' && (
+            <details className={styles.previewConfig}>
+              <summary>{t('previewConfig')}</summary>
+              <textarea
+                className={`${shellStyles.field} ${styles.codeField} ${styles.previewSource}`}
+                name="preview"
+                form="wiki-edit-form"
+                aria-label={t('previewConfig')}
+                spellCheck={false}
+                defaultValue={draft.previewSource}
+                placeholder="export default { props: {} }"
+              />
+            </details>
+          )}
+        </div>
+        <EditorPreview draft={draft} original={page} wiki={wiki} store={store} load={load} t={t} />
+      </div>
+
+      {(page || error) && (
+        <footer className={styles.footer}>
+          {error && (
+            <p role="alert" className={`${shellStyles.error} ${styles.error}`}>
+              {error}
+            </p>
+          )}
+          {page && (
+            <button type="button" className={styles.deleteButton} onClick={confirmDelete}>
+              {t('delete')}
+            </button>
+          )}
+        </footer>
+      )}
+    </section>
+  )
+}

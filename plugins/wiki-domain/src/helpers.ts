@@ -21,6 +21,7 @@ export {
   resolveDependency
 } from './preview-dependency-resolver.ts'
 export { createWikiEntityId } from './entity-id.ts'
+export { renameComponentResourceReferences, rewriteResourceImports } from './resource-rename.ts'
 export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'
 export {
   type ComponentResourceReference,
@@ -28,6 +29,8 @@ export {
   componentResourcePrefix,
   createComponentPath,
   createComponentResourceId,
+  createDirectoryPath,
+  createLocalStylePath,
   createUniqueComponentPath,
   getComponentFileName,
   getComponentRelativePath,
@@ -53,7 +56,7 @@ export {
 } from './wiki-content.ts'
 export { type WikiDomainServices } from './services.ts'
 export { createInitialComponentSource, getComponentExportName } from './component-template.ts'
-export { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
+export { buildDocumentCanonicalPathMap, compareDocumentOrder, getDocumentDescendantIds } from './document-model.ts'
 export {
   createDocumentPath,
   createDocumentSlug,
@@ -62,8 +65,10 @@ export {
   parseDocumentReference
 } from './document-paths.ts'
 export {
+  type LiteWikiDirectory,
   type LiteWikiDocument,
   type LiteWikiEntity,
+  type LiteWikiFile,
   type LiteWikiUserComponentEntity,
   type LiteWikiUserStyleEntity,
   readComponentResourceRecord,
@@ -74,8 +79,25 @@ export {
 export { resolveDocumentReferencePath } from './document-links.ts'
 export {
   createInitialWorkspace,
+  readWikiContent,
   readWorkspaceDocuments,
+  type WikiContent,
   suggestUntitledComponentTitle,
   suggestUntitledTitle
 } from './wiki-storage.ts'
-export { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from './document-workspace.ts'
+export {
+  commitDocumentWorkspaceMutation,
+  deleteDocumentFromWorkspace,
+  type DocumentDropTarget,
+  getDocumentInsertionIndex,
+  insertDocumentInOrder,
+  moveDocumentInWorkspace
+} from './document-workspace.ts'
+export {
+  buildFileTree,
+  createFileTreeDirectory,
+  type FileDropTarget,
+  fileParentPath,
+  type FileTreeNode,
+  moveFileInWorkspace
+} from './file-workspace.ts'

@@ -74,7 +74,7 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
     ['[精确](旧首页/子页#章节)', '[带空格](<旧首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '旧首页/子页'].join(
       '\n'
     ),
-    '<旧首页/子页>'
+    '<DocumentLink path="旧首页/子页">旧首页/子页</DocumentLink>'
   )
   const renamedWorkspace = commitDocumentWorkspaceMutation({
     nextDocuments: renamedDocuments,
@@ -92,11 +92,13 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   expect(renamedWorkspace.userComponents[0]?.source).toBe('[子页](<新首页/子页>)')
   expect(renamedWorkspace.documents[1]?.source).toBe('[返回](新首页#顶部)')
   expect(renamedWorkspace.userComponents[1]?.source).toBe(
-    ['[精确](新首页/子页#章节)', '[带空格](<新首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '新首页/子页'].join(
+    ['[精确](新首页/子页#章节)', '[带空格](<新首页/子页>)', 'not旧首页/子页', '旧首页/子页-extra', '旧首页/子页'].join(
       '\n'
     )
   )
-  expect(renamedWorkspace.userComponents[1]?.previewSource).toBe('<新首页/子页>')
+  expect(renamedWorkspace.userComponents[1]?.previewSource).toBe(
+    '<DocumentLink path="新首页/子页">旧首页/子页</DocumentLink>'
+  )
 
   const spacedPreviousDocuments = previousDocuments.map((document) => {
     if (document.id === rootId) return { ...document, canonicalPath: '旧 首页', slug: '旧 首页' }
@@ -106,15 +108,18 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   const spacedNextDocuments = spacedPreviousDocuments.map((document) =>
     document.id === rootId ? { ...document, slug: '新 首页', title: '新 首页' } : document
   )
-  const encodedReferenceComponent = createComponent('<旧 首页/子页>', '<旧 首页/子页>')
+  const encodedReferenceComponent = createComponent(
+    '<DocumentLink path="旧 首页/子页" />',
+    '<DocumentLink path="旧%20首页/子页" />'
+  )
   const spacedRenameWorkspace = commitDocumentWorkspaceMutation({
     nextDocuments: spacedNextDocuments,
     previousDocuments: spacedPreviousDocuments,
     updatedAt: '2026-10-12T00:00:00.000Z',
     userComponents: [encodedReferenceComponent]
   })
-  expect(spacedRenameWorkspace.userComponents[0]?.source).toBe('<新 首页/子页>')
-  expect(spacedRenameWorkspace.userComponents[0]?.previewSource).toBe('<新 首页/子页>')
+  expect(spacedRenameWorkspace.userComponents[0]?.source).toBe('<DocumentLink path="新 首页/子页" />')
+  expect(spacedRenameWorkspace.userComponents[0]?.previewSource).toBe('<DocumentLink path="新 首页/子页" />')
 
   const movedDocuments = previousDocuments.map((document) =>
     document.id === childId ? { ...document, parentId: null } : document
@@ -177,7 +182,8 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   syncWorkspaceResources(resourceStore, {
     documents: previousDocuments,
     userComponents: [referenceComponent],
-    userStyles: [styleEntity]
+    userStyles: [styleEntity],
+    userDirectories: []
   })
   expect(resourceStore.getBundle(documentsBundleId)?.entries.map((entry) => entry.id)).toStrictEqual([
     rootId,
@@ -207,7 +213,8 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   syncWorkspaceResources(resourceStore, {
     documents: updatedDocuments,
     userComponents: [referenceComponent],
-    userStyles: [styleEntity]
+    userStyles: [styleEntity],
+    userDirectories: []
   })
   expect(resourceStore.getResource(rootId)?.createdAt).toBe('2026-10-12T00:00:00.000Z')
   expect(resourceStore.getResource(rootId)?.content.data).toBe('# 已更新')
@@ -215,7 +222,8 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   syncWorkspaceResources(resourceStore, {
     documents: updatedDocuments.filter((document) => document.id !== rootId),
     userComponents: [referenceComponent],
-    userStyles: []
+    userStyles: [],
+    userDirectories: []
   })
   expect(resourceStore.getResource(rootId)).toBe(null)
   expect(resourceStore.getBundle(documentsBundleId)?.entries.map((entry) => entry.id)).toStrictEqual([

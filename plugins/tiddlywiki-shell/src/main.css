@@ -173,7 +173,7 @@
   color: var(--lw-foreground);
 }
 
-.lw-tiddly-nav-button small {
+.lw-tiddly-nav-count {
   color: inherit;
   font-size: 0.8em;
   margin-left: 0.35rem;
@@ -218,7 +218,7 @@
   font-weight: 600;
 }
 
-.lw-tiddly-tiddler-link small {
+.lw-tiddly-link-path {
   color: var(--lw-muted-foreground);
   display: block;
   font-size: 0.75em;
@@ -250,7 +250,7 @@
   position: relative;
 }
 
-.lw-tiddly-tiddler-header h2 {
+.lw-tiddly-tiddler-title {
   color: var(--lw-tiddler-title);
   font-size: 2.35em;
   font-weight: 400;
@@ -270,7 +270,7 @@
   white-space: nowrap;
 }
 
-.lw-tiddly-tiddler-header .lw-tiddly-icon-button {
+.lw-tiddly-tiddler-close {
   color: var(--lw-tiddler-controls);
   position: absolute;
   right: 0;
@@ -314,40 +314,36 @@
   overflow-wrap: anywhere;
 }
 
-.lw-tiddly-tiddler-body h1,
-.lw-tiddly-tiddler-body h2,
-.lw-tiddly-tiddler-body h3 {
+.lw-tiddly-markdown-heading {
   color: var(--lw-foreground);
   font-weight: 400;
   line-height: 1.2;
   margin: 1.2em 0 0.5em;
 }
 
-.lw-tiddly-tiddler-body h1:first-child,
-.lw-tiddly-tiddler-body h2:first-child,
-.lw-tiddly-tiddler-body h3:first-child {
+.lw-tiddly-markdown-lead {
   margin-top: 0;
 }
 
-.lw-tiddly-tiddler-body p {
+.lw-tiddly-markdown-paragraph {
   margin: 1em 0;
 }
 
-.lw-tiddly-tiddler-body a {
+.lw-tiddly-markdown-link {
   color: var(--lw-primary);
 }
 
-.lw-tiddly-tiddler-body a:hover {
+.lw-tiddly-markdown-link:hover {
   text-decoration: underline;
 }
 
-.lw-tiddly-tiddler-body blockquote {
+.lw-tiddly-markdown-quote {
   border-left: 5px solid var(--lw-muted-foreground);
   margin: 1em 0 1em 25px;
   padding-left: 10px;
 }
 
-.lw-tiddly-tiddler-body code,
+.lw-tiddly-inline-code,
 .lw-tiddly-source,
 .lw-tiddly-code {
   background: var(--lw-code-background);
@@ -357,7 +353,7 @@
   font-family: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }
 
-.lw-tiddly-tiddler-body code {
+.lw-tiddly-inline-code {
   padding: 0 3px 2px;
   white-space: pre-wrap;
 }
@@ -428,7 +424,7 @@
     width: 100%;
   }
 
-  .lw-tiddly-tiddler-header h2 {
+  .lw-tiddly-tiddler-title {
     font-size: 1.7em;
     padding-right: 3rem;
   }

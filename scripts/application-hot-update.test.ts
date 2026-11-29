@@ -1,5 +1,5 @@
 import { definePlugin, type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { createRecordCatalogFrom, createRuntimeModuleLoader, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
@@ -145,9 +145,10 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     shellBundle,
     resource('用户文档', '# 用户数据', 'text/mdx')
   ])
-  const loader = createRuntimeModuleLoader(createRecordCatalogFrom(initialStore.listResources(), initialStore.listBundles()), {
-    runtimeCompiler: runtimeApi.readRuntimeCompiler()
-  })
+  const loader = new RuntimeModuleLoader(
+    createRecordCatalogFrom(initialStore.listResources(), initialStore.listBundles()),
+    { runtimeCompiler: runtimeApi.readRuntimeCompiler() }
+  )
   runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)
   const originalError = console.error
   const diagnostics: unknown[][] = []

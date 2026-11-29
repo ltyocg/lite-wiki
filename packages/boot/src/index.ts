@@ -1,6 +1,6 @@
 import {
   createRecordCatalogFrom,
-  createRuntimeModuleLoader,
+  RuntimeModuleLoader,
   type RuntimeResourceCatalog,
   systemMainPath
 } from '@lite-wiki/runtime'
@@ -37,8 +37,7 @@ async function startLiteWiki(): Promise<void> {
   const store = readHtmlJsonStore()
   const catalog = prepareRuntimeCatalog(store)
   if (!catalog.read(systemMainPath)) throw new Error('Entry module not found: ' + systemMainPath)
-
-  const runtimeModuleLoader = createRuntimeModuleLoader(catalog)
+  const runtimeModuleLoader = new RuntimeModuleLoader(catalog)
   runtimeInitializationApi.set(store, catalog, runtimeModuleLoader)
 
   const { default: start } = await runtimeModuleLoader.import(systemMainPath)

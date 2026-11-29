@@ -50,8 +50,7 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
 })
 
 test('非数组快照渲染启动错误而不是静默失败', async () => {
-  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {
-  })
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
     await withDomWindow('<script data-lite-wiki="store" type="application/json">{}</script>', async (window) => {
       // 以带 query 的说明符重新执行入口模块，让副作用在非数组快照上再跑一次

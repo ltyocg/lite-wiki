@@ -3,6 +3,7 @@ import path from 'node:path'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 import { documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
+import { normalizeOrder } from '../../plugins/wiki-domain/src/document-model.ts'
 import { createComponentResourceId } from '../../plugins/wiki-domain/src/wiki-paths.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
@@ -127,12 +128,14 @@ function loadDocumentEntries(
     if (title === '' || slug === '' || source === null || parentId === undefined) {
       throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 title、slug、parentId 或 source。`)
     }
+    const order = normalizeOrder(record.order)
     return {
       createdAt: typeof record.createdAt === 'string' ? record.createdAt : defaultCreatedAt,
       path: id,
       bundle: documentsBundle,
       fields: {
         contentType,
+        ...(order !== undefined ? { order } : {}),
         parentId,
         resourceType: 'document',
         slug,

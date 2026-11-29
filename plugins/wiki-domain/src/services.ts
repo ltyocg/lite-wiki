@@ -1,4 +1,3 @@
-import { renameComponentReferencesInWorkspace } from './component-rename.ts'
 import { resolveDocumentReferencePath } from './document-links.ts'
 import { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 import {
@@ -11,6 +10,7 @@ import {
 import { commitDocumentWorkspaceMutation, deleteDocumentFromWorkspace } from './document-workspace.ts'
 import { createWikiEntityId } from './entity-id.ts'
 import { readWorkspaceResources, syncWorkspaceResources } from './local-store.ts'
+import { renameComponentResourceReferences } from './resource-rename.ts'
 import { normalizeTitle } from './wiki-content.ts'
 import {
   assertUniqueContentPaths,
@@ -40,7 +40,7 @@ export const wikiDomainServices = {
   normalizeTitle,
   parseDocumentReference,
   readWorkspaceResources,
-  renameComponentReferencesInWorkspace,
+  renameComponentResourceReferences,
   resolveDocumentReferencePath,
   syncWorkspaceResources
 } as const

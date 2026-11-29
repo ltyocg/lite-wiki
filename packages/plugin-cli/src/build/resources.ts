@@ -120,7 +120,6 @@ async function buildCssModuleResources(
       // 同一份 CSS 产出两条资源：原始文本供导出和回显，.js 包装模块让 import 拿到类名映射。
       return {
         source: {
-          fields: { resourceType: 'style' },
           path: sourcePath,
           data: source,
           type: 'text/css'

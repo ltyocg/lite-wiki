@@ -10,7 +10,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 把文档存入 `$:/documents` 内容 ResourceBundle（条目 id 为 22 位 base62 随机串）；组件和样式是 Store 顶层的松散 Resource，资源 id 由内容路径派生（`$:/components/<路径>`），import 时直接使用该 id。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](系统首页/写作说明/MDX 示例)\n- [运行时说明](系统首页/运行时说明)\n\n## 示例图片\n\n二进制资源（如图片）以 base64 存进单 HTML 文件，通过资源 ID 引用：\n\n![用户头像](assets/user-avatar.jpg)\n\n## 当前约束\n\n- 文档存入 `$:/documents` 可写 Bundle；组件/样式是 Store 顶层的松散可写 Resource\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/...` 保留名称\n- 第三方依赖通过裸模块别名解析\n"
+      "source": "# 欢迎来到 LiteWiki\n\nLiteWiki 把文档存入 `$:/documents` 内容 ResourceBundle（条目 id 为 22 位 base62 随机串）；组件和样式是 Store 顶层的松散 Resource，资源 id 由内容路径派生（`$:/components/<路径>`），import 时直接使用该 id。\n\n## 开始阅读\n\n- [写作说明](系统首页/写作说明)\n- [GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [MDX 示例](<系统首页/写作说明/MDX 示例>)\n- [运行时说明](系统首页/运行时说明)\n\n## 示例图片\n\n二进制资源（如图片）以 base64 存进单 HTML 文件，通过资源 ID 引用：\n\n![用户头像](assets/user-avatar.jpg)\n\n## 当前约束\n\n- 文档存入 `$:/documents` 可写 Bundle；组件/样式是 Store 顶层的松散可写 Resource\n- 业务分类通过资源字段和 MIME 类型表达\n- 框架资源使用 `$:/...` 保留名称\n- 第三方依赖通过裸模块别名解析\n"
     },
     {
       "id": "5LVfPsym1u5w8dxSGMGP9L",
@@ -21,7 +21,7 @@
       "createdAt": "2026-05-19T00:00:00.000Z",
       "updatedAt": "2026-05-19T00:00:00.000Z",
       "system": true,
-      "source": "# 写作说明\n\nLiteWiki 使用统一的 Resource Record 保存文档、组件和样式。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](系统首页/写作说明)` 建立内部文档链接\n- 使用 `import Callout from '$:/components/Callout.tsx'` 按资源 ID 导入用户组件\n- 使用 `import RuntimeNotes from '系统首页/运行时说明' with { resolver: 'documents' }` 在正文嵌入其他文档\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [查看 MDX 示例](系统首页/写作说明/MDX 示例)\n- [查看运行时说明](系统首页/运行时说明)\n"
+      "source": "# 写作说明\n\nLiteWiki 使用统一的 Resource Record 保存文档、组件和样式。\n\n## 推荐写法\n\n- 使用 Markdown 或 MDX 编写正文\n- 使用 `[文本](系统首页/写作说明)` 建立内部文档链接\n- 使用 `import Callout from '$:/components/Callout.tsx'` 按资源 ID 导入用户组件\n- 使用 `import RuntimeNotes from '系统首页/运行时说明' with { resolver: 'documents' }` 在正文嵌入其他文档\n\n## 示例\n\n- [返回首页](系统首页)\n- [查看 GFM 测试页](<系统首页/写作说明/GFM 测试页>)\n- [查看 MDX 示例](<系统首页/写作说明/MDX 示例>)\n- [查看运行时说明](系统首页/运行时说明)\n"
     },
     {
       "id": "48S4hO3Q5KYg47ZTUKu2aN",

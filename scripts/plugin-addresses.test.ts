@@ -9,8 +9,8 @@ import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 test('插件 ID、资源入口地址、运行时插件定义和源码目录边界', () => {
   expect(systemMainPath).toBe('$:/core/application/main.js')
   expect(toBootPath('index.js')).toBe('$:/boot/index.js')
-  expect(createPluginResourcePath('@lite-wiki/workspace-ui', 'layout.js')).toBe(
-    '$:/plugins/@lite-wiki/workspace-ui/layout.js'
+  expect(createPluginResourcePath('@lite-wiki/wiki-shell', 'layout.js')).toBe(
+    '$:/plugins/@lite-wiki/wiki-shell/layout.js'
   )
   expect(isPluginId('@example/plugin-name')).toBe(true)
   expect(isPluginId('@publisher/plugin.name_2')).toBe(true)
@@ -30,13 +30,13 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(isPluginId('@publisher/plugin$')).toBe(false)
   expect(isPluginId(`@example/${'a'.repeat(214)}`)).toBe(false)
   expect(createPluginResourcePath('react', 'index.js')).toBe('$:/plugins/react/index.js')
-  expect(() => createPluginResourcePath('Workspace UI', 'layout.js')).toThrow(/Invalid plugin ID format/)
-  expect(() => createPluginResourcePath('@lite-wiki/workspace-ui', '')).toThrow(/Invalid plugin resource relative path/)
-  expect(() => createPluginResourcePath('@lite-wiki/workspace-ui', '../layout.js')).toThrow(
+  expect(() => createPluginResourcePath('Wiki Shell', 'layout.js')).toThrow(/Invalid plugin ID format/)
+  expect(() => createPluginResourcePath('@lite-wiki/wiki-shell', '')).toThrow(/Invalid plugin resource relative path/)
+  expect(() => createPluginResourcePath('@lite-wiki/wiki-shell', '../layout.js')).toThrow(
     /Invalid plugin resource relative path/
   )
-  expect(createPluginResourcePath('@lite-wiki/workspace-ui', 'assets/../layout.js')).toBe(
-    '$:/plugins/@lite-wiki/workspace-ui/layout.js'
+  expect(createPluginResourcePath('@lite-wiki/wiki-shell', 'assets/../layout.js')).toBe(
+    '$:/plugins/@lite-wiki/wiki-shell/layout.js'
   )
   expect(classifyPackage('@lite-wiki/core', process.cwd())).toBe('core')
   expect(classifyPackage('@lite-wiki/css-modules', process.cwd())).toBe('plugin')
@@ -63,7 +63,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(sourcePathMapper('plugins/workspace-ui/src/index.ts')).toBe('$:/plugins/@lite-wiki/workspace-ui/index.js')
+  expect(sourcePathMapper('plugins/wiki-shell/src/index.ts')).toBe('$:/plugins/@lite-wiki/wiki-shell/index.js')
   expect(sourcePathMapper('plugins/react/src/jsx-handler.ts')).toBe('$:/plugins/@lite-wiki/react/jsx-handler.js')
   expect(sourcePathMapper('plugins/css-modules/src/css-handler.ts')).toBe(
     '$:/plugins/@lite-wiki/css-modules/css-handler.js'
@@ -78,11 +78,11 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   const rawSourcePathMapper = createPluginSourcePathMapper(
     resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
     {
-      preserveExtensionsForPluginIds: new Set(['@lite-wiki/workspace-ui']),
+      preserveExtensionsForPluginIds: new Set(['@lite-wiki/wiki-shell']),
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(rawSourcePathMapper('plugins/workspace-ui/src/index.ts'), '源码模式保留插件源文件扩展名').toBe(
-    '$:/plugins/@lite-wiki/workspace-ui/index.ts'
+  expect(rawSourcePathMapper('plugins/wiki-shell/src/index.ts'), '源码模式保留插件源文件扩展名').toBe(
+    '$:/plugins/@lite-wiki/wiki-shell/index.ts'
   )
 })

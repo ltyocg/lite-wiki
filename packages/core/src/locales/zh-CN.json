@@ -1,0 +1,15 @@
+{
+  "componentPreviewDefaultExportRequiredTitle": "预览模块格式不正确",
+  "componentPreviewDefaultExportRequiredMessage": "组件预览模块必须显式使用 export default 导出预览配置。",
+  "componentPreviewDefaultExportRequiredHint": "请改成例如：export default { props: { title: '示例标题' } }",
+  "componentPreviewNamedExportUnsupportedMessage": "组件预览模块当前只支持 import 与 export default，不支持其他 export 语句。",
+  "cssModuleNotFound": "未找到可导入的 CSS Module“{{path}}”。",
+  "poolEntityNotFound": "未找到可导入的“{{pool}}”池实体“{{path}}”。",
+  "poolImportCycle": "暂不支持“{{pool}}”池内的循环导入：{{chain}}",
+  "dependencyResolverMissing": "预览编译缺少依赖解析模块。",
+  "unsupportedImport": "不支持的模块导入：{{specifier}}",
+  "invalidResolverAttributeValue": "不支持的 resolver 导入属性值：{{resolver}}（可用值：{{available}}）",
+  "dynamicImportNotStatic": "动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。",
+  "contentHandlerMissing": "没有为内容类型 {{contentType}} 注册编译插件。",
+  "previewWorkerUnknownError": "预览 Worker 发生未知错误。"
+}

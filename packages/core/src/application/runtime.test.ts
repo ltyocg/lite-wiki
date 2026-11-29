@@ -1,4 +1,4 @@
-import { createRecordCatalog, createRuntimeModuleLoader, type ModuleResource, runtimeApi } from '@lite-wiki/runtime'
+import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test } from 'vitest'
 import { ResourceStore } from '../resources.ts'
@@ -11,7 +11,7 @@ const resource = (id: string, data: string, mimeType = 'application/javascript')
   content: { mimeType, data }
 })
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
-  createRuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
+  new RuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
 
 test('Runtime Resource Store 连接的资源同步与别名更新', async () => {
   const dep = resource('$:/dependencies/dep.js', 'export default 1')

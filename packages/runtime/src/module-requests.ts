@@ -296,33 +296,21 @@ function readFromModuleSpecifier(
 }
 
 function readModuleSpecifier(source: string, quoteIndex: number, kind: 'dynamic' | 'static'): ModuleRequest | null {
-  const quote = source[quoteIndex]
-  if (quote !== "'" && quote !== '"') return null
-
-  let cursor = quoteIndex + 1
-  while (cursor < source.length) {
-    if (source[cursor] === '\\') {
-      cursor += 2
-      continue
-    }
-    if (source[cursor] === quote) {
-      const attributes = readImportAttributes(source, cursor + 1)
-      return {
-        attributeSyntax: kind,
-        attributes: attributes?.attributes ?? {},
-        attributeEntries: attributes?.entries ?? [],
-        attributesEnd: attributes?.end ?? cursor + 1,
-        attributesStart: attributes?.start ?? null,
-        kind,
-        specifier: source.slice(quoteIndex + 1, cursor),
-        specifierEnd: cursor,
-        specifierStart: quoteIndex + 1,
-        statementEnd: attributes?.end ?? cursor + 1
-      }
-    }
-    cursor += 1
+  const specifier = readQuotedStringValue(source, quoteIndex)
+  if (!specifier) return null
+  const attributes = readImportAttributes(source, specifier.end)
+  return {
+    attributeSyntax: kind,
+    attributes: attributes?.attributes ?? {},
+    attributeEntries: attributes?.entries ?? [],
+    attributesEnd: attributes?.end ?? specifier.end,
+    attributesStart: attributes?.start ?? null,
+    kind,
+    specifier: specifier.value,
+    specifierEnd: specifier.end - 1,
+    specifierStart: quoteIndex + 1,
+    statementEnd: attributes?.end ?? specifier.end
   }
-  return null
 }
 
 function parseDynamicImportRequest(source: string, importStart: number): ModuleRequest | null {

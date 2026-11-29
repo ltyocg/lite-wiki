@@ -1,65 +1,13 @@
-import {
-  type LiteWikiDocument,
-  parseDocumentReference,
-  resolveDocumentReferencePath
-} from '@lite-wiki/wiki-domain/helpers'
-import { type ComponentPropsWithoutRef, createElement, type MouseEvent } from 'react'
+import { type ComponentPropsWithoutRef, type ComponentType, createContext, useContext } from 'react'
 
-export function createMdxComponents({
-  documents,
-  openDocument,
-  resolveResourceSrc
-}: {
-  documents: Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>[]
-  openDocument: (path: string) => void
-  resolveResourceSrc?: (src: string) => string | null
-}) {
-  return {
-    a({ children, href, ...props }: ComponentPropsWithoutRef<'a'>) {
-      const target = decodeMdxTarget(href)
-      const reference = parseDocumentReference(target)
-      if (reference) {
-        const resolvedPath = resolveDocumentReferencePath(target, documents) ?? reference.path
-        return createElement(
-          'a',
-          {
-            href: target,
-            onClick(event: MouseEvent<HTMLAnchorElement>) {
-              event.preventDefault()
-              openDocument(resolvedPath)
-            }
-          },
-          children
-        )
-      }
-      return createElement(
-        'a',
-        {
-          ...props,
-          href: target,
-          target: isExternalTarget(target) ? '_blank' : undefined,
-          rel: isExternalTarget(target) ? 'noreferrer' : undefined
-        },
-        children
-      )
-    },
-    img(props: ComponentPropsWithoutRef<'img'>) {
-      const { src, ...rest } = props
-      const target = decodeMdxTarget(src)
-      return createElement('img', { ...rest, src: resolveResourceSrc?.(target) ?? target })
-    }
-  }
+type MdxComponents = {
+  a?: ComponentType<ComponentPropsWithoutRef<'a'>>
+  img?: ComponentType<ComponentPropsWithoutRef<'img'>>
 }
 
-function decodeMdxTarget(target: string | undefined): string {
-  if (!target) return ''
-  try {
-    return decodeURIComponent(target)
-  } catch {
-    return target
-  }
-}
+export const MdxComponentsContext = createContext<MdxComponents>({})
 
-function isExternalTarget(target: string): boolean {
-  return /^(https?:\/\/|mailto:|tel:)/i.test(target)
+/** 接收当前阅读器的元素映射，包括由其他文档导入的 MDX。 */
+export function useMDXComponents(): MdxComponents {
+  return useContext(MdxComponentsContext)
 }

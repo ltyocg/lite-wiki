@@ -76,7 +76,7 @@ function createUnsupportedResolverAttributeError(resolverName: string, resolverN
   }
   error.origin = 'lite-wiki:resolver-import'
   error.reason = message
-  error.translationKey = '@lite-wiki/workspace-ui:invalidResolverAttributeValue'
+  error.translationKey = '@lite-wiki/core:invalidResolverAttributeValue'
   error.values = { available: available || 'none', resolver: resolverName }
   return error
 }

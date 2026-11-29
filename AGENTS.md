@@ -21,7 +21,7 @@
 
 - `wiki-domain/`：文档、组件、样式等内容领域模型和工具。
 - `mdx/`：MDX/Markdown 内容支持插件。
-- `workspace-ui/`：React Shell、Workspace 状态、编辑交互和预览渲染层。
+- `wiki-shell/`：默认 React Shell，负责目录、阅读、编辑和预览。
 - `css-modules/`：CSS Module 服务。
 - `react/`：React 聚合插件。
 - `minimal-shell/`、`tiddlywiki-shell/`：独立 Application Shell 插件。
@@ -46,9 +46,9 @@ Boot / Core / Runtime：
 
 插件：
 
-- Wiki Domain 不得依赖 Workspace UI 或 `scripts/`。
-- Workspace UI（含预览渲染层）不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Core 公开 API 和 Application Host 接口使用它们；可以使用 Core、Wiki Domain、CSS Modules 和 React 插件提供的能力，但不直接 import 内容编译实现。
-- 提供内容编译 handler 或依赖解析模块的插件（MDX、React、CSS Modules、Wiki Domain 等）不得反向依赖 Workspace UI 或 `scripts/`；协议类型在插件内就地声明（结构化兼容），由编译 Worker 加载时的形状校验和集成测试兜底。
+- Wiki Domain 不得依赖 Wiki Shell 或 `scripts/`。
+- Wiki Shell（含预览渲染层）不得直接依赖 Core Platform、Persistence 或 `scripts/`，应通过 Core 公开 API 和 Application Host 接口使用它们；可以使用 Core、Wiki Domain、CSS Modules 和 React 插件提供的能力，但不直接 import 内容编译实现。
+- 提供内容编译 handler 或依赖解析模块的插件（MDX、React、CSS Modules、Wiki Domain 等）不得反向依赖 Wiki Shell 或 `scripts/`；协议类型在插件内就地声明（结构化兼容），由编译 Worker 加载时的形状校验和集成测试兜底。
 - 插件之间通过各插件自行定义的公开 API 协作，不直接访问其他插件的内部实现。
 
 ## 插件与资源身份
@@ -93,7 +93,7 @@ Boot / Core / Runtime：
 | `dependencyResolver` | module 指向解析模块源文件                                          | 导出 `resolveDependency(specifier, origin)`，构建为自包含单文件                   | 为编译底座提供实体池与说明符寻址（如 `$:/components/` 前缀、相对导入、documents 池约定）                                               |
 
 - 编译底座不持有实体分类：contentType 决定交给哪个 handler，实体池与说明符寻址完全由领域插件的解析模块注入。Wiki Domain 的解析约定见其 AGENTS.md，编译实现由 mdx 等 handler 插件提供。
-- react 等宿主桥接说明符经编译请求的 hostModules 数据放行，由 Workspace UI 的渲染层在主线程解析。
+- react 等宿主桥接说明符经编译请求的 hostModules 数据放行，由 Wiki Shell 的渲染层在主线程解析。
 
 ## 开发与验证
 

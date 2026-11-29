@@ -2,10 +2,12 @@ import type { Resource } from '@lite-wiki/core'
 import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import {
+  type LiteWikiDirectory,
   type LiteWikiDocument,
   type LiteWikiUserComponentEntity,
   type LiteWikiUserStyleEntity,
   readComponentResourceRecord,
+  readDirectoryResourceRecord,
   readDocumentResourceRecord,
   readStyleResourceRecord
 } from './local-store.ts'
@@ -20,7 +22,7 @@ type OrganizationWorkspaceState = {
 }
 
 export function createInitialWorkspace(resources: readonly Resource[]): OrganizationWorkspaceState {
-  const workspace = buildResourceWorkspace(resources)
+  const workspace = readWikiContent(resources)
   const initialActiveEntityPath =
     workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
   const openEntityPaths = getInitialOpenEntityPaths(
@@ -58,26 +60,34 @@ export function readWorkspaceDocuments(resources: readonly Resource[]): LiteWiki
   }))
 }
 
-function buildResourceWorkspace(resources: readonly Resource[]): {
+export type WikiContent = {
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   userStyles: LiteWikiUserStyleEntity[]
-} {
+  userDirectories: LiteWikiDirectory[]
+}
+
+export function readWikiContent(resources: readonly Resource[]): WikiContent {
   const userComponents = resources
     .map(readComponentResourceRecord)
     .filter((resource): resource is LiteWikiUserComponentEntity => resource !== null)
   const userStyles = resources
     .map(readStyleResourceRecord)
     .filter((resource): resource is LiteWikiUserStyleEntity => resource !== null)
+  const userDirectories = resources
+    .map(readDirectoryResourceRecord)
+    .filter((resource): resource is LiteWikiDirectory => resource !== null)
   assertUniqueContentPaths([
     ...userComponents.map((component) => component.path),
-    ...userStyles.map((style) => style.path)
+    ...userStyles.map((style) => style.path),
+    ...userDirectories.map((directory) => directory.path)
   ])
 
   return {
     documents: readWorkspaceDocuments(resources),
     userComponents,
-    userStyles
+    userStyles,
+    userDirectories
   }
 }
 

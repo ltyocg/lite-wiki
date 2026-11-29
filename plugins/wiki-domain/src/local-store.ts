@@ -1,5 +1,6 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
 import { documentsBundleId } from './content-bundles.ts'
+import { normalizeOrder } from './document-model.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
 import type {
   LiteWikiDocumentContentType,
@@ -10,6 +11,7 @@ import {
   assertUniqueContentPaths,
   createComponentPath,
   createComponentResourceId,
+  createDirectoryPath,
   createLocalStylePath
 } from './wiki-paths.ts'
 
@@ -21,6 +23,7 @@ type LiteWikiBaseEntity = {
    * 组件/样式由内容路径派生（`$:/components/<路径>`，顶层松散资源）。
    */
   id: string
+  order?: number
   source: string
   system?: boolean
   title: string
@@ -50,9 +53,14 @@ export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
   path: string
 }
 
-export type LiteWikiEntity = LiteWikiDocument | LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
+export type LiteWikiFile = LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
+export type LiteWikiEntity = LiteWikiDocument | LiteWikiFile
+export type LiteWikiDirectory = Pick<LiteWikiBaseEntity, 'id' | 'order' | 'createdAt' | 'updatedAt'> & {
+  kind: 'directory'
+  path: string
+}
 
-const managedResourceTypes = new Set(['document', 'component', 'style'])
+const managedResourceTypes = new Set(['document', 'component', 'style', 'directory'])
 
 export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
   return resourceStore
@@ -70,11 +78,13 @@ export function syncWorkspaceResources(
     documents: readonly LiteWikiDocument[]
     userComponents: readonly LiteWikiUserComponentEntity[]
     userStyles: readonly LiteWikiUserStyleEntity[]
+    userDirectories: readonly LiteWikiDirectory[]
   }
 ): void {
   assertUniqueContentPaths([
     ...options.userComponents.map((component) => component.path),
-    ...options.userStyles.map((style) => style.path)
+    ...options.userStyles.map((style) => style.path),
+    ...options.userDirectories.map((directory) => directory.path)
   ])
   syncManagedBundle(
     resourceStore,
@@ -85,9 +95,47 @@ export function syncWorkspaceResources(
   )
   syncLooseResources(
     resourceStore,
-    ['component', 'style'],
-    [...options.userComponents.map(createComponentResourceRecord), ...options.userStyles.map(createStyleResourceRecord)]
+    ['component', 'style', 'directory'],
+    [
+      ...options.userComponents.map(createComponentResourceRecord),
+      ...options.userStyles.map(createStyleResourceRecord),
+      ...options.userDirectories.map(createDirectoryResourceRecord)
+    ]
   )
+}
+
+function createDirectoryResourceRecord(directory: LiteWikiDirectory): Resource {
+  return {
+    id: createComponentResourceId(directory.path),
+    content: { mimeType: 'text/plain', data: '' },
+    fields: {
+      resourceType: 'directory',
+      title: directory.path,
+      ...(directory.order === undefined ? {} : { order: directory.order })
+    },
+    createdAt: directory.createdAt,
+    updatedAt: directory.updatedAt
+  }
+}
+
+export function writeComponentDirectory(store: StoreWriter, directory: LiteWikiDirectory): void {
+  const { id, ...record } = createDirectoryResourceRecord(directory)
+  store.writeResource(id, record)
+}
+
+export function readDirectoryResourceRecord(record: Resource): LiteWikiDirectory | null {
+  if (record.fields.resourceType !== 'directory' || typeof record.fields.title !== 'string') return null
+  const path = parseValidPath(record.fields.title, createDirectoryPath)
+  if (!path || record.id !== createComponentResourceId(path)) return null
+  const order = normalizeOrder(record.fields.order)
+  return {
+    id: record.id,
+    kind: 'directory',
+    path,
+    ...(order !== undefined ? { order } : {}),
+    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
+    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
+  }
 }
 
 /** 组件和样式是 Store 顶层的松散 Resource，不归入任何 Bundle。 */
@@ -157,6 +205,7 @@ function createDocumentResourceRecord(document: LiteWikiDocument): Resource {
     content: { mimeType: document.contentType, data: document.source },
     fields: {
       contentType: document.contentType,
+      ...(document.order !== undefined ? { order: document.order } : {}),
       parentId: document.parentId,
       resourceType: 'document',
       slug: document.slug,
@@ -174,6 +223,7 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
     content: { mimeType: component.contentType, data: component.source },
     fields: {
       resourceType: 'component',
+      ...(component.order !== undefined ? { order: component.order } : {}),
       ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
       ...(component.system ? { system: true } : {}),
       title: component.path
@@ -189,6 +239,7 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): Resource {
     content: { mimeType: style.contentType, data: style.source },
     fields: {
       resourceType: 'style',
+      ...(style.order !== undefined ? { order: style.order } : {}),
       ...(style.system ? { system: true } : {}),
       title: style.path
     },
@@ -209,11 +260,13 @@ export function readDocumentResourceRecord(
   if (!title || !slug || parentId === undefined) {
     throw new Error(`Document resource [${index}] is missing title, slug, or parentId.`)
   }
+  const order = normalizeOrder(record.fields.order)
   return {
     contentType: record.content.mimeType === 'text/mdx' ? 'text/mdx' : 'text/markdown',
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     id: record.id,
     kind: 'document',
+    ...(order !== undefined ? { order } : {}),
     parentId,
     source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),
@@ -227,6 +280,7 @@ export function readComponentResourceRecord(record: Resource): LiteWikiUserCompo
   if (!isTextMimeType(record.content.mimeType) || record.fields.resourceType !== 'component') return null
   const path = typeof record.fields.title === 'string' ? parseValidPath(record.fields.title, createComponentPath) : null
   if (!path) return null
+  const order = normalizeOrder(record.fields.order)
   return {
     contentType:
       record.content.mimeType === 'text/jsx' || record.content.mimeType === 'text/tsx'
@@ -235,6 +289,7 @@ export function readComponentResourceRecord(record: Resource): LiteWikiUserCompo
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     id: record.id,
     kind: 'component',
+    ...(order !== undefined ? { order } : {}),
     path,
     previewSource: typeof record.fields.previewSource === 'string' ? record.fields.previewSource : '',
     source: record.content.data,
@@ -254,11 +309,13 @@ export function readStyleResourceRecord(record: Resource): LiteWikiUserStyleEnti
   const path =
     typeof record.fields.title === 'string' ? parseValidPath(record.fields.title, createLocalStylePath) : null
   if (!path) return null
+  const order = normalizeOrder(record.fields.order)
   return {
     contentType: 'text/css' as const,
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     id: record.id,
     kind: 'style',
+    ...(order !== undefined ? { order } : {}),
     path,
     source: record.content.data,
     ...(record.fields.system === true ? { system: true } : {}),

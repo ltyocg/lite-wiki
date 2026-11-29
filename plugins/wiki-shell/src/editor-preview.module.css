@@ -1,0 +1,17 @@
+.preview {
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: 1rem;
+}
+
+@media (width <= 48rem) {
+  .preview {
+    overflow: visible;
+    margin-block-start: 1rem;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+    padding: 0.8rem 0 0;
+  }
+}

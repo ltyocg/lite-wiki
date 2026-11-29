@@ -27,6 +27,11 @@
     "styleNameEmpty": "样式资源名称不能为空。",
     "styleNameInvalid": "样式资源名称不能包含换行：{{value}}",
     "styleNameSuffix": "样式资源名称必须以 .module.css 结尾：{{value}}",
-    "documentHasChildren": "无法删除文档“{{title}}”：请先处理它的子文档。"
+    "documentHasChildren": "无法删除文档“{{title}}”：请先处理它的子文档。",
+    "documentMoveCycle": "不能把文档移到自己的子文档下面。",
+    "directoryNameInvalid": "请输入有效的目录名称。",
+    "directoryMissing": "父目录已不存在。",
+    "fileMoveConflict": "目标位置已有同名条目「{{title}}」。",
+    "documentMoveConflict": "目标位置已有与「{{title}}」路径相同的文档。"
   }
 }

@@ -67,9 +67,9 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) => /^(?:react(?:-[^/]+)?|@lite-wiki\/react)(?:\/|$)/.test(specifier)
   },
   {
-    name: 'Wiki Domain 不得反向依赖页面、宿主和 Workspace UI',
+    name: 'Wiki Domain 不得反向依赖页面、宿主和 Wiki Shell',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
-    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/']
+    forbiddenTargets: ['plugins/wiki-shell/src/', 'scripts/']
   },
   {
     name: '插件只能通过 Core 统一入口访问 Core',
@@ -80,12 +80,12 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'MDX 编译插件不得反向依赖页面或构建脚本',
     sourcePrefixes: ['plugins/mdx/src/'],
-    forbiddenTargets: ['plugins/workspace-ui/src/', 'scripts/']
+    forbiddenTargets: ['plugins/wiki-shell/src/', 'scripts/']
   },
   {
     name: '内容编译 handler 不得反向依赖页面 UI',
     sourcePrefixes: ['plugins/react/src/', 'plugins/css-modules/src/'],
-    forbiddenTargets: ['plugins/workspace-ui/src/']
+    forbiddenTargets: ['plugins/wiki-shell/src/']
   }
 ]
 

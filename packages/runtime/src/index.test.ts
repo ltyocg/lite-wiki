@@ -7,10 +7,10 @@ import { runtimeInitializationApi } from './global.ts'
 import {
   createRecordCatalog,
   createRecordCatalogFrom,
-  createRuntimeModuleLoader,
   type ModuleResource,
   type RecordCatalogCandidate,
-  runtimeApi
+  runtimeApi,
+  RuntimeModuleLoader
 } from './index.ts'
 
 const compiler = runtimeApi.readRuntimeCompiler()
@@ -19,7 +19,7 @@ const resource = (id: string, data: string, mimeType = 'application/javascript')
   content: { mimeType, data }
 })
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
-  createRuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
+  new RuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
 
 test('createRecordCatalogFrom 生效选择、别名合并与 content 隔离', () => {
   const readonlyDep: RecordCatalogCandidate = {
@@ -27,10 +27,13 @@ test('createRecordCatalogFrom 生效选择、别名合并与 content 隔离', ()
     readonly: true
   }
   const writableDep: RecordCatalogCandidate = resource('$:/dependencies/dep.js', 'export default 2')
-  const catalog = createRecordCatalogFrom([readonlyDep, writableDep], [
-    { moduleAliases: { dep: '$:/dependencies/dep.js' } },
-    { moduleAliases: { dep: '$:/dependencies/dep.js', other: '$:/dependencies/dep.js' } }
-  ])
+  const catalog = createRecordCatalogFrom(
+    [readonlyDep, writableDep],
+    [
+      { moduleAliases: { dep: '$:/dependencies/dep.js' } },
+      { moduleAliases: { dep: '$:/dependencies/dep.js', other: '$:/dependencies/dep.js' } }
+    ]
+  )
   expect(catalog.read('$:/dependencies/dep.js')?.content.data, '可写版本覆盖只读版本').toBe('export default 2')
   expect(Object.keys(catalog.read('$:/dependencies/dep.js')!).sort()).toStrictEqual(['content', 'id'])
   expect(catalog.resolve('other')?.id).toBe('$:/dependencies/dep.js')
@@ -39,11 +42,35 @@ test('createRecordCatalogFrom 生效选择、别名合并与 content 隔离', ()
   expect(catalog.read('$:/dependencies/dep.js')?.content.data, 'content 浅拷贝隔离输入').toBe('export default 2')
 
   expect(() =>
-    createRecordCatalogFrom([], [
-      { moduleAliases: { dep: '$:/dependencies/a.js' } },
-      { moduleAliases: { dep: '$:/dependencies/b.js' } }
-    ])
+    createRecordCatalogFrom(
+      [],
+      [{ moduleAliases: { dep: '$:/dependencies/a.js' } }, { moduleAliases: { dep: '$:/dependencies/b.js' } }]
+    )
   ).toThrow(/Module alias conflict/)
+})
+
+test('临时作用域隔离本地模块并共享父加载器的模块实例', async () => {
+  const loader = makeLoader(
+    [resource('host.js', 'export default {}'), resource('local.js', 'export default "original"')],
+    { host: 'host.js' }
+  )
+  const scope = loader.createScope(
+    createRecordCatalog([
+      resource('local.js', 'export default "compiled"'),
+      resource('preview.js', 'export { default as shared } from "host"; export { default } from "./local.js"')
+    ])
+  )
+  try {
+    const preview = await scope.import('preview.js')
+    expect(preview.default).toBe('compiled')
+    expect(preview.shared).toBe((await loader.import('host.js')).default)
+    expect((await loader.import('local.js')).default).toBe('original')
+    await scope.dispose()
+    expect((await loader.import('host.js')).default).toBe(preview.shared)
+  } finally {
+    await scope.dispose()
+    await loader.dispose()
+  }
 })
 
 test('模块加载、编译缓存、循环引用与动态导入', async () => {
@@ -127,7 +154,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
       ),
       createModuleRecord('$:/core/index.js', 'export const coreValue = 2')
     ]
-    const loader = createRuntimeModuleLoader(
+    const loader = new RuntimeModuleLoader(
       createRecordCatalog(records, {
         dep: '$:/dependencies/dep.js',
         '@lite-wiki/core': '$:/core/index.js'
@@ -230,7 +257,7 @@ export default sheet`
         `import value from '$:/data.json' with { type: 'css' }\nexport default value`
       )
     ]
-    const cssLoader = createRuntimeModuleLoader(createRecordCatalog(cssRecords), {
+    const cssLoader = new RuntimeModuleLoader(createRecordCatalog(cssRecords), {
       runtimeCompiler: runtimeApi.readRuntimeCompiler()
     })
     const consumer = await cssLoader.import('$:/core/style-consumer.js')
@@ -285,6 +312,7 @@ export default sheet`
 })
 
 test('accept 边界的更新传播', testAcceptBoundaries)
+test('删除资源的遗留状态清理', testStaleModuleStatePruning)
 test('自接受、失败修复与数据保留', testSelfAcceptanceAndRecovery)
 test('动态导入与循环依赖的更新传播', testDynamicImportsAndCycles)
 test('串行更新排队与 loader 释放', testQueuedUpdatesAndDisposal)
@@ -318,6 +346,21 @@ async function testAcceptBoundaries() {
     const removed = await loader.update(createRecordCatalog([entry]))
     expect(removed.changed.includes(dep.id)).toBeTruthy()
     expect(accepted.current).toBe(undefined)
+  } finally {
+    await loader.dispose()
+  }
+}
+
+async function testStaleModuleStatePruning() {
+  const id = '$:/core/prune.js'
+  const loader = makeLoader([resource(id, 'export default 1')])
+  try {
+    await loader.import(id)
+    const removed = await loader.update(createRecordCatalog([]))
+    expect(removed.unaccepted, '删除仍被引用的入口会报告未接收').toStrictEqual([id])
+    const restored = await loader.update(createRecordCatalog([resource(id, 'export default 2')]))
+    expect(restored.unaccepted, '删除后遗留的入口与失效边不再参与传播').toStrictEqual([])
+    expect((await loader.import(id)).default).toBe(2)
   } finally {
     await loader.dispose()
   }
@@ -442,7 +485,7 @@ async function testCompilerReplacement() {
       return source.replace('export default 1', 'module.exports.default = ${value}')
     } })
   `
-  const loader = createRuntimeModuleLoader(createRecordCatalog([resource(compilerId, source(1)), consumer]))
+  const loader = new RuntimeModuleLoader(createRecordCatalog([resource(compilerId, source(1)), consumer]))
   try {
     expect((await loader.import(id)).default).toBe(1)
     await loader.update(createRecordCatalog([resource(compilerId, source(2)), consumer]))

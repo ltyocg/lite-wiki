@@ -1,10 +1,5 @@
 /** 模块 Worker 协议：主线程创建与原子初始化、Worker 侧就绪状态管理。 */
-import {
-  createRecordCatalog,
-  createRuntimeModuleLoader,
-  type ModuleResource,
-  type RuntimeModuleLoader
-} from '@lite-wiki/runtime'
+import { createRecordCatalog, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
 
 export type RuntimeWorkerBootstrapScript = {
   mimeType?: string
@@ -109,9 +104,7 @@ export class ModuleReadiness {
     if (this.#ready) return
     this.#ready = (async () => {
       try {
-        await setup(
-          createRuntimeModuleLoader(createRecordCatalog(initialization.records, initialization.moduleAliases))
-        )
+        await setup(new RuntimeModuleLoader(createRecordCatalog(initialization.records, initialization.moduleAliases)))
       } catch (error) {
         this.#failure = error
       }

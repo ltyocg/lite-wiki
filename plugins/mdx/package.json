@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
-    "@lite-wiki/wiki-domain": "workspace:*",
     "@mdx-js/mdx": "^3.1.1",
     "react": "^19.3.1",
     "remark-gfm": "^4.0.1"

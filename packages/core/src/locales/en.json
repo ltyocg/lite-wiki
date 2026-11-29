@@ -1,0 +1,15 @@
+{
+  "componentPreviewDefaultExportRequiredTitle": "Invalid preview module format",
+  "componentPreviewDefaultExportRequiredMessage": "Component preview modules must explicitly use export default to expose the preview config.",
+  "componentPreviewDefaultExportRequiredHint": "Use something like: export default { props: { title: 'Preview title' } }",
+  "componentPreviewNamedExportUnsupportedMessage": "Component preview modules currently support only import statements and export default.",
+  "cssModuleNotFound": "Cannot find an importable CSS module: {{path}}.",
+  "poolEntityNotFound": "Cannot find an importable entity in pool {{pool}}: {{path}}.",
+  "poolImportCycle": "Cyclic imports are not supported in pool {{pool}}: {{chain}}",
+  "dependencyResolverMissing": "The preview compile is missing a dependency resolver module.",
+  "unsupportedImport": "Unsupported module import: {{specifier}}",
+  "invalidResolverAttributeValue": "Unsupported resolver import attribute value: {{resolver}} (available: {{available}})",
+  "dynamicImportNotStatic": "Dynamic import must use a string literal, and import attributes must be static objects.",
+  "contentHandlerMissing": "No compile plugin is registered for content type {{contentType}}.",
+  "previewWorkerUnknownError": "The preview worker encountered an unknown error."
+}

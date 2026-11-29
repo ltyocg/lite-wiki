@@ -173,24 +173,21 @@ export async function compilePreviewRequest(
   let resolvedResolver: Promise<PreviewDependencyResolver> | null = null
 
   const compiledPools = new Map<string, Map<string, CompiledPreviewModule>>()
-  const poolStacks = new Map<string, string[]>()
   const compiledStyles = new Map<string, CompiledPreviewResource>()
 
   const current = await compileEntity(request.currentEntity)
   putCompiledModule(request.currentEntity.pool, current)
-  pushPoolPath(request.currentEntity.pool, request.currentEntity.path)
-  try {
-    await ensureDependencies(current)
-  } finally {
-    popPoolPath(request.currentEntity.pool)
-  }
+  await ensureDependencies(current, [])
 
+  const resolver = await getResolver()
   let previewSource: string | null = null
   if ((request.currentEntity.previewSource?.trim() ?? '') !== '') {
     previewSource = await compileEntitySource(request.currentEntity, 'preview')
+    for (const dependency of collectEntityDependencies(previewSource, current, resolver, importResolverNames)) {
+      await ensureCompiledEntity(dependency, [])
+    }
   }
 
-  const resolver = await getResolver()
   const stylePaths = new Set<string>()
   for (const [pool, modules] of compiledPools) {
     for (const module of modules.values()) collectStylePaths(module.source, { path: module.path, pool }, resolver)
@@ -202,7 +199,7 @@ export async function compilePreviewRequest(
     const style = styleMap.get(stylePath)
     if (!style) {
       throw createPreviewCompileError(`CSS module not found for import: ${stylePath}`, 'lite-wiki:preview-import', {
-        translationKey: '@lite-wiki/workspace-ui:cssModuleNotFound',
+        translationKey: '@lite-wiki/core:cssModuleNotFound',
         values: { path: stylePath }
       })
     }
@@ -242,7 +239,7 @@ export async function compilePreviewRequest(
           `No content handler is registered for content type: ${contentType}`,
           'lite-wiki:content-handler',
           {
-            translationKey: '@lite-wiki/workspace-ui:contentHandlerMissing',
+            translationKey: '@lite-wiki/core:contentHandlerMissing',
             values: { contentType }
           }
         )
@@ -252,7 +249,7 @@ export async function compilePreviewRequest(
       options.loadContentHandler?.(moduleId) ??
         Promise.reject(
           createPreviewCompileError('Preview compile has no content handler loader.', 'lite-wiki:content-handler', {
-            translationKey: '@lite-wiki/workspace-ui:contentHandlerMissing',
+            translationKey: '@lite-wiki/core:contentHandlerMissing',
             values: { contentType }
           })
         )
@@ -261,7 +258,7 @@ export async function compilePreviewRequest(
         throw createPreviewCompileError(
           `Content handler did not provide a valid runtime module: ${moduleId}`,
           'lite-wiki:content-handler',
-          { translationKey: '@lite-wiki/workspace-ui:contentHandlerMissing', values: { contentType } }
+          { translationKey: '@lite-wiki/core:contentHandlerMissing', values: { contentType } }
         )
       }
       return handler
@@ -278,7 +275,7 @@ export async function compilePreviewRequest(
       options.loadDependencyResolver?.(moduleId) ??
         Promise.reject(
           createPreviewCompileError('Preview compile has no dependency resolver loader.', 'lite-wiki:preview-import', {
-            translationKey: '@lite-wiki/workspace-ui:dependencyResolverMissing'
+            translationKey: '@lite-wiki/core:dependencyResolverMissing'
           })
         )
     ).then((resolver) => {
@@ -286,7 +283,7 @@ export async function compilePreviewRequest(
         throw createPreviewCompileError(
           `Dependency resolver did not provide a valid runtime module: ${moduleId}`,
           'lite-wiki:preview-import',
-          { translationKey: '@lite-wiki/workspace-ui:dependencyResolverMissing' }
+          { translationKey: '@lite-wiki/core:dependencyResolverMissing' }
         )
       }
       return resolver
@@ -379,28 +376,27 @@ export async function compilePreviewRequest(
     )
   }
 
-  async function ensureDependencies(module: CompiledPreviewModule) {
+  async function ensureDependencies(module: CompiledPreviewModule, ancestors: PreviewModuleDependency[]) {
     assertNotCancelled()
-    await Promise.all(module.dependencies.map((dependency) => ensureCompiledEntity(dependency.pool, dependency.path)))
+    const trail = [...ancestors, { path: module.path, pool: module.pool }]
+    for (const dependency of module.dependencies) await ensureCompiledEntity(dependency, trail)
   }
 
-  async function ensureCompiledEntity(pool: string, path: string): Promise<CompiledPreviewModule> {
+  async function ensureCompiledEntity({ pool, path }: PreviewModuleDependency, ancestors: PreviewModuleDependency[]) {
     assertNotCancelled()
-    const stack = poolStacks.get(pool) ?? []
-    if (stack.includes(path)) {
-      const chain = [...stack, path].join(' -> ')
+    if (ancestors.some((entry) => entry.pool === pool && entry.path === path)) {
+      const chain = [...ancestors.map((entry) => entry.path), path].join(' -> ')
       throw createPreviewCompileError(
         `Cyclic imports are not supported in pool ${pool}: ${chain}`,
         'lite-wiki:preview-import',
         {
-          translationKey: '@lite-wiki/workspace-ui:poolImportCycle',
+          translationKey: '@lite-wiki/core:poolImportCycle',
           values: { chain, pool }
         }
       )
     }
 
-    const existing = compiledPools.get(pool)?.get(path)
-    if (existing) return existing
+    if (compiledPools.get(pool)?.has(path)) return
 
     const entity = poolEntities.get(pool)?.get(path)
     if (!entity) {
@@ -408,38 +404,21 @@ export async function compilePreviewRequest(
         `Entity not found for import in pool ${pool}: ${path}`,
         'lite-wiki:preview-import',
         {
-          translationKey: '@lite-wiki/workspace-ui:poolEntityNotFound',
+          translationKey: '@lite-wiki/core:poolEntityNotFound',
           values: { path, pool }
         }
       )
     }
 
-    poolStacks.set(pool, stack)
-    stack.push(path)
-    try {
-      const compiled = await compileEntity(entity)
-      putCompiledModule(pool, compiled)
-      await ensureDependencies(compiled)
-      return compiled
-    } finally {
-      stack.pop()
-    }
+    const compiled = await compileEntity(entity)
+    putCompiledModule(pool, compiled)
+    await ensureDependencies(compiled, ancestors)
   }
 
   function putCompiledModule(pool: string, module: CompiledPreviewModule) {
     const modules = compiledPools.get(pool) ?? new Map<string, CompiledPreviewModule>()
     modules.set(module.path, module)
     compiledPools.set(pool, modules)
-  }
-
-  function pushPoolPath(pool: string, path: string) {
-    const stack = poolStacks.get(pool) ?? []
-    poolStacks.set(pool, stack)
-    stack.push(path)
-  }
-
-  function popPoolPath(pool: string) {
-    poolStacks.get(pool)?.pop()
   }
 
   function collectStylePaths(
@@ -560,7 +539,7 @@ function validateSupportedImports(
     throw createPreviewCompileError(
       'Dynamic import must use a string literal, and import attributes must be static objects.',
       origin,
-      { translationKey: '@lite-wiki/workspace-ui:dynamicImportNotStatic' }
+      { translationKey: '@lite-wiki/core:dynamicImportNotStatic' }
     )
   }
   for (const request of collectModuleRequests(source)) {
@@ -576,7 +555,7 @@ function validateSupportedImports(
       )
     ) {
       throw createPreviewCompileError(`Unsupported module import: ${request.specifier}`, origin, {
-        translationKey: '@lite-wiki/workspace-ui:unsupportedImport',
+        translationKey: '@lite-wiki/core:unsupportedImport',
         values: { specifier: request.specifier }
       })
     }
@@ -619,9 +598,9 @@ function validatePreviewModuleSource(source: string) {
       'Component preview module must explicitly use export default.',
       'lite-wiki:component-preview',
       {
-        translationHintKey: '@lite-wiki/workspace-ui:componentPreviewDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/workspace-ui:componentPreviewDefaultExportRequiredMessage',
-        translationTitleKey: '@lite-wiki/workspace-ui:componentPreviewDefaultExportRequiredTitle'
+        translationHintKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredMessage',
+        translationTitleKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredTitle'
       }
     )
   }
@@ -631,9 +610,9 @@ function validatePreviewModuleSource(source: string) {
       'Component preview module only supports import and export default.',
       'lite-wiki:component-preview',
       {
-        translationHintKey: '@lite-wiki/workspace-ui:componentPreviewDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/workspace-ui:componentPreviewNamedExportUnsupportedMessage',
-        translationTitleKey: '@lite-wiki/workspace-ui:componentPreviewDefaultExportRequiredTitle'
+        translationHintKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/core:componentPreviewNamedExportUnsupportedMessage',
+        translationTitleKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredTitle'
       }
     )
   }

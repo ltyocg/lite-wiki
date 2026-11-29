@@ -71,11 +71,7 @@ export class LocaleRegistry {
   register(bundle: LocaleBundle, options?: { signal?: AbortSignal }): void {
     options?.signal?.throwIfAborted()
     if (!bundle.namespace) throw new Error('Locale bundle namespace cannot be empty.')
-
-    const normalizedBundle = {
-      ...bundle,
-      locale: normalizeLocale(bundle.locale)
-    }
+    const normalizedBundle = { ...bundle, locale: normalizeLocale(bundle.locale) }
     const key = this.#bundleKey(normalizedBundle.locale, normalizedBundle.namespace)
     if (this.#bundles.has(key)) {
       throw new Error(`Locale bundle already registered: ${normalizedBundle.locale}/${normalizedBundle.namespace}`)

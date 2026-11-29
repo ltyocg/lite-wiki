@@ -1,0 +1,117 @@
+import type {
+  DocumentDropTarget,
+  FileDropTarget,
+  LiteWikiDirectory,
+  LiteWikiDocument,
+  LiteWikiEntity,
+  LiteWikiFile
+} from '@lite-wiki/wiki-domain/helpers'
+import type { ReactNode } from 'react'
+import styles from './catalog.module.css'
+import type { Translate } from './content.ts'
+import { type DocumentDraft, DocumentTree } from './document-tree.tsx'
+import { FileTree } from './file-tree.tsx'
+import { searchCommand } from './search.tsx'
+
+export function ancestorsOf(page: LiteWikiEntity | undefined, documents: LiteWikiDocument[]): LiteWikiDocument[] {
+  const ancestors: LiteWikiDocument[] = []
+  let parentId = page?.kind === 'document' ? page.parentId : null
+  while (parentId) {
+    const parent = documents.find((entry) => entry.id === parentId)
+    if (!parent) break
+    ancestors.unshift(parent)
+    parentId = parent.parentId
+  }
+  return ancestors
+}
+
+export function Catalog({
+  id,
+  documents,
+  files,
+  directories,
+  page,
+  ancestors,
+  draft,
+  locale,
+  onDocumentMove,
+  onFileMove,
+  onCreate,
+  onCreateFile,
+  onCreateDirectory,
+  homeHref,
+  languageControl,
+  t
+}: {
+  id: string
+  documents: LiteWikiDocument[]
+  files: LiteWikiFile[]
+  directories: LiteWikiDirectory[]
+  page: LiteWikiEntity | undefined
+  ancestors: LiteWikiDocument[]
+  draft?: DocumentDraft
+  locale: string
+  onDocumentMove(sourceId: string, drop: DocumentDropTarget): LiteWikiDocument | undefined
+  onFileMove(sourcePath: string, drop: FileDropTarget): string | undefined
+  onCreate?: (parentId: string | null) => void
+  onCreateFile?: (parent: string) => void
+  onCreateDirectory(parent: string, name: string): string
+  homeHref: string
+  languageControl: ReactNode
+  t: Translate
+}) {
+  return (
+    <aside id={id} className={styles.catalog} aria-label={t('catalog')}>
+      <header className={styles.header}>
+        <Brand href={homeHref} />
+        <button
+          type="button"
+          className={styles.searchButton}
+          {...searchCommand}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+K Meta+K"
+        >
+          <span className={styles.searchIcon} aria-hidden="true" />
+          {t('find')}
+          <kbd className={styles.searchShortcut}>{navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd>
+        </button>
+      </header>
+      <nav className={styles.sections} aria-label={t('catalog')}>
+        <section>
+          <DocumentTree
+            documents={documents}
+            current={page?.kind === 'document' ? page.id : undefined}
+            ancestors={ancestors}
+            draft={draft}
+            locale={locale}
+            onMove={onDocumentMove}
+            onCreate={onCreate}
+            t={t}
+          />
+        </section>
+        <section>
+          <FileTree
+            files={files}
+            directories={directories}
+            current={page?.kind !== 'document' ? page?.path : undefined}
+            locale={locale}
+            onMove={onFileMove}
+            onCreateFile={onCreateFile}
+            onCreateDirectory={onCreateDirectory}
+            t={t}
+          />
+        </section>
+      </nav>
+      <footer className={styles.footer}>{languageControl}</footer>
+    </aside>
+  )
+}
+
+export function Brand({ href, mobile = false }: { href: string; mobile?: boolean }) {
+  return (
+    <a className={mobile ? `${styles.brand} ${styles.mobileBrand}` : styles.brand} href={href}>
+      <span className={styles.book} aria-hidden="true" />
+      LiteWiki
+    </a>
+  )
+}
