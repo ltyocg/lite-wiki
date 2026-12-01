@@ -122,7 +122,10 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     const coreWorkerPaths = new Set(coreWorkerEntries.map((entry) => entry.absolutePath))
     const distDir = path.join(rootDir, 'dist')
     const outputFile = path.join(distDir, outputFileName)
-    const reportFile = path.join(distDir, createBuildReportFileName(outputFileName))
+    const reportFile = path.join(
+      distDir,
+      `${outputFileName.slice(0, -path.extname(outputFileName).length)}.build-report.json`
+    )
     const selectedPluginSourceDirectories = new Set(
       buildPluginDefinitions.map((plugin) => normalizePath(plugin.sourceDirectory))
     )
@@ -324,7 +327,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
     )
     const sourceResourceFileSet = new Set(sourceResourceFiles)
     const compiledResourceFiles = resourceFiles.filter((absolutePath) => !sourceResourceFileSet.has(absolutePath))
-    const [resourceComponents, sourceResourceComponents, localComponents] = await Promise.all([
+    const [resourceComponents, sourceResourceComponents, localContent] = await Promise.all([
       buildResourceComponents(compiledResourceFiles, sourceRootDir, resourceTypes, {
         minify: true,
         pathMapper: sourcePathMapper
@@ -336,7 +339,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       }),
       includesWikiDomain ? loadApplicationContent(rootDir) : []
     ])
-    const allApplicationResourceEntries = mergeResourcesByPath([
+    const applicationEntries = mergeResourcesByPath([
       ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
       ...sourceModuleResources,
       ...toResourceEntries(coreMainArtifacts),
@@ -352,10 +355,16 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<Lit
       },
       ...resourceComponents,
       ...sourceResourceComponents,
-      ...localComponents
-    ]).toSorted((a, b) => a.path.localeCompare(b.path))
+      ...localContent
+    ])
+    // 显式 Bundle 的条目沿用输入顺序；其余资源仍按路径排序。
+    const allApplicationResourceEntries = [
+      ...applicationEntries.filter((entry) => !entry.bundle).toSorted((a, b) => a.path.localeCompare(b.path)),
+      ...applicationEntries.filter((entry) => entry.bundle)
+    ]
     const dependencyEntries = toResourceEntries(dependencyArtifacts).map((module) => {
-      const moduleAlias = findDependencyAlias(module.path, dependencyBuildPlan.imports)
+      const moduleAlias =
+        Object.entries(dependencyBuildPlan.imports).find(([, modulePath]) => modulePath === module.path)?.[0] ?? null
       return {
         ...module,
         ...(moduleAlias ? { moduleAlias } : {}),
@@ -436,17 +445,13 @@ function normalizeOutputFileName(value: string | undefined): string {
   return fileName
 }
 
-function createBuildReportFileName(outputFileName: string): string {
-  return `${outputFileName.slice(0, -path.extname(outputFileName).length)}.build-report.json`
-}
-
 function isSelectedModuleEntry(
   entryName: string,
   selectedPluginSourceDirectories: ReadonlySet<string>,
   coreSourceDirectory: string
 ): boolean {
   const normalizedName = normalizePath(entryName)
-  if (isUnderSourceDirectory(normalizedName, coreSourceDirectory)) return true
+  if (normalizedName === coreSourceDirectory || normalizedName.startsWith(`${coreSourceDirectory}/`)) return true
   for (const directory of selectedPluginSourceDirectories) {
     if (normalizedName === directory || normalizedName.startsWith(`${directory}/`)) return true
   }
@@ -470,16 +475,8 @@ function isSourcePluginEntry(
     )
 }
 
-function isUnderSourceDirectory(filePath: string, sourceDirectory: string): boolean {
-  return filePath === sourceDirectory || filePath.startsWith(`${sourceDirectory}/`)
-}
-
 function toResourceEntries(artifacts: BuiltCodeArtifact[]): BuildResourceEntry[] {
   return artifacts.map(({ fileName: _, ...component }) => component)
-}
-
-function findDependencyAlias(pathName: string, imports: Readonly<Record<string, string>>): string | null {
-  return Object.entries(imports).find(([, modulePath]) => modulePath === pathName)?.[0] ?? null
 }
 
 function mergeResourcesByPath(entries: BuildResourceEntry[]): BuildResourceEntry[] {

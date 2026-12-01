@@ -1,4 +1,5 @@
 import { type DependencyResourceBundle, type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
+import { cssModuleContentType } from '@lite-wiki/css-modules/api'
 import { expect, test } from 'vitest'
 import { compile as compileCssHandler } from '../../../../plugins/css-modules/src/css-handler.ts'
 import { compile as compileMdxHandler } from '../../../../plugins/mdx/src/mdx-handler.ts'
@@ -15,7 +16,7 @@ import { createPreviewEngine } from './engine.ts'
 import type { PreviewWorkerRequest } from './worker.ts'
 
 const contentHandlers = {
-  'text/css': '$:/plugins/@lite-wiki/css-modules/css-handler.js',
+  [cssModuleContentType]: '$:/plugins/@lite-wiki/css-modules/css-handler.js',
   'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
   'text/markdown': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
   'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
@@ -71,7 +72,7 @@ const request = {
     {
       path: 'Button.module.css',
       text: '.root { color: red; }',
-      type: 'text/css'
+      type: cssModuleContentType
     }
   ]
 }

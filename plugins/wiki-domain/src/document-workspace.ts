@@ -1,10 +1,10 @@
-import { buildDocumentCanonicalPathMap, compareDocumentOrder, getDocumentDescendantIds } from './document-model.ts'
+import { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 import { renameDocumentReferencesInWorkspace } from './document-rename.ts'
 import { createWikiDomainError } from './domain-errors.ts'
 import { updateEntities, updateEntity } from './entity-updates.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
 
-const documentContentFields = ['contentType', 'parentId', 'slug', 'source', 'system', 'title'] as const
+const documentContentFields = ['contentType', 'parentId', 'slug', 'source', 'title'] as const
 
 export type DocumentWorkspaceMutationResult = {
   documents: LiteWikiDocument[]
@@ -26,28 +26,22 @@ export function getDocumentInsertionIndex(
 export function insertDocumentInOrder(
   documents: LiteWikiDocument[],
   document: LiteWikiDocument,
-  drop: DocumentDropTarget,
-  locale?: string
+  drop?: DocumentDropTarget
 ): LiteWikiDocument[] {
-  const siblings = documents
-    .filter((entry) => entry.parentId === document.parentId)
-    .sort((left, right) => compareDocumentOrder(left, right, locale))
-  siblings.splice(getDocumentInsertionIndex(siblings, drop), 0, document)
-  return applyDocumentOrder([...documents, document], siblings, document.parentId)
+  const siblings = documents.filter((entry) => entry.parentId === document.parentId)
+  return insertAtSiblingIndex(documents, document, siblings, getDocumentInsertionIndex(siblings, drop))
 }
 
 export function moveDocumentInWorkspace({
   documents,
   sourceId,
   drop,
-  locale,
   updatedAt,
   userComponents
 }: {
   documents: LiteWikiDocument[]
   sourceId: string
   drop: DocumentDropTarget
-  locale?: string
   updatedAt: string
   userComponents: LiteWikiUserComponentEntity[]
 }): DocumentWorkspaceMutationResult | null {
@@ -60,29 +54,37 @@ export function moveDocumentInWorkspace({
     throw createWikiDomainError('Cannot move a document into its own subtree.', 'documentMoveCycle')
   }
 
-  const siblings = documents
-    .filter((entry) => entry.parentId === parentId)
-    .sort((left, right) => compareDocumentOrder(left, right, locale))
-  const ordered = siblings.filter(({ id }) => id !== sourceId)
-  if (ordered.some(({ slug }) => slug === source.slug)) {
+  const siblings = documents.filter((entry) => entry.parentId === parentId)
+  const oldIndex = siblings.indexOf(source)
+  if (oldIndex !== -1) siblings.splice(oldIndex, 1)
+  if (siblings.some(({ slug }) => slug === source.slug)) {
     throw createWikiDomainError('A document with this path exists under the destination.', 'documentMoveConflict', {
       title: source.title
     })
   }
 
-  ordered.splice(getDocumentInsertionIndex(ordered, drop), 0, source)
-  if (source.parentId === parentId && ordered.every((entry, index) => entry === siblings[index])) return null
+  const index = getDocumentInsertionIndex(siblings, drop)
+  if (index === oldIndex) return null
 
-  const nextDocuments = applyDocumentOrder(documents, ordered, parentId)
+  const nextDocuments = insertAtSiblingIndex(
+    documents.filter((entry) => entry !== source),
+    updateEntity(source, { parentId }),
+    siblings,
+    index
+  )
   return commitDocumentWorkspaceMutation({ nextDocuments, previousDocuments: documents, userComponents, updatedAt })
 }
 
-function applyDocumentOrder(documents: LiteWikiDocument[], ordered: LiteWikiDocument[], parentId: string | null) {
-  const positions = new Map(ordered.map(({ id }, index) => [id, index]))
-  return updateEntities(documents, (entry) => {
-    const order = positions.get(entry.id)
-    return order === undefined ? entry : updateEntity(entry, { order, parentId })
-  })
+function insertAtSiblingIndex(
+  documents: LiteWikiDocument[],
+  document: LiteWikiDocument,
+  siblings: LiteWikiDocument[],
+  index: number
+): LiteWikiDocument[] {
+  const next = siblings[index]
+  const previous = siblings[index - 1]
+  const position = next ? documents.indexOf(next) : previous ? documents.indexOf(previous) + 1 : documents.length
+  return documents.toSpliced(position, 0, document)
 }
 
 export function commitDocumentWorkspaceMutation(options: {

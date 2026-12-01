@@ -65,7 +65,7 @@ function initializeRuntimeApis(): {
   global: RuntimeApi
   initialization: RuntimeInitializationApi
 } {
-  const globalRecord = getGlobalRecord()
+  const globalRecord = globalThis as Record<PropertyKey, unknown>
   const globalSymbol = Symbol.for(runtimeGlobalSymbolDescription)
   const initializationSymbol = Symbol.for(runtimeInitializationGlobalSymbolDescription)
   // Runtime 源码可能随 Boot、Core、Preview 各自带一份副本进入同一页面；
@@ -209,8 +209,4 @@ function isRuntimeCompiler(value: unknown): value is RuntimeCompiler {
 function isRuntimeLoader(value: unknown): value is RuntimeModuleLoader {
   if (!value || typeof value !== 'object') return false
   return typeof (value as Partial<RuntimeModuleLoader>).import === 'function'
-}
-
-function getGlobalRecord(): Record<PropertyKey, unknown> {
-  return globalThis as Record<PropertyKey, unknown>
 }

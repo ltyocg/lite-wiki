@@ -1,10 +1,14 @@
 # 预览编译
 
-Core 的[编译契约](../../packages/core/src/preview/compiler.ts)按内容类型分发，收集依赖、作循环检查并返回编译结果。Core 不定义文档、组件或样式的业务地址；由调用方传入实体池，由插件提供编译和寻址规则。
+Core 的[编译契约](../../packages/core/src/preview/compiler.ts)按内容类型分发，收集实体依赖、作循环检查并返回编译结果。Core 不定义文档、组件或样式的业务地址；由调用方传入实体池，插件可扩展编译和寻址规则。
+
+## 默认导入
+
+JavaScript、普通 CSS、JSON 和 TXT 资源不需要插件声明 `dependencyResolver` 或 `contentTypes`。Worker 保留资源的导入说明符和 `type` 属性，主线程按 [Runtime 模块导入](module-runtime.md#寻址与导入)求值。JavaScript 实体直接作为模块，`text/plain` 实体把原文作为字符串默认导出；二者都不加载内容 handler。
 
 ## 编译扩展
 
-以下声明写在提供方 `package.json` 的 `liteWiki`，构建时进入插件 Manifest。每次编译请求通过 [Core 的收集接口](../../packages/core/src/preview/manifest.ts)从当前 Store 读取，扩展不需要由插件激活注册。
+领域寻址和额外内容编译（如 MDX、JSX/TSX、CSS Modules）使用以下可选声明，写在提供方 `package.json` 的 `liteWiki`，构建时进入插件 Manifest。每次编译请求通过 [Core 的收集接口](../../packages/core/src/preview/manifest.ts)从当前 Store 读取，扩展不需要由插件激活注册。
 
 | 声明                 | 协议与职责                                                                                                                                               |
 |----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -12,7 +16,7 @@ Core 的[编译契约](../../packages/core/src/preview/compiler.ts)按内容类�
 | `contentTypes`       | `[{ contentType, module }]`；模块导出 `compile(source, { contentType, path, purpose, title })`，返回源码字符串或 Promise。`purpose` 区分实体和预览配置。 |
 | `dependencyResolver` | 模块路径；模块导出 `resolveDependency(specifier, origin)`，按发起实体的池和路径解析，返回实体、样式目标或 `null`。                                       |
 
-[应用构建](../../scripts/lib/plugin-build-definition.ts)校验名称格式和跨插件重名，最多允许一个依赖解析模块；发起编译必须能找到该模块。handler 和依赖解析模块构建为自包含单文件，提供方在本包声明结构兼容的协议类型，不依赖 Core 的预览内部实现。Core 读取时校验声明，Worker 加载模块后校验所需导出。
+[应用构建](../../scripts/lib/plugin-build-definition.ts)校验名称格式和跨插件重名，最多允许一个领域依赖解析模块。带 `type` 的导入不交给该模块。handler 和依赖解析模块构建为自包含单文件，提供方在本包声明结构兼容的协议类型，不依赖 Core 的预览内部实现。Core 读取时校验声明，Worker 加载模块后校验所需导出。
 
 ## Worker 与主线程
 

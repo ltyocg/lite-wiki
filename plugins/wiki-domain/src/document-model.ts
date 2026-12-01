@@ -1,22 +1,9 @@
 import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
-import type { LiteWikiDocument } from './local-store.ts'
 
 export type DocumentPathNode = {
   id: string
   parentId: string | null
   slug: string
-}
-
-export function normalizeOrder(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
-}
-
-export function compareDocumentOrder(left: LiteWikiDocument, right: LiteWikiDocument, locale?: string): number {
-  return (
-    (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER) ||
-    left.canonicalPath.localeCompare(right.canonicalPath, locale) ||
-    left.id.localeCompare(right.id)
-  )
 }
 
 export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNode[]): Map<string, string> {

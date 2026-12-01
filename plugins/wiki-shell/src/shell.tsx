@@ -1,16 +1,16 @@
-import type { ApplicationHost } from '@lite-wiki/core'
+import { useApplicationHost, useResourceChanges, useResourceSnapshot, useTranslation } from '@lite-wiki/react/hooks'
 import {
   createComponentResourceId,
   createFileTreeDirectory,
   type DocumentDropTarget,
-  type FileDropTarget,
+  documentsBundleId,
   getContentTypeLabel,
   type LiteWikiEntity,
   parseComponentReference,
   readWikiContent,
   rewriteResourceImports
 } from '@lite-wiki/wiki-domain/helpers'
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useState } from 'react'
 import { CatalogPane } from './catalog-pane.tsx'
 import { ancestorsOf, Brand, Catalog } from './catalog.tsx'
 import {
@@ -42,30 +42,28 @@ type EditorSession = {
 }
 
 export function Shell({
-  application,
   load,
   initialPending,
   onPendingChange
 }: {
-  application: ApplicationHost
   load: LoadPage
   initialPending: boolean
   onPendingChange(pending: boolean): void
 }) {
+  const application = useApplicationHost()
   const { resourceStore: store, localization } = application
-  const [wiki, setWiki] = useState(() => readWikiContent(store.listResources()))
+  const wiki = useResourceSnapshot(store, readWikiContent)
+  const { language, t } = useTranslation(localization, '@lite-wiki/wiki-shell')
   const [hash, setHash] = useState(() => window.location.hash)
-  const [language, setLanguage] = useState(localization.language)
   const [editors, setEditors] = useState(() => new Map<string, EditorSession>())
   const [pending, setPending] = useState(initialPending)
   const [exportError, setExportError] = useState('')
   const catalogId = useId()
-  const t = useMemo(() => localization.getFixedT(language, '@lite-wiki/wiki-shell'), [language, localization])
 
-  const documents = wiki.documents.toSorted((a, b) => a.canonicalPath.localeCompare(b.canonicalPath, language))
+  const { documents } = wiki
   const files = [...wiki.userComponents, ...wiki.userStyles].sort((a, b) => a.path.localeCompare(b.path, language))
   const entries = [...documents, ...files]
-  const home = documents.find((entry) => entry.parentId === null && entry.system) ?? documents[0] ?? files[0]
+  const home = documents.find((entry) => entry.parentId === null) ?? files[0]
   const homeHref = home ? pageHref(home.id) : '#'
   const params = new URLSearchParams(hash.slice(1))
   const id = params.get('page')
@@ -102,40 +100,27 @@ export function Shell({
     </button>
   )
 
+  useResourceChanges(store, ({ changes, bundleIds }) => {
+    if (
+      bundleIds.includes(documentsBundleId) ||
+      changes.some(({ previous, next }) =>
+        [previous, next].some(
+          (record) =>
+            ['document', 'component', 'style', 'directory'].includes(String(record?.fields.resourceType)) &&
+            record?.readonly !== true
+        )
+      )
+    ) {
+      onPendingChange(true)
+      setPending(true)
+    }
+  })
+
   useEffect(() => {
     const controller = new AbortController()
-    let queued = false
-    store.subscribe(
-      ({ changes }) => {
-        if (
-          changes.some(({ previous, next }) =>
-            [previous, next].some(
-              (record) =>
-                ['document', 'component', 'style', 'directory'].includes(String(record?.fields.resourceType)) &&
-                record?.readonly !== true
-            )
-          )
-        ) {
-          onPendingChange(true)
-          setPending(true)
-        }
-        if (queued) return
-        queued = true
-        queueMicrotask(() => {
-          queued = false
-          if (controller.signal.aborted) return
-          setWiki(readWikiContent(store.listResources()))
-        })
-      },
-      { signal: controller.signal }
-    )
     window.addEventListener('hashchange', () => setHash(window.location.hash), { signal: controller.signal })
-    localization.on('languageChanged', setLanguage)
-    return () => {
-      controller.abort()
-      localization.off('languageChanged', setLanguage)
-    }
-  }, [localization, onPendingChange, store])
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     if (!pending && !hasUnappliedDrafts) return
@@ -154,17 +139,6 @@ export function Shell({
   useLayoutEffect(() => {
     if (editing || !section) window.scrollTo(0, 0)
   }, [editing, hash, section])
-
-  const download = () => {
-    try {
-      application.saveHtml()
-      onPendingChange(false)
-      setPending(false)
-      setExportError('')
-    } catch (error) {
-      setExportError(formatError(error, t))
-    }
-  }
 
   const setEditor = (session?: EditorSession) => {
     setEditors((current) => {
@@ -188,36 +162,8 @@ export function Shell({
     })
   }
 
-  const moveCatalogFile = (sourcePath: string, drop: FileDropTarget) => {
-    const moved = moveFile(store, sourcePath, drop, language, t)
-    if (!moved || moved.pathChanges.size === 0) return moved?.movedPath
-
-    const idChanges = new Map(
-      Array.from(moved.pathChanges, ([from, to]) => [createComponentResourceId(from), createComponentResourceId(to)])
-    )
-    setEditors((current) => rebaseEditors(current, moved, idChanges))
-    const nextId = page && idChanges.get(page.id)
-    if (nextId) {
-      history.replaceState(history.state, '', pageHref(nextId, section))
-      setHash(window.location.hash)
-    }
-    return moved.movedPath
-  }
-
   const create = (parentId: string | null) => startEditor(null, parentId)
   const createAtRoot = () => create(null)
-  const createFile = (parent: string) =>
-    setEditor({
-      page: null,
-      draft: {
-        contentType: 'text/tsx',
-        title: parent ? parent + '/' : '',
-        parentId: null,
-        source: '',
-        previewSource: ''
-      }
-    })
-
   return (
     <>
       <CatalogPane catalogId={catalogId} label={t('catalog')}>
@@ -230,10 +176,41 @@ export function Shell({
           ancestors={documentDraft ? breadcrumbs : ancestors}
           draft={documentDraft}
           locale={language}
-          onDocumentMove={(id, drop) => moveDocument(store, id, drop, language)}
-          onFileMove={moveCatalogFile}
+          onDocumentMove={(id, drop) => moveDocument(store, id, drop)}
+          onFileMove={(sourcePath, drop) => {
+            const moved = moveFile(store, sourcePath, drop, language, t)
+            if (!moved || moved.pathChanges.size === 0) return moved?.movedPath
+
+            const idChanges = new Map(
+              Array.from(moved.pathChanges, ([from, to]) => [
+                createComponentResourceId(from),
+                createComponentResourceId(to)
+              ])
+            )
+            setEditors((current) => rebaseEditors(current, moved, idChanges))
+            const nextId = page && idChanges.get(page.id)
+            if (nextId) {
+              history.replaceState(history.state, '', pageHref(nextId, section))
+              setHash(window.location.hash)
+            }
+            return moved.movedPath
+          }}
           onCreate={editing ? undefined : create}
-          onCreateFile={editing ? undefined : createFile}
+          onCreateFile={
+            editing
+              ? undefined
+              : (parent) =>
+                setEditor({
+                  page: null,
+                  draft: {
+                    contentType: 'text/tsx',
+                    title: parent ? parent + '/' : '',
+                    parentId: null,
+                    source: '',
+                    previewSource: ''
+                  }
+                })
+          }
           onCreateDirectory={(parent, name) => createFileTreeDirectory(store, parent, name)}
           homeHref={homeHref}
           languageControl={languageControl}
@@ -289,7 +266,16 @@ export function Shell({
                   data-pending={pending || undefined}
                   title={pending ? t('pending') : undefined}
                   aria-description={pending ? t('pending') : undefined}
-                  onClick={download}
+                  onClick={() => {
+                    try {
+                      application.saveHtml()
+                      onPendingChange(false)
+                      setPending(false)
+                      setExportError('')
+                    } catch (error) {
+                      setExportError(formatError(error, t))
+                    }
+                  }}
                 >
                   {t('download')}
                 </button>
@@ -310,12 +296,11 @@ export function Shell({
               page={editor.page}
               draft={editor.draft}
               wiki={wiki}
-              store={store}
               load={load}
               t={t}
               onDraftChange={(draft) => setEditor({ ...editor, draft, dirty: true })}
               save={(draft) => {
-                const savedId = savePage(store, editor.page, draft, t, { drop: editor.drop, locale: language })
+                const savedId = savePage(store, editor.page, draft, t, editor.drop)
                 setEditor()
                 window.location.hash = pageHref(savedId)
               }}
@@ -332,7 +317,7 @@ export function Shell({
               <p className={readerStyles.format}>{getContentTypeLabel(t, page.contentType)}</p>
               <div className={readerStyles.prose}>
                 {page.kind !== 'document' && <h1 className={readerStyles.pageTitle}>{page.title}</h1>}
-                <Reader key={page.id} page={page} wiki={wiki} store={store} load={load} section={section} t={t} />
+                <Reader key={page.id} page={page} wiki={wiki} load={load} section={section} t={t}/>
               </div>
             </article>
           ) : (
@@ -373,7 +358,7 @@ function rebaseEditors(
       entityKind(draft.contentType) === 'component' ? (path ?? parseComponentReference(draft.title)?.path) : undefined
     const nextOrigin = origin && (pathChanges.get(origin) ?? origin)
     const source =
-      draft.contentType === 'text/css'
+      draft.contentType === 'text/css' || draft.contentType === 'text/plain'
         ? draft.source
         : rewriteResourceImports(draft.source, pathChanges, origin, nextOrigin)
     const previewSource = rewriteResourceImports(draft.previewSource, pathChanges, origin, nextOrigin)

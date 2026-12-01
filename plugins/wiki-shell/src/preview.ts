@@ -4,12 +4,12 @@ import {
   collectPreviewImportResolvers,
   createPreviewEngine,
   createResolverResourceSpecifier,
+  findPreviewDependencyResolverModuleId,
   isTextMimeType,
   type PreviewCompileEntity,
-  type PreviewEngine,
-  requirePreviewDependencyResolverModuleId
+  type PreviewEngine
 } from '@lite-wiki/core'
-import { getCssModuleRuntime } from '@lite-wiki/css-modules/api'
+import { cssModuleContentType, ensureCssModuleRuntime } from '@lite-wiki/css-modules/api'
 import { createRecordCatalog, type ModuleResource, rewriteModuleRequests } from '@lite-wiki/runtime'
 import {
   componentsPool,
@@ -37,7 +37,7 @@ export function createPageLoader(application: ApplicationHost, shellSignal: Abor
       {
         contentHandlers: collectPreviewContentHandlers(store),
         currentEntity: compileEntity(page),
-        dependencyResolver: requirePreviewDependencyResolverModuleId(store),
+        dependencyResolver: findPreviewDependencyResolverModuleId(store),
         hostModules: ['react', 'react/jsx-runtime'],
         importResolvers: collectPreviewImportResolvers(store),
         modules: [
@@ -58,7 +58,7 @@ export function createPageLoader(application: ApplicationHost, shellSignal: Abor
           [componentsPool]: wiki.userComponents.map(compileEntity),
           [documentsPool]: wiki.documents.map(compileEntity)
         },
-        styles: wiki.userStyles.map(({ path, source, contentType }) => ({ path, text: source, type: contentType }))
+        styles: wiki.userStyles.map(({ path, source }) => ({ path, text: source, type: cssModuleContentType }))
       },
       { signal }
     )
@@ -72,10 +72,9 @@ export function createPageLoader(application: ApplicationHost, shellSignal: Abor
       modules.map(({ pool, path }) => [createResolverResourceSpecifier(pool, path), moduleId(pool, path)])
     )
     const stylePaths = Object.keys(result.styles)
-    const css = stylePaths.length ? getCssModuleRuntime() : undefined
-    for (const { path, source } of Object.values(result.styles)) {
+    const css = stylePaths.length ? ensureCssModuleRuntime() : undefined
+    for (const { path, source } of Object.values(result.styles))
       records.push(jsRecord(compiledComponentId(path), source))
-    }
     const { pool, path } = result.current
     const configId = createComponentResourceId(path + '.preview.js')
     if (result.previewSource) records.push(jsRecord(configId, resolveImports(result.previewSource, { pool, path })))
@@ -129,9 +128,9 @@ function compiledComponentId(path: string): string {
 
 function resolveImports(source: string, origin: { pool: string; path: string }): string {
   return rewriteModuleRequests(source, (request) => {
+    if (request.attributes.type !== undefined) return null
     const target = resolveDependency(request.specifier, origin)
     if (!target) return null
-    if (request.attributes.type) return createComponentResourceId(target.path)
     return target.kind === 'style' ? compiledComponentId(target.path) : moduleId(target.pool, target.path)
   })
 }

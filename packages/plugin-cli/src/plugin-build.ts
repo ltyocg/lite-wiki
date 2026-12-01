@@ -185,7 +185,8 @@ export async function buildPluginPackage(options: {
     pathMapper: sourcePathMapper
   })
   const dependencyEntries = dependencyArtifacts.map(({ fileName: _, ...entry }) => {
-    const moduleAlias = findDependencyAlias(entry.path, dependencyBuildPlan.imports)
+    const moduleAlias =
+      Object.entries(dependencyBuildPlan.imports).find(([, modulePath]) => modulePath === entry.path)?.[0] ?? null
     return {
       ...entry,
       ...(moduleAlias ? { moduleAlias } : {}),
@@ -309,8 +310,4 @@ function toOutputPath(resourcePath: string, pluginId: string): string {
   if (resourcePath.startsWith('$:/dependencies/'))
     return `dependencies/${resourcePath.slice('$:/dependencies/'.length)}`
   throw new Error(`Plugin build artifact uses an unsupported resource path: ${resourcePath}`)
-}
-
-function findDependencyAlias(pathName: string, imports: Readonly<Record<string, string>>): string | null {
-  return Object.entries(imports).find(([, modulePath]) => modulePath === pathName)?.[0] ?? null
 }

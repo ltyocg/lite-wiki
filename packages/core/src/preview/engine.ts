@@ -121,10 +121,6 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
           pendingRequests.delete(requestId)
           removeAbortListener()
         }
-        const resolveResult = (result: PreviewCompileResult) => {
-          cleanup()
-          resolve(result)
-        }
         const rejectResult = (error: unknown) => {
           cleanup()
           reject(error)
@@ -132,7 +128,10 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
 
         pendingRequests.set(requestId, {
           reject: rejectResult,
-          resolve: resolveResult
+          resolve(result) {
+            cleanup()
+            resolve(result)
+          }
         })
         if (signal) {
           const handleAbort = () => {

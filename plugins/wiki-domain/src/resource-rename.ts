@@ -25,7 +25,9 @@ export function renameComponentResourceReferences({
   const previousPaths = new Map(Array.from(pathChanges, ([from, to]) => [to, from]))
   return {
     documents: updateEntities(documents, (document) =>
-      updateEntity(document, { source: rewriteResourceImports(document.source, pathChanges) })
+      document.contentType === 'text/plain'
+        ? document
+        : updateEntity(document, { source: rewriteResourceImports(document.source, pathChanges) })
     ),
     userComponents: updateEntities(userComponents, (component) => {
       const previousPath = previousPaths.get(component.path) ?? component.path

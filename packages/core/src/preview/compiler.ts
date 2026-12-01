@@ -1,4 +1,9 @@
-import { collectDynamicImportDiagnostics, collectModuleRequests, type ModuleRequest } from '@lite-wiki/runtime'
+import {
+  collectDynamicImportDiagnostics,
+  collectModuleRequests,
+  isJavaScriptMimeType,
+  type ModuleRequest
+} from '@lite-wiki/runtime'
 import {
   createPreviewResolverNameSet,
   normalizeImportResolverAttributes,
@@ -10,7 +15,7 @@ import {
 /**
  * 编译请求的实体：contentType 决定交给哪个内容编译 handler，pool 表达实体属于哪个池。
  * 池名是纯数据：resolver 说明符（`with { resolver: '<name>' }`）以 resolver 名称寻址同名池，
- * 其余寻址规则由领域插件声明的依赖解析模块提供；编译层不持有实体分类。
+ * Runtime 资源按标准导入寻址；额外的领域寻址可由插件提供，编译层不持有实体分类。
  */
 export type PreviewCompileEntity = {
   contentType: string
@@ -86,7 +91,7 @@ export type PreviewCompileResult = {
   styles: Record<string, CompiledPreviewResource>
 }
 
-/** 内容编译 handler 协议；具体类型实现（MDX/TSX/CSS 等）由插件声明 contentTypes 提供。 */
+/** 内容编译 handler 协议；扩展类型（MDX/TSX/CSS Modules 等）由插件声明 contentTypes 提供。 */
 export type PreviewContentCompileOptions = {
   contentType: string
   path: string
@@ -114,11 +119,11 @@ export type PreviewDependencyResolver = {
 }
 
 export type PreviewCompileRequest = {
-  /** contentType -> 内容编译 handler 的 worker 模块 ResourceId；由编译底座从插件 manifest 收集。 */
-  contentHandlers: Readonly<Record<string, string>>
+  /** 扩展内容类型 -> 内容编译 handler 的 worker 模块 ResourceId；从插件 manifest 收集。 */
+  contentHandlers?: Readonly<Record<string, string>>
   currentEntity: PreviewCompileEntity
-  /** 依赖解析 worker 模块 ResourceId；由编译底座从插件 manifest 收集。 */
-  dependencyResolver: string
+  /** 可选的领域依赖解析模块 ResourceId；Runtime 内置导入不依赖此模块。 */
+  dependencyResolver?: string
   /** 调用方在主线程桥接的模块说明符（React、用户 API 等）；白名单直接放行。 */
   hostModules: readonly string[]
   /** 已注册的 `with { resolver: '<name>' }` resolver 名称；名称即同名实体池的寻址方式。 */
@@ -181,7 +186,7 @@ export async function compilePreviewRequest(
     const existing = resolvedHandlers.get(contentType)
     if (existing) return existing
 
-    const moduleId = request.contentHandlers[contentType]
+    const moduleId = request.contentHandlers?.[contentType]
     if (moduleId === undefined) {
       return Promise.reject(
         createPreviewCompileError(
@@ -216,10 +221,11 @@ export async function compilePreviewRequest(
     return pending
   }
 
-  /** 请求内解析一次依赖解析模块；缺失或形状非法都是编程错误。 */
-  const getResolver = (): Promise<PreviewDependencyResolver> => {
+  /** 可选的领域解析模块在请求内只加载一次。 */
+  const getResolver = (): Promise<PreviewDependencyResolver | null> => {
     if (resolvedResolver) return resolvedResolver
     const moduleId = request.dependencyResolver
+    if (moduleId === undefined) return Promise.resolve(null)
     const pending = Promise.resolve(
       options.loadDependencyResolver?.(moduleId) ??
         Promise.reject(
@@ -265,28 +271,29 @@ export async function compilePreviewRequest(
   const compileEntitySource = async (entity: PreviewCompileEntity, purpose: 'entity' | 'preview'): Promise<string> => {
     assertNotCancelled()
     const rawSource = purpose === 'preview' ? (entity.previewSource ?? '') : entity.source
-    const normalizedSource = normalizeModuleAttributesForCompiler(
-      normalizeImportResolverAttributes(rawSource, importResolverNames)
-    )
-    if (purpose === 'preview') {
-      validatePreviewModuleSource(normalizedSource)
+    if (purpose === 'entity' && entity.contentType === 'text/plain') {
+      return `export default ${JSON.stringify(rawSource)};`
     }
-    const handler = await getHandler(entity.contentType)
-    const compiledSource = await handler.compile(normalizedSource, {
-      contentType: entity.contentType,
-      path: entity.path,
-      purpose,
-      title: entity.title
-    })
-    if (typeof compiledSource !== 'string') {
-      throw createPreviewCompileError(
-        `Content handler returned a non-string module source: ${entity.path}`,
-        'lite-wiki:content-handler'
-      )
+    let source = normalizeImportResolverAttributes(rawSource, importResolverNames)
+    if (purpose === 'preview') validatePreviewModuleSource(source)
+    if (!isJavaScriptMimeType(entity.contentType)) {
+      const handler = await getHandler(entity.contentType)
+      const compiledSource = await handler.compile(normalizeModuleAttributesForCompiler(source), {
+        contentType: entity.contentType,
+        path: entity.path,
+        purpose,
+        title: entity.title
+      })
+      if (typeof compiledSource !== 'string') {
+        throw createPreviewCompileError(
+          `Content handler returned a non-string module source: ${entity.path}`,
+          'lite-wiki:content-handler'
+        )
+      }
+      source = restoreModuleAttributesAfterCompiler(compiledSource)
     }
-    const restoredSource = restoreModuleAttributesAfterCompiler(compiledSource)
     validateSupportedImports(
-      restoredSource,
+      source,
       purpose === 'preview' ? 'lite-wiki:component-preview' : 'lite-wiki:preview-import',
       { path: entity.path, pool: entity.pool },
       await getResolver(),
@@ -295,7 +302,7 @@ export async function compilePreviewRequest(
       hostModules,
       importResolverNames
     )
-    return restoredSource
+    return source
   }
 
   const compileEntity = async (entity: PreviewCompileEntity): Promise<CompiledPreviewModule> => {
@@ -376,10 +383,10 @@ export async function compilePreviewRequest(
   const collectStylePaths = (
     source: string,
     origin: PreviewDependencyOrigin,
-    resolver: PreviewDependencyResolver
+    resolver: PreviewDependencyResolver | null
   ): Set<string> => {
     for (const request of collectModuleRequests(source)) {
-      const rule = resolver.resolveDependency(request.specifier, origin)
+      const rule = resolveExtendedDependency(request, origin, resolver)
       if (rule?.kind === 'style') stylePaths.add(rule.path)
     }
     return stylePaths
@@ -446,7 +453,7 @@ export async function compilePreviewRequest(
 
 function createPreviewCacheKey(category: string, path: string, contentType: string, source: string): string {
   // 前缀是编译器版本标记；编译输出逻辑变化时递增，避免复用旧缓存条目。
-  return `v3:${category}:${path}:${contentType}:${hashString(source)}`
+  return `v4:${category}:${path}:${contentType}:${hashString(source)}`
 }
 
 export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
@@ -509,7 +516,7 @@ function setBoundedCacheValue<T>(cache: Map<string, T>, maxEntries: number, key:
 function collectEntityDependencies(
   source: string,
   origin: PreviewDependencyOrigin,
-  resolver: PreviewDependencyResolver,
+  resolver: PreviewDependencyResolver | null,
   importResolverNames: ReadonlySet<string>
 ): PreviewModuleDependency[] {
   const dependencies: PreviewModuleDependency[] = []
@@ -521,17 +528,25 @@ function collectEntityDependencies(
       }
       continue
     }
-    const rule = resolver.resolveDependency(request.specifier, origin)
+    const rule = resolveExtendedDependency(request, origin, resolver)
     if (rule?.kind === 'module') dependencies.push({ path: rule.path, pool: rule.pool })
   }
   return dependencies
+}
+
+function resolveExtendedDependency(
+  request: ModuleRequest,
+  origin: PreviewDependencyOrigin,
+  resolver: PreviewDependencyResolver | null
+): PreviewDependencyRule | null {
+  return request.attributes.type === undefined ? (resolver?.resolveDependency(request.specifier, origin) ?? null) : null
 }
 
 function validateSupportedImports(
   source: string,
   origin: string,
   dependencyOrigin: PreviewDependencyOrigin,
-  resolver: PreviewDependencyResolver,
+  resolver: PreviewDependencyResolver | null,
   moduleIds: ReadonlySet<string>,
   moduleAliases: ReadonlySet<string>,
   hostModules: ReadonlySet<string>,
@@ -568,7 +583,7 @@ function validateSupportedImports(
 function isSupportedSpecifier(
   request: ModuleRequest,
   dependencyOrigin: PreviewDependencyOrigin,
-  resolver: PreviewDependencyResolver,
+  resolver: PreviewDependencyResolver | null,
   moduleIds: ReadonlySet<string>,
   moduleAliases: ReadonlySet<string>,
   hostModules: ReadonlySet<string>,
@@ -578,25 +593,25 @@ function isSupportedSpecifier(
   const resolverResource = parseResolverResourceSpecifier(specifier)
   return (
     (resolverResource !== null && importResolverNames.has(resolverResource.name)) ||
-    resolver.resolveDependency(specifier, dependencyOrigin) !== null ||
     hostModules.has(specifier) ||
     request.attributes.type !== undefined ||
-    isRuntimeModuleSpecifier(request, moduleIds, moduleAliases)
+    isRuntimeModuleSpecifier(specifier, moduleIds, moduleAliases) ||
+    resolveExtendedDependency(request, dependencyOrigin, resolver) !== null
   )
 }
 
 function isRuntimeModuleSpecifier(
-  request: ModuleRequest,
+  specifier: string,
   moduleIds: ReadonlySet<string>,
   moduleAliases: ReadonlySet<string>
 ): boolean {
-  if (request.specifier.startsWith('$:/')) return moduleIds.has(request.specifier)
-  // 调用方桥接的模块与依赖别名由主线程解析，不依赖源码或编译目标的文件后缀。
-  return moduleAliases.has(request.specifier)
+  if (specifier.startsWith('$:/')) return moduleIds.has(specifier)
+  // 相对资源和别名由主线程按实际模块目录解析；Worker 不推断最终挂载地址。
+  return specifier.startsWith('./') || specifier.startsWith('../') || moduleAliases.has(specifier)
 }
 
 function validatePreviewModuleSource(source: string) {
-  if (!hasDefaultExport(source)) {
+  if (!/(^|[\n\r;])\s*export\s+default\b/.test(source)) {
     throw createPreviewCompileError(
       'Component preview module must explicitly use export default.',
       'lite-wiki:component-preview',
@@ -608,7 +623,7 @@ function validatePreviewModuleSource(source: string) {
     )
   }
 
-  if (hasUnsupportedNamedExport(source)) {
+  if (/(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)) {
     throw createPreviewCompileError(
       'Component preview module only supports import and export default.',
       'lite-wiki:component-preview',
@@ -619,14 +634,6 @@ function validatePreviewModuleSource(source: string) {
       }
     )
   }
-}
-
-function hasDefaultExport(source: string): boolean {
-  return /(^|[\n\r;])\s*export\s+default\b/.test(source)
-}
-
-function hasUnsupportedNamedExport(source: string): boolean {
-  return /(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)
 }
 
 function createPreviewCompileError(

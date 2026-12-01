@@ -152,6 +152,7 @@ type ResourceLocation =
 
 export class ResourceStore implements StoreReader, StoreWriter, StorePersistence {
   #items: StoreItem[]
+  #revision = 0
   #listeners = new Set<{
     listener: ResourceListener
     signal?: AbortSignal
@@ -177,6 +178,11 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   constructor(items: readonly StoreItem[]) {
     this.#items = cloneStoreItems(items)
     assertStoreItems(this.#items)
+  }
+
+  /** 生效资源或 Bundle 变化时，在通知订阅者前递增。 */
+  get revision(): number {
+    return this.#revision
   }
 
   get(id: string): Resource | ResourceBundle | null {
@@ -424,6 +430,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     }
     if (changes.length === 0 && bundleIds.length === 0) return
 
+    this.#revision += 1
     for (const subscription of this.#listeners) subscription.listener({ changes, bundleIds })
   }
 }

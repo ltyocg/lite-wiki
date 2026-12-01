@@ -216,6 +216,92 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
   }
 })
 
+test('模块缓存按资源和导入 type 隔离，静态和动态导入共享同一解释', async () => {
+  const data = resource('$:/core/data.json', '{"value":1}', 'application/json')
+  const note = resource('$:/core/note.txt', '  原文\n', 'text/plain')
+  const entry = resource(
+    '$:/core/entry.js',
+    `
+    import data from './data.json' with { type: 'json' }
+    import raw from './data.json' with { type: 'text' }
+    import note from './note.txt' with { type: 'text' }
+    export { data, raw, note }
+    export const read = (specifier, type) => import(specifier, type === undefined ? undefined : { with: { type } })
+  `
+  )
+  const loader = makeLoader([data, note, entry], { data: data.id })
+  try {
+    const loaded = await loader.import(entry.id)
+    const read = loaded.read as (specifier: string, type?: string) => Promise<{ default: unknown }>
+    expect(loaded.data).toStrictEqual({ value: 1 })
+    expect(loaded.raw).toBe(data.content.data)
+    expect(loaded.note).toBe(note.content.data)
+    expect((await read('data', 'json')).default).toBe(loaded.data)
+    expect((await read(data.id, 'text')).default).toBe(loaded.raw)
+    expect((await read('./note.txt', 'text/plain')).default).toBe(note.content.data)
+    expect((await read('./entry.js', 'text')).default).toBe(entry.content.data)
+    await expect(read('./data.json')).rejects.toThrow(/missing a supported import attribute/)
+    await expect(read('./note.txt')).rejects.toThrow(/missing a supported import attribute/)
+    await expect(read('./data.json', 'css')).rejects.toThrow(/not a CSS stylesheet/)
+    await expect(read('./entry.js', 'json')).rejects.toThrow(/not JSON/)
+    expect((await read(data.id, 'json')).default).toBe(loaded.data)
+  } finally {
+    await loader.dispose()
+  }
+})
+
+test('热更新回调收到各自导入的资源解释结果', async () => {
+  const data = resource('$:/core/data.json', '{"value":1}', 'application/json')
+  const parsed = resource(
+    '$:/core/parsed.js',
+    `
+    import initial from './data.json' with { type: 'json' }
+    export let current = initial
+    import.meta.hot.accept('./data.json', (module) => { current = module?.default })
+  `
+  )
+  const raw = resource(
+    '$:/core/raw.js',
+    `
+    export let current
+    export const read = async () => {
+      current = (await import('./data.json', { with: { type: 'text' } })).default
+    }
+    import.meta.hot.accept('./data.json', (module) => { current = module?.default })
+  `
+  )
+  const both = resource(
+    '$:/core/both.js',
+    `
+    import parsed from './data.json' with { type: 'json' }
+    import raw from './data.json' with { type: 'text' }
+    export default [parsed, raw]
+    import.meta.hot.accept('./data.json', () => { throw new Error('ambiguous dependency') })
+  `
+  )
+  const loader = makeLoader([data, parsed, raw, both])
+  try {
+    const parsedModule = await loader.import(parsed.id)
+    const rawModule = await loader.import(raw.id)
+    await loader.import(both.id)
+    await (rawModule.read as () => Promise<void>)()
+    expect(parsedModule.current).toStrictEqual({ value: 1 })
+    expect(rawModule.current).toBe(data.content.data)
+
+    const nextData = resource(data.id, '{"value":2}', 'application/json')
+    const update = await loader.update(createRecordCatalog([nextData, parsed, raw, both]))
+    expect(update.invalidated).toStrictEqual([data.id, both.id])
+    expect(update.unaccepted, '同一说明符读取同一资源的不同解释时，继续传播失效').toStrictEqual([both.id])
+    expect((await loader.import(both.id)).default).toStrictEqual([{ value: 2 }, nextData.content.data])
+    expect(parsedModule.current).toStrictEqual({ value: 2 })
+    expect(rawModule.current).toBe(nextData.content.data)
+    expect(await loader.import(parsed.id)).toBe(parsedModule)
+    expect(await loader.import(raw.id)).toBe(rawModule)
+  } finally {
+    await loader.dispose()
+  }
+})
+
 // 样式表模块：with { type: 'css' } 把 text/css 资源当模块执行，由使用方以 adoptedStyleSheets 挂载。
 test('text/css 样式表模块的挂载、复用和热更新', async () => {
   const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
@@ -228,7 +314,6 @@ test('text/css 样式表模块的挂载、复用和热更新', async () => {
   try {
     const cssRecords: ModuleResource[] = [
       { id: '$:/core/main.css', content: { mimeType: 'text/css', data: 'body { color: red }' } },
-      { id: '$:/core/other.css', content: { mimeType: 'text/css', data: 'body { margin: 0 }' } },
       { id: '$:/core/bare.css', content: { mimeType: 'text/css', data: 'body { padding: 0 }' } },
       createModuleRecord(
         '$:/core/style-consumer.js',
@@ -244,7 +329,7 @@ export default sheet`
       ),
       createModuleRecord(
         '$:/core/style-text-reader.js',
-        `import text from '$:/core/other.css' with { type: 'text' }\nexport default text`
+        `import text from '$:/core/main.css' with { type: 'text' }\nexport default text`
       ),
       createModuleRecord(
         '$:/core/style-without-attribute.js',
@@ -276,7 +361,13 @@ export default sheet`
     expect(dom.window.document.adoptedStyleSheets.length, '裸导入不挂载样式表').toBe(1)
 
     const textReader = await cssLoader.import('$:/core/style-text-reader.js')
-    expect(textReader.default, 'with { type: text } 仍读取 CSS 原始文本').toBe('body { margin: 0 }')
+    expect(textReader.default, '同一资源用 type: text 仍能读取 CSS 原文').toBe('body { color: red }')
+    const scope = cssLoader.createScope(createRecordCatalog([resource('$:/core/scope.js', 'import \'./main.css\'')]))
+    try {
+      await expect(scope.import('$:/core/scope.js')).rejects.toThrow(/missing a supported import attribute/)
+    } finally {
+      await scope.dispose()
+    }
 
     await expect(cssLoader.import('$:/core/style-without-attribute.js')).rejects.toThrow(
       /missing a supported import attribute/
@@ -297,8 +388,14 @@ export default sheet`
     expect((await cssLoader.import('$:/core/style-consumer.js')).default, '更新后仍复用同一对象').toBe(sheet)
     expect(sheet.cssRules[0]?.cssText ?? '').toMatch(/blue/)
     expect(dom.window.document.adoptedStyleSheets.length).toBe(1)
+    expect(update.invalidated).toContain('$:/core/style-text-reader.js')
+    expect((await cssLoader.import('$:/core/style-text-reader.js')).default).toBe('body { color: blue }')
 
-    await cssLoader.update(createRecordCatalog(cssRecords.filter((record) => record.id !== '$:/core/main.css')))
+    await cssLoader.update(
+      createRecordCatalog(
+        cssRecords.filter((record) => !['$:/core/main.css', '$:/core/style-text-reader.js'].includes(record.id))
+      )
+    )
     expect(sheet.cssRules.length, '资源删除后样式表内容被清空').toBe(0)
 
     await cssLoader.dispose()

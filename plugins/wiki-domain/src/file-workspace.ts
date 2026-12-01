@@ -49,7 +49,7 @@ export function createFileTreeDirectory(store: StoreReader & StoreWriter, parent
   if (name.includes('/')) throw createWikiDomainError('Enter a single directory name.', 'directoryNameInvalid')
   const path = createDirectoryPath(joinFilePath(parent, name.trim()))
   const id = createComponentResourceId(path)
-  const { userComponents, userStyles, userDirectories } = readWikiContent(store.listResources())
+  const { userComponents, userStyles, userDirectories } = readWikiContent(store)
   const tree = buildFileTree([...userComponents, ...userStyles, ...userDirectories])
   if (!tree.has(parent)) throw createWikiDomainError('The parent directory is missing.', 'directoryMissing')
   if (store.get(id) || tree.has(path)) {

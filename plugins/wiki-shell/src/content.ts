@@ -7,9 +7,11 @@ import {
   createLocalStylePath,
   createWikiEntityId,
   deleteDocumentFromWorkspace,
+  DOCUMENT_CONTENT_TYPE_OPTIONS,
   type DocumentDropTarget,
   type FileDropTarget,
   insertDocumentInOrder,
+  isDocumentContentType,
   type LiteWikiDocument,
   type LiteWikiEntity,
   type LiteWikiEntityContentType,
@@ -23,7 +25,12 @@ import {
 
 export type Translate = ReturnType<ApplicationHost['localization']['getFixedT']>
 
-export const contentTypes = ['text/markdown', 'text/mdx', 'text/tsx', 'text/jsx', 'text/css'] as const
+export const contentTypes: readonly LiteWikiEntityContentType[] = [
+  ...DOCUMENT_CONTENT_TYPE_OPTIONS.map(({ value }) => value),
+  'text/tsx',
+  'text/jsx',
+  'text/css'
+]
 
 export type PageDraft = {
   contentType: LiteWikiEntityContentType
@@ -44,7 +51,7 @@ export function readPageDraft(form: FormData, draft: PageDraft): PageDraft {
 }
 
 export function entityKind(contentType: LiteWikiEntityContentType): LiteWikiEntity['kind'] {
-  if (contentType === 'text/markdown' || contentType === 'text/mdx') return 'document'
+  if (isDocumentContentType(contentType)) return 'document'
   return contentType === 'text/css' ? 'style' : 'component'
 }
 
@@ -66,12 +73,7 @@ export function planPageEdit(
   wiki: WikiContent,
   original: LiteWikiEntity | null,
   { contentType, title, parentId: draftParentId, source, previewSource }: PageDraft,
-  {
-    documentId,
-    updatedAt,
-    drop,
-    locale
-  }: { documentId: string; updatedAt: string; drop?: DocumentDropTarget; locale?: string },
+  { documentId, updatedAt, drop }: { documentId: string; updatedAt: string; drop?: DocumentDropTarget },
   t: Translate
 ): { wiki: WikiContent; page: LiteWikiEntity } {
   if (!title) throw new Error(t('titleRequired'))
@@ -79,11 +81,10 @@ export function planPageEdit(
     title,
     source,
     updatedAt,
-    createdAt: original?.createdAt ?? updatedAt,
-    ...(original?.system ? { system: true } : {})
+    createdAt: original?.createdAt ?? updatedAt
   }
 
-  if (contentType === 'text/markdown' || contentType === 'text/mdx') {
+  if (isDocumentContentType(contentType)) {
     const old = original?.kind === 'document' ? original : null
     const parentId = old ? old.parentId : draftParentId
     if (old?.title === title && old.contentType === contentType && old.source === source) return { wiki, page: old }
@@ -96,15 +97,13 @@ export function planPageEdit(
       id: old?.id ?? documentId,
       kind: 'document',
       contentType,
-      ...(old?.order !== undefined ? { order: old.order } : {}),
       parentId,
       slug,
       canonicalPath: ''
     }
-    const nextDocuments =
-      !old && drop
-        ? insertDocumentInOrder(wiki.documents, document, drop, locale)
-        : [...wiki.documents.filter((doc) => doc.id !== document.id), document]
+    const nextDocuments = old
+      ? wiki.documents.map((doc) => (doc.id === old.id ? document : doc))
+      : insertDocumentInOrder(wiki.documents, document, drop)
     const { documents, userComponents } = commitDocumentWorkspaceMutation({
       nextDocuments,
       previousDocuments: wiki.documents,
@@ -128,7 +127,8 @@ export function planPageEdit(
     (original.kind !== 'component' || original.previewSource === previewSource)
   )
     return { wiki, page: original }
-  const fieldsWithPath = { ...fields, id, path, ...(original?.order !== undefined ? { order: original.order } : {}) }
+  const order = original && original.kind !== 'document' ? original.order : undefined
+  const fieldsWithPath = { ...fields, id, path, ...(order !== undefined ? { order } : {}) }
   const file =
     contentType === 'text/css'
       ? { ...fieldsWithPath, contentType, kind: 'style' as const }
@@ -152,9 +152,9 @@ export function savePage(
   original: LiteWikiEntity | null,
   draft: PageDraft,
   t: Translate,
-  { drop, locale }: { drop?: DocumentDropTarget; locale: string }
+  drop?: DocumentDropTarget
 ): string {
-  const wiki = readWikiContent(store.listResources())
+  const wiki = readWikiContent(store)
   let current = original
   if (original) {
     const saved = [...wiki.documents, ...wiki.userComponents, ...wiki.userStyles].find(({ id }) => id === original.id)
@@ -168,8 +168,7 @@ export function savePage(
     {
       documentId: original?.id ?? createWikiEntityId(),
       updatedAt: new Date().toISOString(),
-      drop,
-      locale
+      drop
     },
     t
   )
@@ -179,8 +178,12 @@ export function savePage(
 }
 
 function editSnapshot(page: LiteWikiEntity): string {
-  const { order: _order, ...editable } = page
-  return JSON.stringify(editable, Object.keys(editable).sort())
+  return JSON.stringify(
+    page,
+    Object.keys(page)
+      .filter((key) => key !== 'order')
+      .sort()
+  )
 }
 
 export function sameEditablePage(left: LiteWikiEntity, right: LiteWikiEntity): boolean {
@@ -188,7 +191,7 @@ export function sameEditablePage(left: LiteWikiEntity, right: LiteWikiEntity): b
 }
 
 export function moveFile(store: ResourceStore, sourcePath: string, drop: FileDropTarget, locale: string, t: Translate) {
-  const previous = readWikiContent(store.listResources())
+  const previous = readWikiContent(store)
   const result = moveFileInWorkspace({ wiki: previous, sourcePath, drop, locale, updatedAt: new Date().toISOString() })
   if (!result) return
   for (const [from, to] of result.pathChanges) {
@@ -204,19 +207,16 @@ export function moveFile(store: ResourceStore, sourcePath: string, drop: FileDro
 export function moveDocument(
   store: ResourceStore,
   sourceId: string,
-  drop: DocumentDropTarget,
-  locale: string
+  drop: DocumentDropTarget
 ): LiteWikiDocument | undefined {
-  const wiki = readWikiContent(store.listResources())
-  const result = moveDocumentInWorkspace({ ...wiki, sourceId, drop, locale, updatedAt: new Date().toISOString() })
+  const wiki = readWikiContent(store)
+  const result = moveDocumentInWorkspace({ ...wiki, sourceId, drop, updatedAt: new Date().toISOString() })
   if (!result) return
   syncWorkspaceResources(store, { ...wiki, ...result })
   return result.documents.find(({ id }) => id === sourceId)
 }
 
 export function deletePage(store: ResourceStore, entity: LiteWikiEntity): void {
-  if (entity.kind === 'document') {
-    deleteDocumentFromWorkspace(readWikiContent(store.listResources()).documents, entity.id)
-  }
+  if (entity.kind === 'document') deleteDocumentFromWorkspace(readWikiContent(store).documents, entity.id)
   store.deleteResource(entity.id)
 }

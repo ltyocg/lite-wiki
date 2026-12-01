@@ -83,7 +83,6 @@ export function Catalog({
             current={page?.kind === 'document' ? page.id : undefined}
             ancestors={ancestors}
             draft={draft}
-            locale={locale}
             onMove={onDocumentMove}
             onCreate={onCreate}
             t={t}

@@ -36,7 +36,8 @@ test('组件重命名只复制引用发生变化的实体，输入对象不被�
   const untouchedPage = { ...document('# 无引用'), id: 'untouched', canonicalPath: '帮助' }
   const panel = component('Panel.tsx', "import Button from './Button.tsx'", "import Button from './Button.tsx'")
   const untouchedComponent = component('Other.tsx', 'export default function Other() { return null }')
-  const documents = [page, untouchedPage]
+  const plain = { ...document(page.source), id: 'plain', contentType: 'text/plain' as const }
+  const documents = [page, untouchedPage, plain]
   const userComponents = [panel, untouchedComponent]
   documents.forEach(Object.freeze)
   userComponents.forEach(Object.freeze)
@@ -51,6 +52,7 @@ test('组件重命名只复制引用发生变化的实体，输入对象不被�
   expect(result.userComponents[0].source).toContain('./Link.tsx')
   expect(result.userComponents[0].previewSource).toContain('./Link.tsx')
   expect(result.documents[1]).toBe(untouchedPage)
+  expect(result.documents[2]).toBe(plain)
   expect(result.userComponents[1]).toBe(untouchedComponent)
   expect(page.source).toContain('Button.tsx')
   expect(panel.source).toContain('./Button.tsx')

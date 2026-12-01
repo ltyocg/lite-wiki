@@ -9,7 +9,13 @@ import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 try {
   await startLiteWiki()
 } catch (error) {
-  renderBootstrapError(error)
+  console.error(error)
+  const pre = document.createElement('pre')
+  pre.setAttribute('data-lite-wiki-bootstrap-error', '')
+  pre.attributeStyleMap.set('white-space', 'pre-wrap')
+  pre.attributeStyleMap.set('font-family', 'ui-monospace, SFMono-Regular, Consolas, monospace')
+  pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error)
+  document.body.appendChild(pre)
 }
 
 interface RuntimeResource {
@@ -64,16 +70,6 @@ function prepareRuntimeCatalog(store: unknown): RuntimeResourceCatalog {
 
 function isRuntimeResourceBundle(item: unknown): item is RuntimeResourceBundle {
   return Boolean(item && typeof item === 'object' && 'bundleType' in item)
-}
-
-function renderBootstrapError(error: unknown) {
-  console.error(error)
-  const pre = document.createElement('pre')
-  pre.setAttribute('data-lite-wiki-bootstrap-error', '')
-  pre.attributeStyleMap.set('white-space', 'pre-wrap')
-  pre.attributeStyleMap.set('font-family', 'ui-monospace, SFMono-Regular, Consolas, monospace')
-  pre.textContent = error instanceof Error ? (error.stack ?? error.message) : String(error)
-  document.body.appendChild(pre)
 }
 
 function readHtmlJsonStore(): unknown {

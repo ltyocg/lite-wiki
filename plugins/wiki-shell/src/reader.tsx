@@ -1,5 +1,5 @@
-import type { StoreReader } from '@lite-wiki/core'
 import { MdxComponentsContext } from '@lite-wiki/mdx/components'
+import { useApplicationHost } from '@lite-wiki/react/hooks'
 import {
   type LiteWikiEntity,
   parseDocumentReference,
@@ -11,7 +11,7 @@ import {
   type ComponentPropsWithoutRef,
   createContext,
   type ReactNode,
-  useContext,
+  use,
   useEffect,
   useState
 } from 'react'
@@ -27,22 +27,21 @@ const mdxComponents = { a: ArticleLink, img: ArticleImage }
 export function Reader({
   page,
   wiki,
-  store,
   load,
   section,
   t
 }: {
   page: LiteWikiEntity
   wiki: WikiContent
-  store: StoreReader
   load: LoadPage
   section: string | null
   t: Translate
 }) {
+  const { resourceStore } = useApplicationHost()
   const [result, setResult] = useState<Result>()
   const current = result?.wiki === wiki && result.page === page ? result : undefined
   useEffect(() => {
-    if (page.kind === 'style' || !page.source.trim()) return
+    if (page.kind === 'style' || page.contentType === 'text/plain' || !page.source.trim()) return
     const controller = new AbortController()
     let dispose: (() => void) | undefined
     void load(page, wiki, controller.signal).then(
@@ -73,6 +72,7 @@ export function Reader({
         <code>{page.source}</code>
       </pre>
     )
+  if (page.contentType === 'text/plain' && page.source) return <pre>{page.source}</pre>
   if (!page.source.trim()) return <p className={shellStyles.muted}>{t('emptyPage')}</p>
   if (!current)
     return (
@@ -82,28 +82,28 @@ export function Reader({
     )
   if ('error' in current) return <PreviewError error={current.error} t={t} />
 
-  const hrefFor = (path: string): string => {
-    if (path.startsWith('#')) return pageHref(page.id, decode(path.slice(1)))
-    const target = decode(path)
-    const reference = parseDocumentReference(target)
-    if (!reference || target.startsWith('//') || target.startsWith('/')) return path
-    const resolved = resolveDocumentReferencePath(target, wiki.documents)
-    const document = wiki.documents.find((entry) => entry.canonicalPath === resolved)
-    return pageHref(document?.id ?? reference.path, reference.fragment)
-  }
-
-  const imageSource = (src: string): string => {
-    if (!src) return src
-    const record = store.getResource(decode(src))
-    return record?.content.mimeType.startsWith('image/')
-      ? 'data:' + record.content.mimeType + ';base64,' + record.content.data
-      : src
-  }
-
   return (
     <RenderBoundary key={page.updatedAt} t={t}>
-      <DocumentHrefContext value={hrefFor}>
-        <ImageSourceContext value={imageSource}>
+      <DocumentHrefContext
+        value={(path) => {
+          if (path.startsWith('#')) return pageHref(page.id, decode(path.slice(1)))
+          const target = decode(path)
+          const reference = parseDocumentReference(target)
+          if (!reference || target.startsWith('//') || target.startsWith('/')) return path
+          const resolved = resolveDocumentReferencePath(target, wiki.documents)
+          const document = wiki.documents.find((entry) => entry.canonicalPath === resolved)
+          return pageHref(document?.id ?? reference.path, reference.fragment)
+        }}
+      >
+        <ImageSourceContext
+          value={(src) => {
+            if (!src) return src
+            const record = resourceStore.getResource(decode(src))
+            return record?.content.mimeType.startsWith('image/')
+              ? 'data:' + record.content.mimeType + ';base64,' + record.content.data
+              : src
+          }}
+        >
           <MdxComponentsContext value={mdxComponents}>{current.content}</MdxComponentsContext>
         </ImageSourceContext>
       </DocumentHrefContext>
@@ -112,13 +112,13 @@ export function Reader({
 }
 
 function ArticleLink({ href, target, ...props }: ComponentPropsWithoutRef<'a'>) {
-  const resolveHref = useContext(DocumentHrefContext)
+  const resolveHref = use(DocumentHrefContext)
   const external = href && /^(?:https?:)?\/\//i.test(href)
   return <a {...props} href={href ? resolveHref(href) : href} target={target ?? (external ? '_blank' : undefined)} />
 }
 
 function ArticleImage({ src, ...props }: ComponentPropsWithoutRef<'img'>) {
-  const resolveSource = useContext(ImageSourceContext)
+  const resolveSource = use(ImageSourceContext)
   return <img {...props} src={src ? resolveSource(src) : src} />
 }
 

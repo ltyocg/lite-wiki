@@ -32,7 +32,7 @@ test('空目录可创建，可排序，且在保存与重新载入后保留', ()
   expect(createFileTreeDirectory(store, '', 'empty')).toBe('empty')
   expect(() => createFileTreeDirectory(store, 'a.tsx', 'nested')).toThrow(/cannot be files|Invalid component directory/)
   expect(() => createFileTreeDirectory(store, '', 'sub')).toThrow(/already contains/)
-  const wiki = readWikiContent(store.listResources())
+  const wiki = readWikiContent(store)
   expect(buildFileTree(entries(wiki)).get('empty')).toStrictEqual([])
 
   const result = moveFileInWorkspace({
@@ -44,7 +44,7 @@ test('空目录可创建，可排序，且在保存与重新载入后保留', ()
   expect(result.pathChanges.size).toBe(0)
   syncWorkspaceResources(store, result.wiki)
   const restored = ResourceStore.fromSnapshot(store.exportItems())
-  const root = buildFileTree(entries(readWikiContent(restored.listResources()))).get('')
+  const root = buildFileTree(entries(readWikiContent(restored))).get('')
   expect(root?.map(({ path, kind }) => [path, kind])).toStrictEqual([
     ['empty', 'directory'],
     ['a.tsx', 'file'],

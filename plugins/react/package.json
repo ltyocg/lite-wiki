@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./hooks": "./src/hooks.ts",
     "./module-supply": "./src/module-supply.ts"
   },
   "scripts": {
@@ -20,6 +21,7 @@
     "@lite-wiki/plugin-cli": "workspace:*",
     "@types/react": "^19.3.0",
     "babel-plugin-react-compiler": "^1.0.0",
+    "react-dom": "^19.3.1",
     "rolldown": "^1.2.14"
   },
   "liteWiki": {

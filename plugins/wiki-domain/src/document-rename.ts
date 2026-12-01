@@ -42,6 +42,7 @@ export function renameDocumentReferencesInWorkspace(options: {
 
   return {
     documents: updateEntities(options.documents, (document) => {
+      if (document.contentType === 'text/plain') return document
       const source = rewriteDocumentReferences(document.source, changedPaths, document.contentType)
       return updateEntity(document, {
         source,

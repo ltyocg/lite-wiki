@@ -1,6 +1,13 @@
-import { isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
+import {
+  collectPreviewContentHandlers,
+  findPreviewDependencyResolverModuleId,
+  isPluginResourceBundle,
+  ResourceStore
+} from '@lite-wiki/core'
+import { cssModuleContentType } from '@lite-wiki/css-modules/api'
 import { createRecordCatalogFrom, runtimeApi, runtimeCompilerResourceId, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { documentsBundleId } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
@@ -17,6 +24,14 @@ test('HTML 内嵌编译器与函数包装', async () => {
   const snapshot = dom.window.document.querySelector('script[data-lite-wiki="store"]')?.textContent
   expect(snapshot).toBeTruthy()
   const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
+  const { documents } = JSON.parse(
+    await fs.readFile(new URL('../content/documents.json', import.meta.url), 'utf8')
+  ) as {
+    documents: { id: string }[]
+  }
+  const documentEntries = store.getBundle(documentsBundleId)!.entries
+  expect(documentEntries.map(({ id }) => id)).toStrictEqual(documents.map(({ id }) => id))
+  expect(documentEntries.every(({ fields }) => !Object.hasOwn(fields, 'order'))).toBe(true)
   expect(
     store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
     'Build Host 入口不进入应用资源目录'
@@ -30,6 +45,7 @@ test('HTML 内嵌编译器与函数包装', async () => {
   const reactBundle = store.listBundles().find((bundle) => bundle.id === '$:/plugins/@lite-wiki/react')
   expect(reactBundle?.bundleType, 'React 设施作为 Plugin Bundle 发布').toBe('plugin')
   expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
+  expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
   expect(
     readWikiDomainImportResolvers(store),
     'liteWiki.importResolvers 声明随 manifest 进入插件 Bundle'
@@ -151,17 +167,21 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     engine = createPreviewEngine(store)
+    const plainText = ' # 文本\r\n  <b>不解析</b>\nimport Missing from \'not-a-dependency\'\n'
+    const contentHandlers = collectPreviewContentHandlers(store)
+    expect(Object.keys(contentHandlers)).not.toContain('text/plain')
+    expect(Object.keys(contentHandlers)).not.toContain('text/css')
     const request: PreviewCompileRequest = {
-      contentHandlers: readContentHandlers(store),
+      contentHandlers,
       currentEntity: {
         path: 'Worker 测试',
         title: 'Worker 测试',
         contentType: 'text/mdx',
         pool: 'documents',
         source:
-          "import Button from '$:/components/Button.tsx'\nimport RuntimeNotes from '运行时说明' with { resolver: 'documents' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |"
+          'import Button from \'$:/components/Button.tsx\'\nimport RuntimeNotes from \'运行时说明\' with { resolver: \'documents\' }\nimport plainText from \'纯文本\' with { resolver: \'documents\' }\n\n# Worker 测试\n\n<Button />\n\n<RuntimeNotes />\n\n{plainText}\n\n| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |'
       },
-      dependencyResolver: readDependencyResolver(store),
+      dependencyResolver: findPreviewDependencyResolverModuleId(store),
       hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/mdx/components'],
       importResolvers,
       modules: [],
@@ -183,10 +203,17 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
             contentType: 'text/markdown',
             pool: 'documents',
             source: '# 运行时说明\n\n[返回首页](Worker 测试)'
+          },
+          {
+            path: '纯文本',
+            title: '纯文本',
+            contentType: 'text/plain',
+            pool: 'documents',
+            source: plainText
           }
         ]
       },
-      styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: 'text/css' }]
+      styles: [{ path: 'Button.module.css', text: '.root { color: red; }', type: cssModuleContentType }]
     }
     const result = await Promise.race([
       engine.compile(request),
@@ -198,13 +225,42 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     expect(result.current.source).toMatch(/table/)
     expect(result.current.dependencies).toStrictEqual([
       { path: 'Button.tsx', pool: 'components' },
-      { path: '运行时说明', pool: 'documents' }
+      { path: '运行时说明', pool: 'documents' },
+      { path: '纯文本', pool: 'documents' }
     ])
     expect(result.pools.components?.['Button.tsx']?.source).toMatch(/react\/jsx-runtime/)
     expect(result.pools.documents?.['运行时说明']?.source).toMatch(/react\/jsx-runtime/)
+    expect(result.pools.documents?.['纯文本']).toMatchObject({
+      dependencies: [],
+      source: `export default ${JSON.stringify(plainText)};`
+    })
     expect(result.styles['Button.module.css']).toBeTruthy()
     const cached = await engine.compile(request)
     expect(cached.cache.hits >= 3).toBeTruthy()
+
+    const standardSource = [
+      'import value from \'$:/example/value.js\'',
+      'import sheet from \'./theme.css\' with { type: \'css\' }',
+      'import data from \'./data.json\' with { type: \'json\' }',
+      'export const readText = () => import(\'./note.txt\', { with: { type: \'text\' } })',
+      'export default { value, sheet, data }'
+    ].join('\n')
+    const standard = await engine.compile({
+      currentEntity: {
+        contentType: 'text/javascript',
+        path: 'entry.js',
+        pool: 'example',
+        source: standardSource,
+        title: 'entry.js'
+      },
+      hostModules: [],
+      importResolvers: [],
+      modules: [{ path: '$:/example/value.js', type: 'application/javascript', text: '' }],
+      pools: {},
+      styles: []
+    })
+    expect(standard.current).toMatchObject({ source: standardSource, dependencies: [] })
+    expect(standard.styles).toStrictEqual({})
     // bootstrap 只剩 core 编译器；内容编译 handler 经初始化 records 走模块目录加载。
     expect(importedScripts.length).toBe(protocol === 'http:' ? 1 : 0)
   } finally {
@@ -226,25 +282,4 @@ function readWikiDomainImportResolvers(store: ResourceStore): readonly string[] 
       .flatMap((bundle) => (isPluginResourceBundle(bundle) ? [bundle] : []))
       .find((bundle) => bundle.manifest.id === '@lite-wiki/wiki-domain')?.manifest.importResolvers ?? []
   )
-}
-
-/** 与应用运行时同源：从插件 Bundle manifest 收集 contentType -> handler 模块映射。 */
-function readContentHandlers(store: ResourceStore): Record<string, string> {
-  return Object.fromEntries(
-    store
-      .listBundles()
-      .flatMap((bundle) => (isPluginResourceBundle(bundle) ? [bundle] : []))
-      .flatMap((bundle) => bundle.manifest.contentTypes ?? [])
-      .map((entry) => [entry.contentType, entry.module])
-  )
-}
-
-/** 与应用运行时同源：从插件 Bundle manifest 收集依赖解析模块。 */
-function readDependencyResolver(store: ResourceStore): string {
-  const resolvers = store
-    .listBundles()
-    .flatMap((bundle) => (isPluginResourceBundle(bundle) ? [bundle] : []))
-    .flatMap((bundle) => (bundle.manifest.dependencyResolver ? [bundle.manifest.dependencyResolver] : []))
-  if (resolvers.length !== 1) throw new Error('Test Store must declare exactly one dependency resolver.')
-  return resolvers[0]
 }

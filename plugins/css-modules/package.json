@@ -21,7 +21,7 @@
     "kind": "plugin",
     "contentTypes": [
       {
-        "contentType": "text/css",
+        "contentType": "text/x-css-module",
         "module": "./src/css-handler.ts"
       }
     ]

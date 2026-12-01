@@ -25,7 +25,7 @@ export function compile(source: string, options: ContentCompileOptions): string 
 }
 
 function validateJsxModuleSource(source: string) {
-  if (!hasDefaultExport(source)) {
+  if (!/(^|[\n\r;])\s*export\s+default\b/.test(source)) {
     throw createJsxHandlerError('JSX document must explicitly export a default component.', {
       translationHintKey: '@lite-wiki/react:jsxDefaultExportRequiredHint',
       translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage',
@@ -33,21 +33,13 @@ function validateJsxModuleSource(source: string) {
     })
   }
 
-  if (hasUnsupportedNamedExport(source)) {
+  if (/(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)) {
     throw createJsxHandlerError('JSX document only supports import and export default.', {
       translationHintKey: '@lite-wiki/react:jsxDefaultExportRequiredHint',
       translationKey: '@lite-wiki/react:jsxNamedExportUnsupportedMessage',
       translationTitleKey: '@lite-wiki/react:jsxDefaultExportRequiredTitle'
     })
   }
-}
-
-function hasDefaultExport(source: string): boolean {
-  return /(^|[\n\r;])\s*export\s+default\b/.test(source)
-}
-
-function hasUnsupportedNamedExport(source: string): boolean {
-  return /(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)
 }
 
 function createJsxHandlerError(

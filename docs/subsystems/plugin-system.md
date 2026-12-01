@@ -24,3 +24,14 @@
 启用组合必须恰有一个 `IApplicationShell`。每次挂载用 `ApplicationShellContext.signal` 绑定该轮订阅和任务；同一 Shell 热更新时复用 `state`，不能把已停止的实例留在其中。`lifecycle.reason` 区分更新和最终卸载；用 `lifecycle.onDispose(cleanup)` 为需要跨重挂载保留的对象登记最终清理，切换 Shell 或应用释放时执行。
 
 验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
+
+## React 宿主适配
+
+React 组件可从 [`@lite-wiki/react/hooks`](../../plugins/react/src/hooks.ts) 导入宿主适配，不在 Worker 中使用。Wiki Shell 在根节点以 `<ApplicationHostContext value={application}>` 提供 `ApplicationHost`；子组件用 `useApplicationHost()` 读取最近的宿主，缺少 Provider 时抛错。`ApplicationShellContext`
+的挂载信号、跨重挂载状态和清理仍由挂载入口管理。
+
+以下订阅 hooks 显式接收资源 Store 或本地化实例，不依赖 Provider：
+
+- `useResourceSnapshot` 用 [Store 修订号](resource-store.md#生效版本与写入) 跟踪生效资源和 Bundle 的变化。查询应只读；使用稳定的查询函数可在无变更的渲染中复用结果。
+- `useResourceChanges` 在订阅期间逐次接收 Store 的原始提交事件，可用于副作用，不用于读取初始视图。
+- `useTranslation` 返回当前语言与指定命名空间的翻译函数，随宿主语言变化更新。三个 hooks 在对应宿主实例替换或组件卸载时移除订阅。

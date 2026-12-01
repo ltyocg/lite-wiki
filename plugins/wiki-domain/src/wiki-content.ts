@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 
-export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx'
+export type LiteWikiDocumentContentType = 'text/markdown' | 'text/mdx' | 'text/plain'
 export type LiteWikiUserComponentContentType = 'text/jsx' | 'text/tsx'
 export type LiteWikiUserStyleContentType = 'text/css'
 export type LiteWikiEntityContentType =
@@ -14,7 +14,8 @@ export const DEFAULT_STYLE_CONTENT_TYPE: LiteWikiUserStyleContentType = 'text/cs
 
 export const DOCUMENT_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiDocumentContentType }> = [
   { value: 'text/markdown' },
-  { value: 'text/mdx' }
+  { value: 'text/mdx' },
+  { value: 'text/plain' }
 ]
 
 export const COMPONENT_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserComponentContentType }> = [
@@ -24,10 +25,12 @@ export const COMPONENT_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserComponen
 
 export const STYLE_CONTENT_TYPE_OPTIONS: Array<{ value: LiteWikiUserStyleContentType }> = [{ value: 'text/css' }]
 
-export function normalizeDocumentContentType(value: unknown): LiteWikiDocumentContentType {
+export function isDocumentContentType(value: unknown): value is LiteWikiDocumentContentType {
   return DOCUMENT_CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
-    ? (value as LiteWikiDocumentContentType)
-    : DEFAULT_DOCUMENT_CONTENT_TYPE
+}
+
+export function normalizeDocumentContentType(value: unknown): LiteWikiDocumentContentType {
+  return isDocumentContentType(value) ? value : DEFAULT_DOCUMENT_CONTENT_TYPE
 }
 
 export function normalizeComponentContentType(value: unknown): LiteWikiUserComponentContentType {
@@ -52,6 +55,7 @@ export function normalizeStyleContentType(value: unknown): LiteWikiUserStyleCont
 
 export function getContentTypeLabel(t: TFunction, contentType: LiteWikiEntityContentType): string {
   if (contentType === 'text/markdown') return t('@lite-wiki/wiki-domain:contentTypeMarkdown')
+  if (contentType === 'text/plain') return t('@lite-wiki/wiki-domain:contentTypePlainText')
   if (contentType === 'text/css') return t('@lite-wiki/wiki-domain:contentTypeCss')
   if (contentType === 'text/jsx') return t('@lite-wiki/wiki-domain:contentTypeJsx')
   if (contentType === 'text/tsx') return t('@lite-wiki/wiki-domain:contentTypeTsx')
@@ -60,6 +64,7 @@ export function getContentTypeLabel(t: TFunction, contentType: LiteWikiEntityCon
 
 export function getEditorPlaceholder(t: TFunction, contentType: LiteWikiEntityContentType): string {
   if (contentType === 'text/markdown') return t('@lite-wiki/wiki-domain:editorPlaceholderMarkdown')
+  if (contentType === 'text/plain') return t('@lite-wiki/wiki-domain:editorPlaceholderPlainText')
   if (contentType === 'text/css') return t('@lite-wiki/wiki-domain:editorPlaceholderCss')
   if (contentType === 'text/jsx') return t('@lite-wiki/wiki-domain:editorPlaceholderJsx')
   if (contentType === 'text/tsx') return t('@lite-wiki/wiki-domain:editorPlaceholderTsx')
@@ -68,6 +73,7 @@ export function getEditorPlaceholder(t: TFunction, contentType: LiteWikiEntityCo
 
 export function getLoadingLabel(t: TFunction, contentType: LiteWikiEntityContentType): string {
   if (contentType === 'text/markdown') return t('@lite-wiki/wiki-domain:loadingMarkdownPreview')
+  if (contentType === 'text/plain') return t('@lite-wiki/wiki-domain:loadingPlainTextPreview')
   if (contentType === 'text/css') return t('@lite-wiki/wiki-domain:loadingCssPreview')
   if (contentType === 'text/jsx') return t('@lite-wiki/wiki-domain:loadingJsxPreview')
   if (contentType === 'text/tsx') return t('@lite-wiki/wiki-domain:loadingTsxPreview')

@@ -72,10 +72,9 @@ export async function buildResourceComponents(
   for (const absolutePath of absolutePaths) {
     const relativePath = normalizePath(path.relative(srcDir, absolutePath))
     const extension = path.extname(relativePath)
-    const cssModuleFile = isCssModuleFile(relativePath)
     const type = resourceTypes.get(extension)
     if (!type) throw new Error(`Unsupported resource type: ${relativePath}`)
-    if (extension === '.css' && cssModuleFile) {
+    if (extension === '.css' && relativePath.endsWith('.module.css')) {
       cssModuleFiles.push({ absolutePath, relativePath })
       continue
     }
@@ -186,8 +185,4 @@ function isExternalCssImport(specifier: string): boolean {
 
 function isBareCssImport(specifier: string): boolean {
   return !specifier.startsWith('.') && !specifier.startsWith('/')
-}
-
-function isCssModuleFile(filePath: string): boolean {
-  return filePath.endsWith('.module.css')
 }

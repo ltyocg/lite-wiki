@@ -1,6 +1,6 @@
 import { adoptStyleSheet, type ApplicationShellContext, isTextMimeType, type StoreReader } from '@lite-wiki/core'
 import type { LiteWikiDocument } from '@lite-wiki/wiki-domain/helpers'
-import { createInitialWorkspace, readWorkspaceResources } from '@lite-wiki/wiki-domain/helpers'
+import { createInitialWorkspace } from '@lite-wiki/wiki-domain/helpers'
 import type { i18n as I18nInstance } from 'i18next'
 import sheet from './main.css' with { type: 'css' }
 
@@ -10,8 +10,6 @@ type Tiddler = {
   contentType: string
   path: string
   source: string
-  system: boolean
-  tags: string[]
   title: string
   updatedAt: string
 }
@@ -27,7 +25,6 @@ type ShellLabels = {
   shellDescription: string
   shellTitle: string
   sourceOnly: string
-  systemTiddler: string
   tiddlerCount: (count: number) => string
   updatedAt: string
 }
@@ -54,8 +51,7 @@ export default function mountTiddlyWikiShell(
   const container = document.createElement('div')
   document.body.append(container)
   signal.addEventListener('abort', () => container.remove(), { once: true })
-  const resources = readWorkspaceResources(resourceStore)
-  const documents = createInitialWorkspace(resources).documents
+  const documents = createInitialWorkspace(resourceStore).documents
   const state: ShellState = (session.tiddlyWiki as ShellState | undefined) ?? {
     filter: '',
     openPaths: []
@@ -143,11 +139,10 @@ export default function mountTiddlyWikiShell(
     const search = sidebarView?.element.querySelector<HTMLInputElement>('.lw-tiddly-search')
     if (search) search.value = ''
   }
-  const updateFilter = (value: string) => {
+  sidebarView = createSidebarView(labels, state, openTiddler, resetFilter, (value) => {
     state.filter = value
     renderContent()
-  }
-  sidebarView = createSidebarView(labels, state, openTiddler, resetFilter, updateFilter)
+  })
   content.append(story, sidebarView.element, footer)
   renderHeader()
   renderContent()
@@ -212,7 +207,10 @@ function createSidebarView(
       }),
       createNavButton(labels.recentTiddlers, '', () => {
         resetFilter()
-        const recent = allTiddlers.toSorted(compareUpdatedAt)[0]
+        const recent = allTiddlers.toSorted(
+          (left, right) =>
+            Date.parse(right.updatedAt || '') - Date.parse(left.updatedAt || '') || compareTiddlers(left, right)
+        )[0]
         if (recent) openTiddler(recent.path)
       })
     )
@@ -308,23 +306,24 @@ function createTiddlerCard(
 
   const meta = document.createElement('div')
   meta.className = 'lw-tiddly-tiddler-meta'
-  if (tiddler.system) meta.append(createBadge(labels.systemTiddler))
   meta.append(createBadge(tiddler.contentType))
   if (tiddler.updatedAt) meta.append(createBadge(`${labels.updatedAt} ${formatDate(tiddler.updatedAt)}`))
-  for (const tag of tiddler.tags) meta.append(createBadge(`#${tag}`))
 
   const body = document.createElement('div')
   body.className = 'lw-tiddly-tiddler-body'
   if (tiddler.contentType === 'text/markdown') {
     renderMarkdown(body, tiddler.source, tiddler.path, tiddlersByPath, openTiddler)
   } else {
-    const notice = document.createElement('p')
-    notice.className = 'lw-tiddly-source-notice'
-    notice.textContent = labels.sourceOnly
+    if (tiddler.contentType !== 'text/plain') {
+      const notice = document.createElement('p')
+      notice.className = 'lw-tiddly-source-notice'
+      notice.textContent = labels.sourceOnly
+      body.append(notice)
+    }
     const source = document.createElement('pre')
     source.className = 'lw-tiddly-source'
     source.textContent = tiddler.source
-    body.append(notice, source)
+    body.append(source)
   }
 
   card.append(cardHeader, meta, body)
@@ -495,8 +494,6 @@ function readTiddlers(resourceStore: StoreReader, documents: readonly LiteWikiDo
         contentType: document.contentType,
         path: document.canonicalPath,
         source: text,
-        system: document.system === true,
-        tags: document.system === true ? ['system'] : [],
         title: document.title || document.canonicalPath.split('/').at(-1) || document.canonicalPath,
         updatedAt: document.updatedAt
       } satisfies Tiddler
@@ -542,7 +539,6 @@ function createLabels(localization: Localization): ShellLabels {
     shellDescription: translate('shellDescription'),
     shellTitle: translate('shellTitle'),
     sourceOnly: translate('sourceOnly'),
-    systemTiddler: translate('systemTiddler'),
     tiddlerCount: (count) => localization.t('@lite-wiki/tiddlywiki-shell:tiddlerCount', { count }),
     updatedAt: translate('updatedAt')
   }
@@ -596,10 +592,6 @@ function appendText(container: HTMLElement, text: string): void {
 
 function compareTiddlers(left: Tiddler, right: Tiddler): number {
   return left.path.localeCompare(right.path, 'zh-CN')
-}
-
-function compareUpdatedAt(left: Tiddler, right: Tiddler): number {
-  return Date.parse(right.updatedAt || '') - Date.parse(left.updatedAt || '') || compareTiddlers(left, right)
 }
 
 function formatDate(value: string): string {

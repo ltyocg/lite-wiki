@@ -27,7 +27,6 @@ test('Wiki Domain 第一方插件、直接 API 和文档组织服务', async () 
       parentId: null,
       slug: '首页',
       source: '# 首页',
-      system: true,
       title: '首页',
       updatedAt: '2026-10-13T00:00:00.000Z'
     },

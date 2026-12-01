@@ -1,11 +1,11 @@
 import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
-import { documentsBundleId } from './content-bundles.ts'
-import { normalizeOrder } from './document-model.ts'
+import { documentsBundle } from './content-bundles.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
-import type {
-  LiteWikiDocumentContentType,
-  LiteWikiUserComponentContentType,
-  LiteWikiUserStyleContentType
+import {
+  isDocumentContentType,
+  type LiteWikiDocumentContentType,
+  type LiteWikiUserComponentContentType,
+  type LiteWikiUserStyleContentType
 } from './wiki-content.ts'
 import {
   assertUniqueContentPaths,
@@ -23,9 +23,7 @@ type LiteWikiBaseEntity = {
    * 组件/样式由内容路径派生（`$:/components/<路径>`，顶层松散资源）。
    */
   id: string
-  order?: number
   source: string
-  system?: boolean
   title: string
   updatedAt: string
 }
@@ -38,7 +36,9 @@ export type LiteWikiDocument = LiteWikiBaseEntity & {
   slug: string
 }
 
-export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
+type LiteWikiFileEntity = LiteWikiBaseEntity & { order?: number }
+
+export type LiteWikiUserComponentEntity = LiteWikiFileEntity & {
   contentType: LiteWikiUserComponentContentType
   kind: 'component'
   /** 组件路径；与 title 一致，层级由路径段派生。 */
@@ -46,7 +46,7 @@ export type LiteWikiUserComponentEntity = LiteWikiBaseEntity & {
   previewSource: string
 }
 
-export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
+export type LiteWikiUserStyleEntity = LiteWikiFileEntity & {
   contentType: LiteWikiUserStyleContentType
   kind: 'style'
   /** 样式路径；与 title 一致，层级由路径段派生。 */
@@ -55,21 +55,25 @@ export type LiteWikiUserStyleEntity = LiteWikiBaseEntity & {
 
 export type LiteWikiFile = LiteWikiUserComponentEntity | LiteWikiUserStyleEntity
 export type LiteWikiEntity = LiteWikiDocument | LiteWikiFile
-export type LiteWikiDirectory = Pick<LiteWikiBaseEntity, 'id' | 'order' | 'createdAt' | 'updatedAt'> & {
+export type LiteWikiDirectory = Pick<LiteWikiFileEntity, 'id' | 'order' | 'createdAt' | 'updatedAt'> & {
   kind: 'directory'
   path: string
 }
 
-const managedResourceTypes = new Set(['document', 'component', 'style', 'directory'])
+const managedFileResourceTypes = new Set(['component', 'style', 'directory'])
 
 export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
-  return resourceStore
+  const documents =
+    resourceStore
+      .getBundle(documentsBundle.id)
+      ?.entries.filter((record) => record.fields.resourceType === 'document') ?? []
+  const files = resourceStore
     .listResources()
     .filter(
-      (record) => typeof record.fields.resourceType === 'string' && managedResourceTypes.has(record.fields.resourceType)
+      (record) =>
+        typeof record.fields.resourceType === 'string' && managedFileResourceTypes.has(record.fields.resourceType)
     )
-    .filter((record) => isTextMimeType(record.content.mimeType))
-    .toSorted((left, right) => left.id.localeCompare(right.id))
+  return [...documents, ...files].filter((record) => isTextMimeType(record.content.mimeType))
 }
 
 export function syncWorkspaceResources(
@@ -86,13 +90,14 @@ export function syncWorkspaceResources(
     ...options.userStyles.map((style) => style.path),
     ...options.userDirectories.map((directory) => directory.path)
   ])
-  syncManagedBundle(
-    resourceStore,
-    documentsBundleId,
-    'documents',
-    ['document'],
-    options.documents.map(createDocumentResourceRecord)
-  )
+  const bundle = resourceStore.getBundle(documentsBundle.id)
+  if (bundle || options.documents.length > 0) {
+    resourceStore.writeBundle(documentsBundle.id, {
+      ...bundle,
+      bundleType: documentsBundle.bundleType,
+      entries: options.documents.map(createDocumentResourceRecord)
+    })
+  }
   syncLooseResources(
     resourceStore,
     ['component', 'style', 'directory'],
@@ -121,6 +126,10 @@ function createDirectoryResourceRecord(directory: LiteWikiDirectory): Resource {
 export function writeComponentDirectory(store: StoreWriter, directory: LiteWikiDirectory): void {
   const { id, ...record } = createDirectoryResourceRecord(directory)
   store.writeResource(id, record)
+}
+
+function normalizeOrder(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
 export function readDirectoryResourceRecord(record: Resource): LiteWikiDirectory | null {
@@ -164,52 +173,15 @@ function syncLooseResources(
   }
 }
 
-function syncManagedBundle(
-  resourceStore: StoreReader & StoreWriter,
-  bundleId: string,
-  bundleType: string,
-  resourceTypes: readonly string[],
-  nextRecords: Resource[]
-): void {
-  if (nextRecords.length > 0 && resourceStore.getBundle(bundleId) === null) {
-    resourceStore.writeBundle(bundleId, { bundleType, entries: [] })
-  }
-  const nextIds = new Set(nextRecords.map((record) => record.id))
-  const currentIds = resourceStore
-    .listResources()
-    .filter(
-      (record) => typeof record.fields.resourceType === 'string' && resourceTypes.includes(record.fields.resourceType)
-    )
-    .map((record) => record.id)
-  for (const id of currentIds) {
-    if (!nextIds.has(id)) resourceStore.deleteResource(id)
-  }
-  for (const record of nextRecords) {
-    const write = {
-      content: record.content,
-      fields: record.fields,
-      ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-      ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
-    }
-    if (resourceStore.getResourceVersions(record.id).length > 0) {
-      resourceStore.writeResource(record.id, write)
-    } else {
-      resourceStore.addResourceToBundle(bundleId, { id: record.id, ...write })
-    }
-  }
-}
-
 function createDocumentResourceRecord(document: LiteWikiDocument): Resource {
   return {
     id: document.id,
     content: { mimeType: document.contentType, data: document.source },
     fields: {
       contentType: document.contentType,
-      ...(document.order !== undefined ? { order: document.order } : {}),
       parentId: document.parentId,
       resourceType: 'document',
       slug: document.slug,
-      ...(document.system ? { system: true } : {}),
       title: document.title
     },
     createdAt: document.createdAt,
@@ -225,7 +197,6 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
       resourceType: 'component',
       ...(component.order !== undefined ? { order: component.order } : {}),
       ...(component.previewSource.trim() !== '' ? { previewSource: component.previewSource } : {}),
-      ...(component.system ? { system: true } : {}),
       title: component.path
     },
     createdAt: component.createdAt,
@@ -240,7 +211,6 @@ function createStyleResourceRecord(style: LiteWikiUserStyleEntity): Resource {
     fields: {
       resourceType: 'style',
       ...(style.order !== undefined ? { order: style.order } : {}),
-      ...(style.system ? { system: true } : {}),
       title: style.path
     },
     createdAt: style.createdAt,
@@ -260,16 +230,13 @@ export function readDocumentResourceRecord(
   if (!title || !slug || parentId === undefined) {
     throw new Error(`Document resource [${index}] is missing title, slug, or parentId.`)
   }
-  const order = normalizeOrder(record.fields.order)
   return {
-    contentType: record.content.mimeType === 'text/mdx' ? 'text/mdx' : 'text/markdown',
+    contentType: isDocumentContentType(record.content.mimeType) ? record.content.mimeType : 'text/markdown',
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     id: record.id,
     kind: 'document',
-    ...(order !== undefined ? { order } : {}),
     parentId,
     source: record.content.data,
-    ...(record.fields.system === true ? { system: true } : {}),
     title,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
     slug
@@ -293,7 +260,6 @@ export function readComponentResourceRecord(record: Resource): LiteWikiUserCompo
     path,
     previewSource: typeof record.fields.previewSource === 'string' ? record.fields.previewSource : '',
     source: record.content.data,
-    ...(record.fields.system === true ? { system: true } : {}),
     title: path,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
   }
@@ -318,7 +284,6 @@ export function readStyleResourceRecord(record: Resource): LiteWikiUserStyleEnti
     ...(order !== undefined ? { order } : {}),
     path,
     source: record.content.data,
-    ...(record.fields.system === true ? { system: true } : {}),
     title: path,
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
   }

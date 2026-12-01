@@ -38,7 +38,9 @@ export function createLiteWikiBuildReport(options: {
   html: string
 }): LiteWikiBuildReport {
   const records = flattenStoreItems(options.resourceItems)
-  const contentBundleRecords = records.filter(isContentBundle)
+  const contentBundleRecords = records.filter((record) =>
+    ['component', 'document', 'style'].includes(String(record.fields.resourceType ?? ''))
+  )
   const largestModule = records.reduce(
     (largest, record) => {
       const bytes = getRecordBytes(record)
@@ -74,10 +76,10 @@ export function createLiteWikiBuildReport(options: {
     largestModule,
     previewRuntimeBytes: previewWorkerBytes + previewRuntimeModuleBytes,
     previewWorkerBytes,
-    resourceBundleSnapshotBytes: byteLength(serializeJson(options.resourceItems)),
+    resourceBundleSnapshotBytes: byteLength(JSON.stringify(options.resourceItems).replace(/</g, '\\u003C')),
     totalResourceCount: records.length,
     userComponentCount: records.filter((record) => record.fields.resourceType === 'component').length,
-    userDocumentCount: countDocumentBundles(records),
+    userDocumentCount: records.filter((record) => record.fields.resourceType === 'document').length,
     userStyleCount: records.filter((record) => record.fields.resourceType === 'style').length,
     vendorBytes: sumBytes(records.filter((record) => record.id.startsWith('$:/dependencies/')))
   }
@@ -115,20 +117,8 @@ function isBuiltInResource(record: Resource): boolean {
   return (record.id.startsWith('$:/core/') || record.id.startsWith('$:/plugins/')) && !isApplicationModule(record)
 }
 
-function isContentBundle(record: Resource): boolean {
-  return ['component', 'document', 'style'].includes(String(record.fields.resourceType ?? ''))
-}
-
-function countDocumentBundles(records: readonly Resource[]): number {
-  return records.filter((record) => record.fields.resourceType === 'document').length
-}
-
 function sumBytes(records: readonly Resource[]): number {
   return records.reduce((total, record) => total + getRecordBytes(record), 0)
-}
-
-function serializeJson(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003C')
 }
 
 function byteLength(value: string): number {

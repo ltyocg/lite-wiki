@@ -1,4 +1,5 @@
 // 插件 CLI 与应用构建共用的 LiteWiki Rolldown 插件。
+import { rewriteModuleRequests } from '@lite-wiki/runtime'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -79,9 +80,7 @@ function resolveInternalResourceId(
   const resolvedPath = resolveModulePath(specifier, importer)
   if (!resolvedPath || !isInternalSourcePath(resolvedPath, srcDir)) return null
 
-  const relativePath = normalizePath(path.relative(srcDir, resolvedPath))
-  const resourcePath = outputPathMapper(relativePath)
-  return relativePath.endsWith('.module.css') ? toCssModuleRuntimePath(resourcePath) : resourcePath
+  return outputPathMapper(normalizePath(path.relative(srcDir, resolvedPath)))
 }
 
 function resolveModulePath(specifier: string, importer: string): string | null {
@@ -107,6 +106,7 @@ function resolveRelativeModulePath(basePath: string): string | null {
     `${basePath}.tsx`,
     `${basePath}.json`,
     `${basePath}.css`,
+    `${basePath}.txt`,
     path.join(basePath, 'index.js'),
     path.join(basePath, 'index.ts'),
     path.join(basePath, 'index.tsx')
@@ -119,7 +119,7 @@ function isInternalSourcePath(filePath: string, srcDir: string): boolean {
   if (relativePath === '' || relativePath === '..' || relativePath.startsWith(`..${path.sep}`)) return false
   // pnpm workspace 的 node_modules 位于项目根（即 srcDir）之内，必须显式排除，否则第三方包会被误判为内部模块。
   if (filePath.split(path.sep).includes('node_modules')) return false
-  return /\.(?:css|json|js|jsx|mjs|ts|tsx)$/.test(filePath)
+  return /\.(?:css|json|txt|js|jsx|mjs|ts|tsx)$/.test(filePath)
 }
 
 function rewriteChunkImportSpecifiers(
@@ -159,13 +159,14 @@ function rewriteChunkImportSpecifiers(
           if (
             ts.isCallExpression(node) &&
             node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-            node.arguments.length === 1 &&
+            node.arguments[0] &&
             ts.isStringLiteral(node.arguments[0])
           )
             return factory.updateCallExpression(node, node.expression, node.typeArguments, [
               factory.createStringLiteral(
                 resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper)
-              )
+              ),
+              ...node.arguments.slice(1)
             ])
           return ts.visitEachChild(node, visit, context)
         }
@@ -177,7 +178,13 @@ function rewriteChunkImportSpecifiers(
   const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed })
   const output = printer.printFile(transformedSourceFile)
   result.dispose()
-  return output
+  // resolveId 看不到导入属性；等产物中的请求带上属性后，只把无 type 的 CSS Module 指向包装模块。
+  if (!output.includes('.module.css')) return output
+  return rewriteModuleRequests(output, ({ attributes, specifier }) =>
+    attributes.type === undefined && specifier.startsWith(systemResourcePrefix) && specifier.endsWith('.module.css')
+      ? toCssModuleRuntimePath(specifier)
+      : null
+  )
 }
 
 function resolveOutputSpecifier(
@@ -186,25 +193,16 @@ function resolveOutputSpecifier(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string
 ): string {
-  if (specifier.startsWith(systemResourcePrefix)) {
-    return specifier.endsWith('.module.css') ? toCssModuleRuntimePath(specifier) : specifier
-  }
+  if (specifier.startsWith(systemResourcePrefix)) return specifier
   if (specifier.startsWith('./') || specifier.startsWith('../'))
-    return mapOutputResourcePath(
-      path.posix.normalize(path.posix.join(path.posix.dirname(normalizePath(importerFileName)), specifier)),
-      outputPathMapper
+    return outputPathMapper(
+      path.posix.normalize(path.posix.join(path.posix.dirname(normalizePath(importerFileName)), specifier))
     )
   if (isAbsoluteModulePath(specifier)) {
     const relativePath = normalizePath(path.relative(srcDir, specifier))
-    if (!relativePath.startsWith('../') && relativePath !== '..')
-      return mapOutputResourcePath(relativePath, outputPathMapper)
+    if (!relativePath.startsWith('../') && relativePath !== '..') return outputPathMapper(relativePath)
   }
   return specifier
-}
-
-function mapOutputResourcePath(relativePath: string, outputPathMapper: (relativePath: string) => string): string {
-  const resourcePath = outputPathMapper(relativePath)
-  return relativePath.endsWith('.module.css') ? toCssModuleRuntimePath(resourcePath) : resourcePath
 }
 
 function isAbsoluteModulePath(specifier: string): boolean {

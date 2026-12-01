@@ -455,7 +455,7 @@ function skipBlockComment(source: string, commentStart: number): number {
 let moduleRuntime: CssModuleRuntime | undefined
 let moduleController: AbortController | undefined
 
-export function getCssModuleRuntime(): CssModuleRuntime {
+export function ensureCssModuleRuntime(): CssModuleRuntime {
   if (!moduleRuntime) {
     moduleController = new AbortController()
     moduleRuntime = installCssModuleRuntime(moduleController.signal)

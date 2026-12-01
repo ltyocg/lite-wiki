@@ -49,7 +49,9 @@ function createRegistryBackedModuleSource(
   registryField: keyof ReactModuleScope,
   exportsObject: Record<string, unknown>
 ): string {
-  const exportNames = Object.keys(exportsObject).filter(isSafeExportName)
+  const exportNames = Object.keys(exportsObject).filter(
+    (name) => name !== 'default' && name !== '__esModule' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
+  )
   const serializedScopeId = JSON.stringify(scopeId)
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
 const sharedSingletons = runtime.getSharedSingletons()
@@ -72,8 +74,4 @@ function getReactModuleRegistry(): Record<string, ReactModuleScope> {
   const nextRegistry: Record<string, ReactModuleScope> = {}
   sharedSingletons.set(reactModuleRegistryKey, nextRegistry)
   return nextRegistry
-}
-
-function isSafeExportName(name: string): boolean {
-  return name !== 'default' && name !== '__esModule' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }

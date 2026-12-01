@@ -52,7 +52,7 @@ export function parseDocumentReference(value: string): {
 
 export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferredName: string): string {
   const existingPaths = new Set(knownPaths)
-  const baseName = sanitizeDocumentName(preferredName)
+  const baseName = preferredName.trim().replace(/\s+/g, ' ')
   let candidate = baseName
   let index = 2
   while (existingPaths.has(candidate)) {
@@ -64,10 +64,6 @@ export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferred
 
 function normalizeDocumentName(value: string): string {
   return value.trim()
-}
-
-function sanitizeDocumentName(value: string): string {
-  return value.trim().replace(/\s+/g, ' ')
 }
 
 function assertValidDocumentName(value: string) {

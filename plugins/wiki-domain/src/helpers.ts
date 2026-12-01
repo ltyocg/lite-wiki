@@ -41,10 +41,12 @@ export {
 export {
   countCharacters,
   createInitialDraftBody,
+  DOCUMENT_CONTENT_TYPE_OPTIONS,
   getComponentContentTypeExtension,
   getContentTypeLabel,
   getEditorPlaceholder,
   getLoadingLabel,
+  isDocumentContentType,
   type LiteWikiDocumentContentType,
   type LiteWikiEntityContentType,
   type LiteWikiUserComponentContentType,
@@ -56,7 +58,7 @@ export {
 } from './wiki-content.ts'
 export { type WikiDomainServices } from './services.ts'
 export { createInitialComponentSource, getComponentExportName } from './component-template.ts'
-export { buildDocumentCanonicalPathMap, compareDocumentOrder, getDocumentDescendantIds } from './document-model.ts'
+export { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 export {
   createDocumentPath,
   createDocumentSlug,
@@ -80,7 +82,6 @@ export { resolveDocumentReferencePath } from './document-links.ts'
 export {
   createInitialWorkspace,
   readWikiContent,
-  readWorkspaceDocuments,
   type WikiContent,
   suggestUntitledComponentTitle,
   suggestUntitledTitle

@@ -1,6 +1,5 @@
-import type { StoreReader } from '@lite-wiki/core'
 import { getContentTypeLabel, type LiteWikiEntity, type WikiContent } from '@lite-wiki/wiki-domain/helpers'
-import { type SubmitEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { contentTypes, entityKind, formatError, type PageDraft, readPageDraft, type Translate } from './content.ts'
 import { EditorPreview } from './editor-preview.tsx'
 import styles from './editor.module.css'
@@ -11,7 +10,6 @@ export function Editor({
   page,
   draft,
   wiki,
-  store,
   load,
   onDraftChange,
   save,
@@ -21,7 +19,6 @@ export function Editor({
   page: LiteWikiEntity | null
   draft: PageDraft
   wiki: WikiContent
-  store: StoreReader
   load: LoadPage
   onDraftChange(draft: PageDraft): void
   save(draft: PageDraft): void
@@ -47,27 +44,22 @@ export function Editor({
     onDraftChange(readPageDraft(new FormData(form.current), draft))
   }
 
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    try {
-      save(readPageDraft(new FormData(event.currentTarget), draft))
-    } catch (failure) {
-      setError(formatError(failure, t))
-    }
-  }
-
-  const confirmDelete = () => {
-    if (!page || !window.confirm(t('confirmDelete', { title: page.title }))) return
-    try {
-      remove()
-    } catch (failure) {
-      setError(formatError(failure, t))
-    }
-  }
-
   return (
     <section id="wiki-editor" className={styles.editor} aria-label={t(page ? 'edit' : 'newPage')}>
-      <form id="wiki-edit-form" className={styles.fields} ref={form} onSubmit={submit} onChange={updateDraft}>
+      <form
+        id="wiki-edit-form"
+        className={styles.fields}
+        ref={form}
+        onSubmit={(event) => {
+          event.preventDefault()
+          try {
+            save(readPageDraft(new FormData(event.currentTarget), draft))
+          } catch (failure) {
+            setError(formatError(failure, t))
+          }
+        }}
+        onChange={updateDraft}
+      >
         <label className={styles.label}>
           {t(kind === 'document' ? 'title' : 'filePath')}
           <input
@@ -126,7 +118,7 @@ export function Editor({
             </details>
           )}
         </div>
-        <EditorPreview draft={draft} original={page} wiki={wiki} store={store} load={load} t={t} />
+        {type !== 'text/plain' && <EditorPreview draft={draft} original={page} wiki={wiki} load={load} t={t}/>}
       </div>
 
       {(page || error) && (
@@ -137,7 +129,18 @@ export function Editor({
             </p>
           )}
           {page && (
-            <button type="button" className={styles.deleteButton} onClick={confirmDelete}>
+            <button
+              type="button"
+              className={styles.deleteButton}
+              onClick={() => {
+                if (!page || !window.confirm(t('confirmDelete', { title: page.title }))) return
+                try {
+                  remove()
+                } catch (failure) {
+                  setError(formatError(failure, t))
+                }
+              }}
+            >
               {t('delete')}
             </button>
           )}

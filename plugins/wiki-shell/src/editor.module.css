@@ -38,6 +38,10 @@
   padding-inline: 2px;
   overflow: auto;
   overscroll-behavior: contain;
+
+  &:only-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .codeField {

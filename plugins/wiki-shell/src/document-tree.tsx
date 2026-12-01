@@ -1,12 +1,11 @@
 import { DragDropProvider, useDraggable } from '@dnd-kit/react'
 import {
-  compareDocumentOrder,
   type DocumentDropTarget,
   getDocumentDescendantIds,
   getDocumentInsertionIndex,
   type LiteWikiDocument
 } from '@lite-wiki/wiki-domain/helpers'
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CatalogHeading } from './catalog-heading.tsx'
 import { formatError, type PageDraft, type Translate } from './content.ts'
 import { pageHref } from './navigation.ts'
@@ -33,7 +32,6 @@ export function DocumentTree({
   current,
   ancestors,
   draft,
-  locale,
   onMove,
   onCreate,
   t
@@ -42,7 +40,6 @@ export function DocumentTree({
   current: string | undefined
   ancestors: LiteWikiDocument[]
   draft?: DocumentDraft
-  locale: string
   onMove(sourceId: string, drop: DocumentDropTarget): LiteWikiDocument | undefined
   onCreate?: (parentId: string | null) => void
   t: Translate
@@ -51,7 +48,9 @@ export function DocumentTree({
   const [openNodes, setOpenNodes] = useState(() => new Map<string, boolean>(ancestors.map(({ id }) => [id, true])))
   const [draggedId, setDraggedId] = useState<string | typeof draftDragId>()
   const [error, setError] = useState('')
-  const [focusAfterMove, setFocusAfterMove] = useState<LiteWikiDocument | typeof draftDragId>()
+  const [focusAfterMove, setFocusAfterMove] = useState<
+    { id: string; previousDocuments: LiteWikiDocument[] } | typeof draftDragId
+  >()
   const tree = useRef<HTMLDivElement>(null)
   const selection = draft ? null : current
   const lastSelection = useRef(selection)
@@ -78,8 +77,8 @@ export function DocumentTree({
     if (focusAfterMove === undefined) return
     let selector = '.' + CSS.escape(styles.draft)
     if (focusAfterMove !== draftDragId) {
-      const { id, parentId, order } = focusAfterMove
-      if (!documents.some((entry) => entry.id === id && entry.parentId === parentId && entry.order === order)) return
+      const { id, previousDocuments } = focusAfterMove
+      if (documents === previousDocuments) return
       selector = `[data-document-id="${CSS.escape(id)}"] > a`
     }
     const frame = requestAnimationFrame(() => {
@@ -92,7 +91,7 @@ export function DocumentTree({
   }, [documents, focusAfterMove])
 
   const branch = (parentId: string | null) => {
-    const siblings = (children.get(parentId) ?? []).toSorted((a, b) => compareDocumentOrder(a, b, locale))
+    const siblings = children.get(parentId) ?? []
     const pendingDocument = draft?.parentId === parentId ? draft : undefined
     if (!siblings.length && !pendingDocument) return null
     const rows = siblings.map((entry) => {
@@ -148,7 +147,7 @@ export function DocumentTree({
           const moved = onMove(sourceId, drop)
           if (!moved) return
           if (drop.position === 'inside') setOpen(drop.targetId, true)
-          setFocusAfterMove(moved)
+          setFocusAfterMove({ id: moved.id, previousDocuments: documents })
         } catch (failure) {
           setError(formatError(failure, t))
         }
@@ -232,11 +231,6 @@ function DocumentRow({
   const targets = useTreeRowDrop(id, dropDisabled)
   useOpenOnDragHover(open, hasChildren && targets.inside.isDropTarget, id, setOpen)
 
-  const toggleOnDoubleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-    setOpen(id, !open)
-  }
-
   const toggleLabel = t(open ? 'collapseDocument' : 'expandDocument', { title })
   const newChildLabel = t('newChildPage', { title })
   return (
@@ -269,7 +263,14 @@ function DocumentRow({
           aria-current={current ? 'page' : undefined}
           aria-keyshortcuts="Space"
           draggable={false}
-          onDoubleClick={hasChildren ? toggleOnDoubleClick : undefined}
+          onDoubleClick={
+            hasChildren
+              ? (event) => {
+                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+                setOpen(id, !open)
+              }
+              : undefined
+          }
         >
           {title}
         </a>

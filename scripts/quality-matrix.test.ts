@@ -19,7 +19,6 @@ import {
 } from '../packages/core/src/preview/compiler.ts'
 import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
-import { compile as compileCssHandler } from '../plugins/css-modules/src/css-handler.ts'
 import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
 import { compile as compileMdxHandler } from '../plugins/mdx/src/mdx-handler.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
@@ -246,7 +245,6 @@ async function testCssModuleMatrix() {
 
 async function testPreviewMatrix() {
   const handlerModules: Record<string, PreviewContentHandler> = {
-    '$:/plugins/@lite-wiki/css-modules/css-handler.js': { compile: compileCssHandler },
     '$:/plugins/@lite-wiki/mdx/mdx-handler.js': { compile: compileMdxHandler },
     '$:/plugins/@lite-wiki/react/jsx-handler.js': { compile: compileJsxHandler }
   }
@@ -262,7 +260,6 @@ async function testPreviewMatrix() {
     })
   const baseRequest = {
     contentHandlers: {
-      'text/css': '$:/plugins/@lite-wiki/css-modules/css-handler.js',
       'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
       'text/markdown': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
       'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',

@@ -10,10 +10,14 @@ export interface ModuleResource {
   }
 }
 
+export function isJavaScriptMimeType(mimeType: string): boolean {
+  return mimeType === 'application/javascript' || mimeType === 'text/javascript'
+}
+
 export function isTextMimeType(mimeType: string): boolean {
   return (
     mimeType.startsWith('text/') ||
-    mimeType === 'application/javascript' ||
+    isJavaScriptMimeType(mimeType) ||
     mimeType === 'application/json' ||
     mimeType === 'application/xml' ||
     mimeType === 'image/svg+xml'

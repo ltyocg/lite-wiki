@@ -23,13 +23,15 @@
 | 操作                                  | 可观察行为                                                                                                                  |
 |---------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
 | `getResource` / `listResources`       | 读取生效资源。列表按 ID 排序，可用 `prefix` 或 `resourceType` 过滤。                                                        |
-| `getBundle` / `listBundles`           | 读取 Bundle；`entries` 按其中的 ID 解析生效资源，即使覆盖项在 Bundle 之外。                                                 |
+| `getBundle` / `listBundles`           | 读取 Bundle；`entries` 保持 Bundle 中的数组顺序，按 ID 解析生效资源，即使覆盖项在 Bundle 之外。                             |
 | `getResourceVersions` / `exportItems` | 前者读取单个 ID 的物理版本；后者保留全部物理条目及其位置，供持久化使用。                                                    |
 | `writeResource`                       | 原位更新已有可写版本，否则新建顶层可写项；不覆盖原始只读条目。                                                              |
 | `deleteResource`                      | 只删除可写版本；只有只读版本时拒绝删除。删除覆盖后，如果只读版本存在，它会重新生效。                                        |
 | Bundle 写入与删除                     | `writeBundle` 不得替换只读 Bundle；增删成员要求 Bundle 可写，新增成员不得与现有可写资源重名。只有空的可写 Bundle 可以删除。 |
 
 读和导出返回副本，改副本不会写回 Store。`subscribe(listener, { signal })` 在提交后通知 `{ changes, bundleIds }`。`changes` 按 ID 提供可选的 `previous` 和 `next` 生效资源；撤销覆盖表现为从可写版本变为只读版本。`bundleIds` 标识 Bundle 变化，不能只用 `changes` 判断别名等 Bundle 元数据是否变化。
+
+`ResourceStore.revision` 从 `0` 开始，每次发出变更通知前递增，适合作为缓存生效视图的键；修订号不随快照持久化。
 
 ## 内容编码
 

@@ -28,6 +28,7 @@ export class RuntimeHotContext {
     if (typeof callback !== 'function') throw new Error('Dependency hot acceptance requires a callback.')
     state.dependencies.push({
       id: this.#resolve(dependency),
+      specifier: dependency,
       callback: (module) => callback(module)
     })
   }
@@ -62,6 +63,7 @@ export interface ModuleHotState {
   selfCallback?: (module: RuntimeModuleExports | undefined) => void | Promise<void>
   dependencies: Array<{
     id: string
+    specifier: string
     callback: (module: RuntimeModuleExports | undefined) => void | Promise<void>
   }>
 }

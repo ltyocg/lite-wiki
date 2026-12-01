@@ -3,7 +3,7 @@ import path from 'node:path'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 import { documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
-import { normalizeOrder } from '../../plugins/wiki-domain/src/document-model.ts'
+import { isDocumentContentType } from '../../plugins/wiki-domain/src/wiki-content.ts'
 import { createComponentResourceId } from '../../plugins/wiki-domain/src/wiki-paths.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
@@ -97,8 +97,7 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
   )
   files.push(...cssModuleEntries)
   files.push(...(await loadAssetEntries(contentDirectory)))
-
-  return files.toSorted((left, right) => left.path.localeCompare(right.path))
+  return files
 }
 
 function loadDocumentEntries(
@@ -123,23 +122,20 @@ function loadDocumentEntries(
     const title = typeof record.title === 'string' ? record.title.trim() : ''
     const slug = typeof record.slug === 'string' ? record.slug.trim() : ''
     const source = typeof record.source === 'string' ? record.source : null
-    const contentType = record.contentType === 'text/mdx' ? 'text/mdx' : 'text/markdown'
+    const contentType = isDocumentContentType(record.contentType) ? record.contentType : 'text/markdown'
     const parentId = record.parentId === null || typeof record.parentId === 'string' ? record.parentId : undefined
     if (title === '' || slug === '' || source === null || parentId === undefined) {
       throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 title、slug、parentId 或 source。`)
     }
-    const order = normalizeOrder(record.order)
     return {
       createdAt: typeof record.createdAt === 'string' ? record.createdAt : defaultCreatedAt,
       path: id,
       bundle: documentsBundle,
       fields: {
         contentType,
-        ...(order !== undefined ? { order } : {}),
         parentId,
         resourceType: 'document',
         slug,
-        ...(record.system === true ? { system: true } : {}),
         title
       },
       data: source,
@@ -197,11 +193,6 @@ async function readComponentMetadata(contentDirectory: string): Promise<Map<stri
 
 async function collectOptionalSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
   if (!(await isExistingDirectory(directory))) return []
-
-  return collectSourceFiles(directory, allowedExtensions)
-}
-
-async function collectSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
   return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions))).toSorted((left, right) =>
     left.localeCompare(right)
   )
@@ -219,9 +210,8 @@ async function* walkSourceFiles(directory: string, allowedExtensions: Set<string
     if (!entry.isFile()) continue
 
     const extension = path.extname(entry.name)
-    if (allowedExtensions.has(extension) && !isComponentPreviewModuleFile(entry.name)) {
+    if (allowedExtensions.has(extension) && !/\.preview\.(jsx|tsx)$/i.test(entry.name))
       yield path.normalize(absolutePath)
-    }
   }
 }
 
@@ -230,10 +220,6 @@ function normalizeComponentMetadataPath(value: unknown): string | null {
   const normalizedPath = normalizePath(value)
   if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
   return normalizedPath
-}
-
-function isComponentPreviewModuleFile(fileName: string): boolean {
-  return /\.preview\.(jsx|tsx)$/i.test(fileName)
 }
 
 async function isExistingDirectory(directory: string): Promise<boolean> {

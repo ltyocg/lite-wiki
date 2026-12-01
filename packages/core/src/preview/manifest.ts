@@ -19,13 +19,13 @@ export function collectPreviewContentHandlers(resourceStore: StoreReader): Recor
   return Object.fromEntries(entries.map((entry) => [entry.contentType, entry.module]))
 }
 
-/** 应用内声明的依赖解析模块 ResourceId；缺失说明组装不完整。 */
-export function requirePreviewDependencyResolverModuleId(resourceStore: StoreReader): string {
+/** 查找应用声明的可选领域依赖解析模块 ResourceId。 */
+export function findPreviewDependencyResolverModuleId(resourceStore: StoreReader): string | undefined {
   for (const bundle of resourceStore.listBundles()) {
     if (!isPluginResourceBundle(bundle)) continue
     if (bundle.manifest.dependencyResolver !== undefined) return bundle.manifest.dependencyResolver
   }
-  throw new Error('No plugin declares a preview dependency resolver module.')
+  return undefined
 }
 
 /** 插件 manifest 声明的 contentTypes handler 与 dependencyResolver 模块 ResourceId；精确收集，避免整插件前缀涌入 Worker。 */

@@ -10,7 +10,6 @@
     "shellDescription": "A read-only shell built on LiteWiki kernel services",
     "shellTitle": "LiteWiki Tiddlers",
     "sourceOnly": "This content type is shown as source text in the current shell.",
-    "systemTiddler": "System tiddler",
     "tiddlerCount": "{{count}} tiddlers",
     "updatedAt": "Updated"
   }

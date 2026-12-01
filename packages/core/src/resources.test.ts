@@ -26,6 +26,23 @@ function resource(
   }
 }
 
+test('Store 修订号只随生效变更递增，且在通知前更新', () => {
+  const bundle = { id: 'workspace', bundleType: 'generic', entries: [resource('a', 'A'), resource('b', 'B')] }
+  const store = new ResourceStore([bundle])
+  const revisions: number[] = []
+  store.subscribe(() => revisions.push(store.revision))
+
+  expect(store.revision).toBe(0)
+  store.writeBundle(bundle.id, bundle)
+  expect(store.revision).toBe(0)
+
+  store.writeResource('a', resource('a', 'override'))
+  store.writeBundle(bundle.id, { ...bundle, entries: bundle.entries.toReversed() })
+  expect(revisions).toEqual([1, 2])
+  expect(store.revision).toBe(2)
+  expect(new ResourceStore(store.exportItems()).revision).toBe(0)
+})
+
 test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套数据', () => {
   const store = new ResourceStore([])
   const write: ResourceBundleWrite & { readonly: boolean; extra: string } = {

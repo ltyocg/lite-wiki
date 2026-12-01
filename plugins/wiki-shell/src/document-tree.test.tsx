@@ -53,7 +53,6 @@ test('the document section preserves its branches and opens for navigation and n
         current={current}
         ancestors={current === child.id ? [home] : []}
         draft={draft}
-        locale="en"
         onMove={() => undefined}
         onCreate={onCreate}
         t={t}

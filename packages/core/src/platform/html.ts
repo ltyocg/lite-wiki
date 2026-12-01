@@ -235,14 +235,10 @@ export function saveApplicationHtml(options: {
   const anchor = document.createElement('a')
 
   anchor.href = downloadUrl
-  anchor.download = `${sanitizeDownloadName(title)}.html`
+  const downloadName = title.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'lite-wiki'
+  anchor.download = `${downloadName}.html`
   document.body.appendChild(anchor)
   anchor.click()
   document.body.removeChild(anchor)
   URL.revokeObjectURL(downloadUrl)
-}
-
-function sanitizeDownloadName(title: string): string {
-  const sanitizedTitle = title.replace(/[\\/:*?"<>|]+/g, '-').trim()
-  return sanitizedTitle === '' ? 'lite-wiki' : sanitizedTitle
 }

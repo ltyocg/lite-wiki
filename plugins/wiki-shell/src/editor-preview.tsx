@@ -1,4 +1,3 @@
-import type { StoreReader } from '@lite-wiki/core'
 import {
   collectModuleRequests,
   componentsPool,
@@ -21,14 +20,12 @@ export function EditorPreview({
   draft,
   original,
   wiki,
-  store,
   load,
   t
 }: {
   draft: PageDraft
   original: LiteWikiEntity | null
   wiki: WikiContent
-  store: StoreReader
   load: LoadPage
   t: Translate
 }) {
@@ -70,15 +67,7 @@ export function EditorPreview({
           </p>
         ) : view.page ? (
           <div className={readerStyles.prose}>
-            <Reader
-              key={view.page.id}
-              page={view.page}
-              wiki={view.wiki}
-              store={store}
-              load={load}
-              section={null}
-              t={t}
-            />
+            <Reader key={view.page.id} page={view.page} wiki={view.wiki} load={load} section={null} t={t}/>
           </div>
         ) : (
           <p className={shellStyles.muted}>{t('noStylePreview')}</p>

@@ -137,15 +137,11 @@ async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'co
       return
     }
     workerScope.postMessage({
-      diagnostic: compilerModule?.serializePreviewDiagnostic(error) ?? createWorkerDiagnostic(error),
+      diagnostic: compilerModule?.serializePreviewDiagnostic(error) ?? {
+        message: error instanceof Error ? error.message : String(error)
+      },
       requestId: message.requestId,
       type: 'failed'
     })
-  }
-}
-
-function createWorkerDiagnostic(error: unknown): PreviewDiagnostic {
-  return {
-    message: error instanceof Error ? error.message : String(error)
   }
 }

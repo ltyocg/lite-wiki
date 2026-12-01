@@ -1,12 +1,13 @@
 import { ResourceStore } from '@lite-wiki/core'
-import { compareDocumentOrder, readWorkspaceDocuments, syncWorkspaceResources } from '@lite-wiki/wiki-domain/helpers'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+import { documentsBundleId } from './content-bundles.ts'
 import {
   commitDocumentWorkspaceMutation,
   insertDocumentInOrder,
   moveDocumentInWorkspace
 } from './document-workspace.ts'
-import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
+import { type LiteWikiDocument, type LiteWikiUserComponentEntity, syncWorkspaceResources } from './local-store.ts'
+import { readWikiContent } from './wiki-storage.ts'
 
 const timestamp = '2026-01-01T00:00:00.000Z'
 
@@ -75,50 +76,49 @@ test('重命名父文档更新后代路径与引用，保留无关文档和组�
 
 const movedAt = '2026-01-02T00:00:00.000Z'
 
-test('新文档保留拖入同级列表的位置，包括原有文档尚未排序时', () => {
-  const root = document('root', '首页')
-  const documents = [root, document('b', 'B', 'root'), document('a', 'A', 'root'), document('c', 'C', 'root')]
+test('新文档插入指定的同级位置，保留原有条目的相对顺序', () => {
+  const documents = [
+    document('root', '首页'),
+    document('b', 'B', 'root'),
+    document('other', '帮助'),
+    document('a', 'A', 'root'),
+    document('c', 'C', 'root')
+  ]
   const draft = document('new', 'Z', 'root')
-  const next = insertDocumentInOrder(documents, draft, { targetId: 'a', position: 'after' }, 'en')
-  const siblings = next.filter(({ parentId }) => parentId === 'root').sort(compareDocumentOrder)
+  const next = insertDocumentInOrder(documents, draft, { targetId: 'a', position: 'after' })
 
-  expect(siblings.map(({ id, order }) => [id, order])).toEqual([
-    ['a', 0],
-    ['new', 1],
-    ['b', 2],
-    ['c', 3]
-  ])
-  expect(next[0]).toBe(root)
-  expect(documents.every(({ order }) => order === undefined)).toBe(true)
+  expect(next.map(({ id }) => id)).toEqual(['root', 'b', 'other', 'a', 'new', 'c'])
+  expect(next.filter(({ id }) => id !== 'new')).toEqual(documents)
+  expect(insertDocumentInOrder(documents, draft).at(-1)).toBe(draft)
 })
 
-test('拖拽同级文档后的顺序写入资源并可从快照恢复', () => {
+test('拖拽同级文档只改变 Bundle 顺序，且可从 JSON 快照恢复', () => {
   const documents = [document('root', '首页'), document('a', 'A', 'root'), document('b', 'B', 'root')]
-  const result = moveDocumentInWorkspace({
-    documents,
+  const store = new ResourceStore([])
+  const files = { userStyles: [], userDirectories: [], userComponents: [] }
+  syncWorkspaceResources(store, { documents, ...files })
+  const listener = vi.fn()
+  store.subscribe(listener)
+  const move = {
     sourceId: 'b',
-    drop: { targetId: 'a', position: 'before' },
+    drop: { targetId: 'a', position: 'before' as const },
     updatedAt: movedAt,
     userComponents: []
-  })
-  expect(result?.pathChanges.size).toBe(0)
-  expect(result?.documents.find(({ id }) => id === 'b')?.updatedAt).toBe(timestamp)
-  const store = new ResourceStore([])
-  syncWorkspaceResources(store, { ...result!, userStyles: [], userDirectories: [] })
-  const reopened = ResourceStore.fromSnapshot(store.exportItems())
-  const siblings = readWorkspaceDocuments(reopened.listResources())
-    .filter(({ parentId }) => parentId === 'root')
-    .sort((left, right) => compareDocumentOrder(left, right))
-  expect(siblings.map(({ id }) => id)).toEqual(['b', 'a'])
-  expect(
-    moveDocumentInWorkspace({
-      documents: readWorkspaceDocuments(reopened.listResources()),
-      sourceId: 'b',
-      drop: { targetId: 'a', position: 'before' },
-      updatedAt: movedAt,
-      userComponents: []
-    })
-  ).toBeNull()
+  }
+  const result = moveDocumentInWorkspace({ ...move, documents: readWikiContent(store).documents })!
+
+  expect(result.pathChanges.size).toBe(0)
+  expect(result.documents.find(({ id }) => id === 'b')?.updatedAt).toBe(timestamp)
+  syncWorkspaceResources(store, { ...files, ...result })
+  expect(listener).toHaveBeenCalledExactlyOnceWith({ changes: [], bundleIds: [documentsBundleId] })
+  const bundle = store.getBundle(documentsBundleId)!
+  expect(bundle.entries.map(({ id }) => id)).toEqual(['root', 'b', 'a'])
+  expect(bundle.entries.every(({ fields }) => !Object.hasOwn(fields, 'order'))).toBe(true)
+
+  const reopened = ResourceStore.fromSnapshot(JSON.parse(JSON.stringify(store.exportItems())))
+  const reopenedDocuments = readWikiContent(reopened).documents
+  expect(reopenedDocuments.map(({ id }) => id)).toEqual(['root', 'b', 'a'])
+  expect(moveDocumentInWorkspace({ ...move, documents: reopenedDocuments })).toBeNull()
 })
 
 test('跨父级移动整个分支时同时更新后代路径和引用', () => {
@@ -126,7 +126,8 @@ test('跨父级移动整个分支时同时更新后代路径和引用', () => {
     document('root', '首页'),
     document('folder', '项目', 'root'),
     { ...document('note', '笔记', 'folder'), canonicalPath: '首页/项目/笔记' },
-    { ...document('target', '归档'), source: '[笔记](首页/项目/笔记)' }
+    { ...document('target', '归档'), source: '[笔记](首页/项目/笔记)' },
+    { ...document('existing', '已有文档', 'target'), canonicalPath: '归档/已有文档' }
   ]
   const result = moveDocumentInWorkspace({
     documents,
@@ -135,7 +136,10 @@ test('跨父级移动整个分支时同时更新后代路径和引用', () => {
     updatedAt: movedAt,
     userComponents: []
   })
-  expect(result?.documents.find(({ id }) => id === 'folder')).toMatchObject({ parentId: 'target', order: 0 })
+  expect(result?.documents.filter(({ parentId }) => parentId === 'target').map(({ id }) => id)).toEqual([
+    'existing',
+    'folder'
+  ])
   expect(result?.documents.find(({ id }) => id === 'note')).toMatchObject({
     parentId: 'folder',
     canonicalPath: '归档/项目/笔记'
@@ -161,10 +165,12 @@ test('移动文档时只改写引用目标，保留链接文字和代码示例',
     '[项目](项目)',
     '~~~'
   ].join('\n')
+  const plain = { ...document('plain', '纯文本'), contentType: 'text/plain' as const, source }
   const documents = [
     document('project', '项目'),
     document('target', '项目 归档'),
-    { ...document('reader', '索引'), contentType: 'text/mdx' as const, source }
+    { ...document('reader', '索引'), contentType: 'text/mdx' as const, source },
+    plain
   ]
   const result = moveDocumentInWorkspace({
     documents,
@@ -180,6 +186,7 @@ test('移动文档时只改写引用目标，保留链接文字和代码示例',
       .replace('[project]: 项目', '[project]: <项目 归档/项目>')
       .replace('path="项目"', 'path="项目 归档/项目"')
   )
+  expect(result?.documents.find(({ id }) => id === plain.id)).toBe(plain)
 })
 
 test('阻止拖到自身子树和存在同名文档的位置', () => {

@@ -1,5 +1,6 @@
 export function createCssModuleClassName(modulePath: string, localName: string): string {
-  return `lw_${sanitizeCssIdentifier(localName)}_${createCssModuleScopeHash(modulePath)}`
+  const normalizedName = localName.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'class'
+  return `lw_${normalizedName}_${createCssModuleScopeHash(modulePath)}`
 }
 
 export function createCssModuleScopeHash(modulePath: string): string {
@@ -9,8 +10,4 @@ export function createCssModuleScopeHash(modulePath: string): string {
     hash = Math.imul(hash, 16777619)
   }
   return (hash >>> 0).toString(36)
-}
-
-function sanitizeCssIdentifier(value: string): string {
-  return value.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'class'
 }

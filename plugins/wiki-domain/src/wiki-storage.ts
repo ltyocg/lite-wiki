@@ -1,4 +1,4 @@
-import type { Resource } from '@lite-wiki/core'
+import type { Resource, StoreReader } from '@lite-wiki/core'
 import type { TFunction } from 'i18next'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import {
@@ -9,7 +9,8 @@ import {
   readComponentResourceRecord,
   readDirectoryResourceRecord,
   readDocumentResourceRecord,
-  readStyleResourceRecord
+  readStyleResourceRecord,
+  readWorkspaceResources
 } from './local-store.ts'
 import { assertUniqueContentPaths } from './wiki-paths.ts'
 
@@ -21,8 +22,8 @@ type OrganizationWorkspaceState = {
   userStyles: LiteWikiUserStyleEntity[]
 }
 
-export function createInitialWorkspace(resources: readonly Resource[]): OrganizationWorkspaceState {
-  const workspace = readWikiContent(resources)
+export function createInitialWorkspace(resourceStore: StoreReader): OrganizationWorkspaceState {
+  const workspace = readWikiContent(resourceStore)
   const initialActiveEntityPath =
     workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
   const openEntityPaths = getInitialOpenEntityPaths(
@@ -49,7 +50,7 @@ export function suggestUntitledComponentTitle(): string {
 }
 
 /** 读取文档集合：记录过滤 + 校验 + canonicalPath 派生。 */
-export function readWorkspaceDocuments(resources: readonly Resource[]): LiteWikiDocument[] {
+function readWorkspaceDocuments(resources: readonly Resource[]): LiteWikiDocument[] {
   const documentResources = resources
     .map((record, index) => readDocumentResourceRecord(record, index))
     .filter((resource): resource is NonNullable<ReturnType<typeof readDocumentResourceRecord>> => resource !== null)
@@ -67,7 +68,8 @@ export type WikiContent = {
   userDirectories: LiteWikiDirectory[]
 }
 
-export function readWikiContent(resources: readonly Resource[]): WikiContent {
+export function readWikiContent(resourceStore: StoreReader): WikiContent {
+  const resources = readWorkspaceResources(resourceStore)
   const userComponents = resources
     .map(readComponentResourceRecord)
     .filter((resource): resource is LiteWikiUserComponentEntity => resource !== null)

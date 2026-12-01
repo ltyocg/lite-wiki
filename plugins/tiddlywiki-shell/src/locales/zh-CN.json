@@ -10,7 +10,6 @@
     "shellDescription": "基于 LiteWiki 内核能力的只读 Shell",
     "shellTitle": "LiteWiki 条目",
     "sourceOnly": "此内容类型在当前 Shell 中以源码形式展示。",
-    "systemTiddler": "系统条目",
     "tiddlerCount": "{{count}} 个条目",
     "updatedAt": "更新于"
   }
