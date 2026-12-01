@@ -1,8 +1,3 @@
-# plugins/tiddlywiki-shell
+# AGENTS.md — TiddlyWiki Shell
 
-独立 Application Shell 插件。
-
-## 约定
-
-- Shell 经 Core 插件规范消费（Core 实际消费的扩展与启动/停止通知，见根 AGENTS.md「插件与资源身份」）。
-- 插件自身的服务、命令、事件和 API 形状自由定义，使用方通过公开文件直接 import。
+独立的 TiddlyWiki 风格 Application Shell；[`layout.ts`](src/layout.ts) 负责文档列表、搜索和阅读布局，通过 Wiki Domain 的公开 API 读取文档。不要依赖默认 Wiki Shell 的界面实现。

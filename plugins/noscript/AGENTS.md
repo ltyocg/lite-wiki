@@ -1,3 +1,3 @@
-# plugins/noscript
+# AGENTS.md — 无脚本降级
 
-无脚本环境降级内容：`html.ts` 在 `<noscript>` 中列出 Bundle 条目；`activate` 为空，仅提供 HTML 扩展。
+[`html.ts`](src/html.ts) 在 `<noscript>` 中列出顶层 Store 项的 ID，不展开 Bundle 内的条目。这里仅提供静态 HTML 扩展，`activate` 不承担运行时工作。

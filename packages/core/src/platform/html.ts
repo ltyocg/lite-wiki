@@ -37,8 +37,7 @@ export class HtmlResourceStorePersistence {
     if (this.#started) return
     if (this.#controller.signal.aborted) this.#controller = this.#createController()
     this.#started = true
-    const schedule = () => this.#schedule()
-    this.#resourceStore.subscribe(schedule, { signal: this.#controller.signal })
+    this.#resourceStore.subscribe(() => this.#schedule(), { signal: this.#controller.signal })
     this.#sync()
 
     // 移动浏览器可能不触发 unload；pagehide 和 visibilitychange(hidden) 是最后两个可靠的落盘点。

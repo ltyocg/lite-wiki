@@ -8,7 +8,7 @@ const jsxTag = /<[A-Za-z][\w.:-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/
 const markdownMarkup = new RegExp(
   [
     /(?<!`)(`+)[\s\S]*?(?<!`)\1(?!`)/.source,
-    /(\]\([ \t]*|^ {0,3}\[[^\]\r\n]+\]:[ \t]*)(<[^<>\r\n]*>|(?:[^\s()<>\\]|\\[^\r\n]|\([^()\r\n]*\))+)/.source,
+    /(]\([ \t]*|^ {0,3}\[[^\]\r\n]+]:[ \t]*)(<[^<>\r\n]*>|(?:[^\s()<>\\]|\\[^\r\n]|\([^()\r\n]*\))+)/.source,
     '(' + jsxTag.source + ')'
   ].join('|'),
   'gm'
@@ -68,7 +68,7 @@ function rewriteDocumentReferences(
   changedPaths: ReadonlyMap<string, string>,
   contentType?: LiteWikiDocument['contentType']
 ): string {
-  function rewriteImports(text: string): string {
+  const rewriteImports = (text: string): string => {
     return rewriteModuleRequests(text, (request) => {
       if (request.attributes.resolver !== documentsPool) return null
       const next = changedPaths.get(request.specifier)
@@ -77,7 +77,7 @@ function rewriteDocumentReferences(
     })
   }
 
-  function rewriteJsxAttributes(tag: string): string {
+  const rewriteJsxAttributes = (tag: string): string => {
     return tag.replace(
       /(\s(?:href|path)\s*=\s*)(['"])(.*?)\2/g,
       (match, prefix: string, quote: string, value: string) => {
@@ -98,7 +98,7 @@ function rewriteDocumentReferences(
       const target = movedTarget(wrapped ? destination.slice(1, -1) : destination, changedPaths)
       if (target === null) return match
       const escaped = target.replaceAll('<', '%3C').replaceAll('>', '%3E')
-      return prefix + (wrapped || /[\s()]/.test(escaped) ? '<' + escaped + '>' : escaped)
+      return prefix + (/[\s()]/.test(escaped) ? '<' + escaped + '>' : escaped)
     })
   }
 

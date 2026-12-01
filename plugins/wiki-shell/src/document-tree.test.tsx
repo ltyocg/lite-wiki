@@ -46,7 +46,7 @@ test('the document section preserves its branches and opens for navigation and n
   const onCreate = vi.fn((parentId: string | null) => {
     render(home.id, { title: 'New document', parentId, move: vi.fn() })
   })
-  function render(current: string, draft?: DocumentDraft) {
+  const render = (current: string, draft?: DocumentDraft) => {
     root.render(
       <DocumentTree
         documents={[home, child]}

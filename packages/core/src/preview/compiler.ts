@@ -174,61 +174,10 @@ export async function compilePreviewRequest(
 
   const compiledPools = new Map<string, Map<string, CompiledPreviewModule>>()
   const compiledStyles = new Map<string, CompiledPreviewResource>()
-
-  const current = await compileEntity(request.currentEntity)
-  putCompiledModule(request.currentEntity.pool, current)
-  await ensureDependencies(current, [])
-
-  const resolver = await getResolver()
-  let previewSource: string | null = null
-  if ((request.currentEntity.previewSource?.trim() ?? '') !== '') {
-    previewSource = await compileEntitySource(request.currentEntity, 'preview')
-    for (const dependency of collectEntityDependencies(previewSource, current, resolver, importResolverNames)) {
-      await ensureCompiledEntity(dependency, [])
-    }
-  }
-
   const stylePaths = new Set<string>()
-  for (const [pool, modules] of compiledPools) {
-    for (const module of modules.values()) collectStylePaths(module.source, { path: module.path, pool }, resolver)
-  }
-  if (previewSource !== null) {
-    collectStylePaths(previewSource, { path: request.currentEntity.path, pool: request.currentEntity.pool }, resolver)
-  }
-  for (const stylePath of stylePaths) {
-    const style = styleMap.get(stylePath)
-    if (!style) {
-      throw createPreviewCompileError(`CSS module not found for import: ${stylePath}`, 'lite-wiki:preview-import', {
-        translationKey: '@lite-wiki/core:cssModuleNotFound',
-        values: { path: stylePath }
-      })
-    }
-    const styleCacheKey = createPreviewCacheKey('style', stylePath, style.type, style.text)
-    const compiledStyle = await getCachedEntry(
-      cache.resources,
-      cache.maxEntries,
-      styleCacheKey,
-      async () => ({
-        cacheKey: styleCacheKey,
-        path: stylePath,
-        source: await compileStyleSource(style.text, stylePath, style.type)
-      }),
-      stats,
-      (entry) => entry.path === stylePath
-    )
-    compiledStyles.set(stylePath, compiledStyle)
-  }
-
-  return {
-    cache: stats,
-    current,
-    pools: Object.fromEntries([...compiledPools].map(([pool, modules]) => [pool, Object.fromEntries(modules)])),
-    previewSource,
-    styles: Object.fromEntries(compiledStyles)
-  }
 
   /** 请求内按 contentType 解析并缓存 handler；缺失或形状非法都是编程错误。 */
-  function getHandler(contentType: string): Promise<PreviewContentHandler> {
+  const getHandler = (contentType: string): Promise<PreviewContentHandler> => {
     const existing = resolvedHandlers.get(contentType)
     if (existing) return existing
 
@@ -268,7 +217,7 @@ export async function compilePreviewRequest(
   }
 
   /** 请求内解析一次依赖解析模块；缺失或形状非法都是编程错误。 */
-  function getResolver(): Promise<PreviewDependencyResolver> {
+  const getResolver = (): Promise<PreviewDependencyResolver> => {
     if (resolvedResolver) return resolvedResolver
     const moduleId = request.dependencyResolver
     const pending = Promise.resolve(
@@ -292,7 +241,7 @@ export async function compilePreviewRequest(
     return pending
   }
 
-  async function compileStyleSource(cssText: string, stylePath: string, contentType: string): Promise<string> {
+  const compileStyleSource = async (cssText: string, stylePath: string, contentType: string): Promise<string> => {
     const handler = await getHandler(contentType)
     const source = await handler.compile(cssText, {
       contentType,
@@ -313,7 +262,7 @@ export async function compilePreviewRequest(
    * 底座统一包裹 resolver 说明符改写与 import attributes 编解码：handler 只接收和输出
    * 纯 JS 模块源，不感知领域约定；输出后再做导入白名单校验。
    */
-  async function compileEntitySource(entity: PreviewCompileEntity, purpose: 'entity' | 'preview'): Promise<string> {
+  const compileEntitySource = async (entity: PreviewCompileEntity, purpose: 'entity' | 'preview'): Promise<string> => {
     assertNotCancelled()
     const rawSource = purpose === 'preview' ? (entity.previewSource ?? '') : entity.source
     const normalizedSource = normalizeModuleAttributesForCompiler(
@@ -349,7 +298,7 @@ export async function compilePreviewRequest(
     return restoredSource
   }
 
-  async function compileEntity(entity: PreviewCompileEntity): Promise<CompiledPreviewModule> {
+  const compileEntity = async (entity: PreviewCompileEntity): Promise<CompiledPreviewModule> => {
     assertNotCancelled()
     const cacheKey = createPreviewCacheKey(entity.pool, entity.path, entity.contentType, entity.source)
     return getCachedEntry(
@@ -376,13 +325,16 @@ export async function compilePreviewRequest(
     )
   }
 
-  async function ensureDependencies(module: CompiledPreviewModule, ancestors: PreviewModuleDependency[]) {
+  const ensureDependencies = async (module: CompiledPreviewModule, ancestors: PreviewModuleDependency[]) => {
     assertNotCancelled()
     const trail = [...ancestors, { path: module.path, pool: module.pool }]
     for (const dependency of module.dependencies) await ensureCompiledEntity(dependency, trail)
   }
 
-  async function ensureCompiledEntity({ pool, path }: PreviewModuleDependency, ancestors: PreviewModuleDependency[]) {
+  const ensureCompiledEntity = async (
+    { pool, path }: PreviewModuleDependency,
+    ancestors: PreviewModuleDependency[]
+  ) => {
     assertNotCancelled()
     if (ancestors.some((entry) => entry.pool === pool && entry.path === path)) {
       const chain = [...ancestors.map((entry) => entry.path), path].join(' -> ')
@@ -415,17 +367,17 @@ export async function compilePreviewRequest(
     await ensureDependencies(compiled, ancestors)
   }
 
-  function putCompiledModule(pool: string, module: CompiledPreviewModule) {
+  const putCompiledModule = (pool: string, module: CompiledPreviewModule) => {
     const modules = compiledPools.get(pool) ?? new Map<string, CompiledPreviewModule>()
     modules.set(module.path, module)
     compiledPools.set(pool, modules)
   }
 
-  function collectStylePaths(
+  const collectStylePaths = (
     source: string,
     origin: PreviewDependencyOrigin,
     resolver: PreviewDependencyResolver
-  ): Set<string> {
+  ): Set<string> => {
     for (const request of collectModuleRequests(source)) {
       const rule = resolver.resolveDependency(request.specifier, origin)
       if (rule?.kind === 'style') stylePaths.add(rule.path)
@@ -433,11 +385,62 @@ export async function compilePreviewRequest(
     return stylePaths
   }
 
-  function assertNotCancelled() {
+  const assertNotCancelled = () => {
     if (options.isCancelled?.()) {
       // 取消错误被渲染层的 abort 检查吞掉，永不展示，不需要翻译信息。
       throw createPreviewCompileError('Preview compile cancelled.', 'lite-wiki:cancelled')
     }
+  }
+
+  const current = await compileEntity(request.currentEntity)
+  putCompiledModule(request.currentEntity.pool, current)
+  await ensureDependencies(current, [])
+
+  const resolver = await getResolver()
+  let previewSource: string | null = null
+  if ((request.currentEntity.previewSource?.trim() ?? '') !== '') {
+    previewSource = await compileEntitySource(request.currentEntity, 'preview')
+    for (const dependency of collectEntityDependencies(previewSource, current, resolver, importResolverNames)) {
+      await ensureCompiledEntity(dependency, [])
+    }
+  }
+
+  for (const [pool, modules] of compiledPools) {
+    for (const module of modules.values()) collectStylePaths(module.source, { path: module.path, pool }, resolver)
+  }
+  if (previewSource !== null) {
+    collectStylePaths(previewSource, { path: request.currentEntity.path, pool: request.currentEntity.pool }, resolver)
+  }
+  for (const stylePath of stylePaths) {
+    const style = styleMap.get(stylePath)
+    if (!style) {
+      throw createPreviewCompileError(`CSS module not found for import: ${stylePath}`, 'lite-wiki:preview-import', {
+        translationKey: '@lite-wiki/core:cssModuleNotFound',
+        values: { path: stylePath }
+      })
+    }
+    const styleCacheKey = createPreviewCacheKey('style', stylePath, style.type, style.text)
+    const compiledStyle = await getCachedEntry(
+      cache.resources,
+      cache.maxEntries,
+      styleCacheKey,
+      async () => ({
+        cacheKey: styleCacheKey,
+        path: stylePath,
+        source: await compileStyleSource(style.text, stylePath, style.type)
+      }),
+      stats,
+      (entry) => entry.path === stylePath
+    )
+    compiledStyles.set(stylePath, compiledStyle)
+  }
+
+  return {
+    cache: stats,
+    current,
+    pools: Object.fromEntries([...compiledPools].map(([pool, modules]) => [pool, Object.fromEntries(modules)])),
+    previewSource,
+    styles: Object.fromEntries(compiledStyles)
   }
 }
 

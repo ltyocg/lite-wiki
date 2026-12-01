@@ -22,7 +22,7 @@ export function buildFileTree(entries: readonly FileTreeEntry[], locale?: string
     (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.path.localeCompare(b.path, locale)
   )
 
-  function ensureDirectory(parent: string, name: string) {
+  const ensureDirectory = (parent: string, name: string) => {
     const path = joinFilePath(parent, name)
     let node = directories.get(path)
     if (!node) {
@@ -103,7 +103,7 @@ export function moveFileInWorkspace({
   // 保存深度优先顺序。未单独创建的目录随其首个条目排序。
   const positions = new Map<string, number>()
   const pathChanges = new Map<string, string>()
-  function visit(branch: string, parent: string) {
+  const visit = (branch: string, parent: string) => {
     for (const node of tree.get(branch)!) {
       const path = joinFilePath(parent, node.name)
       if (node.entry) {
@@ -115,7 +115,7 @@ export function moveFileInWorkspace({
   }
   visit('', '')
 
-  function relocate<T extends FileTreeEntry>(entry: T): T {
+  const relocate = <T extends FileTreeEntry>(entry: T): T => {
     const path = pathChanges.get(entry.path)
     const order = positions.get(entry.path)!
     if (!path && entry.order === order) return entry

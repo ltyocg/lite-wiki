@@ -44,25 +44,31 @@ class RuntimeResourceConnection {
     this.#controller.abort()
   }
 
-  #scheduleUpdate(): void {
+  #scheduleUpdate() {
     if (this.#scheduled || this.#controller.signal.aborted) return
     this.#scheduled = true
-    this.#pending = this.#pending
-      .catch(() => {})
-      .then(async () => {
-        this.#scheduled = false
-        if (!this.#controller.signal.aborted) {
-          const nextManifest = this.#readPluginManifest()
-          const invalidate = nextManifest !== this.#pluginManifest ? [systemMainPath] : []
-          this.#pluginManifest = nextManifest
-          // Core 收集生效资源和公开模块别名，Runtime 不解释 Store 或 Bundle。
-          await this.#loader.update(createRecordCatalogFrom(this.#store.listResources(), this.#store.listBundles()), {
-            invalidate
-          })
-        }
-      })
+    // #pending 必须同步换新：whenIdle 靠同步比较本轮与下一轮的引用判断是否还有更新在排队。
+    this.#pending = this.#applyScheduledUpdate()
     // 自动更新的错误通过 Loader 的 error 事件报告；whenIdle 仍保留拒绝结果。
-    void this.#pending.catch(() => {})
+    void this.#pending.catch(() => {
+    })
+  }
+
+  async #applyScheduledUpdate(): Promise<void> {
+    try {
+      await this.#pending
+    } catch {
+      // 前一轮自动更新失败不阻断本轮队列。
+    }
+    this.#scheduled = false
+    if (this.#controller.signal.aborted) return
+    const nextManifest = this.#readPluginManifest()
+    const invalidate = nextManifest !== this.#pluginManifest ? [systemMainPath] : []
+    this.#pluginManifest = nextManifest
+    // Core 收集生效资源和公开模块别名，Runtime 不解释 Store 或 Bundle。
+    await this.#loader.update(createRecordCatalogFrom(this.#store.listResources(), this.#store.listBundles()), {
+      invalidate
+    })
   }
 
   #readPluginManifest(): string {

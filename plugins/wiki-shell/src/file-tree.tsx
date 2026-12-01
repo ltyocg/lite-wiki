@@ -80,7 +80,7 @@ export function FileTree({
     return () => cancelAnimationFrame(frame)
   }, [directories, files, focusPath])
 
-  function createMenu(path: string) {
+  const createMenu = (path: string) => {
     const root = path === ''
     if (!root && !onCreateFile) return null
     return (
@@ -101,7 +101,7 @@ export function FileTree({
     )
   }
 
-  function branch(path: string): ReactNode {
+  const branch = (path: string): ReactNode => {
     const nodes = tree.get(path) ?? []
     const draft = directoryDraft?.parent === path ? directoryDraft : undefined
     if (!nodes.length && !draft) return null

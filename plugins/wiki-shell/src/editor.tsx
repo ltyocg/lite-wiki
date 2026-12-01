@@ -42,12 +42,12 @@ export function Editor({
     if (page) sourceEditor.current?.focus({ preventScroll: true })
   }, [page])
 
-  function updateDraft() {
+  const updateDraft = () => {
     if (!form.current) return
     onDraftChange(readPageDraft(new FormData(form.current), draft))
   }
 
-  function submit(event: SubmitEvent<HTMLFormElement>) {
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
     try {
       save(readPageDraft(new FormData(event.currentTarget), draft))
@@ -56,7 +56,7 @@ export function Editor({
     }
   }
 
-  function confirmDelete() {
+  const confirmDelete = () => {
     if (!page || !window.confirm(t('confirmDelete', { title: page.title }))) return
     try {
       remove()

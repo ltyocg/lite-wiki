@@ -1,4 +1,3 @@
-// LiteWiki 共享 Runtime Module Loader；Boot、Core Platform 和 Preview Worker 共用。
 import {
   isTextMimeType,
   type ModuleResource,
@@ -213,8 +212,8 @@ export class RuntimeModuleLoader {
   }
 
   /** 清理既无实例也不在目录里的模块遗留状态：失效边、请求记录、热数据、入口与失败回滚状态。 */
-  #pruneStaleModuleState(): void {
-    for (const id of new Set<string>([
+  #pruneStaleModuleState() {
+    for (const id of new Set([
       ...this.#dependencies.keys(),
       ...this.#failedHotStates.keys(),
       ...this.#hotData.keys(),
@@ -237,7 +236,7 @@ export class RuntimeModuleLoader {
     invalidate: readonly string[] = []
   ): Promise<RuntimeModuleUpdate> {
     this.#assertActive()
-    const changed = new Set<string>(invalidate)
+    const changed = new Set(invalidate)
     for (const id of new Set([
       ...this.#catalog.list().map((record) => record.id),
       ...nextCatalog.list().map((record) => record.id)

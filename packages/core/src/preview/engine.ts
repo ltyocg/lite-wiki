@@ -40,23 +40,30 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
   const pendingRequests = new Map<number, PendingRequest>()
   let nextRequestId = 1
 
-  const onMessage = (event: MessageEvent<PreviewWorkerResponse>) => {
-    const message = event.data
-    if (message.type === 'compiled') {
-      pendingRequests.get(message.requestId)?.resolve(message.result)
-    } else {
-      pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
-    }
-    pendingRequests.delete(message.requestId)
-  }
-  const onError = (event: ErrorEvent) => {
-    const error = event.error ?? createPreviewWorkerUnknownError(event.message)
-    for (const pending of pendingRequests.values()) pending.reject(error)
-    pendingRequests.clear()
-  }
+  let bindController = new AbortController()
   const bindWorker = () => {
-    workerState.worker.addEventListener('message', onMessage)
-    workerState.worker.addEventListener('error', onError)
+    workerState.worker.addEventListener(
+      'message',
+      (event: MessageEvent<PreviewWorkerResponse>) => {
+        const message = event.data
+        if (message.type === 'compiled') {
+          pendingRequests.get(message.requestId)?.resolve(message.result)
+        } else {
+          pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
+        }
+        pendingRequests.delete(message.requestId)
+      },
+      { signal: bindController.signal }
+    )
+    workerState.worker.addEventListener(
+      'error',
+      (event: ErrorEvent) => {
+        const error = event.error ?? createPreviewWorkerUnknownError(event.message)
+        for (const pending of pendingRequests.values()) pending.reject(error)
+        pendingRequests.clear()
+      },
+      { signal: bindController.signal }
+    )
   }
   bindWorker()
   resourceStore.subscribe(
@@ -93,8 +100,8 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
       if (needsRestart) {
         try {
           const nextWorker = createPreviewWorkerState(resourceStore)
-          workerState.worker.removeEventListener('message', onMessage)
-          workerState.worker.removeEventListener('error', onError)
+          bindController.abort()
+          bindController = new AbortController()
           workerState.dispose()
           workerState = nextWorker
           bindWorker()

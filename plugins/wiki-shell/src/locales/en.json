@@ -39,8 +39,6 @@
   "apply": "Apply changes",
   "emptyPage": "This page is empty.",
   "emptyWiki": "Start with a new document.",
-  "missingPage": "Page not found",
-  "choosePage": "Choose a page from the index.",
   "loading": "Loading page…",
   "renderError": "Unable to display this page"
 }

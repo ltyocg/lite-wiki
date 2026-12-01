@@ -1,7 +1,5 @@
-# content
+# AGENTS.md — 发布内容
 
-随应用发布的内容，由 `scripts/` 的构建脚本转换为 Resource Bundle；不是运行时权威数据，不要在这里维护运行时状态。
+这里只放随应用发布的内容，不维护浏览器运行时状态。构建从 [`documents.json`](documents.json) 收集文档，从 [`components.manifest.json`](components.manifest.json) 和 [`components/`](components/) 收集组件与样式，从 [`assets/`](assets/) 收集静态资源。
 
-- `documents.json`：发布的文档。
-- `components/` 与 `components.manifest.json`：组件与样式，资源 id 由内容路径派生（`$:/components/<路径>`）。
-- `assets/`：静态资源。
+内容地址、文档关系和导入规则属于 [Wiki Domain](../plugins/wiki-domain/AGENTS.md)；修改内容收集与产物结构看[应用构建约定](../scripts/AGENTS.md)。

@@ -82,7 +82,7 @@ export function Reader({
     )
   if ('error' in current) return <PreviewError error={current.error} t={t} />
 
-  function hrefFor(path: string): string {
+  const hrefFor = (path: string): string => {
     if (path.startsWith('#')) return pageHref(page.id, decode(path.slice(1)))
     const target = decode(path)
     const reference = parseDocumentReference(target)
@@ -92,7 +92,7 @@ export function Reader({
     return pageHref(document?.id ?? reference.path, reference.fragment)
   }
 
-  function imageSource(src: string): string {
+  const imageSource = (src: string): string => {
     if (!src) return src
     const record = store.getResource(decode(src))
     return record?.content.mimeType.startsWith('image/')

@@ -91,7 +91,7 @@ export function DocumentTree({
     return () => cancelAnimationFrame(frame)
   }, [documents, focusAfterMove])
 
-  function branch(parentId: string | null) {
+  const branch = (parentId: string | null) => {
     const siblings = (children.get(parentId) ?? []).toSorted((a, b) => compareDocumentOrder(a, b, locale))
     const pendingDocument = draft?.parentId === parentId ? draft : undefined
     if (!siblings.length && !pendingDocument) return null
@@ -232,7 +232,7 @@ function DocumentRow({
   const targets = useTreeRowDrop(id, dropDisabled)
   useOpenOnDragHover(open, hasChildren && targets.inside.isDropTarget, id, setOpen)
 
-  function toggleOnDoubleClick(event: MouseEvent<HTMLAnchorElement>) {
+  const toggleOnDoubleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     setOpen(id, !open)
   }

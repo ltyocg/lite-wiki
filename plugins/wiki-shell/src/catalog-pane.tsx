@@ -16,7 +16,7 @@ export function CatalogPane({ catalogId, label, children }: { catalogId: string;
   const [width, setWidth] = useState(defaultWidth)
   const [drag, setDrag] = useState<Drag>()
 
-  function startDrag(event: PointerEvent<HTMLDivElement>) {
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
     if (!event.isPrimary || event.button !== 0 || drag) return
     const control = event.currentTarget
     event.preventDefault()
@@ -31,7 +31,7 @@ export function CatalogPane({ catalogId, label, children }: { catalogId: string;
     })
   }
 
-  function resizeFromKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+  const resizeFromKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     switch (event.key) {
       case 'ArrowLeft':

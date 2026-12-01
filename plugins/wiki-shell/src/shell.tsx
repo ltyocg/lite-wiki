@@ -69,9 +69,11 @@ export function Shell({
   const homeHref = home ? pageHref(home.id) : '#'
   const params = new URLSearchParams(hash.slice(1))
   const id = params.get('page')
-  const section = params.get('section')
-  const page = id ? entries.find((item) => item.id === id) : home
-  const editorKey = page?.id ?? id ?? ''
+  const requestedPage = id === null ? undefined : entries.find((item) => item.id === id)
+  const invalidPage = id !== null && !requestedPage
+  const page = requestedPage ?? home
+  const section = invalidPage ? null : params.get('section')
+  const editorKey = page?.id ?? ''
   const editor = editors.get(editorKey)
   const editing = Boolean(editor)
   const creating = editor?.page === null
@@ -137,19 +139,23 @@ export function Shell({
 
   useEffect(() => {
     if (!pending && !hasUnappliedDrafts) return
-    function beforeUnload(event: BeforeUnloadEvent) {
-      event.preventDefault()
-      event.returnValue = true
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => window.removeEventListener('beforeunload', beforeUnload)
+    const abortController = new AbortController()
+    window.addEventListener('beforeunload', (event) => event.preventDefault(), { signal: abortController.signal })
+    return () => abortController.abort()
   }, [hasUnappliedDrafts, pending])
+
+  useLayoutEffect(() => {
+    // 资源变化可能先于 hashchange 到达，不要覆盖已发起的新导航。
+    if (!invalidPage || window.location.hash !== hash) return
+    window.location.replace(homeHref)
+    setHash(window.location.hash)
+  }, [hash, homeHref, invalidPage])
 
   useLayoutEffect(() => {
     if (editing || !section) window.scrollTo(0, 0)
   }, [editing, hash, section])
 
-  function download() {
+  const download = () => {
     try {
       application.saveHtml()
       onPendingChange(false)
@@ -160,7 +166,7 @@ export function Shell({
     }
   }
 
-  function setEditor(session?: EditorSession) {
+  const setEditor = (session?: EditorSession) => {
     setEditors((current) => {
       const next = new Map(current)
       if (session) next.set(editorKey, session)
@@ -169,7 +175,7 @@ export function Shell({
     })
   }
 
-  function startEditor(original: LiteWikiEntity | null, parentId: string | null = null) {
+  const startEditor = (original: LiteWikiEntity | null, parentId: string | null = null) => {
     setEditor({
       page: original,
       draft: {
@@ -182,7 +188,7 @@ export function Shell({
     })
   }
 
-  function moveCatalogFile(sourcePath: string, drop: FileDropTarget) {
+  const moveCatalogFile = (sourcePath: string, drop: FileDropTarget) => {
     const moved = moveFile(store, sourcePath, drop, language, t)
     if (!moved || moved.pathChanges.size === 0) return moved?.movedPath
 
@@ -331,17 +337,11 @@ export function Shell({
             </article>
           ) : (
             <div className={readerStyles.prose}>
-              <h1 className={readerStyles.pageTitle}>{id ? t('missingPage') : 'LiteWiki'}</h1>
-              <p>{t(id ? 'choosePage' : 'emptyWiki')}</p>
-              {id ? (
-                <button type="button" {...searchCommand}>
-                  {t('find')}
-                </button>
-              ) : (
-                <button type="button" className={styles.primary} onClick={createAtRoot}>
-                  {t('newPage')}
-                </button>
-              )}
+              <h1 className={readerStyles.pageTitle}>LiteWiki</h1>
+              <p>{t('emptyWiki')}</p>
+              <button type="button" className={styles.primary} onClick={createAtRoot}>
+                {t('newPage')}
+              </button>
             </div>
           )}
         </main>

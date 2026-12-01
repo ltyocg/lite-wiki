@@ -26,14 +26,18 @@ export function Search({
     : items
 
   useEffect(() => {
-    function keyboard(event: KeyboardEvent) {
-      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey) return
-      if (document.querySelector('dialog[open]')) return
-      event.preventDefault()
-      dialog.current?.showModal()
-    }
-    window.addEventListener('keydown', keyboard)
-    return () => window.removeEventListener('keydown', keyboard)
+    const controller = new AbortController()
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey) return
+        if (document.querySelector('dialog[open]')) return
+        event.preventDefault()
+        dialog.current?.showModal()
+      },
+      { signal: controller.signal }
+    )
+    return () => controller.abort()
   }, [])
 
   return (

@@ -1,13 +1,6 @@
-# plugins/css-modules
+# AGENTS.md — CSS Modules
 
-CSS Module 服务，并声明 `text/css` 的编译 handler。
+本包提供 CSS Module 服务，在 [`package.json`](package.json) 中用 `liteWiki.contentTypes` 将 `text/css` 交给 [`css-handler.ts`](src/css-handler.ts)。
 
-## 边界
-
-- 不得反向依赖 Wiki Shell 或 `scripts/`；协议类型在插件内就地声明（结构化兼容），由编译 Worker 加载时的形状校验和集成测试兜底。
-- 与其他插件只通过公开 API 协作，不直接访问其他插件的内部实现。
-
-## 约定
-
-- 在 package.json `liteWiki.contentTypes` 声明 `text/css`，module 指向 handler worker 模块源文件（构建为自包含单文件）；handler 协议是导出 `compile(source, { contentType, path, purpose, title })` 的模块。
-- `.module.css` 走 CSS Module 包装模块；`with { type: 'css' }` 的样式表执行语义由 Runtime 实现，见 `packages/runtime/AGENTS.md`。
+- `.module.css` 走包装模块；包装模块用 `fields.cssModuleSource` 指向原始样式资源。纯源码生成放在 [`source.ts`](src/source.ts)，不要让 Build Host 或编译 handler 初始化活动的 CSS Module 实例。
+- 普通 CSS 的 `with { type: 'css' }` 由 [Runtime](../../docs/subsystems/module-runtime.md#寻址与导入) 执行，不走 CSS Module 包装。

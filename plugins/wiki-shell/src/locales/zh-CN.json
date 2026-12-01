@@ -39,8 +39,6 @@
   "apply": "应用更改",
   "emptyPage": "这个页面还没有内容。",
   "emptyWiki": "从写下第一篇文档开始。",
-  "missingPage": "找不到这个页面",
-  "choosePage": "从目录选择一个页面。",
   "loading": "正在加载正文…",
   "renderError": "页面无法显示"
 }

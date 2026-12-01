@@ -42,7 +42,7 @@ function parseBuildOptions(args: readonly string[]): {
   let source = false
   let index: number
 
-  function parseNameList(argument: string, target: 'plugins' | 'source-plugins'): string[] {
+  const parseNameList = (argument: string, target: 'plugins' | 'source-plugins'): string[] => {
     if (argument === `--${target}`) {
       const value = normalizedArgs[index + 1]
       if (!value || value.startsWith('--')) throw new Error(`--${target} 后面必须提供插件名称。`)
