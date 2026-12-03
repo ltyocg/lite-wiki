@@ -16,21 +16,11 @@ function reference(directory: string): ApplicationPluginReference {
   return { definition: pkg.manifest, sourceUrl: pathToFileURL(pkg.entryFile).href, package: pkg }
 }
 
-export const firstPartyPluginReferences = [
-  'loading',
-  'noscript',
-  'css-modules',
-  'wiki-domain',
-  'react',
-  'mdx',
-  'wiki-shell'
-].map(reference)
+export const defaultFirstPartyPluginRoots = ['loading', 'noscript', 'wiki-shell'].map(reference)
 
 export const availableFirstPartyPluginReferences = [
-  ...firstPartyPluginReferences,
-  reference('minimal-shell'),
-  reference('tiddlywiki-shell')
+  ...defaultFirstPartyPluginRoots,
+  ...['css-modules', 'wiki-domain', 'react', 'mdx', 'minimal-shell', 'tiddlywiki-shell'].map(reference)
 ]
 
-export const firstPartyPluginDefinitions = firstPartyPluginReferences.map((item) => item.definition)
-export const availableFirstPartyPluginDefinitions = availableFirstPartyPluginReferences.map((item) => item.definition)
+export const firstPartyShellDirectories = new Set(['wiki-shell', 'minimal-shell', 'tiddlywiki-shell'])

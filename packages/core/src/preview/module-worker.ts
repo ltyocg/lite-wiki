@@ -10,17 +10,17 @@ export type RuntimeWorkerOptions = {
   /** 在 Worker 入口执行前，按声明顺序同步加载的启动脚本。 */
   bootstrapScripts?: readonly RuntimeWorkerBootstrapScript[]
   name: string
+  signal: AbortSignal
   workerSource: string
 }
 
-export type RuntimeWorker = {
-  dispose(): void
-  worker: Worker
-}
-
-export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorker {
+export function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker: Worker) => void): Worker {
+  options.signal.throwIfAborted()
   const resourceUrls: string[] = []
-  let disposed = false
+  const revokeUrls = () => {
+    for (const url of resourceUrls) URL.revokeObjectURL(url)
+  }
+  let worker: Worker | undefined
 
   try {
     let workerSource = options.workerSource
@@ -40,19 +40,21 @@ export function createRuntimeWorker(options: RuntimeWorkerOptions): RuntimeWorke
 
     const workerUrl = createBlobUrl(workerSource, 'application/javascript')
     resourceUrls.push(workerUrl)
-    const worker = new Worker(workerUrl, { name: options.name, type: 'classic' })
-
-    return {
-      worker,
-      dispose() {
-        if (disposed) return
-        disposed = true
-        worker.terminate()
-        for (const resourceUrl of resourceUrls) URL.revokeObjectURL(resourceUrl)
-      }
-    }
+    const instance = (worker = new Worker(workerUrl, { name: options.name, type: 'classic' }))
+    initialize?.(instance)
+    options.signal.throwIfAborted()
+    options.signal.addEventListener(
+      'abort',
+      () => {
+        instance.terminate()
+        revokeUrls()
+      },
+      { once: true }
+    )
+    return instance
   } catch (error) {
-    for (const resourceUrl of resourceUrls) URL.revokeObjectURL(resourceUrl)
+    worker?.terminate()
+    revokeUrls()
     throw error
   }
 }
@@ -72,23 +74,12 @@ export type RuntimeModuleWorkerInitializeMessage = RuntimeModuleWorkerInitializa
 }
 
 /** 主线程使用：创建模块 Worker 并在入口执行前原子地下发初始化消息，失败时清理已创建的 Worker。 */
-export function createRuntimeModuleWorker(options: {
-  bootstrapScripts?: readonly RuntimeWorkerBootstrapScript[]
-  initialization: RuntimeModuleWorkerInitialization
-  name: string
-  workerSource: string
-}): RuntimeWorker {
-  const runtimeWorker = createRuntimeWorker(options)
-  try {
-    runtimeWorker.worker.postMessage({
-      ...options.initialization,
-      type: 'initialize'
-    } satisfies RuntimeModuleWorkerInitializeMessage)
-  } catch (error) {
-    runtimeWorker.dispose()
-    throw error
-  }
-  return runtimeWorker
+export function createRuntimeModuleWorker(
+  options: RuntimeWorkerOptions & { initialization: RuntimeModuleWorkerInitialization }
+): Worker {
+  return createRuntimeWorker(options, (worker) => {
+    worker.postMessage({ ...options.initialization, type: 'initialize' } satisfies RuntimeModuleWorkerInitializeMessage)
+  })
 }
 
 /** Worker 侧使用：接收初始化消息并管理模块加载器的就绪状态。 */

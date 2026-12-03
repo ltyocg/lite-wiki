@@ -5,6 +5,12 @@ import {
   type StoreItem
 } from '@lite-wiki/core'
 import { collectModuleRequests, createRecordCatalog, createRecordCatalogFrom } from '@lite-wiki/runtime'
+import {
+  type LiteWikiDocument,
+  type LiteWikiUserComponentEntity,
+  wikiContentModuleId,
+  wikiContentModuleProviderId
+} from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -14,22 +20,20 @@ import {
   compilePreviewRequest,
   createPreviewCompilerCache,
   type PreviewCompileRequest,
-  type PreviewCompilerOptions,
-  type PreviewContentHandler
+  type PreviewCompilerOptions
 } from '../packages/core/src/preview/compiler.ts'
 import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
 import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
-import { compile as compileMdxHandler } from '../plugins/mdx/src/mdx-handler.ts'
+import mdxContentModules from '../plugins/mdx/src/content-modules.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
-import { compile as compileJsxHandler } from '../plugins/react/src/jsx-handler.ts'
-import { resolveDependency } from '../plugins/wiki-domain/src/preview-dependency-resolver.ts'
-import { createLiteWikiBuildReport } from './lib/build-report.ts'
+import reactContentModules from '../plugins/react/src/content-modules.ts'
+import wikiContentModules from '../plugins/wiki-domain/src/content-modules.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
-import { checkPerformanceBudget, defaultPerformanceBudget } from './lib/performance-budget.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFixtureResourceBundle } from './lib/resource-bundles.ts'
+import { fixtureComponent, fixtureDocument, fixtureWiki } from './lib/wiki-preview-fixtures.ts'
 import '../packages/core/src/platform/compiler.ts'
 
 const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
@@ -40,7 +44,6 @@ test('HTML 导出矩阵', { timeout: 180_000 }, testHtmlExportMatrix)
 test('运行时资源引用校验矩阵', { timeout: 180_000 }, testRuntimeResourceReferenceMatrix)
 test('CSS Module 矩阵', { timeout: 180_000 }, testCssModuleMatrix)
 test('Preview 编译矩阵', { timeout: 180_000 }, testPreviewMatrix)
-test('性能预算矩阵', { timeout: 180_000 }, testPerformanceBudgetMatrix)
 
 function testRuntimeResolutionMatrix() {
   const records = [
@@ -121,7 +124,7 @@ function testResourceIdMatrix() {
   }))
   const builtItems = buildResourceBundleItems(buildEntries, {
     dependencyVersions: { react: 'test' },
-    pluginDefinitions: []
+    plugins: []
   })
   expect((builtItems[0] as DependencyResourceBundle).moduleAliases).toStrictEqual(expectedAliases)
   const builtStore = ResourceStore.fromSnapshot(builtItems)
@@ -131,7 +134,7 @@ function testResourceIdMatrix() {
   expect(() =>
     buildResourceBundleItems([...buildEntries, { ...buildEntries[0]!, path: '$:/dependencies/other.js' }], {
       dependencyVersions: { react: 'test' },
-      pluginDefinitions: []
+      plugins: []
     })
   ).toThrow(/Module alias conflict/)
 }
@@ -244,328 +247,123 @@ async function testCssModuleMatrix() {
 }
 
 async function testPreviewMatrix() {
-  const handlerModules: Record<string, PreviewContentHandler> = {
-    '$:/plugins/@lite-wiki/mdx/mdx-handler.js': { compile: compileMdxHandler },
-    '$:/plugins/@lite-wiki/react/jsx-handler.js': { compile: compileJsxHandler }
+  const contentModules = {
+    [wikiContentModuleProviderId]: '$:/plugins/@lite-wiki/wiki-domain/content-modules.js',
+    '@lite-wiki/mdx': '$:/plugins/@lite-wiki/mdx/content-modules.js',
+    '@lite-wiki/react': '$:/plugins/@lite-wiki/react/content-modules.js'
   }
-  const compile = (request: PreviewCompileRequest, options?: PreviewCompilerOptions) =>
-    compilePreviewRequest(request, {
-      loadContentHandler: (moduleId) => {
-        const handler = handlerModules[moduleId]
-        if (!handler) throw new Error('测试缺少 handler 模块：' + moduleId)
-        return handler
-      },
-      loadDependencyResolver: () => ({ resolveDependency }),
+  const definitions = new Map<string, unknown>([
+    [contentModules[wikiContentModuleProviderId], wikiContentModules],
+    [contentModules['@lite-wiki/mdx'], mdxContentModules],
+    [contentModules['@lite-wiki/react'], reactContentModules]
+  ])
+  const button = fixtureComponent('Button.tsx', 'export default function Button() { return <button>Button</button> }')
+  const compile = (
+    entry: LiteWikiDocument | LiteWikiUserComponentEntity,
+    documents: LiteWikiDocument[] = [],
+    options?: PreviewCompilerOptions
+  ) => {
+    const wiki = fixtureWiki({
+      documents: entry.kind === 'document' ? [entry, ...documents] : documents,
+      userComponents: entry.kind === 'component' ? [entry, button] : [button]
+    })
+    const request: PreviewCompileRequest = {
+      entry: { provider: wikiContentModuleProviderId, id: wikiContentModuleId(entry) },
+      contentModules,
+      hostModules: [
+        'react',
+        'react/jsx-runtime',
+        '@lite-wiki/mdx/components',
+        '@lite-wiki/core',
+        '@lite-wiki/wiki-shell/link'
+      ],
+      runtimeModules: ['$:/plugins/demo/runtime.js', '$:/components/Old.tsx'],
+      runtimeAliases: ['demo-dependency'],
+      snapshots: { [wikiContentModuleProviderId]: wiki }
+    }
+    return compilePreviewRequest(request, {
+      loadContentModules: (id) => definitions.get(id),
       ...options
     })
-  const baseRequest = {
-    contentHandlers: {
-      'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
-      'text/markdown': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
-      'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
-      'text/tsx': '$:/plugins/@lite-wiki/react/jsx-handler.js'
-    },
-    dependencyResolver: '$:/plugins/@lite-wiki/wiki-domain/preview-dependency-resolver.js',
-    hostModules: [
-      'react',
-      'react/jsx-runtime',
-      '@lite-wiki/mdx/components',
+  }
+  const markdown = await compile(fixtureDocument('markdown', 'Markdown', '# Markdown', 'text/markdown'))
+  expect(markdown.modules[markdown.current].source).toMatch(/react\/jsx-runtime/)
+
+  const mdx = await compile(
+    fixtureDocument('mdx', 'MDX', 'import Button from \'$:/components/Button.tsx\'\n\n<Button />')
+  )
+  expect(mdx.modules[mdx.current].dependencies).toStrictEqual([wikiContentModuleId(button)])
+
+  const runtime = await compile(
+    fixtureDocument(
+      'runtime',
+      'Runtime',
+      [
+        'import dependency from \'demo-dependency\'',
+        'import runtime from \'$:/plugins/demo/runtime.js\'',
+        'import data from \'data.json\' with { type: \'json\' }',
+        'import { createPluginResourcePath } from \'@lite-wiki/core\'',
+        'import { DocumentLink } from \'@lite-wiki/wiki-shell/link\'',
+        '',
+        '# Runtime'
+      ].join('\n')
+    )
+  )
+  const compiledRuntime = runtime.modules[runtime.current]
+  expect(compiledRuntime.dependencies).toStrictEqual([])
+  expect(collectModuleRequests(compiledRuntime.source).map((request) => request.specifier)).toEqual(
+    expect.arrayContaining([
+      'demo-dependency',
+      '$:/plugins/demo/runtime.js',
       '@lite-wiki/core',
       '@lite-wiki/wiki-shell/link'
-    ],
-    importResolvers: ['documents'],
-    modules: [
-      {
-        moduleAlias: 'demo-dependency',
-        path: '$:/dependencies/demo.js',
-        text: 'export default 1',
-        type: 'application/javascript'
-      },
-      {
-        path: '$:/plugins/demo/runtime.js',
-        text: 'export default 2',
-        type: 'application/javascript'
-      },
-      {
-        path: '$:/core/index.js',
-        text: 'export const createPluginResourcePath = () => ""',
-        type: 'application/javascript'
-      },
-      {
-        path: '$:/plugins/@lite-wiki/wiki-shell/link.js',
-        text: 'export const DocumentLink = () => null',
-        type: 'application/javascript'
-      }
-    ],
-    pools: {
-      components: [
-        {
-          contentType: 'text/tsx' as const,
-          path: 'Button.tsx',
-          pool: 'components' as const,
-          source: 'export default function Button() { return <button>Button</button> }',
-          title: 'Button.tsx'
-        }
-      ],
-      documents: [] as Array<{
-        contentType: string
-        path: string
-        pool: 'documents'
-        source: string
-        title: string
-      }>
-    },
-    styles: []
-  }
-  const markdown = await compile({
-    ...baseRequest,
-    currentEntity: {
-      contentType: 'text/markdown',
-      pool: 'documents',
-      path: 'Markdown',
-      source: '# Markdown',
-      title: 'Markdown'
-    }
-  })
-  expect(markdown.current.source).toMatch(/react\/jsx-runtime/)
-
-  const mdx = await compile({
-    ...baseRequest,
-    currentEntity: {
-      contentType: 'text/mdx',
-      pool: 'documents',
-      path: 'MDX',
-      source: "import Button from '$:/components/Button.tsx'\n\n<Button />",
-      title: 'MDX'
-    }
-  })
-  expect(mdx.current.dependencies).toStrictEqual([{ path: 'Button.tsx', pool: 'components' }])
-
-  const dependency = await compile({
-    ...baseRequest,
-    currentEntity: {
-      contentType: 'text/mdx',
-      pool: 'documents',
-      path: 'Dependency',
-      source:
-        "import dependency from 'demo-dependency'\nimport runtime from '$:/plugins/demo/runtime.js'\n\n# Dependency",
-      title: 'Dependency'
-    }
-  })
-  expect(dependency.current.source).toMatch(/demo-dependency/)
-
-  const standardJson = await compile({
-    ...baseRequest,
-    currentEntity: {
-      contentType: 'text/mdx',
-      pool: 'documents',
-      path: 'StandardJson',
-      source: "import data from 'data.json' with { type: 'json' }\n\n# Standard JSON",
-      title: 'Standard JSON'
-    }
-  })
+    ])
+  )
   expect(
-    collectModuleRequests(standardJson.current.source).find((request) => request.specifier === 'data.json')?.attributes
+    collectModuleRequests(compiledRuntime.source).find((request) => request.specifier === 'data.json')?.attributes
   ).toStrictEqual({ type: 'json' })
 
-  const publicApis = await compile({
-    ...baseRequest,
-    currentEntity: {
-      contentType: 'text/mdx',
-      pool: 'documents',
-      path: 'PublicApis',
-      source:
-        "import { createPluginResourcePath } from '@lite-wiki/core'\nimport { DocumentLink } from '@lite-wiki/wiki-shell/link'\n\n# Public APIs",
-      title: 'Public APIs'
-    }
-  })
-  expect(publicApis.current.source).toMatch(/@lite-wiki\/core/)
-  expect(publicApis.current.source).toMatch(/@lite-wiki\/wiki-shell\/link/)
-
   const cache = createPreviewCompilerCache()
-  const first = await compile(
-    {
-      ...baseRequest,
-      currentEntity: { contentType: 'text/mdx', pool: 'documents', path: 'Cache', source: '# Cache', title: 'Cache' }
-    },
-    { cache }
-  )
-  const second = await compile(
-    {
-      ...baseRequest,
-      currentEntity: { contentType: 'text/mdx', pool: 'documents', path: 'Cache', source: '# Cache', title: 'Cache' }
-    },
-    { cache }
-  )
-  expect(first.cache.misses > 0).toBeTruthy()
-  expect(second.cache.hits > 0).toBeTruthy()
+  const entry = fixtureDocument('cache', 'Cache', '# Cache')
+  expect((await compile(entry, [], { cache })).cache.misses).toBe(1)
+  expect((await compile(entry, [], { cache })).cache.hits).toBe(1)
 
-  const runtimeNotes: {
-    contentType: 'text/markdown'
-    pool: 'documents'
-    path: string
-    source: string
-    title: string
-  } = {
-    contentType: 'text/markdown',
-    pool: 'documents',
-    path: '系统首页/运行时说明',
-    source: '# 运行时说明\n\n[返回首页](系统首页)',
-    title: '运行时说明'
-  }
-  const documentImport = await compile({
-    ...baseRequest,
-    pools: { ...baseRequest.pools, documents: [runtimeNotes] },
-    currentEntity: {
-      contentType: 'text/mdx',
-      pool: 'documents',
-      path: '系统首页/写作说明/MDX 示例',
-      source:
-        "import RuntimeNotes from '系统首页/运行时说明' with { resolver: 'documents' }\n\n# MDX 示例\n\n<RuntimeNotes />",
-      title: 'MDX 示例'
-    }
+  const runtimeNotes = fixtureDocument(
+    'runtime-notes',
+    '系统首页/运行时说明',
+    '# 运行时说明\n\n[返回首页](系统首页)',
+    'text/markdown'
+  )
+  const documentImport = await compile(
+    fixtureDocument(
+      'document-import',
+      'MDX 示例',
+      'import RuntimeNotes from \'系统首页/运行时说明\' with { resolver: \'documents\' }\n\n<RuntimeNotes />'
+    ),
+    [runtimeNotes]
+  )
+  expect(documentImport.modules[documentImport.current].dependencies).toStrictEqual([wikiContentModuleId(runtimeNotes)])
+  expect(documentImport.modules[wikiContentModuleId(runtimeNotes)].source).toMatch(/react\/jsx-runtime/)
+
+  const a = fixtureDocument('a', 'A', 'import B from \'B\' with { resolver: \'documents\' }\n\n# A')
+  const b = fixtureDocument('b', 'B', 'import A from \'A\' with { resolver: \'documents\' }\n\n# B')
+  await expect(compile(a, [b])).rejects.toMatchObject({ translationKey: '@lite-wiki/core:contentModuleCycle' })
+  await expect(
+    compile(fixtureDocument('self', 'Self', 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self'))
+  ).rejects.toThrow(/Cyclic content module imports/)
+  await expect(
+    compile(
+      fixtureDocument(
+        'missing',
+        'Missing',
+        'import Missing from \'不存在的文档\' with { resolver: \'documents\' }\n\n# Missing'
+      )
+    )
+  ).rejects.toThrow(/Content module not found: 不存在的文档/)
+  await expect(compile(fixtureComponent('Broken.tsx', '<div />'))).rejects.toMatchObject({
+    translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage'
   })
-  expect(documentImport.current.dependencies).toStrictEqual([{ path: '系统首页/运行时说明', pool: 'documents' }])
-  expect(documentImport.pools.documents?.['系统首页/运行时说明']!.source).toMatch(/react\/jsx-runtime/)
-
-  await expect(() =>
-    compile({
-      ...baseRequest,
-      pools: {
-        ...baseRequest.pools,
-        documents: [
-          runtimeNotes,
-          {
-            contentType: 'text/mdx',
-            pool: 'documents',
-            path: 'A',
-            source: "import B from 'B' with { resolver: 'documents' }\n\n# A",
-            title: 'A'
-          },
-          {
-            contentType: 'text/mdx',
-            pool: 'documents',
-            path: 'B',
-            source: "import A from 'A' with { resolver: 'documents' }\n\n# B",
-            title: 'B'
-          }
-        ]
-      },
-      currentEntity: {
-        contentType: 'text/mdx',
-        pool: 'documents',
-        path: 'A',
-        source: "import B from 'B' with { resolver: 'documents' }\n\n# A",
-        title: 'A'
-      }
-    })
-  ).rejects.toThrow(/Cyclic imports are not supported in pool documents/)
-
-  await expect(() =>
-    compile({
-      ...baseRequest,
-      pools: {
-        ...baseRequest.pools,
-        documents: [
-          {
-            contentType: 'text/mdx',
-            pool: 'documents',
-            path: 'Self',
-            source: "import Self from 'Self' with { resolver: 'documents' }\n\n# Self",
-            title: 'Self'
-          }
-        ]
-      },
-      currentEntity: {
-        contentType: 'text/mdx',
-        pool: 'documents',
-        path: 'Self',
-        source: "import Self from 'Self' with { resolver: 'documents' }\n\n# Self",
-        title: 'Self'
-      }
-    })
-  ).rejects.toThrow(/Cyclic imports are not supported in pool documents/)
-
-  await expect(() =>
-    compile({
-      ...baseRequest,
-      currentEntity: {
-        contentType: 'text/mdx',
-        pool: 'documents',
-        path: 'InvalidBundle',
-        source: "import Broken from 'Broken.tsx' with { resolver: 'foo' }\n\n# Invalid",
-        title: 'InvalidBundle'
-      }
-    })
-  ).rejects.toThrow(/Unsupported resolver import attribute value/)
-
-  await expect(() =>
-    compile({
-      ...baseRequest,
-      importResolvers: [],
-      currentEntity: {
-        contentType: 'text/mdx',
-        pool: 'documents',
-        path: 'UnregisteredRule',
-        source: "import Missing from '系统首页/运行时说明' with { resolver: 'documents' }\n\n# Missing",
-        title: 'UnregisteredRule'
-      }
-    })
-  ).rejects.toThrow(/Unsupported resolver import attribute value: documents \(available: none\)/)
-
-  await expect(() =>
-    compile({
-      ...baseRequest,
-      currentEntity: {
-        contentType: 'text/mdx',
-        pool: 'documents',
-        path: 'MissingDocument',
-        source: "import Missing from '不存在的文档' with { resolver: 'documents' }\n\n# Missing",
-        title: 'MissingDocument'
-      }
-    })
-  ).rejects.toThrow(/Entity not found for import in pool documents/)
-}
-
-function testPerformanceBudgetMatrix() {
-  const resourceBundleSnapshot: StoreItem[] = createResourceBundleSnapshot(
-    [
-      {
-        id: '$:/core/application/main.js',
-        content: { mimeType: 'application/javascript', data: 'x'.repeat(100) },
-        fields: {},
-        readonly: true
-      },
-      {
-        id: '55VqPoJH29YOgBbKhNNufG',
-        content: { mimeType: 'text/markdown', data: 'x'.repeat(50) },
-        fields: { resourceType: 'document' },
-        readonly: true
-      },
-      {
-        id: '0SIiyZQZkcsR1Sl5xf21Vd',
-        content: { mimeType: 'text/tsx', data: 'x'.repeat(20) },
-        fields: { resourceType: 'component', title: 'Button.tsx' },
-        readonly: true
-      },
-      {
-        id: '$:/dependencies/react.js',
-        content: { mimeType: 'application/javascript', data: 'x'.repeat(80) },
-        fields: { resourceType: 'module' },
-        readonly: true
-      }
-    ],
-    resolveFixtureResourceBundle
-  )
-  const report = createLiteWikiBuildReport({
-    bootScript: 'x'.repeat(10),
-    resourceItems: resourceBundleSnapshot,
-    html: '<!doctype html>'
-  })
-  expect(report.totalResourceCount).toBe(4)
-  expect(report.userComponentCount).toBe(1)
-  expect(report.userDocumentCount).toBe(1)
-  expect(report.largestModule.path).toBe('$:/core/application/main.js')
-  expect(checkPerformanceBudget(report)).toStrictEqual([])
-  expect(checkPerformanceBudget(report, { ...defaultPerformanceBudget, htmlBytes: 1 }).length).toBe(1)
+  await expect(
+    compile(fixtureComponent('Draft.tsx', 'import Old from \'./Old.tsx\'; export default Old'))
+  ).rejects.toMatchObject({ translationKey: '@lite-wiki/wiki-domain:contentModuleNotFound' })
 }

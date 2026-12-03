@@ -20,16 +20,6 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin",
-    "contentTypes": [
-      {
-        "contentType": "text/markdown",
-        "module": "./src/mdx-handler.ts"
-      },
-      {
-        "contentType": "text/mdx",
-        "module": "./src/mdx-handler.ts"
-      }
-    ]
+    "kind": "plugin"
   }
 }

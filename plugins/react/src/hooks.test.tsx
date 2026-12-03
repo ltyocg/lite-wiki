@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import {
   type ApplicationHost,
   localization,
@@ -6,7 +8,6 @@ import {
   ResourceStore,
   type StoreReader
 } from '@lite-wiki/core'
-import { JSDOM } from 'jsdom'
 import { act, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -23,19 +24,17 @@ function resource(id: string, data: string): Resource {
   return { id, content: { mimeType: 'text/plain', data }, fields: {} }
 }
 
-async function withRoot(run: (root: Root, host: HTMLElement) => Promise<void>) {
-  const { window } = new JSDOM('<div id="root"></div>')
-  vi.stubGlobal('window', window)
-  vi.stubGlobal('document', window.document)
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  const host = window.document.getElementById('root')!
+async function withRoot(run: (root: Root, host: HTMLElement) => void | Promise<void>) {
+  const host = document.createElement('div')
+  document.body.append(host)
   const root = createRoot(host)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   try {
     await run(root, host)
   } finally {
-    await act(() => root.unmount())
+    act(() => root.unmount())
     vi.unstubAllGlobals()
-    window.close()
+    host.remove()
   }
 }
 
@@ -68,7 +67,7 @@ test('缺少应用宿主 Provider 时明确报错', () => {
   )
 })
 
-test('资源快照随 Bundle 顺序更新，重渲染复用结果，切换 Store 清理订阅', async () => {
+test('资源快照随 Bundle 顺序更新，重渲染复用结果，切换 Store 清理订阅', () => {
   const bundle = { id: 'workspace', bundleType: 'generic', entries: [resource('a', 'A'), resource('b', 'B')] }
   const store = new ResourceStore([bundle])
   const other = new ResourceStore([{ ...bundle, entries: [resource('c', 'C')] }])
@@ -80,31 +79,31 @@ test('资源快照随 Bundle 顺序更新，重渲染复用结果，切换 Store
     return <output>{`${label}: ${entries.map(({ content }) => content.data).join(',')}`}</output>
   }
 
-  await withRoot(async (root, host) => {
-    await act(() => root.render(<View store={store} label="old"/>))
+  return withRoot((root, host) => {
+    act(() => root.render(<View store={store} label="old"/>))
     expect(host.textContent).toBe('old: A,B')
-    await act(() => root.render(<View store={store} label="new"/>))
+    act(() => root.render(<View store={store} label="new"/>))
     expect(host.textContent).toBe('new: A,B')
     expect(read).toHaveBeenCalledTimes(1)
 
-    await act(() => {
+    act(() => {
       store.writeResource('a', resource('a', 'A2'))
       store.writeBundle(bundle.id, { ...bundle, entries: [bundle.entries[1], store.getResource('a')!] })
     })
     expect(host.textContent).toBe('new: B,A2')
     expect(read).toHaveBeenCalledTimes(2)
 
-    await act(() => root.render(<View store={other} label="new"/>))
+    act(() => root.render(<View store={other} label="new"/>))
     expect(host.textContent).toBe('new: C')
     expect(subscribe.mock.calls[0][1]?.signal?.aborted).toBe(true)
-    await act(() => {
+    act(() => {
       other.writeResource('c', resource('c', 'C2'))
     })
     expect(host.textContent).toBe('new: C2')
   })
 })
 
-test('资源快照不会错过首次渲染与订阅之间的写入', async () => {
+test('资源快照不会错过首次渲染与订阅之间的写入', () => {
   const store = new ResourceStore([resource('page', 'before')])
   const read = (store: StoreReader) => store.getResource('page')
 
@@ -116,8 +115,8 @@ test('资源快照不会错过首次渲染与订阅之间的写入', async () =>
     return <output>{page?.content.data}</output>
   }
 
-  await withRoot(async (root, host) => {
-    await act(() => root.render(<View/>))
+  return withRoot((root, host) => {
+    act(() => root.render(<View/>))
     expect(host.textContent).toBe('after')
   })
 })
@@ -134,22 +133,21 @@ test('资源事件使用最新回调，不重建订阅，卸载后不再通知',
     return null
   }
 
-  await withRoot(async (root) => {
-    await act(() => root.render(<Subscription listener={before}/>))
+  await withRoot((root) => {
+    act(() => root.render(<Subscription listener={before}/>))
     store.writeBundle('workspace', { bundleType: 'generic', entries: [entry] })
     expect(before).toHaveBeenCalledExactlyOnceWith({ changes: [{ id: 'page', next: entry }], bundleIds: ['workspace'] })
 
-    await act(() => root.render(<Subscription listener={after}/>))
+    act(() => root.render(<Subscription listener={after}/>))
     store.writeResource('page', resource('page', 'second'))
     expect(before).toHaveBeenCalledTimes(1)
     expect(after).toHaveBeenCalledTimes(1)
     expect(subscribe).toHaveBeenCalledTimes(1)
-
-    await act(() => root.render(null))
-    expect(subscribe.mock.calls[0][1]?.signal?.aborted).toBe(true)
-    store.writeResource('page', resource('page', 'third'))
-    expect(after).toHaveBeenCalledTimes(1)
   })
+
+  expect(subscribe.mock.calls[0][1]?.signal?.aborted).toBe(true)
+  store.writeResource('page', resource('page', 'third'))
+  expect(after).toHaveBeenCalledTimes(1)
 })
 
 test('翻译跟随语言、命名空间和宿主实例更新', async () => {
@@ -173,27 +171,23 @@ test('翻译跟随语言、命名空间和宿主实例更新', async () => {
   }
 
   await withRoot(async (root, host) => {
-    await act(() => root.render(<View instance={i18n} namespace="first"/>))
+    act(() => root.render(<View instance={i18n} namespace="first"/>))
     expect(host.textContent).toBe('en: English')
 
-    await act(async () => {
-      await i18n.changeLanguage('zh-CN')
-    })
+    await act(() => i18n.changeLanguage('zh-CN'))
     expect(host.textContent).toBe('zh-CN: 简体中文')
 
-    await act(() => root.render(<View instance={i18n} namespace="second"/>))
+    act(() => root.render(<View instance={i18n} namespace="second"/>))
     expect(host.textContent).toBe('zh-CN: 另一个命名空间')
     expect(on).toHaveBeenCalledTimes(1)
 
-    await act(() => root.render(<View instance={other} namespace="first"/>))
+    act(() => root.render(<View instance={other} namespace="first"/>))
     expect(host.textContent).toBe('zh-CN: 简体中文')
     expect(off).toHaveBeenCalledExactlyOnceWith('languageChanged', on.mock.calls[0][1])
 
-    await act(async () => {
-      await other.changeLanguage('en')
-    })
+    await act(() => other.changeLanguage('en'))
     expect(host.textContent).toBe('en: English')
-    await act(() => root.render(null))
-    expect(otherOff).toHaveBeenCalledExactlyOnceWith('languageChanged', otherOn.mock.calls[0][1])
   })
+
+  expect(otherOff).toHaveBeenCalledExactlyOnceWith('languageChanged', otherOn.mock.calls[0][1])
 })

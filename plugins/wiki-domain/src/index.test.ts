@@ -6,7 +6,7 @@ import wikiDomainPlugin from './index.ts'
 
 test('Wiki Domain 第一方插件、直接 API 和文档组织服务', async () => {
   const host = new PluginHost()
-  host.register(packageManifest('wiki-domain'), wikiDomainPlugin)
+  host.register(packageManifest('wiki-domain'), () => wikiDomainPlugin)
   await host.start()
 
   const services = wikiDomainServices

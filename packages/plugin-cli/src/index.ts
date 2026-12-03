@@ -21,6 +21,7 @@ export { buildResourceBundleItems, toResources, type ResourceBundleBuildOptions 
 export {
   collectImplicitDependencyPlan,
   collectModuleBuildPlugins,
+  definePluginBuild,
   loadPluginBuildHooks,
   type PluginBuildHook,
   type PluginDependencyPlanInput,

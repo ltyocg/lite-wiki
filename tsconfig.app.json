@@ -23,5 +23,11 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["types", "content", "packages/boot", "packages/core", "packages/runtime", "plugins"],
-  "exclude": ["plugins/*/src/build.ts", "**/*.test.ts", "**/*.test.tsx"]
+  "exclude": [
+    "plugins/*/src/build.ts",
+    "plugins/*/src/build/index.ts",
+    "plugins/*/src/build/index.tsx",
+    "**/*.test.ts",
+    "**/*.test.tsx"
+  ]
 }

@@ -1,4 +1,5 @@
 export type RuntimeModuleExports = Record<string, unknown>
+export type ModuleReloadMode = 'auto' | 'host'
 
 /** 模块自行接收更新，或显式接收直接依赖的更新。 */
 export class RuntimeHotContext {
@@ -18,7 +19,7 @@ export class RuntimeHotContext {
   accept(dependency: string, callback: (module: RuntimeModuleExports | undefined) => void | Promise<void>): void
   accept(dependency?: unknown, callback?: unknown): void {
     const state = this.#state
-    if (state.controller.signal.aborted) throw new Error('Cannot accept updates from a disposed module.')
+    if (state.controller.signal.aborted) throw new Error('Cannot accept updates from a stopped module.')
     if (dependency === undefined || typeof dependency === 'function') {
       state.selfAccepted = true
       state.selfCallback = dependency as ModuleHotState['selfCallback']
@@ -33,9 +34,9 @@ export class RuntimeHotContext {
     })
   }
 
-  dispose(callback: (data: Record<string, unknown>) => void | Promise<void>): void {
-    if (this.#state.controller.signal.aborted) throw new Error('Cannot register cleanup on a disposed module.')
-    this.#state.disposers.push(callback)
+  onDispose(callback: (data: Record<string, unknown>) => void | Promise<void>): void {
+    if (this.#state.controller.signal.aborted) throw new Error('Cannot register cleanup on a stopped module.')
+    this.#state.cleanups.push(callback)
   }
 }
 
@@ -48,7 +49,7 @@ declare global {
 export type RuntimeModuleUpdate = {
   changed: readonly string[]
   invalidated: readonly string[]
-  /** 更新传播到了未声明 accept 的外部 import 入口。 */
+  /** 更新传播到了由宿主管理或未声明 accept 的外部 import 入口。 */
   unaccepted: readonly string[]
 }
 
@@ -58,7 +59,7 @@ export type RuntimeModuleUpdateEvent = RuntimeModuleUpdate &
 export interface ModuleHotState {
   controller: AbortController
   data: Record<string, unknown>
-  disposers: Array<(data: Record<string, unknown>) => void | Promise<void>>
+  cleanups: Array<(data: Record<string, unknown>) => void | Promise<void>>
   selfAccepted: boolean
   selfCallback?: (module: RuntimeModuleExports | undefined) => void | Promise<void>
   dependencies: Array<{
@@ -73,7 +74,7 @@ export function planModuleUpdate(
   changed: readonly string[],
   dependencies: ReadonlyMap<string, ReadonlySet<string>>,
   states: ReadonlyMap<string, ModuleHotState>,
-  roots: ReadonlySet<string>
+  roots: ReadonlyMap<string, ModuleReloadMode>
 ): RuntimeModuleUpdate {
   const importers = new Map<string, Set<string>>()
   for (const [origin, targets] of dependencies) {
@@ -88,8 +89,11 @@ export function planModuleUpdate(
   const visit = (id: string) => {
     if (invalidated.has(id)) return
     invalidated.add(id)
-    if (states.get(id)?.selfAccepted) return
-    if (roots.has(id)) unaccepted.add(id)
+    if (roots.get(id) === 'host') unaccepted.add(id)
+    else {
+      if (states.get(id)?.selfAccepted) return
+      if (roots.has(id)) unaccepted.add(id)
+    }
     for (const origin of importers.get(id) ?? []) {
       const accepted = states.get(origin)?.dependencies.some((entry) => entry.id === id)
       if (!accepted) visit(origin)

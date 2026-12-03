@@ -1,7 +1,6 @@
 /**
  * MDX 编译链需要 document.createElement（其依赖存在模块级 DOM 访问）；Worker 环境没有
- * document，垫一个最小的只读 shim。必须作为 mdx-handler 的第一个 import，保证在
- * @mdx-js/mdx 的模块级代码之前执行。
+ * document，垫一个最小的只读 shim。mdx-handler 先加载它，再动态导入共享编译依赖。
  */
 
 const globalScope = globalThis as Record<string, unknown>

@@ -21,11 +21,10 @@ export const localization = i18n
 let localizationInitialized = false
 let activeLocaleOrder: readonly string[] = Object.freeze([])
 let fallbackLocale = defaultLocale
-let documentLanguageObserver: MutationObserver | undefined
-let documentLanguageListener: ((language: string) => void) | undefined
 
-/** 读取应用资源并初始化共享 localization；重复调用时返回同一个实例。 */
-export function initializeLocalization(): typeof localization {
+/** 读取应用资源并初始化共享 localization；订阅随本轮应用信号中止。 */
+export function initializeLocalization(signal: AbortSignal): typeof localization {
+  signal.throwIfAborted()
   if (localizationInitialized) return localization
   const localeRegistry = new LocaleRegistry()
   const resources = readLocaleResources(applicationRuntimeContext.resourceStore, localeRegistry)
@@ -49,7 +48,7 @@ export function initializeLocalization(): typeof localization {
     supportedLngs: [...supportedLocales]
   })
 
-  documentLanguageListener = (language) => {
+  const documentLanguageListener = (language: string) => {
     // 回写 <html lang> 让 DOM 与 i18next 状态一致；observeDocumentLanguage 也以它为输入。
     const resolvedLocale = resolveActiveLocale(language)
     if (document.documentElement.lang !== resolvedLocale) {
@@ -59,25 +58,26 @@ export function initializeLocalization(): typeof localization {
   localization.on('languageChanged', documentLanguageListener)
 
   document.documentElement.lang = initialLocale
-  observeDocumentLanguage()
+  const observer = observeDocumentLanguage()
+  signal.addEventListener(
+    'abort',
+    () => {
+      observer.disconnect()
+      localization.off('languageChanged', documentLanguageListener)
+      localizationInitialized = false
+    },
+    { once: true }
+  )
 
   localizationInitialized = true
   return localization
 }
 
-export function disposeLocalization(): void {
-  documentLanguageObserver?.disconnect()
-  documentLanguageObserver = undefined
-  if (documentLanguageListener) localization.off('languageChanged', documentLanguageListener)
-  documentLanguageListener = undefined
-  localizationInitialized = false
-}
-
-function observeDocumentLanguage(): void {
+function observeDocumentLanguage(): MutationObserver {
   // 允许通过修改 <html lang> 驱动语言切换。回写规范化值会再次触发本 observer，
   // 但此时值已一致会自然终止；比较用解析后的 Locale，避免原始字符串的大小写差异造成循环。
   const documentElement = document.documentElement
-  documentLanguageObserver = new MutationObserver(() => {
+  const observer = new MutationObserver(() => {
     const requestedLocale =
       resolveSupportedLocale(documentElement.lang, activeLocaleOrder, activeLocaleOrder) ??
       resolveSupportedLocale(navigator.language, activeLocaleOrder, activeLocaleOrder) ??
@@ -86,7 +86,8 @@ function observeDocumentLanguage(): void {
     if (documentElement.lang !== requestedLocale) documentElement.lang = requestedLocale
     if (requestedLocale !== currentLocale) void localization.changeLanguage(requestedLocale)
   })
-  documentLanguageObserver.observe(documentElement, { attributeFilter: ['lang'], attributes: true })
+  observer.observe(documentElement, { attributeFilter: ['lang'], attributes: true })
+  return observer
 }
 
 function resolveActiveLocale(language: string | null | undefined): string {

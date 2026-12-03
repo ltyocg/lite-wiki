@@ -104,11 +104,13 @@ export function Shell({
     if (
       bundleIds.includes(documentsBundleId) ||
       changes.some(({ previous, next }) =>
-        [previous, next].some(
-          (record) =>
-            ['document', 'component', 'style', 'directory'].includes(String(record?.fields.resourceType)) &&
-            record?.readonly !== true
-        )
+        [previous, next].some((record) => {
+          if (!record || record.readonly === true) return false
+          const { resourceType } = record.fields
+          return (
+            typeof resourceType === 'string' && ['document', 'component', 'style', 'directory'].includes(resourceType)
+          )
+        })
       )
     ) {
       onPendingChange(true)
@@ -331,7 +333,6 @@ export function Shell({
           )}
         </main>
       </div>
-
       <Search items={entries} current={page?.id} languageControl={languageControl} t={t} />
     </>
   )

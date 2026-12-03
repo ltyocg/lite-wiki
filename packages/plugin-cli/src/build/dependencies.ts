@@ -1,10 +1,11 @@
 // 插件 CLI 与应用构建共用的依赖分析器。
+import type { PluginDependencyRequirements } from '@lite-wiki/core'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { ResolverFactory } from 'rolldown/experimental'
 import ts from 'typescript'
 import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toDependencyPath } from './paths.ts'
@@ -16,6 +17,8 @@ type LiteWikiImportAliases = Record<string, string>
 export type DependencyBuildPlan = {
   entries: ModuleEntry[]
   imports: LiteWikiImportAliases
+  resolutions: ReadonlyMap<string, Pick<ResolvedDependency, 'commonJs' | 'resolvedPath'>>
+  requirementsByPlugin: Readonly<Record<string, PluginDependencyRequirements>>
   specifiers: string[]
   versions: Readonly<Record<string, string>>
 }
@@ -23,12 +26,14 @@ export type DependencyBuildPlan = {
 export type DependencyDeclarations = {
   pluginIdsBySourceDirectory: Readonly<Record<string, string>>
   plugins: Readonly<Record<string, Readonly<Record<string, string>>>>
+  pluginDependencies: Readonly<Record<string, readonly string[]>>
   system: Readonly<Record<string, string>>
 }
 
 export type DependencyPluginDefinition = {
   dependencies?: Readonly<Record<string, string>>
   id: string
+  pluginDependencies: readonly string[]
   sourceDirectory: string
 }
 
@@ -76,23 +81,12 @@ export function createDependencyDeclarations(
       pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id])
     ),
     plugins: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.dependencies ?? {}])),
+    pluginDependencies: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.pluginDependencies])),
     system: systemDependencies
   }
 }
 
-type DependencyUsage = {
-  hasSideEffectImport: boolean
-  namedExports: Set<string>
-  needsAllExports: boolean
-  needsDefaultExport: boolean
-}
-
 type VirtualDependencyRequest = {
-  exportMode: 'reexport' | 'require'
-  hasSideEffectImport: boolean
-  namedExports: string[]
-  needsAllExports: boolean
-  needsDefaultExport: boolean
   resolvedPath: string
   specifier: string
 }
@@ -102,119 +96,85 @@ export async function collectDependencyBuildPlan(
   rootDir: string,
   options?: DependencyBuildOptions
 ): Promise<DependencyBuildPlan> {
-  const usagesBySpecifier = new Map<string, DependencyUsage>()
-  const importerBySpecifier = new Map<string, string>()
+  const resolve = createDependencyResolver()
+  const resolved = new Map<string, ResolvedDependency>()
+  const requirements = new Map<string, Set<string>>()
+  const versions: Record<string, string> = Object.create(null)
 
-  for (const entry of moduleEntries) {
+  const add = (specifier: string, importer: string, ownerId: string | null) => {
+    const dependency = resolve(specifier, importer)
+    const existingVersion = versions[dependency.packageName]
+    if (existingVersion && existingVersion !== dependency.version) {
+      throw new Error(
+        `Conflicting dependency versions for ${dependency.packageName}: ${existingVersion} and ${dependency.version}`
+      )
+    }
+    const existing = resolved.get(specifier)
+    // 同一构建不能让裸模块别名随机选择另一个安装树，例如 peer 解析不同的两份实例。
+    if (existing && existing.resolvedPath !== dependency.resolvedPath) {
+      throw new Error(
+        `Conflicting dependency entry for ${specifier}: ${existing.resolvedPath} and ${dependency.resolvedPath}`
+      )
+    }
+    versions[dependency.packageName] = dependency.version
+    resolved.set(specifier, dependency)
+    if (ownerId && ownerId !== 'system') {
+      if (!requirements.has(ownerId)) requirements.set(ownerId, new Set())
+      requirements.get(ownerId)!.add(specifier)
+    }
+    return dependency
+  }
+
+  for (const entry of new Map(moduleEntries.map((entry) => [entry.absolutePath, entry])).values()) {
     const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
-    const usages = collectBareModuleUsages(sourceText, entry.absolutePath)
-    mergeDependencyUsages(usagesBySpecifier, usages)
-    for (const specifier of usages.keys()) importerBySpecifier.set(specifier, entry.absolutePath)
-
+    const specifiers = collectBareModuleSpecifiers(sourceText, entry.absolutePath)
     const ownerId = resolveDependencyOwner(entry, options?.dependencyDeclarations)
-    // TSX 编译后会隐式引入 jsx-runtime / compiler-runtime，源码里看不到 import，必须按入口扩展名补标记。
-    const jsxImportSource = ownerId ? options?.jsxImportSourceByPlugin?.[ownerId] : undefined
-    if (['.tsx', '.jsx'].includes(path.extname(entry.absolutePath)) && jsxImportSource) {
-      const jsxRuntimeSpecifier = `${jsxImportSource}/jsx-runtime`
-      markDependencyNeedsAllExports(usagesBySpecifier, jsxRuntimeSpecifier)
-      importerBySpecifier.set(jsxRuntimeSpecifier, entry.absolutePath)
+    // 构建钩子生成的 JSX 和 Compiler Runtime 导入在源码中不可见。
+    if (ownerId && /\.[jt]sx$/.test(entry.absolutePath)) {
+      const jsxImportSource = options?.jsxImportSourceByPlugin?.[ownerId]
+      const compilerRuntime = options?.compilerRuntimeByPlugin?.[ownerId]
+      if (jsxImportSource) specifiers.add(`${jsxImportSource}/jsx-runtime`)
+      if (compilerRuntime) specifiers.add(compilerRuntime)
     }
-
-    const compilerRuntimeSpecifier = ownerId ? options?.compilerRuntimeByPlugin?.[ownerId] : undefined
-    if (['.tsx', '.jsx'].includes(path.extname(entry.absolutePath)) && compilerRuntimeSpecifier) {
-      markDependencyNeedsAllExports(usagesBySpecifier, compilerRuntimeSpecifier)
-      importerBySpecifier.set(compilerRuntimeSpecifier, entry.absolutePath)
-    }
-  }
-
-  for (const specifier of usagesBySpecifier.keys()) {
-    if (isRuntimePackageSpecifier(specifier, rootDir)) markDependencyNeedsAllExports(usagesBySpecifier, specifier)
-  }
-
-  const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
-  const importResolveParent = pathToFileURL(path.join(rootDir, 'package.json')).href
-  const resolvedSpecifierSet = new Set(
-    usagesBySpecifier.keys().filter((specifier) => !isApplicationPackageSpecifier(specifier, rootDir))
-  )
-  // react-dom 的 CJS 源码在运行时 require scheduler，静态 import 分析看不到，需要手动补进构建计划。
-  if (resolvedSpecifierSet.has('react-dom') || resolvedSpecifierSet.has('react-dom/client')) {
-    try {
-      const importer = importerBySpecifier.get('react-dom') ?? importerBySpecifier.get('react-dom/client')
-      const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
-      const resolveParent = importer ? pathToFileURL(importer).href : importResolveParent
-      await resolveDependency(resolveFromImporter, 'scheduler', resolveParent)
-      resolvedSpecifierSet.add('scheduler')
-      if (importer) importerBySpecifier.set('scheduler', importer)
-    } catch {
-      // React DOM 依赖的 scheduler 无法解析时，保留原始依赖错误路径。
-    }
-  }
-  const resolvedSpecifiers = [...resolvedSpecifierSet].toSorted((a, b) => a.localeCompare(b))
-  if (resolvedSpecifiers.length === 0) {
-    return {
-      entries: [],
-      imports: {},
-      specifiers: [],
-      versions: {}
-    }
-  }
-
-  const entries: ModuleEntry[] = []
-  const imports: LiteWikiImportAliases = {}
-  const versions: Record<string, string> = {}
-  const bundlesByKey = new Map<string, string>()
-
-  for (const specifier of resolvedSpecifiers) {
-    const usage = usagesBySpecifier.get(specifier) ?? createDependencyUsage()
-    const importer = importerBySpecifier.get(specifier)
-    const resolveFromImporter = importer ? createRequire(importer) : resolveFromRoot
-    const resolveParent = importer ? pathToFileURL(importer).href : importResolveParent
-    const resolvedPath = normalizePath(await resolveDependency(resolveFromImporter, specifier, resolveParent))
-    const packageName = getBarePackageName(specifier)
-    if (packageName && !versions[packageName]) {
-      const packageJsonPath =
-        tryResolvePackageJson(resolveFromImporter, packageName) ??
-        tryResolvePackageJson(resolveFromRoot, packageName) ??
-        findNearestPackageJson(path.dirname(resolvedPath))
-      if (!packageJsonPath) throw new Error('Dependency package.json cannot be resolved: ' + packageName)
-      const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as { version?: unknown }
-      if (typeof packageJson.version !== 'string' || packageJson.version.trim() === '') {
-        throw new Error('Dependency package version is missing: ' + packageName)
+    for (const specifier of specifiers) {
+      if (isApplicationPackageSpecifier(specifier, rootDir, options?.dependencyDeclarations)) continue
+      const dependency = add(specifier, entry.absolutePath, ownerId)
+      // 已有 React CJS 适配器的 require 必须指向共享实例；从依赖自身解析间接边。
+      if (specifier === 'react-dom' || specifier === 'react-dom/client') {
+        add('react', dependency.resolvedPath, ownerId)
+        if (specifier === 'react-dom/client') {
+          add('react-dom', dependency.resolvedPath, ownerId)
+          add('scheduler', dependency.resolvedPath, ownerId)
+        }
       }
-      versions[packageName] = packageJson.version
+      if (specifier === 'react/jsx-runtime' || specifier === 'react/compiler-runtime') {
+        add('react', dependency.resolvedPath, ownerId)
+      }
     }
-    // 同一 specifier+解析路径只打包一份，多个引用方共享同一 vendor 资源。
-    const bundleKey = `${specifier}\0${resolvedPath}`
-    let modulePath = bundlesByKey.get(bundleKey)
-
-    if (!modulePath) {
-      const exportMode = inspectDependencyExportMode(resolveFromRoot, resolvedPath)
-      const outputName = createVendorBundleSlug(specifier, resolvedPath)
-      modulePath = toDependencyPath(`${outputName}.js`)
-      bundlesByKey.set(bundleKey, modulePath)
-      entries.push({
-        absolutePath: createVirtualDependencyId({
-          resolvedPath,
-          specifier,
-          exportMode,
-          hasSideEffectImport: usage.hasSideEffectImport,
-          namedExports: [...usage.namedExports].toSorted((left, right) => left.localeCompare(right)),
-          needsAllExports: usage.needsAllExports,
-          needsDefaultExport: usage.needsDefaultExport
-        }),
-        name: outputName
-      })
-    }
-
-    imports[specifier] = modulePath
   }
 
-  return {
-    entries,
-    imports,
-    specifiers: resolvedSpecifiers,
-    versions
-  }
+  const imports: LiteWikiImportAliases = Object.create(null)
+  const specifiers = [...resolved.keys()].sort()
+  const entries = specifiers.map((specifier): ModuleEntry => {
+    const { resolvedPath, packageEntry, version, commonJs } = resolved.get(specifier)!
+    const name = createVendorBundleSlug(specifier, version, packageEntry)
+    imports[specifier] = toDependencyPath(`${name}.js`)
+    // vendor 公共入口保留原模块的导出 ABI，不以本次有哪些消费者来裁剪。
+    return { absolutePath: commonJs ? createVirtualDependencyId({ resolvedPath, specifier }) : resolvedPath, name }
+  })
+
+  const requirementsByPlugin = Object.fromEntries(
+    [...requirements].map(([ownerId, specifiers]) => {
+      const packages: Record<string, { version: string; modules: Record<string, string> }> = Object.create(null)
+      for (const specifier of [...specifiers].sort()) {
+        const { packageName, version } = resolved.get(specifier)!
+        packages[packageName] ??= { version, modules: Object.create(null) }
+        packages[packageName].modules[specifier] = imports[specifier]
+      }
+      return [ownerId, packages]
+    })
+  )
+  return { entries, imports, resolutions: resolved, requirementsByPlugin, specifiers, versions }
 }
 
 export async function assertDependencyDeclarations(
@@ -222,48 +182,33 @@ export async function assertDependencyDeclarations(
   rootDir: string,
   declarations: DependencyDeclarations
 ): Promise<void> {
-  const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
-  const checkedPackages = new Set<string>()
-
+  const resolve = createDependencyResolver()
   for (const entry of entries) {
     const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
     const ownerId = resolveDependencyOwner(entry, declarations)
     const ownerDependencies = getOwnerDependencies(ownerId, declarations)
-    const usages = collectBareModuleUsages(sourceText, entry.absolutePath)
-    const resolveFromEntry = createRequire(path.join(path.dirname(entry.absolutePath), 'package.json'))
+    const specifiers = collectBareModuleSpecifiers(sourceText, entry.absolutePath)
 
-    if (['.tsx', '.jsx'].includes(path.extname(entry.absolutePath)) && ownerId && ownerId !== 'system') {
-      const jsxPackage = 'react'
-      if (!ownerDependencies[jsxPackage]) {
-        throw new Error(`Plugin ${ownerId} contains TSX but does not declare the JSX runtime dependency: ${jsxPackage}`)
-      }
+    if (/\.[jt]sx$/.test(entry.absolutePath) && ownerId && ownerId !== 'system' && !ownerDependencies.react) {
+      throw new Error(`Plugin ${ownerId} contains TSX but does not declare the JSX runtime dependency: react`)
     }
 
-    for (const specifier of usages.keys()) {
-      if (isLiteWikiPackageSpecifier(specifier, rootDir)) continue
+    const owner = ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`
+    for (const specifier of specifiers) {
       const packageName = getBarePackageName(specifier)
       if (!packageName) continue
+      if (isApplicationPackageSpecifier(specifier, rootDir, declarations)) {
+        if (packageName === '@lite-wiki/core' || packageName === ownerId) continue
+        if (ownerId && declarations.pluginDependencies[ownerId]?.includes(packageName)) continue
+        throw new Error(`${owner} uses an undeclared plugin dependency: ${specifier}`)
+      }
+      if (packageName === '@lite-wiki/runtime') continue
       const declaredVersion = ownerDependencies[packageName]
-      if (!declaredVersion) {
-        throw new Error(
-          `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} uses an undeclared third-party dependency: ${specifier}`
-        )
+      if (!declaredVersion) throw new Error(`${owner} uses an undeclared third-party dependency: ${specifier}`)
+      const { version } = resolve(specifier, entry.absolutePath)
+      if (!satisfiesVersion(version, declaredVersion)) {
+        throw new Error(`${owner} declares ${packageName}@${declaredVersion}, but the installed version is ${version}.`)
       }
-
-      // 版本核对按「包+声明版本」缓存，同一组合只读一次 package.json。
-      if (checkedPackages.has(`${packageName}\0${declaredVersion}`)) continue
-      const packageJsonPath =
-        tryResolvePackageJson(resolveFromEntry, packageName) ?? tryResolvePackageJson(resolveFromRoot, packageName)
-      if (!packageJsonPath)
-        throw new Error(`Third-party dependency ${packageName} cannot be resolved from the project root.`)
-      const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as { version?: unknown }
-      if (typeof packageJson.version !== 'string' || !satisfiesVersion(packageJson.version, declaredVersion)) {
-        throw new Error(
-          `${ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`} declares ${packageName}@${declaredVersion}, ` +
-            `but the installed version is ${String(packageJson.version ?? 'unknown')}.`
-        )
-      }
-      checkedPackages.add(`${packageName}\0${declaredVersion}`)
     }
   }
 }
@@ -276,173 +221,64 @@ export function parseVirtualDependencyId(id: string): VirtualDependencyRequest |
   return JSON.parse(decodeURIComponent(id.slice(virtualDependencyPrefix.length))) as VirtualDependencyRequest
 }
 
-function collectBareModuleUsages(sourceText: string, fileName: string): Map<string, DependencyUsage> {
-  const scriptKind = fileName.endsWith('.tsx') || fileName.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true, scriptKind)
-  const usages = new Map<string, DependencyUsage>()
-  const namespaceBindings = new Map<string, string>()
-
-  const ensureUsage = (specifier: string) => {
-    let usage = usages.get(specifier)
-    if (!usage) {
-      usage = createDependencyUsage()
-      usages.set(specifier, usage)
-    }
-
-    return usage
+function collectBareModuleSpecifiers(sourceText: string, fileName: string): Set<string> {
+  const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true)
+  const specifiers = new Set<string>()
+  const add = (specifier: string) => {
+    if (!specifier.startsWith('#') && getBarePackageName(specifier)) specifiers.add(specifier)
   }
-
-  const addNamedExport = (specifier: string, exportName: string) => {
-    const usage = ensureUsage(specifier)
-    if (!isSafeExportName(exportName)) {
-      usage.needsAllExports = true
-      return
-    }
-
-    usage.namedExports.add(exportName)
-  }
-
-  const collectImports = (node: ts.Node) => {
+  const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      const specifier = node.moduleSpecifier.text
-      if (!isBareModuleSpecifier(specifier) || node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) {
-        return
-      }
-
-      const usage = ensureUsage(specifier)
-      usage.hasSideEffectImport = true
-
-      if (!node.importClause) {
-        return
-      }
-
-      if (node.importClause.name) {
-        usage.needsDefaultExport = true
-      }
-
-      const namedBindings = node.importClause.namedBindings
-      if (namedBindings && ts.isNamespaceImport(namedBindings)) {
-        namespaceBindings.set(namedBindings.name.text, specifier)
-      } else if (namedBindings && ts.isNamedImports(namedBindings)) {
-        for (const element of namedBindings.elements) {
-          if (element.isTypeOnly) {
-            continue
-          }
-
-          addNamedExport(specifier, element.propertyName?.text ?? element.name.text)
-        }
-      }
-    }
-
-    if (
-      ts.isExportDeclaration(node) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      !node.isTypeOnly
-    ) {
-      const specifier = node.moduleSpecifier.text
-      if (!isBareModuleSpecifier(specifier)) {
-        return
-      }
-
-      const usage = ensureUsage(specifier)
-      if (!node.exportClause) {
-        usage.needsAllExports = true
-        return
-      }
-
-      if (ts.isNamedExports(node.exportClause)) {
-        for (const element of node.exportClause.elements) {
-          addNamedExport(specifier, element.propertyName?.text ?? element.name.text)
-        }
-      }
-    }
-
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length === 1 &&
-      (ts.isStringLiteral(node.arguments[0]) || ts.isNoSubstitutionTemplateLiteral(node.arguments[0]))
-    ) {
-      const specifier = node.arguments[0].text
-      if (isBareModuleSpecifier(specifier)) {
-        ensureUsage(specifier).needsAllExports = true
-      }
-    }
-
-    ts.forEachChild(node, collectImports)
-  }
-
-  const collectNamespaceUsage = (node: ts.Node) => {
-    if (
-      ts.isPropertyAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      namespaceBindings.has(node.expression.text)
-    ) {
-      addNamedExport(namespaceBindings.get(node.expression.text)!, node.name.text)
-      return
-    }
-
-    if (
-      ts.isElementAccessExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      namespaceBindings.has(node.expression.text)
-    ) {
-      const specifier = namespaceBindings.get(node.expression.text)!
+      const clause = node.importClause
+      const bindings = clause?.namedBindings
       if (
-        node.argumentExpression &&
-        (ts.isStringLiteral(node.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(node.argumentExpression))
-      ) {
-        addNamedExport(specifier, node.argumentExpression.text)
-      } else {
-        ensureUsage(specifier).needsAllExports = true
-      }
-      return
+        clause?.phaseModifier !== ts.SyntaxKind.TypeKeyword &&
+        (!clause ||
+          clause.name ||
+          !bindings ||
+          !ts.isNamedImports(bindings) ||
+          bindings.elements.length === 0 ||
+          bindings.elements.some((element) => !element.isTypeOnly))
+      )
+        add(node.moduleSpecifier.text)
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const clause = node.exportClause
+      if (
+        !node.isTypeOnly &&
+        (!clause ||
+          !ts.isNamedExports(clause) ||
+          clause.elements.length === 0 ||
+          clause.elements.some((element) => !element.isTypeOnly))
+      )
+        add(node.moduleSpecifier.text)
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const specifier = node.arguments[0]
+      if (specifier && (ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier)))
+        add(specifier.text)
     }
-
-    if (ts.isIdentifier(node) && namespaceBindings.has(node.text) && isUnsafeNamespaceReference(node)) {
-      ensureUsage(namespaceBindings.get(node.text)!).needsAllExports = true
-      return
-    }
-
-    ts.forEachChild(node, collectNamespaceUsage)
+    ts.forEachChild(node, visit)
   }
-
-  ts.forEachChild(sourceFile, collectImports)
-  // 命名空间成员访问散布在任意表达式里，需要先收集绑定再全树扫第二遍。
-  ts.forEachChild(sourceFile, collectNamespaceUsage)
-  return usages
+  ts.forEachChild(sourceFile, visit)
+  return specifiers
 }
 
-function isBareModuleSpecifier(specifier: string): boolean {
+function isApplicationPackageSpecifier(
+  specifier: string,
+  rootDir: string,
+  declarations?: DependencyDeclarations
+): boolean {
+  const packageName = getBarePackageName(specifier)
+  if (!packageName) return false
+  const kind = classifyPackage(packageName, rootDir)
   return (
-    !specifier.startsWith('./') &&
-    !specifier.startsWith('../') &&
-    !specifier.startsWith('/') &&
-    !specifier.startsWith('$:/') &&
-    !specifier.startsWith('#') &&
-    !path.isAbsolute(specifier)
+    kind === 'core' ||
+    kind === 'plugin' ||
+    Boolean(
+      declarations &&
+      (Object.hasOwn(declarations.plugins, packageName) ||
+        Object.values(declarations.pluginDependencies).some((deps) => deps.includes(packageName)))
+    )
   )
-}
-
-function isLiteWikiPackageSpecifier(specifier: string, rootDir: string): boolean {
-  const packageName = getBarePackageName(specifier)
-  if (!packageName) return false
-  const kind = classifyPackage(packageName, rootDir)
-  return kind === 'core' || kind === 'plugin' || kind === 'runtime'
-}
-
-function isApplicationPackageSpecifier(specifier: string, rootDir: string): boolean {
-  const packageName = getBarePackageName(specifier)
-  if (!packageName) return false
-  const kind = classifyPackage(packageName, rootDir)
-  return kind === 'core' || kind === 'plugin'
-}
-
-function isRuntimePackageSpecifier(specifier: string, rootDir: string): boolean {
-  const packageName = getBarePackageName(specifier)
-  if (!packageName) return false
-  return classifyPackage(packageName, rootDir) === 'runtime'
 }
 
 function readPackageKind(packageJsonPath: string): LiteWikiPackageKind {
@@ -457,52 +293,55 @@ function readPackageKind(packageJsonPath: string): LiteWikiPackageKind {
   return 'external'
 }
 
-async function resolveDependency(
-  resolveFromRoot: NodeJS.Require,
-  specifier: string,
-  importResolveParent: string
-): Promise<string> {
-  const preferredModulePath = await resolvePreferredModulePath(resolveFromRoot, specifier)
-  if (preferredModulePath) {
-    return normalizePath(preferredModulePath)
-  }
-
-  try {
-    return normalizePath(fileURLToPath(await import.meta.resolve(specifier, importResolveParent)))
-  } catch {
-    try {
-      return resolveFromRoot.resolve(specifier)
-    } catch (requireResolveError) {
-      throw new Error(`Runtime dependency ${specifier} cannot be resolved from the project root.`, {
-        cause: requireResolveError
-      })
-    }
-  }
+type ResolvedDependency = {
+  commonJs: boolean
+  packageEntry: string
+  packageName: string
+  resolvedPath: string
+  version: string
 }
 
-async function resolvePreferredModulePath(resolveFromRoot: NodeJS.Require, specifier: string): Promise<string | null> {
-  // 优先取 package.json 的 module 字段（ESM 入口），运行时按 ESM 语义执行；解析器默认入口可能是 CJS。
-  const packageName = getBarePackageName(specifier)
-  if (!packageName || packageName !== specifier) {
-    return null
-  }
-
-  const packageJsonPath = tryResolvePackageJson(resolveFromRoot, packageName)
-  if (!packageJsonPath) {
-    return null
-  }
-
-  try {
-    const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as {
-      module?: unknown
+function createDependencyResolver(): (specifier: string, importer: string) => ResolvedDependency {
+  const resolver = new ResolverFactory({
+    aliasFields: ['browser'],
+    conditionNames: ['import', 'browser', 'module', 'production', 'default'],
+    mainFields: ['browser', 'module', 'main'],
+    moduleType: true
+  })
+  const resolutions = new Map<string, ResolvedDependency>()
+  const versions = new Map<string, string>()
+  return (specifier, importer) => {
+    const directory = path.dirname(importer)
+    const key = `${directory}\0${specifier}`
+    const existing = resolutions.get(key)
+    if (existing) return existing
+    const result = resolver.sync(directory, specifier)
+    const packageName = getBarePackageName(specifier)
+    if (!packageName || !result.path || !result.packageJsonPath) {
+      throw new Error(`Runtime dependency ${specifier} cannot be resolved from ${importer}. ${result.error ?? ''}`)
     }
-    if (typeof packageJson.module !== 'string' || packageJson.module.trim() === '') {
-      return null
+    const packageFile = realpathSync(result.packageJsonPath)
+    const resolvedPath = normalizePath(realpathSync(result.path))
+    const packageEntry = normalizePath(path.relative(path.dirname(packageFile), resolvedPath))
+    let version = versions.get(packageFile)
+    if (!version) {
+      const pkg = JSON.parse(readFileSync(packageFile, 'utf8')) as { name?: unknown; version?: unknown }
+      if (pkg.name !== packageName || typeof pkg.version !== 'string' || pkg.version.trim() === '') {
+        throw new Error(`Invalid dependency package metadata for ${specifier}: ${packageFile}`)
+      }
+      version = pkg.version
+      versions.set(packageFile, version)
     }
-
-    return path.resolve(path.dirname(packageJsonPath), packageJson.module)
-  } catch {
-    return null
+    // 无 type 声明的旧包也可能提供 ESM 的 module 入口，不能在 Build Host 求值来猜格式。
+    const commonJs =
+      result.moduleType !== 'module' &&
+      (result.moduleType !== undefined ||
+        !ts.isExternalModule(
+          ts.createSourceFile(resolvedPath, readFileSync(resolvedPath, 'utf8'), ts.ScriptTarget.ESNext)
+        ))
+    const dependency = { commonJs, packageEntry, packageName, resolvedPath, version }
+    resolutions.set(key, dependency)
+    return dependency
   }
 }
 
@@ -522,17 +361,6 @@ function tryResolvePackageJson(resolveFromRoot: NodeJS.Require, packageName: str
     } catch {
       return null
     }
-  }
-}
-
-function findNearestPackageJson(startDirectory: string): string | null {
-  let currentDirectory = path.resolve(startDirectory)
-  while (true) {
-    const packageJsonPath = path.join(currentDirectory, 'package.json')
-    if (existsSync(packageJsonPath)) return packageJsonPath
-    const parentDirectory = path.dirname(currentDirectory)
-    if (parentDirectory === currentDirectory) return null
-    currentDirectory = parentDirectory
   }
 }
 
@@ -556,9 +384,7 @@ function getOwnerDependencies(
 }
 
 export function getBarePackageName(specifier: string): string | null {
-  if (!isBareModuleSpecifier(specifier)) {
-    return null
-  }
+  if (/^(?:[./#]|\$:\/|[\w+.-]+:)/.test(specifier) || path.isAbsolute(specifier)) return null
 
   if (specifier.startsWith('@')) {
     const [scope, name] = specifier.split('/', 3)
@@ -613,96 +439,13 @@ function compareVersions(
   return left.major - right.major || left.minor - right.minor || left.patch - right.patch
 }
 
-function inspectDependencyExportMode(
-  requireFromRoot: NodeJS.Require,
-  resolvedPath: string
-): VirtualDependencyRequest['exportMode'] {
-  // .mjs 必是 ESM；其余尝试 require：能加载说明是 CJS，需要 module.exports 适配，失败则按纯 ESM 透传。
-  if (resolvedPath.endsWith('.mjs')) {
-    return 'reexport'
-  }
-
-  try {
-    requireFromRoot(resolvedPath)
-    return 'require'
-  } catch {
-    return 'reexport'
-  }
-}
-
 function createVirtualDependencyId(request: VirtualDependencyRequest): string {
   return `${virtualDependencyPrefix}${encodeURIComponent(JSON.stringify(request))}`
 }
 
-function createVendorBundleSlug(specifier: string, resolvedPath: string): string {
-  // 不同插件声明同一依赖的不同版本会解析到不同文件，hash 让产物名互不冲突且跨构建稳定。
-  const baseName = specifier
-    .replace(/^@/, '')
-    .replace(/[\\/]+/g, '-')
-    .replace(/[^a-zA-Z0-9.-]+/g, '-')
-  const hash = createHash('sha256').update(`${specifier}\0${resolvedPath}`).digest('hex').slice(0, 8)
+function createVendorBundleSlug(specifier: string, version: string, packageEntry: string): string {
+  const baseName = specifier.replace(/^@/, '').replace(/[^a-zA-Z0-9.-]+/g, '-')
+  // 用包内相对入口而不是安装目录；同版本、同入口的独立构建可复用此资源。
+  const hash = createHash('sha256').update(`${specifier}\0${version}\0${packageEntry}`).digest('hex').slice(0, 16)
   return `${baseName}-${hash}`
-}
-
-function isSafeExportName(name: string): boolean {
-  return name !== '__esModule' && name !== 'default' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
-}
-
-function createDependencyUsage(): DependencyUsage {
-  return {
-    hasSideEffectImport: false,
-    namedExports: new Set<string>(),
-    needsAllExports: false,
-    needsDefaultExport: false
-  }
-}
-
-function markDependencyNeedsAllExports(usagesBySpecifier: Map<string, DependencyUsage>, specifier: string) {
-  const usage = usagesBySpecifier.get(specifier) ?? createDependencyUsage()
-  usage.hasSideEffectImport = true
-  usage.needsAllExports = true
-  usagesBySpecifier.set(specifier, usage)
-}
-
-function mergeDependencyUsages(target: Map<string, DependencyUsage>, source: Map<string, DependencyUsage>) {
-  for (const [specifier, usage] of source) {
-    const currentUsage = target.get(specifier) ?? createDependencyUsage()
-    currentUsage.hasSideEffectImport ||= usage.hasSideEffectImport
-    currentUsage.needsAllExports ||= usage.needsAllExports
-    currentUsage.needsDefaultExport ||= usage.needsDefaultExport
-    for (const exportName of usage.namedExports) {
-      currentUsage.namedExports.add(exportName)
-    }
-    target.set(specifier, currentUsage)
-  }
-}
-
-function isUnsafeNamespaceReference(node: ts.Identifier): boolean {
-  // namespace 标识符被当成整个值使用（传参、比较等）时无法静态枚举成员，只能退化为全量导出。
-  const { parent } = node
-  if (!parent) {
-    return false
-  }
-
-  if (ts.isNamespaceImport(parent)) {
-    return false
-  }
-
-  if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
-    return false
-  }
-
-  if (ts.isElementAccessExpression(parent) && parent.expression === node) {
-    return false
-  }
-
-  if (ts.isQualifiedName(parent) && parent.left === node) {
-    return false
-  }
-
-  if (ts.isTypeQueryNode(parent)) {
-    return false
-  }
-
-  return true
 }

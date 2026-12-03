@@ -13,31 +13,39 @@ type ReactModuleScope = {
 export type ReactModuleSupply = {
   reactModuleUrl: string
   jsxRuntimeModuleUrl: string
-  dispose(): void
 }
 
 let scopeCounter = 0
 
-/** 为预览编译产物创建 react / react/jsx-runtime 的 Blob URL 供给；调用方负责 dispose。 */
-export function createReactModuleSupply(): ReactModuleSupply {
+/** 为预览编译产物创建 React Blob URL；信号中止时释放 URL 和注册表条目。 */
+export function createReactModuleSupply(signal: AbortSignal): ReactModuleSupply {
+  signal.throwIfAborted()
   const scopeId = `react-modules-${Date.now().toString(36)}-${scopeCounter}`
   scopeCounter += 1
-  getReactModuleRegistry()[scopeId] = { jsxRuntime, react: React }
+  const registry = getReactModuleRegistry()
   const reactModuleUrl = createImportableModuleUrl(
     createRegistryBackedModuleSource(scopeId, 'react', React as unknown as Record<string, unknown>)
   )
-  const jsxRuntimeModuleUrl = createImportableModuleUrl(
-    createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime as unknown as Record<string, unknown>)
-  )
-  return {
-    reactModuleUrl,
-    jsxRuntimeModuleUrl,
-    dispose() {
+  let jsxRuntimeModuleUrl: string
+  try {
+    jsxRuntimeModuleUrl = createImportableModuleUrl(
+      createRegistryBackedModuleSource(scopeId, 'jsxRuntime', jsxRuntime as unknown as Record<string, unknown>)
+    )
+  } catch (error) {
+    URL.revokeObjectURL(reactModuleUrl)
+    throw error
+  }
+  registry[scopeId] = { jsxRuntime, react: React }
+  signal.addEventListener(
+    'abort',
+    () => {
       URL.revokeObjectURL(reactModuleUrl)
       URL.revokeObjectURL(jsxRuntimeModuleUrl)
-      delete getReactModuleRegistry()[scopeId]
-    }
-  }
+      delete registry[scopeId]
+    },
+    { once: true }
+  )
+  return { reactModuleUrl, jsxRuntimeModuleUrl }
 }
 
 function createImportableModuleUrl(source: string): string {

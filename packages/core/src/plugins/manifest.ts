@@ -1,24 +1,23 @@
 import type { ApplicationHost, IApplicationShell } from '../application/contracts.ts'
 import type { StoreItem } from '../resources.ts'
 
-/** 从 package.json 生成并随 Bundle 保存的插件资源声明。 */
+/** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
 export interface PluginManifest {
   id: string
   version: string
   entry: string
+  /** 从 package.json dependencies 投影的直接插件依赖；不包含普通库。 */
+  pluginDependencies: readonly string[]
+  /** 构建时锁定的共享依赖入口；与 package.json 的版本范围不同。 */
+  dependencyRequirements?: PluginDependencyRequirements
   html?: string
-  /** 插件在 package.json liteWiki.importResolvers 声明的 resolver 名称；纯数据，非资源路径，语义对 Core 透明。 */
-  importResolvers?: readonly string[]
-  /** 插件在 package.json liteWiki.contentTypes 声明的内容类型编译 handler；module 指向 handler worker 模块，语义对 Core 透明。 */
-  contentTypes?: readonly PluginContentType[]
-  /** 插件在 package.json liteWiki.dependencyResolver 声明的预览依赖解析 worker 模块；语义对 Core 透明。 */
-  dependencyResolver?: string
+  /** 约定的内容模块提供者入口在 Worker 中的资源地址。 */
+  contentModules?: string
 }
 
-export interface PluginContentType {
-  contentType: string
-  module: string
-}
+export type PluginDependencyRequirements = Readonly<
+  Record<string, { version: string; modules: Readonly<Record<string, string>> }>
+>
 
 /** 插件 HTML 渲染器；返回数组而不是单个元素，Promise 无法匹配该返回类型，async 实现在编译期即被拒绝。 */
 export type PluginHtmlRenderer = (items: readonly StoreItem[]) => readonly HTMLElement[]
@@ -46,40 +45,18 @@ export function assertPluginId(value: unknown): asserts value is string {
     )
 }
 
-/** resolver 名称不含 `:` 等分隔符，保证 `litewiki-resolver:<name>:<enc>` 的可逆解析。 */
-export const previewImportResolverNamePattern = /^[a-z][a-z0-9-]*$/
-
-/** contentType 使用 MIME 形态（`type/subtype`），小写字母与有限符号，保证可读且不含路径分隔符。 */
-const previewContentTypePattern = /^[a-z]+\/[a-z0-9.+-]+$/
-
-/** 校验 resolver 名称声明（构建期与 postMessage 边界的防御性检查）；非法即编程错误，直接抛错。 */
-export function assertPreviewImportResolvers(names: readonly string[]): void {
-  const seen = new Set<string>()
-  for (const name of names) {
-    if (typeof name !== 'string' || !previewImportResolverNamePattern.test(name)) {
-      throw new Error(`Invalid preview import resolver name: ${String(name)}`)
-    }
-    if (seen.has(name)) throw new Error(`Duplicate preview import resolver name: ${name}`)
-    seen.add(name)
-  }
-}
-
-/** 校验内容类型声明（构建期与 postMessage 边界的防御性检查）；非法即编程错误，直接抛错。 */
-export function assertPreviewContentTypes(entries: readonly { contentType: string }[]): void {
-  const seen = new Set<string>()
-  for (const entry of entries) {
-    if (typeof entry?.contentType !== 'string' || !previewContentTypePattern.test(entry.contentType)) {
-      throw new Error(`Invalid preview content type: ${String(entry?.contentType)}`)
-    }
-    if (seen.has(entry.contentType)) throw new Error(`Duplicate preview content type: ${entry.contentType}`)
-    seen.add(entry.contentType)
-  }
-}
-
 export function assertPluginManifest(value: unknown): asserts value is PluginManifest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Plugin Manifest must be an object.')
   const manifest = value as PluginManifest
   assertPluginId(manifest.id)
+  if (!Array.isArray(manifest.pluginDependencies))
+    throw new Error('Plugin Manifest pluginDependencies must be an array: ' + manifest.id)
+  const pluginDependencies = new Set<string>()
+  for (const id of manifest.pluginDependencies) {
+    assertPluginId(id)
+    if (pluginDependencies.has(id)) throw new Error(`Duplicate Plugin dependency: ${manifest.id} -> ${id}`)
+    pluginDependencies.add(id)
+  }
   if (typeof manifest.version !== 'string' || !manifest.version.trim()) {
     throw new Error('Plugin Manifest version cannot be empty: ' + manifest.id)
   }
@@ -94,61 +71,86 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
     throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
   }
   if (manifest.html !== undefined) assertPath(manifest.html)
-  if (manifest.dependencyResolver !== undefined) assertPath(manifest.dependencyResolver)
-  if (manifest.importResolvers !== undefined) {
-    if (!Array.isArray(manifest.importResolvers)) {
-      throw new Error('Plugin Manifest importResolvers must be an array: ' + manifest.id)
-    }
-    const resolverNames = new Set<string>()
-    for (const name of manifest.importResolvers) {
-      if (typeof name !== 'string' || !name.trim()) {
-        throw new Error('Invalid Plugin Manifest import resolver: ' + manifest.id)
+  if (manifest.contentModules !== undefined) assertPath(manifest.contentModules)
+  if (manifest.dependencyRequirements !== undefined) {
+    if (!isMapping(manifest.dependencyRequirements)) throw new Error(`Invalid dependency requirements: ${manifest.id}`)
+    for (const [name, requirement] of Object.entries(manifest.dependencyRequirements)) {
+      if (
+        !isPluginId(name) ||
+        !isMapping(requirement) ||
+        typeof requirement.version !== 'string' ||
+        !requirement.version.trim() ||
+        !isMapping(requirement.modules) ||
+        Object.keys(requirement.modules).length === 0
+      ) {
+        throw new Error(`Invalid dependency requirement: ${manifest.id} -> ${name}`)
       }
-      if (resolverNames.has(name)) {
-        throw new Error('Duplicate Plugin Manifest import resolver: ' + manifest.id + '/' + name)
+      for (const [alias, id] of Object.entries(requirement.modules)) {
+        if (
+          (alias !== name && !alias.startsWith(`${name}/`)) ||
+          typeof id !== 'string' ||
+          !id.startsWith('$:/dependencies/') ||
+          id.startsWith('$:/dependencies/_chunks/')
+        ) {
+          throw new Error(`Invalid dependency module requirement: ${manifest.id} -> ${alias}`)
+        }
       }
-      resolverNames.add(name)
-    }
-  }
-  if (manifest.contentTypes !== undefined) {
-    if (!Array.isArray(manifest.contentTypes)) {
-      throw new Error('Plugin Manifest contentTypes must be an array: ' + manifest.id)
-    }
-    const contentTypes = new Set<string>()
-    for (const contentType of manifest.contentTypes) {
-      if (!contentType || typeof contentType !== 'object' || Array.isArray(contentType)) {
-        throw new Error('Invalid Plugin Manifest content type entry: ' + manifest.id)
-      }
-      if (typeof contentType.contentType !== 'string' || !contentType.contentType.trim()) {
-        throw new Error('Invalid Plugin Manifest content type: ' + manifest.id)
-      }
-      if (contentTypes.has(contentType.contentType)) {
-        throw new Error('Duplicate Plugin Manifest content type: ' + manifest.id + '/' + contentType.contentType)
-      }
-      contentTypes.add(contentType.contentType)
-      assertPath(contentType.module)
     }
   }
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** 仅用声明规划启动：每个插件只出现一次，且排在它的所有依赖之后。 */
+export function planPluginActivation(
+  manifests: readonly PluginManifest[],
+  roots: readonly string[] = manifests.map(({ id }) => id)
+): readonly PluginManifest[] {
+  const byId = new Map<string, PluginManifest>()
+  for (const manifest of manifests) {
+    if (byId.has(manifest.id)) throw new Error('Duplicate Plugin ID: ' + manifest.id)
+    byId.set(manifest.id, manifest)
+  }
+  const completed = new Set<string>()
+  const visiting = new Set<string>()
+  const ordered: PluginManifest[] = []
+  const visit = (id: string) => {
+    if (completed.has(id)) return
+    if (visiting.has(id)) {
+      const path = [...visiting]
+      throw new Error('Plugin dependency cycle: ' + [...path.slice(path.indexOf(id)), id].join(' -> '))
+    }
+    const manifest = byId.get(id)
+    if (!manifest) throw new Error('Plugin dependency is missing or disabled: ' + [...visiting, id].join(' -> '))
+    visiting.add(id)
+    for (const dependency of manifest.pluginDependencies.toSorted()) visit(dependency)
+    visiting.delete(id)
+    completed.add(id)
+    ordered.push(manifest)
+  }
+  for (const id of roots.toSorted()) visit(id)
+  return ordered
 }
 
 export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition): void {
   assertPluginId(plugin.id)
-  if (typeof plugin.html !== 'function') {
-    throw new Error('Plugin ' + plugin.id + ' HTML renderer must be a function.')
-  }
+  if (typeof plugin.html !== 'function') throw new Error('Plugin ' + plugin.id + ' HTML renderer must be a function.')
 }
 
-/** Core 只接收自己的扩展和一个插件停止入口，不登记插件内部对象。 */
+/** Core 只接收自己的扩展，不登记插件内部对象。 */
 export interface PluginActivation {
   shell?: IApplicationShell
-
-  dispose?(): void | Promise<void>
 }
 
 export interface PluginContext {
   readonly pluginId: string
   readonly signal: AbortSignal
   readonly application: ApplicationHost
+
+  /** 创建资源后立即登记；停止时先中止信号，再逆序等待清理完成。 */
+  onDispose(cleanup: () => void | Promise<void>): void
 }
 
 export interface PluginModule {

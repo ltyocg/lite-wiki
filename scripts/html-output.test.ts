@@ -1,18 +1,16 @@
 import {
-  adoptStyleSheet,
   assertPluginHtmlDefinition,
   createApplicationHtmlDocument,
   definePluginHtml,
   ensureHtmlStoreScript,
   findHtmlStoreScript,
-  HtmlResourceStorePersistence,
   PluginHost,
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   pruneHtmlRuntimeNodes,
-  removeAdoptedStyleSheet,
   ResourceStore,
   serializeApplicationHtmlDocument,
+  startHtmlResourceStorePersistence,
   type StoreItem,
   syncApplicationHtmlDocument,
   syncPluginHtmlNodes
@@ -377,9 +375,9 @@ async function testPersistenceAndExport() {
   const document = dom.window.document
   const store = new ResourceStore(items)
   const plugins = [summaryPlugin, noscriptPlugin]
-  const persistence = new HtmlResourceStorePersistence(store, plugins, document)
+  let controller = new dom.window.AbortController()
   try {
-    persistence.start()
+    const persistence = startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
     expect(document.querySelector('noscript')).toBeTruthy()
     expect(document.querySelectorAll('[data-lite-wiki="plugin-html"]').length).toBe(3)
     store.writeResource('新增文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
@@ -476,12 +474,20 @@ async function testPersistenceAndExport() {
     persistence.flush()
     expect(readStore(document)).toStrictEqual(store.exportItems())
     expect(resourceIds(document)).toStrictEqual(store.exportItems().map(({ id }) => id))
-    persistence.stop()
+    const beforeAbort = readStore(document)
+    store.writeResource('已排队的写回', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
+    controller.abort()
     store.writeResource('停止期间', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
+    dom.window.dispatchEvent(new dom.window.Event('pagehide'))
     await Promise.resolve()
-    expect(resourceIds(document).includes('停止期间')).toBe(false)
-    persistence.start()
-    expect(resourceIds(document).includes('停止期间')).toBe(true)
+    expect(readStore(document), '中止会取消已排队的写回和页面监听').toStrictEqual(beforeAbort)
+
+    persistence.flush()
+    expect(readStore(document), '中止后仍能显式写回').toStrictEqual(store.exportItems())
+    store.writeResource('恢复前写入', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
+    controller = new dom.window.AbortController()
+    startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
+    expect(resourceIds(document)).toContain('恢复前写入')
     const snapshot = findHtmlStoreScript(document)?.textContent
     store.writeResource('pagehide 写入', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     expect(findHtmlStoreScript(document)?.textContent).toBe(snapshot)
@@ -500,7 +506,7 @@ async function testPersistenceAndExport() {
       secondDom.window.close()
     }
   } finally {
-    persistence.stop()
+    controller.abort()
     dom.window.close()
   }
 }
@@ -515,7 +521,7 @@ async function testLoadingLifecycle() {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
   const store = new ResourceStore(items)
-  const persistence = new HtmlResourceStorePersistence(store, plugins, document)
+  const controller = new dom.window.AbortController()
   const readyListeners = new Set<() => void>()
   const host = new PluginHost({
     application: {
@@ -525,13 +531,10 @@ async function testLoadingLifecycle() {
       compiler: {} as import('@lite-wiki/runtime').RuntimeCompiler,
       localization: {} as import('@lite-wiki/core').ApplicationHost['localization'],
       saveHtml() {},
-      onReady(listener, options) {
+      onReady(listener, { signal } = {}) {
+        signal?.throwIfAborted()
         readyListeners.add(listener)
-        const stop = () => {
-          readyListeners.delete(listener)
-        }
-        options?.signal?.addEventListener('abort', stop, { once: true })
-        return stop
+        signal?.addEventListener('abort', () => readyListeners.delete(listener), { once: true })
       }
     }
   })
@@ -570,8 +573,8 @@ async function testLoadingLifecycle() {
         staticDom.window.close()
       }
     }
-    persistence.start()
-    host.register(packageManifest('loading'), loadingModule)
+    const persistence = startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
+    host.register(packageManifest('loading'), () => loadingModule)
     await host.start()
     expect(document.adoptedStyleSheets.length, '插件激活完成时仍需等待 Shell 挂载').toBe(0)
     const shell = document.createElement('main')
@@ -606,7 +609,7 @@ async function testLoadingLifecycle() {
     expect(document.adoptedStyleSheets.length, '插件停止后移除隐藏样式表并退订就绪事件').toBe(0)
   } finally {
     await host.stop()
-    persistence.stop()
+    controller.abort()
     dom.window.close()
     if (descriptor) Object.defineProperty(globalThis, 'document', descriptor)
     else Reflect.deleteProperty(globalThis, 'document')
@@ -628,45 +631,6 @@ function testPluginSelection() {
     '@lite-wiki/minimal-shell'
   ])
 }
-
-// Core 样式表操作集：能力探测、幂等挂载、移除和中止清理。
-test('Core 样式表挂载、移除与中止清理', () => {
-  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
-  const descriptors = new Map<string, PropertyDescriptor | undefined>()
-  for (const name of ['document', 'CSSStyleSheet']) {
-    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-    Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
-  }
-  // jsdom 缺少 adoptedStyleSheets；提供可读写的桩，使挂载状态可以被断言。
-  installAdoptedStyleSheetsStub(dom.window.document)
-  try {
-    const document = dom.window.document
-    const sheet = new CSSStyleSheet()
-
-    adoptStyleSheet(document, sheet)
-    adoptStyleSheet(document, sheet)
-    expect(document.adoptedStyleSheets, '挂载幂等').toStrictEqual([sheet])
-
-    removeAdoptedStyleSheet(document, sheet)
-    removeAdoptedStyleSheet(document, sheet)
-    expect(document.adoptedStyleSheets, '移除幂等').toStrictEqual([])
-
-    const controller = new AbortController()
-    adoptStyleSheet(document, sheet, controller.signal)
-    expect(document.adoptedStyleSheets, '随生命周期挂载').toStrictEqual([sheet])
-    controller.abort()
-    expect(document.adoptedStyleSheets, 'signal 中止时移除').toStrictEqual([])
-
-    adoptStyleSheet(document, sheet, AbortSignal.abort())
-    expect(document.adoptedStyleSheets, '已中止的 signal 不再挂载').toStrictEqual([])
-  } finally {
-    for (const [name, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
-      else Reflect.deleteProperty(globalThis, name)
-    }
-    dom.window.close()
-  }
-})
 
 function resourceIds(root: ParentNode): string[] {
   return [...root.querySelectorAll('noscript li')].map((node) => node.textContent ?? '')

@@ -1,8 +1,9 @@
 import {
   type CoreResourceBundle,
   createResourceBundleSnapshot,
+  dependencyChunkPrefix,
+  dependencyChunksBundleId,
   type DependencyResourceBundle,
-  type PluginManifest,
   type PluginResourceBundle,
   type Resource,
   type ResourceBundle,
@@ -16,7 +17,7 @@ import type { BuildResourceEntry } from './resources.ts'
 
 export type ResourceBundleBuildOptions = {
   dependencyVersions: Readonly<Record<string, string>>
-  pluginDefinitions: readonly PluginManifest[]
+  plugins: readonly Pick<PluginResourceBundle, 'manifest' | 'enabled'>[]
   moduleAliases?: Readonly<Record<string, string>>
 }
 
@@ -73,13 +74,7 @@ export function buildResourceBundleItems(
     declaredBundles.set(entry.path, entry.bundle)
   }
   return createResourceBundleSnapshot(resources, (resource) =>
-    resolveResourceBundle(
-      resource,
-      declaredBundles,
-      options.pluginDefinitions,
-      dependencyAliases,
-      options.dependencyVersions
-    )
+    resolveResourceBundle(resource, declaredBundles, options.plugins, dependencyAliases, options.dependencyVersions)
   )
 }
 
@@ -107,7 +102,7 @@ function collectModuleAliases(
 function resolveResourceBundle(
   resource: Resource,
   declaredBundles: ReadonlyMap<string, NonNullable<BuildResourceEntry['bundle']>>,
-  pluginDefinitions: readonly PluginManifest[],
+  plugins: ResourceBundleBuildOptions['plugins'],
   dependencyAliases: ReadonlyMap<string, Readonly<Record<string, string>>>,
   dependencyVersions: Readonly<Record<string, string>>
 ): ResourceBundle | null {
@@ -121,20 +116,35 @@ function resolveResourceBundle(
     } as CoreResourceBundle
   }
 
-  const plugin = pluginDefinitions.find((candidate) => resource.id.startsWith('$:/plugins/' + candidate.id + '/'))
+  const plugin = plugins.find(({ manifest }) => resource.id.startsWith('$:/plugins/' + manifest.id + '/'))
   if (plugin) {
-    return {
-      id: '$:/plugins/' + plugin.id,
+    const { enabled, manifest } = plugin
+    const id = manifest.id
+    const bundle: PluginResourceBundle = {
+      id: '$:/plugins/' + id,
       readonly: true,
       bundleType: 'plugin',
-      title: plugin.id,
-      manifest: structuredClone(plugin),
-      ...(dependencyAliases.has(plugin.id) ? { moduleAliases: dependencyAliases.get(plugin.id) } : {}),
+      title: id,
+      enabled,
+      manifest: structuredClone(manifest),
+      ...(dependencyAliases.has(id) ? { moduleAliases: dependencyAliases.get(id) } : {}),
       entries: []
-    } as PluginResourceBundle
+    }
+    return bundle
   }
 
   if (resource.id.startsWith('$:/dependencies/')) {
+    if (resource.id.startsWith(dependencyChunkPrefix)) {
+      return {
+        id: dependencyChunksBundleId,
+        readonly: true,
+        bundleType: 'dependency',
+        title: 'Shared dependency chunks',
+        version: '1',
+        moduleAliases: {},
+        entries: []
+      } as DependencyResourceBundle
+    }
     const dependency = [...dependencyAliases.entries()].find(([, aliases]) =>
       Object.values(aliases).includes(resource.id)
     )
@@ -152,6 +162,7 @@ function resolveResourceBundle(
         entries: []
       } as DependencyResourceBundle
     }
+    throw new Error('Dependency resource has no bundle owner: ' + resource.id)
   }
 
   // 内容 Bundle 由条目显式声明；构建器不解释条目的领域分类。

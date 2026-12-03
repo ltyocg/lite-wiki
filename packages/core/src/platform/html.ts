@@ -14,74 +14,42 @@ export const bootstrapMarkerName = 'bootstrap'
 const pluginHtmlMarkerName = 'plugin-html'
 const pluginHtmlOwnerAttribute = 'data-lite-wiki-plugin'
 
-export class HtmlResourceStorePersistence {
-  #scheduled = false
-  #started = false
-  #controller: AbortController
-  readonly #resourceStore: StoreReader & StorePersistence
-  readonly #plugins: readonly PluginHtmlDefinition[]
-  readonly #document: Document
-
-  constructor(
-    resourceStore: StoreReader & StorePersistence,
-    plugins: readonly PluginHtmlDefinition[],
-    targetDocument: Document
-  ) {
-    this.#resourceStore = resourceStore
-    this.#plugins = plugins
-    this.#document = targetDocument
-    this.#controller = this.#createController()
+/** 同步并订阅当前挂载轮次；中止信号后停止自动写回，仍可显式 flush。 */
+export function startHtmlResourceStorePersistence(
+  resourceStore: StoreReader & StorePersistence,
+  plugins: readonly PluginHtmlDefinition[],
+  targetDocument: Document,
+  signal: AbortSignal
+): { flush(): void } {
+  signal.throwIfAborted()
+  let scheduled = false
+  const flush = () => {
+    scheduled = false
+    syncApplicationHtmlDocument(targetDocument, resourceStore.exportItems(), plugins)
   }
+  flush()
 
-  start(): void {
-    if (this.#started) return
-    if (this.#controller.signal.aborted) this.#controller = this.#createController()
-    this.#started = true
-    this.#resourceStore.subscribe(() => this.#schedule(), { signal: this.#controller.signal })
-    this.#sync()
-
-    // 移动浏览器可能不触发 unload；pagehide 和 visibilitychange(hidden) 是最后两个可靠的落盘点。
-    this.#document.defaultView?.addEventListener('pagehide', () => this.flush(), { signal: this.#controller.signal })
-    this.#document.addEventListener(
-      'visibilitychange',
-      () => {
-        if (this.#document.visibilityState === 'hidden') this.flush()
-      },
-      { signal: this.#controller.signal }
-    )
-  }
-
-  stop(): void {
-    this.#scheduled = false
-    this.#controller.abort()
-    this.#started = false
-  }
-
-  flush(): void {
-    this.#scheduled = false
-    this.#sync()
-  }
-
-  #schedule(): void {
-    // 同一同步批次内的多次写入合并成一次序列化；全量序列化 HTML 的开销不适合每次写都执行。
-    if (this.#scheduled) return
-    this.#scheduled = true
+  const options = { signal }
+  resourceStore.subscribe(() => {
+    // 同一同步批次内的多次写入合并成一次序列化。
+    if (scheduled) return
+    scheduled = true
     queueMicrotask(() => {
-      if (!this.#scheduled) return
-      this.flush()
+      if (scheduled && !signal.aborted) flush()
     })
-  }
+  }, options)
 
-  #sync(): void {
-    const items = this.#resourceStore.exportItems()
-    syncApplicationHtmlDocument(this.#document, items, this.#plugins)
-  }
+  // 移动浏览器可能不触发 unload；pagehide 和 visibilitychange(hidden) 是最后两个可靠的写回点。
+  targetDocument.defaultView?.addEventListener('pagehide', flush, options)
+  targetDocument.addEventListener(
+    'visibilitychange',
+    () => {
+      if (targetDocument.visibilityState === 'hidden') flush()
+    },
+    options
+  )
 
-  #createController(): AbortController {
-    // DOM 监听器要求 signal 属于同一个 Window；不能把 Node 或其他文档的 signal 传入。
-    const Controller = this.#document.defaultView?.AbortController ?? AbortController
-    return new Controller()
-  }
+  return { flush }
 }
 
 /** 根据 Core 当前的 Resource Store 创建可恢复的应用 HTML。 */

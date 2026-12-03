@@ -1,8 +1,9 @@
 import { assertPluginId, assertPluginManifest, type PluginManifest } from '@lite-wiki/core'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import ts from 'typescript'
+import { classifyPackage } from './build/dependencies.ts'
 
 export type LiteWikiPackageJson = {
   dependencies?: Record<string, string>
@@ -10,21 +11,11 @@ export type LiteWikiPackageJson = {
   exports?: Record<string, unknown>
   liteWiki?: {
     kind?: unknown
-    html?: unknown
-    build?: unknown
-    importResolvers?: unknown
-    contentTypes?: unknown
-    dependencyResolver?: unknown
   }
   name?: unknown
   scripts?: Record<string, unknown>
   type?: unknown
   version?: unknown
-}
-
-export type PluginContentTypeSource = {
-  contentType: string
-  file: string
 }
 
 export type LoadedPluginPackage = {
@@ -37,8 +28,7 @@ export type LoadedPluginPackage = {
   sourceRoot: string
   buildEntry?: string
   htmlEntry?: string
-  contentTypeSources: readonly PluginContentTypeSource[]
-  dependencyResolverSource?: string
+  contentModulesEntry?: string
   browserEntries: readonly string[]
 }
 
@@ -59,13 +49,13 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   if (packageJson.name === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin package.')
   if (typeof packageJson.version !== 'string' || !packageJson.version.trim())
     throw new Error('Package version is missing.')
-  if (packageJson.exports?.['.'] !== './src/index.ts')
-    throw new Error('package.json exports["."] must point to "./src/index.ts".')
+  const entry = packageJson.exports?.['.']
+  if (entry !== './src/index.ts' && entry !== './src/index.tsx')
+    throw new Error('package.json exports["."] must point to "./src/index.ts" or "./src/index.tsx".')
   const sourceRoot = path.join(packageDirectory, 'src')
   const resolveSource = (value: unknown): string => {
-    if (typeof value !== 'string' || !value.startsWith('./src/') || value.split(/[\\/]/).includes('..')) {
-      throw new Error('Plugin source must be inside ./src/: ' + String(value))
-    }
+    if (typeof value !== 'string' || !value.startsWith('./src/') || value.split(/[\\/]/).includes('..'))
+      throw new Error(`Plugin source must be inside ./src/: ${value}`)
     const file = path.resolve(packageDirectory, value)
     const relative = path.relative(sourceRoot, file)
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative))
@@ -75,49 +65,19 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   const toResource = (file: string) =>
     '$:/plugins/' + packageJson.name + '/' + normalizePath(path.relative(sourceRoot, file))
-  const entryFile = resolveSource('./src/index.ts')
-  const metadata = packageJson.liteWiki
-  const buildEntry = metadata.build === undefined ? undefined : resolveSource(metadata.build)
-  const htmlEntry = metadata.html === undefined ? undefined : resolveSource(metadata.html)
-  if (metadata.importResolvers !== undefined && !Array.isArray(metadata.importResolvers))
-    throw new Error('liteWiki.importResolvers must be an array.')
-  if (metadata.contentTypes !== undefined && !Array.isArray(metadata.contentTypes))
-    throw new Error('liteWiki.contentTypes must be an array.')
-  if (metadata.dependencyResolver !== undefined && typeof metadata.dependencyResolver !== 'string')
-    throw new Error('liteWiki.dependencyResolver must be a module path.')
-  const importResolvers = metadata.importResolvers as readonly string[] | undefined
-  const contentTypeSources = ((metadata.contentTypes ?? []) as { contentType?: unknown; module?: unknown }[]).map(
-    (entry): PluginContentTypeSource => {
-      if (typeof entry?.contentType !== 'string' || !entry.contentType.trim() || typeof entry.module !== 'string') {
-        throw new Error('liteWiki.contentTypes entries must be { contentType, module } objects.')
-      }
-      return {
-        contentType: entry.contentType,
-        file: normalizePath(path.relative(sourceRoot, resolveSource(entry.module)))
-      }
-    }
-  )
-  const dependencyResolverSource =
-    metadata.dependencyResolver === undefined
-      ? undefined
-      : normalizePath(path.relative(sourceRoot, resolveSource(metadata.dependencyResolver)))
+  const entryFile = resolveSource(entry)
+  const buildEntry = findConventionalEntry(sourceRoot, 'build')
+  const htmlEntry = findConventionalEntry(sourceRoot, 'html')
+  const contentModulesEntry = findConventionalEntry(sourceRoot, 'content-modules')
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
     entry: toResource(entryFile),
+    pluginDependencies: Object.keys(packageJson.dependencies ?? {})
+      .filter((id) => classifyPackage(id, packageDirectory) === 'plugin')
+      .sort(),
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
-    ...(importResolvers !== undefined ? { importResolvers } : {}),
-    ...(contentTypeSources.length > 0
-      ? {
-          contentTypes: contentTypeSources.map((entry) => ({
-            contentType: entry.contentType,
-            module: '$:/plugins/' + packageJson.name + '/' + entry.file
-          }))
-        }
-      : {}),
-    ...(dependencyResolverSource !== undefined
-      ? { dependencyResolver: '$:/plugins/' + packageJson.name + '/' + dependencyResolverSource }
-      : {})
+    ...(contentModulesEntry ? { contentModules: toResource(contentModulesEntry) } : {})
   }
   assertPluginManifest(manifest)
   const browserEntries = new Set<string>([entryFile])
@@ -136,12 +96,17 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     manifest,
     sourceRoot,
     sourceDirectory: normalizePath(path.relative(projectRoot, sourceRoot)),
-    contentTypeSources,
-    ...(dependencyResolverSource !== undefined ? { dependencyResolverSource } : {}),
     browserEntries: [...browserEntries],
     ...(buildEntry ? { buildEntry } : {}),
-    ...(htmlEntry ? { htmlEntry } : {})
+    ...(htmlEntry ? { htmlEntry } : {}),
+    ...(contentModulesEntry ? { contentModulesEntry } : {})
   }
+}
+
+function findConventionalEntry(sourceRoot: string, name: 'build' | 'html' | 'content-modules'): string | undefined {
+  return [name + '.ts', name + '/index.ts', name + '/index.tsx']
+    .map((candidate) => path.join(sourceRoot, candidate))
+    .find((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
 }
 
 export async function loadPluginPackage(directory: string, projectRoot = process.cwd()): Promise<LoadedPluginPackage> {
@@ -155,10 +120,7 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
   return {
     ...structuredClone(manifest),
     entry: sourceMode ? manifest.entry : compiled(manifest.entry),
-    ...(manifest.contentTypes
-      ? { contentTypes: manifest.contentTypes.map((entry) => ({ ...entry, module: compiled(entry.module) })) }
-      : {}),
-    ...(manifest.dependencyResolver ? { dependencyResolver: compiled(manifest.dependencyResolver) } : {}),
+    ...(manifest.contentModules ? { contentModules: compiled(manifest.contentModules) } : {}),
     ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {})
   }
 }
@@ -178,7 +140,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
     if (loaded.packageJson.scripts?.build !== 'lite-wiki-plugin build .')
       warnings.push('Set scripts.build to "lite-wiki-plugin build .".')
     const source = await fs.readFile(loaded.entryFile, 'utf8')
-    const ast = ts.createSourceFile(loaded.entryFile, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const ast = ts.createSourceFile(loaded.entryFile, source, ts.ScriptTarget.Latest, true)
     const declaration = ast.statements.find(ts.isExportAssignment)
     if (!declaration || declaration.isExportEquals) errors.push('Plugin entry must provide a default export.')
     if (declaration && ts.isCallExpression(declaration.expression) && declaration.expression.arguments[0]) {
@@ -197,9 +159,7 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
               'assets',
               'workers',
               'html',
-              'importResolvers',
-              'contentTypes',
-              'dependencyResolver',
+              'contentModules',
               'consumes',
               'provides',
               'extensionPoints'

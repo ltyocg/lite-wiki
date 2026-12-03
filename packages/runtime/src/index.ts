@@ -9,6 +9,7 @@ import {
 import { runtimeApi, runtimeInitializationApi } from './global.ts'
 import {
   type ModuleHotState,
+  type ModuleReloadMode,
   planModuleUpdate,
   RuntimeHotContext,
   type RuntimeModuleUpdate,
@@ -81,7 +82,7 @@ export class RuntimeModuleLoader {
   readonly #moduleInstances = new Map<string, RuntimeModuleInstance>()
   readonly #resourceUrls = new Map<string, string>()
   readonly #stylesheetModules = new Map<string, CSSStyleSheet>()
-  readonly #roots = new Set<string>()
+  readonly #roots = new Map<string, ModuleReloadMode>()
   readonly #requests = new Map<string, Map<string, RecordedModuleRequest>>()
   readonly #hotStates = new Map<string, ModuleHotState>()
   readonly #failedHotStates = new Map<string, ModuleHotState>()
@@ -89,7 +90,7 @@ export class RuntimeModuleLoader {
   readonly #listeners = new Set<(event: RuntimeModuleUpdateEvent) => void | Promise<void>>()
   readonly #failedCleanups: Promise<void>[] = []
   #updateQueue: Promise<unknown> = Promise.resolve()
-  #disposed = false
+  #closing: Promise<void> | undefined
   #runtimeCompiler: RuntimeCompiler | undefined
   #runtimeCompilerPromise: Promise<void> | undefined
 
@@ -122,17 +123,24 @@ export class RuntimeModuleLoader {
     return url
   }
 
-  async dispose(): Promise<void> {
-    if (this.#disposed) return
-    this.#disposed = true
+  /** 关闭 Loader 并等待本地模块清理；多次关闭共享结果。 */
+  close(): Promise<void> {
+    return (this.#closing ??= Promise.resolve().then(() => this.#close()))
+  }
+
+  async #close(): Promise<void> {
     for (const url of this.#resourceUrls.values()) URL.revokeObjectURL(url)
     this.#resourceUrls.clear()
-    let cleanupError: unknown
+    const errors: unknown[] = []
     try {
-      await this.#disposeModuleInstances([...this.#hotStates.keys()].reverse())
+      await this.#cleanupModuleInstances([...this.#hotStates.keys()].reverse())
+    } catch (error) {
+      errors.push(error)
+    }
+    try {
       await this.#finishFailedCleanups()
     } catch (error) {
-      cleanupError = error
+      errors.push(error)
     }
     this.#moduleInstances.clear()
     this.#hotStates.clear()
@@ -142,12 +150,14 @@ export class RuntimeModuleLoader {
     this.#roots.clear()
     this.#stylesheetModules.clear()
     this.#listeners.clear()
-    if (cleanupError) throw cleanupError
+    if (errors.length > 0) throw new AggregateError(errors, 'Runtime Module Loader close failed.')
   }
 
-  async import(id: string): Promise<Record<string, unknown>> {
+  /** 宿主管理的入口仍报告失效，但只由宿主按自己的生命周期重新导入。 */
+  async import(id: string, options?: { reload?: 'host' }): Promise<Record<string, unknown>> {
     this.#assertActive()
-    this.#roots.add(moduleKey(id))
+    const key = moduleKey(id)
+    if (options?.reload === 'host' || !this.#roots.has(key)) this.#roots.set(key, options?.reload ?? 'auto')
     await this.#ensureRuntimeCompiler()
     try {
       const exports = this.#executeModule(id)
@@ -185,7 +195,7 @@ export class RuntimeModuleLoader {
   }
 
   #assertActive(): void {
-    if (this.#disposed) throw new Error('LiteWiki Runtime Module Loader has been disposed.')
+    if (this.#closing) throw new Error('LiteWiki Runtime Module Loader is closed.')
   }
 
   async #notify(event: RuntimeModuleUpdateEvent): Promise<void> {
@@ -201,26 +211,22 @@ export class RuntimeModuleLoader {
     if (errors.length > 0) throw new AggregateError(errors, 'Runtime module cleanup failed.')
   }
 
-  /** 拆除模块实例：中止热更新信号、注销实例与热状态，返回延迟执行的 disposer 清理 Promise。 */
+  /** 拆除模块实例：中止热更新信号、注销实例与热状态，返回延迟执行的清理 Promise。 */
   #teardownModuleInstance(key: string): Promise<void>[] {
     const state = this.#hotStates.get(key)
     this.#moduleInstances.delete(key)
     if (!state) return []
-    state.controller.abort()
     this.#hotStates.delete(key)
-    return state.disposers.map((dispose) => Promise.resolve().then(() => dispose(state.data)))
+    state.controller.abort()
+    return state.cleanups.map((cleanup) => Promise.resolve().then(() => cleanup(state.data)))
   }
 
-  async #disposeModuleInstances(keys: readonly string[]): Promise<void> {
+  async #cleanupModuleInstances(keys: readonly string[]): Promise<void> {
     const errors: unknown[] = []
-    for (const key of keys)
-      for (const cleanup of this.#teardownModuleInstance(key)) {
-        try {
-          await cleanup
-        } catch (error) {
-          errors.push(error)
-        }
-      }
+    for (const key of keys) {
+      const settled = await Promise.allSettled(this.#teardownModuleInstance(key))
+      for (const result of settled) if (result.status === 'rejected') errors.push(result.reason)
+    }
     if (errors.length > 0) throw new AggregateError(errors, 'Runtime module cleanup failed.')
   }
 
@@ -230,7 +236,7 @@ export class RuntimeModuleLoader {
       ...this.#failedHotStates.keys(),
       ...this.#hotData.keys(),
       ...this.#requests.keys(),
-      ...this.#roots
+      ...this.#roots.keys()
     ])) {
       if (this.#moduleInstances.has(key) || this.#catalog.read(readModuleKey(key)[0])) continue
       this.#failedHotStates.delete(key)
@@ -262,6 +268,7 @@ export class RuntimeModuleLoader {
   }
 
   #reloadModule(key: string): Record<string, unknown> | undefined {
+    if (this.#roots.get(key) === 'host') return this.#moduleInstances.get(key)?.exports
     const [id, type] = readModuleKey(key)
     return this.#catalog.read(id) ? this.#executeModule(id, type) : undefined
   }
@@ -281,7 +288,7 @@ export class RuntimeModuleLoader {
       if (before?.data !== after?.data || before?.mimeType !== after?.mimeType) changed.add(id)
     }
     const previousStates = new Map([...this.#failedHotStates, ...this.#hotStates])
-    const activeKeys = new Set([...previousStates.keys(), ...this.#roots])
+    const activeKeys = new Set([...previousStates.keys(), ...this.#roots.keys()])
     // 从已执行的请求重建依赖边；同一资源的 stylesheet 自接收不能截断其原文依赖的失效传播。
     const dependencies = new Map<string, Set<string>>()
     const knownKeys = new Set(activeKeys)
@@ -329,7 +336,7 @@ export class RuntimeModuleLoader {
 
     try {
       await this.#notify({ ...update, phase: 'before' })
-      await this.#disposeModuleInstances([...plan.invalidated].reverse())
+      await this.#cleanupModuleInstances([...plan.invalidated].reverse())
       if (compilerChanged) {
         runtimeInitializationApi.clear()
         this.#runtimeCompiler = undefined
@@ -343,7 +350,7 @@ export class RuntimeModuleLoader {
       }
       for (const [key, state] of hotStates) {
         if (invalidated.has(key)) {
-          if (state.selfAccepted && state.selfCallback)
+          if (this.#roots.get(key) !== 'host' && state.selfAccepted && state.selfCallback)
             await state.selfCallback(this.#moduleInstances.get(key)?.exports)
           continue
         }
@@ -427,7 +434,7 @@ export class RuntimeModuleLoader {
     const hotState: ModuleHotState = {
       controller: new AbortController(),
       data,
-      disposers: [],
+      cleanups: [],
       selfAccepted: false,
       dependencies: []
     }
@@ -444,7 +451,7 @@ export class RuntimeModuleLoader {
           if (record.content.mimeType !== 'text/css') throw new Error(`Runtime resource is not a CSS stylesheet: ${id}`)
           // 样式表模块自接收更新：文本变更只原地 replaceSync，不失效依赖方。
           hotState.selfAccepted = true
-          hotState.disposers.push(() => this.#blankStylesheetModule(id))
+          hotState.cleanups.push(() => this.#blankStylesheetModule(id))
           instance.exports.__esModule = true
           instance.exports.default = this.#createStylesheetModule(id, record.content.data)
           instance.state = 'loaded'
@@ -547,16 +554,23 @@ export class RuntimeModuleLoader {
       return request.directResourceId
     }
 
-    if (request.specifier.startsWith('$:/')) {
-      return request.specifier
-    }
-
-    const isRelative = request.specifier.startsWith('./') || request.specifier.startsWith('../')
-    const target = isRelative
-      ? resolveRelativeResourceId(catalog, originId, request.specifier, request.type !== undefined)
-      : (catalog.resolve(request.specifier)?.id ?? null)
+    const target = resolveModuleResourceId(catalog, originId, request.specifier, request.type !== undefined)
     return target ?? (this.#parent ? this.#parent.#resolverResourceRequest(request, originId) : null)
   }
+}
+
+/** 不执行模块，按 Loader 的规则查询编译产物中的模块边。 */
+export function resolveModuleResourceId(
+  catalog: Pick<RuntimeResourceCatalog, 'read' | 'resolve'>,
+  originId: string,
+  specifier: string,
+  hasTypeAttribute = false
+): string | null {
+  if (specifier.startsWith('$:/')) return specifier
+  if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    return resolveRelativeResourceId(catalog, originId, specifier, hasTypeAttribute)
+  }
+  return catalog.resolve(specifier)?.id ?? null
 }
 
 export function createRecordCatalog(
@@ -732,7 +746,7 @@ function parseImportedResource(record: ModuleResource, type: string | undefined)
 }
 
 function resolveRelativeResourceId(
-  catalog: RuntimeResourceCatalog,
+  catalog: Pick<RuntimeResourceCatalog, 'read'>,
   originId: string,
   specifier: string,
   hasTypeAttribute: boolean

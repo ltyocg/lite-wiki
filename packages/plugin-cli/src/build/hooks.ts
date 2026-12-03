@@ -1,5 +1,9 @@
-import { pathToFileURL } from 'node:url'
+import { assertPluginContentModules } from '@lite-wiki/core'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { type Plugin } from 'rolldown'
+import ts from 'typescript'
 import type { LoadedPluginPackage } from '../plugin-package.ts'
 
 /** 参与隐式依赖计划的插件声明子集。 */
@@ -27,13 +31,43 @@ export interface PluginBuildHook {
   createModulePlugins?(options: PluginModulePluginOptions): readonly Plugin[]
 }
 
+/** 只声明构建钩子，由 Build Host 在构建时调用。 */
+export function definePluginBuild(hook: PluginBuildHook): PluginBuildHook {
+  return Object.freeze({ ...hook })
+}
+
+/** Node 原生加载 .ts；加载插件宿主模块期间额外转译 .tsx，保留文件 URL 的依赖解析。 */
+export async function importPluginHostModule(entry: URL): Promise<{ default?: unknown }> {
+  const hooks = registerHooks({
+    load(url, context, nextLoad) {
+      if (!url.startsWith('file:') || !new URL(url).pathname.endsWith('.tsx')) return nextLoad(url, context)
+      const fileName = fileURLToPath(url)
+      const { outputText } = ts.transpileModule(readFileSync(fileName, 'utf8'), {
+        fileName,
+        compilerOptions: {
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.ESNext,
+          jsx: ts.JsxEmit.ReactJSX,
+          verbatimModuleSyntax: true
+        }
+      })
+      return { format: 'module', shortCircuit: true, source: outputText }
+    }
+  })
+  try {
+    return await import(entry.href)
+  } finally {
+    hooks.deregister()
+  }
+}
+
 export async function loadPluginBuildHooks(
   packages: readonly LoadedPluginPackage[]
 ): Promise<readonly PluginBuildHook[]> {
   const hooks: PluginBuildHook[] = []
   for (const pkg of packages) {
     if (!pkg.buildEntry) continue
-    const module = await import(pathToFileURL(pkg.buildEntry).href)
+    const module = await importPluginHostModule(pathToFileURL(pkg.buildEntry))
     const hook = module.default as PluginBuildHook
     if (
       !hook ||
@@ -46,6 +80,15 @@ export async function loadPluginBuildHooks(
     hooks.push(hook)
   }
   return hooks
+}
+
+/** 只检查默认导出，不调用内容模块提供函数。 */
+export async function validatePluginContentModules(packages: readonly LoadedPluginPackage[]): Promise<void> {
+  for (const pkg of packages) {
+    if (!pkg.contentModulesEntry) continue
+    const module = await importPluginHostModule(pathToFileURL(pkg.contentModulesEntry))
+    assertPluginContentModules(module.default, pkg.manifest.id)
+  }
 }
 
 export function collectImplicitDependencyPlan(

@@ -1,7 +1,7 @@
 # AGENTS.md — 插件
 
 - 修改插件时，先查本包 `package.json` 中的 `exports` 和 `liteWiki`，按[插件系统](../docs/subsystems/plugin-system.md)变更身份、入口或生命周期；不要用目录名推断公开导入路径。
-- 新增内容类型、导入 resolver 或依赖解析模块时，先读[编译扩展](../docs/subsystems/preview.md#编译扩展)；默认启用哪些插件则是 [`scripts/`](../scripts/AGENTS.md) 的应用组装职责。新增插件按[操作指南](../docs/cookbook/adding-a-plugin.md)验证。
+- 扩展内容寻址与源码读取时，先读[内容模块提供者](../docs/subsystems/preview.md#内容模块提供者)；新增内容转译器时读[编译扩展](../docs/subsystems/preview.md#编译扩展)。默认插件由 [`scripts/`](../scripts/AGENTS.md) 组装；新增插件按[操作指南](../docs/cookbook/adding-a-plugin.md)验证。
 
 | 子包                                              | 职责                                 |
 |---------------------------------------------------|--------------------------------------|

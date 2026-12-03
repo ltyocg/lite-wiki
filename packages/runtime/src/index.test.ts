@@ -1,7 +1,5 @@
 import '../../core/src/platform/compiler.ts'
-import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
-import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
 import { runtimeCompilerResourceId } from './bridge.ts'
 import { runtimeInitializationApi } from './global.ts'
 import {
@@ -20,6 +18,32 @@ const resource = (id: string, data: string, mimeType = 'application/javascript')
 })
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
   new RuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
+
+test('宿主管理的入口在热更新时只由宿主重新求值', async () => {
+  const id = '$:/entry.js'
+  const entry = (version: number) =>
+    resource(
+      id,
+      `
+    const hot = import.meta.hot
+    hot.data.loads = (hot.data.loads ?? 0) + 1
+    hot.accept(() => { hot.data.selfAccepted = true })
+    export default hot.data
+    export const version = ${version}
+  `
+    )
+  const loader = makeLoader([entry(1)])
+  try {
+    const first = await loader.import(id, { reload: 'host' })
+    await loader.import(id) // 普通调用不会改变入口的管理者。
+    const update = await loader.update(createRecordCatalog([entry(2)]))
+    expect(update.unaccepted).toStrictEqual([id])
+    expect(first.default).toStrictEqual({ loads: 1 })
+    expect(await loader.import(id)).toMatchObject({ version: 2, default: { loads: 2 } })
+  } finally {
+    await loader.close()
+  }
+})
 
 test('createRecordCatalogFrom 生效选择、别名合并与 content 隔离', () => {
   const readonlyDep: RecordCatalogCandidate = {
@@ -65,11 +89,11 @@ test('临时作用域隔离本地模块并共享父加载器的模块实例', as
     expect(preview.default).toBe('compiled')
     expect(preview.shared).toBe((await loader.import('host.js')).default)
     expect((await loader.import('local.js')).default).toBe('original')
-    await scope.dispose()
+    await scope.close()
     expect((await loader.import('host.js')).default).toBe(preview.shared)
   } finally {
-    await scope.dispose()
-    await loader.dispose()
+    await scope.close()
+    await loader.close()
   }
 })
 
@@ -208,7 +232,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
     expect(rawSourcePlugin.default).toBe(5)
 
     expect(await readResourceUrl(loader.createResourceUrl('$:/data.json'))).toBe('{"value": 1}')
-    await loader.dispose()
+    await loader.close()
   } finally {
     Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateObjectUrl })
@@ -246,7 +270,7 @@ test('模块缓存按资源和导入 type 隔离，静态和动态导入共享�
     await expect(read('./entry.js', 'json')).rejects.toThrow(/not JSON/)
     expect((await read(data.id, 'json')).default).toBe(loaded.data)
   } finally {
-    await loader.dispose()
+    await loader.close()
   }
 })
 
@@ -298,121 +322,16 @@ test('热更新回调收到各自导入的资源解释结果', async () => {
     expect(await loader.import(parsed.id)).toBe(parsedModule)
     expect(await loader.import(raw.id)).toBe(rawModule)
   } finally {
-    await loader.dispose()
+    await loader.close()
   }
 })
 
 // 样式表模块：with { type: 'css' } 把 text/css 资源当模块执行，由使用方以 adoptedStyleSheets 挂载。
-test('text/css 样式表模块的挂载、复用和热更新', async () => {
-  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
-  installAdoptedStyleSheetsStub(dom.window.document)
-  const descriptors = new Map<string, PropertyDescriptor | undefined>()
-  for (const name of ['document', 'CSSStyleSheet']) {
-    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-    Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
-  }
-  try {
-    const cssRecords: ModuleResource[] = [
-      { id: '$:/core/main.css', content: { mimeType: 'text/css', data: 'body { color: red }' } },
-      { id: '$:/core/bare.css', content: { mimeType: 'text/css', data: 'body { padding: 0 }' } },
-      createModuleRecord(
-        '$:/core/style-consumer.js',
-        `import sheet from '$:/core/main.css' with { type: 'css' }
-if (sheet && !document.adoptedStyleSheets.includes(sheet)) {
-  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
-}
-export default sheet`
-      ),
-      createModuleRecord(
-        '$:/core/bare-css-import.js',
-        `import '$:/core/bare.css' with { type: 'css' }\nexport default 'ok'`
-      ),
-      createModuleRecord(
-        '$:/core/style-text-reader.js',
-        `import text from '$:/core/main.css' with { type: 'text' }\nexport default text`
-      ),
-      createModuleRecord(
-        '$:/core/style-without-attribute.js',
-        `import text from '$:/core/untyped.css'\nexport default text`
-      ),
-      { id: '$:/core/untyped.css', content: { mimeType: 'text/css', data: 'body { padding: 0 }' } },
-      { id: '$:/data.json', content: { mimeType: 'application/json', data: '{"value": 1}' } },
-      createModuleRecord(
-        '$:/core/style-attribute-mismatch.js',
-        `import value from '$:/data.json' with { type: 'css' }\nexport default value`
-      )
-    ]
-    const cssLoader = new RuntimeModuleLoader(createRecordCatalog(cssRecords), {
-      runtimeCompiler: runtimeApi.readRuntimeCompiler()
-    })
-    const consumer = await cssLoader.import('$:/core/style-consumer.js')
-    const sheet = consumer.default as CSSStyleSheet
-    expect(dom.window.document.adoptedStyleSheets.length, '使用方以 adoptedStyleSheets 承接样式表').toBe(1)
-    expect(dom.window.document.adoptedStyleSheets[0]).toBe(sheet)
-    expect(sheet.cssRules[0]?.cssText ?? '').toMatch(/red/)
-
-    const cached = await cssLoader.import('$:/core/style-consumer.js')
-    expect(cached.default, '重复导入复用同一份样式表').toBe(sheet)
-    expect(dom.window.document.adoptedStyleSheets.length).toBe(1)
-
-    // 裸副作用导入拿不到样式表引用，静默无作用。
-    const bare = await cssLoader.import('$:/core/bare-css-import.js')
-    expect(bare.default).toBe('ok')
-    expect(dom.window.document.adoptedStyleSheets.length, '裸导入不挂载样式表').toBe(1)
-
-    const textReader = await cssLoader.import('$:/core/style-text-reader.js')
-    expect(textReader.default, '同一资源用 type: text 仍能读取 CSS 原文').toBe('body { color: red }')
-    const scope = cssLoader.createScope(createRecordCatalog([resource('$:/core/scope.js', 'import \'./main.css\'')]))
-    try {
-      await expect(scope.import('$:/core/scope.js')).rejects.toThrow(/missing a supported import attribute/)
-    } finally {
-      await scope.dispose()
-    }
-
-    await expect(cssLoader.import('$:/core/style-without-attribute.js')).rejects.toThrow(
-      /missing a supported import attribute/
-    )
-    await expect(cssLoader.import('$:/core/style-attribute-mismatch.js')).rejects.toThrow(/not a CSS stylesheet/)
-
-    const update = await cssLoader.update(
-      createRecordCatalog(
-        cssRecords.map((record) =>
-          record.id === '$:/core/main.css'
-            ? { ...record, content: { mimeType: 'text/css', data: 'body { color: blue }' } }
-            : record
-        )
-      )
-    )
-    expect(update.invalidated.includes('$:/core/main.css')).toBeTruthy()
-    expect(update.invalidated.includes('$:/core/style-consumer.js'), '样式表模块自接收更新，不失效使用方').toBe(false)
-    expect((await cssLoader.import('$:/core/style-consumer.js')).default, '更新后仍复用同一对象').toBe(sheet)
-    expect(sheet.cssRules[0]?.cssText ?? '').toMatch(/blue/)
-    expect(dom.window.document.adoptedStyleSheets.length).toBe(1)
-    expect(update.invalidated).toContain('$:/core/style-text-reader.js')
-    expect((await cssLoader.import('$:/core/style-text-reader.js')).default).toBe('body { color: blue }')
-
-    await cssLoader.update(
-      createRecordCatalog(
-        cssRecords.filter((record) => !['$:/core/main.css', '$:/core/style-text-reader.js'].includes(record.id))
-      )
-    )
-    expect(sheet.cssRules.length, '资源删除后样式表内容被清空').toBe(0)
-
-    await cssLoader.dispose()
-  } finally {
-    for (const [name, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
-      else Reflect.deleteProperty(globalThis, name)
-    }
-    dom.window.close()
-  }
-})
-
 test('accept 边界的更新传播', testAcceptBoundaries)
 test('删除资源的遗留状态清理', testStaleModuleStatePruning)
 test('自接受、失败修复与数据保留', testSelfAcceptanceAndRecovery)
 test('动态导入与循环依赖的更新传播', testDynamicImportsAndCycles)
-test('串行更新排队与 loader 释放', testQueuedUpdatesAndDisposal)
+test('串行更新排队与 loader 释放', testQueuedUpdatesAndClose)
 test('运行时编译器替换', testCompilerReplacement)
 test('执行失败的清理', testFailedExecutionCleanup)
 
@@ -444,7 +363,7 @@ async function testAcceptBoundaries() {
     expect(removed.changed.includes(dep.id)).toBeTruthy()
     expect(accepted.current).toBe(undefined)
   } finally {
-    await loader.dispose()
+    await loader.close()
   }
 }
 
@@ -459,7 +378,7 @@ async function testStaleModuleStatePruning() {
     expect(restored.unaccepted, '删除后遗留的入口与失效边不再参与传播').toStrictEqual([])
     expect((await loader.import(id)).default).toBe(2)
   } finally {
-    await loader.dispose()
+    await loader.close()
   }
 }
 
@@ -478,7 +397,7 @@ async function testSelfAcceptanceAndRecovery() {
     export const literal = 'import.meta.hot'
     export const pattern = /import.meta.hot/.source
     import.meta.hot.accept((module) => log.push(['accept', module?.version]))
-    import.meta.hot.dispose(async (data) => { await Promise.resolve(); log.push(['dispose', data.loads]) })
+    import.meta.hot.onDispose(async (data) => { await Promise.resolve(); log.push(['cleanup', data.loads]) })
   `
   const id = '$:/core/self.js'
   const loader = makeLoader([resource(id, source(1))])
@@ -492,7 +411,7 @@ async function testSelfAcceptanceAndRecovery() {
     expect((first.signal as AbortSignal).aborted).toBe(true)
     expect((await loader.import(id)).loads).toBe(2)
     expect(log).toStrictEqual([
-      ['dispose', 1],
+      ['cleanup', 1],
       ['accept', 2]
     ])
     await expect(loader.update(createRecordCatalog([resource(id, 'export const broken = ;')]))).rejects.toThrow(
@@ -502,7 +421,7 @@ async function testSelfAcceptanceAndRecovery() {
     expect((await loader.import(id)).version).toBe(3)
     expect(log.at(-1), '修复后仍能通知原更新边界').toStrictEqual(['accept', 3])
   } finally {
-    await loader.dispose()
+    await loader.close()
     delete globals[key]
   }
 }
@@ -523,11 +442,11 @@ async function testDynamicImportsAndCycles() {
     const result = (await (await loader.import(entry.id)).read) as (id: string) => Promise<{ value: number }>
     expect((await result('a')).value).toBe(4)
   } finally {
-    await loader.dispose()
+    await loader.close()
   }
 }
 
-async function testQueuedUpdatesAndDisposal() {
+async function testQueuedUpdatesAndClose() {
   const id = '$:/core/queue.js'
   const loader = makeLoader([resource(id, 'export default 1')])
   const values: unknown[] = []
@@ -546,9 +465,11 @@ async function testQueuedUpdatesAndDisposal() {
   const url = loader.createResourceUrl(id)
   await loader.update(createRecordCatalog([resource(id, 'export default 4')]))
   expect(loader.createResourceUrl(id)).not.toBe(url)
-  await loader.dispose()
-  await expect(loader.import(id)).rejects.toThrow(/disposed/)
-  await expect(loader.update(createRecordCatalog([]))).rejects.toThrow(/disposed/)
+  const closing = loader.close()
+  expect(loader.close()).toBe(closing)
+  await closing
+  await expect(loader.import(id)).rejects.toThrow(/closed/)
+  await expect(loader.update(createRecordCatalog([]))).rejects.toThrow(/closed/)
 }
 
 async function testCompilerReplacement() {
@@ -593,7 +514,7 @@ async function testCompilerReplacement() {
     await loader.update(createRecordCatalog([resource(compilerId, source(3)), consumer]))
     expect((await loader.import(id)).default, '编译器修复后重建之前失败的入口').toBe(3)
   } finally {
-    await loader.dispose()
+    await loader.close()
     runtimeInitializationApi.clear()
     runtimeApi.publishRuntimeCompiler(compiler)
     Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
@@ -610,7 +531,7 @@ async function testFailedExecutionCleanup() {
     resource(
       '$:/core/failed-cleanup.js',
       `
-    import.meta.hot.dispose(async () => { await Promise.resolve(); globalThis.__runtimeFailedCleanup.cleaned = true })
+    import.meta.hot.onDispose(async () => { await Promise.resolve(); globalThis.__runtimeFailedCleanup.cleaned = true })
     throw new Error('execution failed')
   `
     )
@@ -619,7 +540,7 @@ async function testFailedExecutionCleanup() {
     await expect(loader.import('$:/core/failed-cleanup.js')).rejects.toThrow(/execution failed/)
     expect(state.cleaned, '部分执行失败也必须等待已登记的清理完成').toBe(true)
   } finally {
-    await loader.dispose()
+    await loader.close()
     delete globals.__runtimeFailedCleanup
   }
 }

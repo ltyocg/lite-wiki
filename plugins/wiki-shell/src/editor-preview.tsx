@@ -1,15 +1,14 @@
 import {
   collectModuleRequests,
-  componentsPool,
+  createComponentResourceId,
   createUniqueDocumentPath,
   createWikiEntityId,
-  documentsPool,
   type LiteWikiEntity,
-  resolveDependency,
+  resolveWikiResourceImport,
   type WikiContent
 } from '@lite-wiki/wiki-domain/helpers'
 import { useEffect, useMemo, useState } from 'react'
-import { entityKind, entityPath, formatError, type PageDraft, planPageEdit, type Translate } from './content.ts'
+import { entityKind, formatError, type PageDraft, planPageEdit, type Translate } from './content.ts'
 import styles from './editor-preview.module.css'
 import type { LoadPage } from './preview.ts'
 import readerStyles from './reader.module.css'
@@ -88,14 +87,13 @@ function previewName(draft: PageDraft, wiki: WikiContent, id: string, t: Transla
 
 function findStyleConsumer(wiki: WikiContent, path: string) {
   const mdxDocuments = wiki.documents.filter(({ contentType }) => contentType === 'text/mdx')
+  const target = createComponentResourceId(path)
   return [...wiki.userComponents, ...mdxDocuments].find((entry) => {
-    const pool = entry.kind === 'component' ? componentsPool : documentsPool
     const sources = entry.kind === 'component' ? [entry.source, entry.previewSource] : [entry.source]
     return sources.some((source) =>
       collectModuleRequests(source).some(({ specifier, attributes }) => {
-        if (attributes.type !== undefined) return false
-        const dependency = resolveDependency(specifier, { path: entityPath(entry), pool })
-        return dependency?.kind === 'style' && dependency.path === path
+        if (attributes.type !== undefined || attributes.resolver !== undefined) return false
+        return resolveWikiResourceImport(specifier, entry.id) === target
       })
     )
   })

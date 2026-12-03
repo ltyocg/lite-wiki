@@ -61,6 +61,17 @@ export function isRelativeImportSpecifier(specifier: string): boolean {
   return specifier.startsWith('./') || specifier.startsWith('../')
 }
 
+/** 声明式 Wiki 资源或组件相对导入；文档 ID 不是文件地址。 */
+export function resolveWikiResourceImport(specifier: string, importerId: string): string | null {
+  const resource = parseComponentResourceId(specifier)
+  if (resource) return createComponentResourceId(resource.path)
+  const importer = parseComponentResourceId(importerId)
+  if (!importer || !isRelativeImportSpecifier(specifier)) return null
+  const path =
+    resolveLocalCssModuleFilePath(specifier, importer.path) ?? resolveComponentDependencyPath(specifier, importer.path)
+  return path === null ? null : createComponentResourceId(path)
+}
+
 export function rewriteComponentImportSpecifier(options: {
   nextPath: string
   originPath: string | undefined

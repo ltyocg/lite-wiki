@@ -8,13 +8,14 @@
 - `id` 是非空字符串，不能含换行或 NUL；普通资源地址的路径部分是不透明字符串。Bundle ID 全局唯一，不能与任何顶层或 Bundle 内的资源 ID 冲突。
 - Core 只为下表三类 Bundle 定义平台契约。业务元数据放在 `fields`，不加到 Core 资源的顶层字段；文档、组件和样式的地址由 [Wiki Domain](../../plugins/wiki-domain/AGENTS.md#领域约定) 定义。
 
-| Bundle 类型  | Bundle 根 ID                     | 平台资源保留前缀          |
-|--------------|----------------------------------|---------------------------|
-| `core`       | `$:/core`                        | `$:/core/`                |
-| `plugin`     | `$:/plugins/<plugin-id>`         | `$:/plugins/<plugin-id>/` |
-| `dependency` | `$:/dependencies/<package-name>` | `$:/dependencies/`        |
+| Bundle 类型  | Bundle 根 ID                                                       | 平台资源保留前缀          |
+|--------------|--------------------------------------------------------------------|---------------------------|
+| `core`       | `$:/core`                                                          | `$:/core/`                |
+| `plugin`     | `$:/plugins/<plugin-id>`                                           | `$:/plugins/<plugin-id>/` |
+| `dependency` | `$:/dependencies/<package-name>`；私有共享块使用 `$:/dependencies` | `$:/dependencies/`        |
 
-`moduleAliases` 把公开模块说明符映射到同一 Bundle 内的条目 ID。依赖 Bundle 必须带别名表；插件别名的来源见[插件系统](plugin-system.md#包与资源交付)。构建资源的分组由 [`resource-bundles.ts`](../../packages/plugin-cli/src/build/resource-bundles.ts) 负责。
+`moduleAliases` 把公开模块说明符映射到同一 Bundle 内的条目 ID。依赖 Bundle 必须带别名表；共享块 Bundle 的表为空，只通过 `$:/dependencies/_chunks/` 下的资源 ID 被依赖入口引用。插件别名的来源见[插件系统](plugin-system.md#包与资源交付)。构建资源的分组由 [
+`resource-bundles.ts`](../../packages/plugin-cli/src/build/resource-bundles.ts) 负责。
 
 ## 生效版本与写入
 
@@ -29,7 +30,10 @@
 | `deleteResource`                      | 只删除可写版本；只有只读版本时拒绝删除。删除覆盖后，如果只读版本存在，它会重新生效。                                        |
 | Bundle 写入与删除                     | `writeBundle` 不得替换只读 Bundle；增删成员要求 Bundle 可写，新增成员不得与现有可写资源重名。只有空的可写 Bundle 可以删除。 |
 
-读和导出返回副本，改副本不会写回 Store。`subscribe(listener, { signal })` 在提交后通知 `{ changes, bundleIds }`。`changes` 按 ID 提供可选的 `previous` 和 `next` 生效资源；撤销覆盖表现为从可写版本变为只读版本。`bundleIds` 标识 Bundle 变化，不能只用 `changes` 判断别名等 Bundle 元数据是否变化。
+插件的整包安装和卸载使用 [插件生命周期接口](plugin-system.md#运行时安装与卸载)，不使用普通 Bundle 写入与删除。
+
+读和导出返回副本，改副本不会写回 Store。`subscribe(listener, { signal })` 在提交后通知 `{ changes, bundleIds }`；可用信号退订，已中止的信号不会建立订阅。`changes` 按 ID 提供可选的 `previous` 和 `next` 生效资源；撤销覆盖表现为从可写版本变为只读版本。`bundleIds` 标识 Bundle 变化，不能只用 `changes` 判断别名等
+Bundle 元数据是否变化。
 
 `ResourceStore.revision` 从 `0` 开始，每次发出变更通知前递增，适合作为缓存生效视图的键；修订号不随快照持久化。
 

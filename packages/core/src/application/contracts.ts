@@ -6,9 +6,11 @@ import type { ResourceStore } from '../resources.ts'
 export interface ApplicationShellContext {
   host: PluginHostAccess
   application: ApplicationHost
+  /** 当前挂载的生命期；热更新重挂载也会中止。 */
   signal: AbortSignal
+  /** 与 state 共同跨同一 Shell 的重挂载保留；切换 Shell 或停止应用时中止。 */
+  lifetimeSignal: AbortSignal
   state: Record<string, unknown>
-  lifecycle: { reason: 'update' | 'dispose'; onDispose(cleanup: () => void): void }
 }
 
 /** Core 应用宿主实际消费的 Shell 扩展。 */
@@ -26,5 +28,5 @@ export interface ApplicationHost {
 
   saveHtml(options?: { title?: string }): void
 
-  onReady(listener: () => void, options?: { signal?: AbortSignal }): () => void
+  onReady(listener: () => void, options?: { signal?: AbortSignal }): void
 }

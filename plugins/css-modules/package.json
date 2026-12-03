@@ -18,12 +18,6 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin",
-    "contentTypes": [
-      {
-        "contentType": "text/x-css-module",
-        "module": "./src/css-handler.ts"
-      }
-    ]
+    "kind": "plugin"
   }
 }

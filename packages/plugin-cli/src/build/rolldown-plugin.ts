@@ -5,23 +5,31 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { type Plugin } from 'rolldown'
 import ts from 'typescript'
-import { parseVirtualDependencyId, virtualDependencyPrefix } from './dependencies.ts'
+import {
+  classifyPackage,
+  type DependencyBuildPlan,
+  getBarePackageName,
+  parseVirtualDependencyId,
+  virtualDependencyPrefix
+} from './dependencies.ts'
 import { normalizePath, toCssModuleRuntimePath, toSourcePath } from './paths.ts'
 
 const require = createRequire(import.meta.url)
+const corePublicEntry = path.normalize(require.resolve('@lite-wiki/core'))
 const systemResourcePrefix = '$:/'
 // \0 是打包器约定的虚拟模块前缀，保证这个 id 永远不会被当成文件路径去解析。
 const dependencyAliasPrefix = '\0lite-wiki-dependency-alias:'
-// 同一依赖文件会被多个入口重复分析，缓存 reexport 映射避免重复读盘和解析。
-const directReexportCache = new Map<string, Map<string, { importedName: string; resolvedPath: string }>>()
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string = toSourcePath,
   options?: {
     dependencyResourceIds?: Readonly<Record<string, string>>
+    dependencyResolutions?: DependencyBuildPlan['resolutions']
     externalizeInternalModules?: boolean
     externalSpecifiers?: ReadonlySet<string>
+    pluginSourceDirectories?: readonly string[]
+    externalApplicationPackages?: ReadonlySet<string>
   }
 ): Plugin {
   const externalizeInternalModules = options?.externalizeInternalModules ?? true
@@ -30,11 +38,42 @@ export function createLiteWikiBuildPlugin(
 
   return {
     name: 'lite-wiki-build',
-    resolveId(source, importer) {
+    async resolveId(source, importer, { kind }) {
       if (source.startsWith(virtualDependencyPrefix)) return source
       const dependencyResourceId = dependencyResourceIds[source]
-      if (dependencyResourceId) return `${dependencyAliasPrefix}${encodeURIComponent(source)}`
+      const expected = options?.dependencyResolutions?.get(source)
+      if (importer && dependencyResourceId && expected) {
+        // vendor 内部仅在确实解析到同一个包入口时复用别名，不把传递依赖的不同版本串在一起。
+        const actual = await this.resolve(source, importer, { kind, skipSelf: true })
+        if (actual && !actual.external && normalizePath(actual.id) === expected.resolvedPath) {
+          return `${dependencyAliasPrefix}${encodeURIComponent(source)}`
+        }
+      }
       if (externalSpecifiers.has(source)) return null
+      if (importer && path.isAbsolute(importer)) {
+        const packageName = getBarePackageName(source)
+        if (packageName && options?.dependencyResolutions) {
+          const packageKind = classifyPackage(packageName, srcDir)
+          if (packageKind === 'core' || packageKind === 'plugin') {
+            throw new Error(`Application module leaked into the dependency graph: ${importer} -> ${source}`)
+          }
+        }
+        if (packageName && options?.externalApplicationPackages?.has(packageName)) {
+          // 按同一个公开别名导入，不把 Core 或别的插件变成本插件的私有代码。
+          createRequire(importer).resolve(source)
+          return { id: source, external: true }
+        }
+        if (options?.externalApplicationPackages && (packageName || source.startsWith('node:'))) {
+          throw new Error(`Runtime import is not in the dependency build plan: ${importer} -> ${source}`)
+        }
+        const owner = options?.pluginSourceDirectories?.find((directory) => isInternalSourcePath(importer, directory))
+        if (owner && (source.startsWith('.') || path.isAbsolute(source))) {
+          const localPath = path.resolve(path.dirname(importer), source)
+          if (!isWithinDirectory(localPath, owner)) {
+            throw new Error(`Relative module import crosses a plugin boundary: ${importer} -> ${source}`)
+          }
+        }
+      }
       const internalResourceId =
         externalizeInternalModules && importer
           ? resolveInternalResourceId(source, importer, srcDir, outputPathMapper)
@@ -52,21 +91,36 @@ export function createLiteWikiBuildPlugin(
       const specifier = decodeURIComponent(id.slice(dependencyAliasPrefix.length))
       const resourceId = dependencyResourceIds[specifier]
       if (!resourceId) throw new Error(`Dependency ResourceId not found: ${specifier}`)
-      return createDependencyAliasModuleSource(resourceId)
+      return createDependencyAliasModuleSource(
+        resourceId,
+        options?.dependencyResolutions?.get(specifier)?.commonJs ?? false
+      )
+    },
+    transform(code, id) {
+      if (externalizeInternalModules || path.normalize(id) !== corePublicEntry) return null
+      // Core 入口只转发 API；内联时跳过未使用的导出链，避免把宿主依赖复制到每个 Worker 模块。
+      return { code, moduleSideEffects: false }
     },
     renderChunk(code, chunk) {
-      return rewriteChunkImportSpecifiers(stripRegionComments(code), chunk.fileName, srcDir, outputPathMapper)
+      return rewriteChunkImportSpecifiers(
+        stripRegionComments(code),
+        chunk.fileName,
+        srcDir,
+        outputPathMapper,
+        options?.dependencyResolutions !== undefined
+      )
     }
   }
 }
 
-function createDependencyAliasModuleSource(resourceId: string): string {
+function createDependencyAliasModuleSource(resourceId: string, commonJs: boolean): string {
   const serializedResourceId = JSON.stringify(resourceId)
   // "module.exports" 具名导出兼容把依赖当 CJS 使用的消费方。
   return `import * as dependencyNamespace from ${serializedResourceId}
 export * from ${serializedResourceId}
-export { dependencyNamespace as "module.exports" }
-export default dependencyNamespace`
+const dependencyDefault = Object.hasOwn(dependencyNamespace, 'default') ? Reflect.get(dependencyNamespace, 'default') : dependencyNamespace
+export { ${commonJs ? 'dependencyDefault' : 'dependencyNamespace'} as "module.exports" }
+export default dependencyDefault`
 }
 
 function resolveInternalResourceId(
@@ -115,65 +169,77 @@ function resolveRelativeModulePath(basePath: string): string | null {
 }
 
 function isInternalSourcePath(filePath: string, srcDir: string): boolean {
-  const relativePath = path.relative(srcDir, filePath)
-  if (relativePath === '' || relativePath === '..' || relativePath.startsWith(`..${path.sep}`)) return false
-  // pnpm workspace 的 node_modules 位于项目根（即 srcDir）之内，必须显式排除，否则第三方包会被误判为内部模块。
-  if (filePath.split(path.sep).includes('node_modules')) return false
+  if (!isWithinDirectory(filePath, srcDir)) return false
   return /\.(?:css|json|txt|js|jsx|mjs|ts|tsx)$/.test(filePath)
+}
+
+function isWithinDirectory(filePath: string, srcDir: string): boolean {
+  const relativePath = path.relative(srcDir, filePath)
+  if (
+    relativePath === '' ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  )
+    return false
+  // pnpm workspace 的 node_modules 位于项目根（即 srcDir）之内，必须显式排除，否则第三方包会被误判为内部模块。
+  return !path.normalize(filePath).split(path.sep).includes('node_modules')
 }
 
 function rewriteChunkImportSpecifiers(
   sourceText: string,
   importerFileName: string,
   srcDir: string,
-  outputPathMapper: (relativePath: string) => string
+  outputPathMapper: (relativePath: string) => string,
+  protectLinkedBindings: boolean
 ): string {
   // rolldown 输出的相对路径是产物文件名，运行时需要 ResourceId；压缩后的代码无法用正则可靠定位 import，所以走 AST 改写。
-  const result = ts.transform(
-    ts.createSourceFile(importerFileName, sourceText, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS),
-    [
-      (context: ts.TransformationContext) => {
-        const { factory } = context
-        const visit = (node: ts.Node): ts.Node => {
-          if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier))
-            return factory.updateImportDeclaration(
-              node,
-              node.modifiers,
-              node.importClause,
-              factory.createStringLiteral(
-                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)
-              ),
-              node.attributes
-            )
-          if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
-            return factory.updateExportDeclaration(
-              node,
-              node.modifiers,
-              node.isTypeOnly,
-              node.exportClause,
-              factory.createStringLiteral(
-                resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)
-              ),
-              node.attributes
-            )
-          if (
-            ts.isCallExpression(node) &&
-            node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-            node.arguments[0] &&
-            ts.isStringLiteral(node.arguments[0])
+  const sourceFile = ts.createSourceFile(importerFileName, sourceText, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS)
+  const rewriteBinding = protectLinkedBindings ? createLinkedBindingRewriter(sourceFile) : undefined
+  const result = ts.transform(sourceFile, [
+    (context: ts.TransformationContext) => {
+      const { factory } = context
+      const visit = (node: ts.Node): ts.Node => {
+        const binding = rewriteBinding?.(node, factory)
+        if (binding) return binding
+        if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier))
+          return factory.updateImportDeclaration(
+            node,
+            node.modifiers,
+            ts.visitNode(node.importClause, visit, ts.isImportClause),
+            factory.createStringLiteral(
+              resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)
+            ),
+            node.attributes
           )
-            return factory.updateCallExpression(node, node.expression, node.typeArguments, [
-              factory.createStringLiteral(
-                resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper)
-              ),
-              ...node.arguments.slice(1)
-            ])
-          return ts.visitEachChild(node, visit, context)
-        }
-        return (node: ts.Node) => ts.visitNode(node, visit)
+        if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier))
+          return factory.updateExportDeclaration(
+            node,
+            node.modifiers,
+            node.isTypeOnly,
+            node.exportClause,
+            factory.createStringLiteral(
+              resolveOutputSpecifier(node.moduleSpecifier.text, importerFileName, srcDir, outputPathMapper)
+            ),
+            node.attributes
+          )
+        if (
+          ts.isCallExpression(node) &&
+          node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+          node.arguments[0] &&
+          ts.isStringLiteral(node.arguments[0])
+        )
+          return factory.updateCallExpression(node, node.expression, node.typeArguments, [
+            factory.createStringLiteral(
+              resolveOutputSpecifier(node.arguments[0].text, importerFileName, srcDir, outputPathMapper)
+            ),
+            ...node.arguments.slice(1)
+          ])
+        return ts.visitEachChild(node, visit, context)
       }
-    ]
-  )
+      return (node: ts.Node) => ts.visitNode(node, visit)
+    }
+  ])
   const transformedSourceFile = result.transformed[0] as ts.SourceFile
   const printer = ts.createPrinter({ newLine: ts.NewLineKind.LineFeed })
   const output = printer.printFile(transformedSourceFile)
@@ -185,6 +251,52 @@ function rewriteChunkImportSpecifiers(
       ? toCssModuleRuntimePath(specifier)
       : null
   )
+}
+
+function createLinkedBindingRewriter(source: ts.SourceFile) {
+  const clauses = source.statements.flatMap((node) =>
+    ts.isImportDeclaration(node) && node.importClause ? [node.importClause] : []
+  )
+  if (!clauses.length) return undefined
+  // Sucrase 会重写导入引用。给跨块绑定分配不可能和内部声明重名的局部名，保留诸如循环引用的实时绑定语义。
+  const options: ts.CompilerOptions = { allowJs: true, noLib: true, noResolve: true }
+  const host = ts.createCompilerHost(options)
+  host.getSourceFile = () => source
+  const checker = ts.createProgram([source.fileName], options, host).getTypeChecker()
+  const renames = new Map<ts.Symbol, string>()
+  let index = 0
+  const register = (name: ts.Identifier | undefined) => {
+    const symbol = name && checker.getSymbolAtLocation(name)
+    if (!symbol) return
+    let replacement: string
+    do replacement = `__liteWikiLink${index++}`
+    while (source.text.includes(replacement))
+    renames.set(symbol, replacement)
+  }
+  for (const { name, namedBindings } of clauses) {
+    register(name)
+    if (namedBindings && ts.isNamespaceImport(namedBindings)) register(namedBindings.name)
+    else for (const element of namedBindings?.elements ?? []) register(element.name)
+  }
+  const rename = (symbol: ts.Symbol | undefined, factory: ts.NodeFactory) => {
+    const name = symbol && renames.get(symbol)
+    return name ? factory.createIdentifier(name) : undefined
+  }
+  return (node: ts.Node, factory: ts.NodeFactory): ts.Node | undefined => {
+    if (ts.isImportSpecifier(node)) {
+      const name = rename(checker.getSymbolAtLocation(node.name), factory)
+      if (name) return factory.updateImportSpecifier(node, node.isTypeOnly, node.propertyName ?? node.name, name)
+    } else if (ts.isExportSpecifier(node)) {
+      const name = rename(checker.getExportSpecifierLocalTargetSymbol(node), factory)
+      if (name) return factory.updateExportSpecifier(node, node.isTypeOnly, name, node.name)
+    } else if (ts.isShorthandPropertyAssignment(node)) {
+      const value = rename(checker.getShorthandAssignmentValueSymbol(node), factory)
+      if (value) return factory.createPropertyAssignment(node.name, value)
+    } else if (ts.isIdentifier(node)) {
+      return rename(checker.getSymbolAtLocation(node), factory)
+    }
+    return undefined
+  }
 }
 
 function resolveOutputSpecifier(
@@ -216,11 +328,6 @@ function stripRegionComments(sourceText: string): string {
 
 function createDependencyEntryModule(
   request: {
-    exportMode: 'reexport' | 'require'
-    hasSideEffectImport: boolean
-    namedExports: string[]
-    needsAllExports: boolean
-    needsDefaultExport: boolean
     resolvedPath: string
     specifier: string
   },
@@ -229,47 +336,19 @@ function createDependencyEntryModule(
   const commonJsResourceModule = createKnownCommonJsResourceModule(request, dependencyResourceIds)
   if (commonJsResourceModule) return commonJsResourceModule
 
-  const importPath = JSON.stringify(request.resolvedPath)
-  let moduleSource = ''
-  const appendLine = (line: string) => {
-    if (!line) return
-    if (moduleSource) moduleSource += '\n'
-    moduleSource += line
-  }
-  if (request.exportMode === 'reexport') {
-    const directReexports =
-      !request.needsAllExports && !request.needsDefaultExport
-        ? collectDirectReexports(request.resolvedPath, request.namedExports)
-        : null
-    const reexports: string[] = directReexports
-      ? []
-      : [...(request.needsDefaultExport ? ['default'] : []), ...request.namedExports]
-    if (request.hasSideEffectImport && reexports.length === 0 && !request.needsAllExports && !directReexports)
-      appendLine(`import ${importPath}`)
-    if (directReexports)
-      for (const [resolvedPath, specifiers] of directReexports)
-        appendLine(`export { ${specifiers.join(', ')} } from ${JSON.stringify(resolvedPath)}`)
-    else if (reexports.length > 0) appendLine(`export { ${reexports.join(', ')} } from ${importPath}`)
-    if (request.needsAllExports) appendLine(`export * from ${importPath}`)
-    return moduleSource
-  }
-
-  moduleSource = `import * as dependencyNamespace from ${importPath}
+  // Rolldown 将 CJS 的 module.exports 暴露为 default；为 Runtime 补齐同一个对象上的公开命名导出。
+  const exportLines = Object.keys(Object(require(request.resolvedPath)))
+    .filter(isSafeExportName)
+    .map(
+      (name, index) => `const __export${index} = Reflect.get(dependencyModule, ${JSON.stringify(name)})
+export { __export${index} as ${name} }`
+    )
+  return `import * as dependencyNamespace from ${JSON.stringify(request.resolvedPath)}
 const dependencyModule = Object.prototype.hasOwnProperty.call(dependencyNamespace, "default")
   ? Reflect.get(dependencyNamespace, "default")
-  : dependencyNamespace`
-
-  if (request.needsDefaultExport) appendLine('export default dependencyModule')
-  for (const exportName of request.needsAllExports
-    ? Object.keys(require(request.resolvedPath) as Record<string, unknown>).filter(isSafeExportName)
-    : request.namedExports) {
-    if (isSafeExportName(exportName))
-      // 命名导出同时探测 namespace 和 CJS default 上的同名成员，兼容两种模块形态。
-      appendLine(
-        `export const ${exportName} = ${JSON.stringify(exportName)} in dependencyNamespace ? dependencyNamespace.${exportName} : dependencyModule.${exportName}`
-      )
-  }
-  return moduleSource
+  : dependencyNamespace
+export default dependencyModule
+${exportLines.join('\n')}`
 }
 
 function createKnownCommonJsResourceModule(
@@ -306,20 +385,20 @@ function createKnownCommonJsResourceModule(
   const exports = exportNames
     .map((name, index) => {
       const binding = `__liteWikiExport${index}`
-      return `const ${binding} = module.exports.${name}\nexport { ${binding} as ${name} }`
+      return `const ${binding} = cjsModule.exports.${name}\nexport { ${binding} as ${name} }`
     })
     .join('\n')
   return `${imports.join('\n')}
-const require = (specifier) => {
+const cjsRequire = (specifier) => {
   ${requireCases.join('\n  ')}
   throw new Error(\`Unable to resolve React runtime dependency: \${specifier}\`)
 }
-const module = { exports: {} }
-const exports = module.exports
-const exportsObject = module.exports
+const cjsModule = { exports: {} }
+;(function (module, exports, require) {
 ${source}
+})(cjsModule, cjsModule.exports, cjsRequire)
 ${exports}
-export default exportsObject`
+export default cjsModule.exports`
 }
 
 function resolveKnownRuntimePath(specifier: string, resolvedPath: string): string | null {
@@ -338,56 +417,4 @@ function resolveKnownRuntimePath(specifier: string, resolvedPath: string): strin
 function isSafeExportName(name: string): boolean {
   // default 和 __esModule 携带 CJS interop 语义，不能当普通命名导出生成。
   return name !== '__esModule' && name !== 'default' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
-}
-
-function collectDirectReexports(resolvedPath: string, exportNames: string[]): Map<string, string[]> | null {
-  if (exportNames.length === 0) return null
-  const reexportMap = getDirectReexportMap(resolvedPath)
-  if (reexportMap.size === 0) return null
-  const groupedReexports = new Map<string, string[]>()
-  for (const exportName of exportNames) {
-    const target = reexportMap.get(exportName)
-    // 任一导出无法直接透传就整体回退：经过依赖模块 reexport 比拼凑半静态方案更安全。
-    if (!target) return null
-    const specifier = target.importedName === exportName ? exportName : `${target.importedName} as ${exportName}`
-    const currentSpecifiers = groupedReexports.get(target.resolvedPath) ?? []
-    currentSpecifiers.push(specifier)
-    groupedReexports.set(target.resolvedPath, currentSpecifiers)
-  }
-  return groupedReexports
-}
-
-function getDirectReexportMap(resolvedPath: string): Map<string, { importedName: string; resolvedPath: string }> {
-  const cachedMap = directReexportCache.get(resolvedPath)
-  if (cachedMap) return cachedMap
-  const sourceText = fs.readFileSync(resolvedPath, 'utf8')
-  const sourceFile = ts.createSourceFile(
-    resolvedPath,
-    sourceText,
-    ts.ScriptTarget.ESNext,
-    true,
-    resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx') ? ts.ScriptKind.TS : ts.ScriptKind.JS
-  )
-  const reexportMap = new Map<string, { importedName: string; resolvedPath: string }>()
-  for (const statement of sourceFile.statements) {
-    if (
-      !ts.isExportDeclaration(statement) ||
-      !statement.moduleSpecifier ||
-      !ts.isStringLiteral(statement.moduleSpecifier) ||
-      !statement.exportClause ||
-      !ts.isNamedExports(statement.exportClause) ||
-      !statement.moduleSpecifier.text.startsWith('.')
-    )
-      continue
-    const reexportPath = normalizePath(path.resolve(path.dirname(resolvedPath), statement.moduleSpecifier.text))
-    for (const element of statement.exportClause.elements) {
-      if (!isSafeExportName(element.name.text)) continue
-      reexportMap.set(element.name.text, {
-        importedName: element.propertyName?.text ?? element.name.text,
-        resolvedPath: reexportPath
-      })
-    }
-  }
-  directReexportCache.set(resolvedPath, reexportMap)
-  return reexportMap
 }

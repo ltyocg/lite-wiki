@@ -30,6 +30,7 @@
     "styleNameEmpty": "Style resource name cannot be empty.",
     "styleNameInvalid": "Style resource name cannot contain line breaks: {{value}}",
     "styleNameSuffix": "Style resource name must end with .module.css: {{value}}",
+    "contentModuleNotFound": "Cannot find Wiki content module: {{id}}.",
     "documentHasChildren": "Cannot delete \"{{title}}\": resolve its child documents first.",
     "documentMoveCycle": "A document cannot be moved into its own subtree.",
     "directoryNameInvalid": "Enter a valid directory name.",

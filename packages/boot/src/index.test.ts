@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
+
 import '../../core/src/platform/compiler.ts'
 import { type ModuleResource, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
-import { JSDOM } from 'jsdom'
 import { expect, test, vi } from 'vitest'
 import { installAttributeStyleMapStub } from '../../../scripts/lib/dom-stubs.ts'
 import { applicationRuntimeContext } from '../../core/src/application/runtime.ts'
@@ -52,11 +53,11 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
 test('非数组快照渲染启动错误而不是静默失败', async () => {
   const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    await withDomWindow('<script data-lite-wiki="store" type="application/json">{}</script>', async (window) => {
+    await withStoreSnapshot({}, async () => {
       // 以带 query 的说明符重新执行入口模块，让副作用在非数组快照上再跑一次
       const invalidStoreEntry = './index.ts?invalid-store'
       await import(invalidStoreEntry)
-      expect(window.document.querySelector('pre[data-lite-wiki-bootstrap-error]')).not.toBe(null)
+      expect(document.querySelector('pre[data-lite-wiki-bootstrap-error]')).not.toBe(null)
     })
   } finally {
     errorSpy.mockRestore()
@@ -71,34 +72,23 @@ function createModuleRecord(id: string, text: string): ModuleResource {
 }
 
 async function initializeBootBridge(items: unknown): Promise<void> {
-  await withDomWindow('<script data-lite-wiki="store" type="application/json"></script>', async (window) => {
-    window.document.querySelector('script')!.textContent = JSON.stringify(items)
+  await withStoreSnapshot(items, async () => {
     await import('./index.ts')
-    expect(window.document.querySelector('pre')).toBe(null)
+    expect(document.querySelector('pre')).toBe(null)
   })
 }
 
-async function withDomWindow(html: string, run: (window: JSDOM['window']) => Promise<void>): Promise<void> {
-  const dom = new JSDOM(html, { pretendToBeVisual: true })
-  installAttributeStyleMapStub(dom.window.document)
-  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
-  const originalCss = Object.getOwnPropertyDescriptor(globalThis, 'CSS')
-  const originalAnimationFrame = Object.getOwnPropertyDescriptor(globalThis, 'requestAnimationFrame')
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: dom.window.document })
-  Object.defineProperty(globalThis, 'CSS', { configurable: true, value: { escape: (value: string) => value } })
-  Object.defineProperty(globalThis, 'requestAnimationFrame', {
-    configurable: true,
-    value: dom.window.requestAnimationFrame.bind(dom.window)
-  })
+async function withStoreSnapshot(items: unknown, run: () => Promise<void>): Promise<void> {
+  const store = document.createElement('script')
+  store.setAttribute('data-lite-wiki', 'store')
+  store.type = 'application/json'
+  store.textContent = JSON.stringify(items)
+  document.body.prepend(store)
+  installAttributeStyleMapStub(document)
   try {
-    await run(dom.window)
+    await run()
   } finally {
-    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument)
-    else Reflect.deleteProperty(globalThis, 'document')
-    if (originalCss) Object.defineProperty(globalThis, 'CSS', originalCss)
-    else Reflect.deleteProperty(globalThis, 'CSS')
-    if (originalAnimationFrame) Object.defineProperty(globalThis, 'requestAnimationFrame', originalAnimationFrame)
-    else Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
-    dom.window.close()
+    document.body.replaceChildren()
+    Reflect.deleteProperty(Element.prototype, 'attributeStyleMap')
   }
 }

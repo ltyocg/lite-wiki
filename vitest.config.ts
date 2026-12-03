@@ -2,8 +2,7 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   test: {
-    // 所有测试自备宿主：jsdom 由测试内显式 new JSDOM() 构造并接管 globalThis，
-    // 默认 node 环境。未来如需 vitest 托管 DOM，用文件级注释 // @vitest-environment jsdom。
+    // 默认不注入 DOM；宿主选择见 docs/testing.md。
     environment: 'node',
     // 测试位置：scripts/*.test.ts（跨包集成测试）+ 各包 src/ 内与被测源码共置的 *.test.ts。
     include: ['scripts/*.test.ts', 'packages/*/src/**/*.test.{ts,tsx}', 'plugins/*/src/**/*.test.{ts,tsx}'],

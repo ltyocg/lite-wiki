@@ -1,61 +1,33 @@
-import { type DependencyResourceBundle, type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
+import { type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
 import { expect, test } from 'vitest'
-import { collectPreviewImportResolvers } from './manifest.ts'
+import { collectContentModuleProviders, collectPreviewWorkerModuleIds } from './manifest.ts'
 
-test('resolver 名称只从插件 Bundle 的 manifest 收集', () => {
-  const store = new ResourceStore([
-    resolverPluginBundle('@scope/owner', ['documents']),
-    resolverPluginBundle('silent-plugin'),
-    resolverDependencyBundle(),
-    resolverResource('loose-resource.js')
-  ])
-  expect(collectPreviewImportResolvers(store)).toStrictEqual(['documents'])
-})
-
-test('跨插件重名的 resolver 名称被拒绝', () => {
-  const store = new ResourceStore([
-    resolverPluginBundle('plugin-a', ['documents']),
-    resolverPluginBundle('plugin-b', ['documents'])
-  ])
-  expect(() => collectPreviewImportResolvers(store)).toThrow(/Duplicate preview import resolver name/)
-})
-
-test('不符合命名 pattern 的 resolver 名称被拒绝', () => {
-  // 'Documents' 通过 Core 的结构校验（非空字符串且不重复），由名称 pattern 校验拒绝。
-  const store = new ResourceStore([resolverPluginBundle('plugin-a', ['Documents'])])
-  expect(() => collectPreviewImportResolvers(store)).toThrow(/Invalid preview import resolver name/)
-})
-
-function resolverResource(id: string, data = 'export default {}') {
-  return {
-    id,
-    content: { mimeType: 'application/javascript', data },
-    fields: {}
-  }
+const providerId = '@scope/owner'
+const providerPath = `$:/plugins/${providerId}/content-modules.js`
+const module = (id: string): Resource => ({ id, content: { mimeType: 'application/javascript', data: '' }, fields: {} })
+const bundle: PluginResourceBundle = {
+  id: `$:/plugins/${providerId}`,
+  bundleType: 'plugin',
+  enabled: false,
+  title: providerId,
+  manifest: {
+    id: providerId,
+    version: 'test',
+    entry: `$:/plugins/${providerId}/index.js`,
+    pluginDependencies: [],
+    contentModules: providerPath
+  },
+  entries: [module(`$:/plugins/${providerId}/index.js`), module(providerPath)]
 }
 
-function resolverPluginBundle(id: string, importResolvers?: readonly string[]): PluginResourceBundle {
-  return {
-    bundleType: 'plugin',
-    id: `$:/plugins/${id}`,
-    manifest: {
-      id,
-      version: '1.0.0',
-      entry: `$:/plugins/${id}/index.js`,
-      ...(importResolvers ? { importResolvers } : {})
-    },
-    title: id,
-    entries: [resolverResource(`$:/plugins/${id}/index.js`) as Resource]
-  }
-}
+test('按 Manifest 精确收集内容模块提供者，不要求插件激活', () => {
+  const store = new ResourceStore([bundle, module('loose-content-modules.js')])
+  expect(collectContentModuleProviders(store)).toStrictEqual({ [providerId]: providerPath })
+  expect(collectPreviewWorkerModuleIds(store)).toStrictEqual(new Set([providerPath]))
+})
 
-function resolverDependencyBundle(): DependencyResourceBundle {
-  return {
-    bundleType: 'dependency',
-    id: '$:/dependencies/dep',
-    title: 'dep',
-    version: '1',
-    moduleAliases: { dep: '$:/dependencies/dep.js' },
-    entries: [resolverResource('$:/dependencies/dep.js') as Resource]
-  }
-}
+test('内容模块地址必须实际存在于插件 Bundle', () => {
+  expect(() => new ResourceStore([{ ...bundle, entries: bundle.entries.slice(0, 1) }])).toThrow(
+    /Plugin Manifest resource is missing/
+  )
+})

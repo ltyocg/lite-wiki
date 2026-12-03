@@ -1,7 +1,7 @@
 import type { ApplicationHost, IApplicationShell } from '../application/contracts.ts'
 import {
   assertPluginManifest,
-  type PluginActivation,
+  planPluginActivation,
   type PluginContext,
   type PluginManifest,
   type PluginModule
@@ -23,15 +23,16 @@ export interface DiagnosticSink {
   list(): readonly Diagnostic[]
 }
 
-export type PluginState = 'registered' | 'activating' | 'active' | 'stopped' | 'failed'
+export type PluginState = 'registered' | 'loading' | 'activating' | 'active' | 'stopped' | 'failed'
 export type PluginHostState = 'created' | 'starting' | 'active' | 'stopping' | 'failed' | 'stopped'
 
 interface Registration {
   manifest: PluginManifest
-  module: PluginModule
+  load: () => PluginModule | Promise<PluginModule>
   state: PluginState
   controller?: AbortController
-  activation?: PluginActivation
+  shell?: IApplicationShell
+  cleanups: Array<() => void | Promise<void>>
 }
 
 export interface PluginHostAccess {
@@ -79,24 +80,18 @@ export class PluginHost {
     return [...this.#plugins.values()].map((item) => ({ id: item.manifest.id, state: item.state }))
   }
 
-  register(manifest: PluginManifest, module: PluginModule): void {
+  register(manifest: PluginManifest, load: Registration['load']): void {
     if (this.#state !== 'created') throw new Error('Cannot register plugins in host state: ' + this.#state)
     assertPluginManifest(manifest)
     if (manifest.id === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin.')
     if (this.#plugins.has(manifest.id)) throw new Error('Plugin ID already registered: ' + manifest.id)
-    if (!module || typeof module !== 'object' || Array.isArray(module))
-      throw new Error('Plugin entry must export a module: ' + manifest.id)
-    for (const field of Object.keys(module)) {
-      if (field !== 'activate') throw new Error('Unsupported plugin specification field: ' + field)
-    }
-    if (module.activate !== undefined && typeof module.activate !== 'function')
-      throw new Error('Invalid plugin activate: ' + manifest.id)
-    this.#plugins.set(manifest.id, { manifest: structuredClone(manifest), module, state: 'registered' })
+    if (typeof load !== 'function') throw new Error('Plugin entry requires a loader: ' + manifest.id)
+    this.#plugins.set(manifest.id, { manifest: structuredClone(manifest), load, state: 'registered', cleanups: [] })
   }
 
   requireShell(): { pluginId: string; shell: IApplicationShell } {
     const shells = this.#order.flatMap((item) =>
-      item.activation?.shell ? [{ pluginId: item.manifest.id, shell: item.activation.shell }] : []
+      item.shell ? [{ pluginId: item.manifest.id, shell: item.shell }] : []
     )
     if (shells.length !== 1) throw new Error('Application must provide exactly one Shell, found: ' + shells.length)
     return shells[0]
@@ -108,16 +103,15 @@ export class PluginHost {
     }
     if (this.#start) return this.#start
     this.#state = 'starting'
-    this.#start = Promise.resolve().then(() => this.#activate())
+    this.#start = Promise.resolve().then(() => this.#loadAndActivate())
     return this.#start
   }
 
   stop(): Promise<void> {
     if (this.#stop) return this.#stop
     this.#stopping = true
-    if (this.#state === 'starting') {
-      for (const item of this.#order) if (item.state === 'activating') item.controller?.abort()
-    } else this.#state = 'stopping'
+    const starting = this.#state === 'starting'
+    if (!starting) this.#state = 'stopping'
     this.#stop = (async () => {
       await this.#start?.catch(() => {})
       this.#state = 'stopping'
@@ -127,16 +121,26 @@ export class PluginHost {
         this.#state = 'stopped'
       }
     })()
+    if (starting) {
+      for (const item of this.#order)
+        if (item.state === 'loading' || item.state === 'activating') item.controller?.abort()
+    }
     return this.#stop
   }
 
-  async #activate(): Promise<void> {
-    this.#order = [...this.#plugins.values()].toSorted((a, b) => (a.manifest.id < b.manifest.id ? -1 : 1))
+  async #loadAndActivate(): Promise<void> {
     try {
+      const manifests = [...this.#plugins.values()].map((item) => item.manifest)
+      this.#order = planPluginActivation(manifests).map(({ id }) => this.#plugins.get(id)!)
       for (const item of this.#order) {
         if (this.#stopping) throw new DOMException('Plugin startup cancelled.', 'AbortError')
         const controller = this.#options.createAbortController?.() ?? new AbortController()
         item.controller = controller
+        item.state = 'loading'
+        // 等入口求值结束再清理提供方；即使此时取消，也不能让求值使用已停止的依赖。
+        const module = await item.load()
+        controller.signal.throwIfAborted()
+        assertPluginModule(module, item.manifest.id)
         item.state = 'activating'
         const options = this.#options
         const context: PluginContext = {
@@ -145,44 +149,30 @@ export class PluginHost {
           get application() {
             if (!options.application) throw new Error('Core Application Host is not attached.')
             return options.application
+          },
+          onDispose(cleanup) {
+            controller.signal.throwIfAborted()
+            if (typeof cleanup !== 'function') throw new Error('Invalid plugin cleanup: ' + item.manifest.id)
+            item.cleanups.push(cleanup)
           }
         }
-        let observed = false
-        const pending = Promise.resolve(item.module.activate?.(context))
-        void pending
-          .then((result) => {
-            if (controller.signal.aborted && !observed && typeof result?.dispose === 'function') {
-              Promise.resolve()
-                .then(() => result.dispose?.())
-                .catch((error) => this.#diagnose(item, 'plugin-late-stop-failed', error))
-            }
-          })
-          .catch(() => {})
-        const result = await abortable(pending, controller.signal)
+        const result = await abortable(Promise.resolve(module.activate?.(context)), controller.signal)
+        controller.signal.throwIfAborted()
         if (result !== undefined) {
           if (!result || typeof result !== 'object' || Array.isArray(result))
             throw new Error('Invalid plugin activation: ' + item.manifest.id)
-          // 即使 Core 扩展校验失败，插件已经返回的有效停止入口仍须执行。
-          if (typeof result.dispose === 'function') item.activation = { dispose: () => result.dispose?.() }
-          observed = true
-          controller.signal.throwIfAborted()
           for (const field of Object.keys(result))
-            if (field !== 'shell' && field !== 'dispose') {
-              throw new Error('Core does not register plugin-defined APIs: ' + field)
-            }
-          if (result.shell && typeof result.shell.mount !== 'function')
+            if (field !== 'shell') throw new Error('Core does not register plugin-defined APIs: ' + field)
+          if (result.shell !== undefined && typeof result.shell?.mount !== 'function')
             throw new Error('Invalid Application Shell: ' + item.manifest.id)
-          if (result.dispose !== undefined && typeof result.dispose !== 'function')
-            throw new Error('Invalid plugin dispose: ' + item.manifest.id)
-          item.activation = result
+          item.shell = result.shell
         }
-        observed = true
         item.state = 'active'
       }
       if (this.#options.requireShell) this.requireShell()
       this.#state = 'active'
     } catch (error) {
-      const item = this.#order.find((item) => item.state === 'activating')
+      const item = this.#order.find((item) => item.state === 'loading' || item.state === 'activating')
       if (item) item.state = 'failed'
       this.#diagnose(item, 'plugin-startup-failed', error)
       let cleanupError: unknown
@@ -202,12 +192,13 @@ export class PluginHost {
     for (const item of this.#order.slice().reverse()) {
       item.controller?.abort()
       item.controller = undefined
-      const activation = item.activation
-      item.activation = undefined
-      try {
-        await activation?.dispose?.()
-      } catch (error) {
-        errors.push(error)
+      item.shell = undefined
+      for (const cleanup of item.cleanups.splice(0).reverse()) {
+        try {
+          await cleanup()
+        } catch (error) {
+          errors.push(error)
+        }
       }
       if (item.state !== 'failed') item.state = 'stopped'
     }
@@ -229,11 +220,20 @@ export class PluginHost {
   }
 }
 
+function assertPluginModule(module: PluginModule, id: string): void {
+  if (!module || typeof module !== 'object' || Array.isArray(module))
+    throw new Error('Plugin entry must default-export a module: ' + id)
+  for (const field of Object.keys(module))
+    if (field !== 'activate') throw new Error('Unsupported plugin specification field: ' + field)
+  if (module.activate !== undefined && typeof module.activate !== 'function')
+    throw new Error('Invalid plugin activate: ' + id)
+}
+
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason)
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason)
-    signal.addEventListener('abort', abort, { once: true })
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
     promise.then(
       (value) => {
         signal.removeEventListener('abort', abort)

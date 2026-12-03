@@ -77,7 +77,9 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
       value: { protocol: 'http:' }
     })
 
+    const runtimeController = new AbortController()
     const runtimeWorker = createRuntimeWorker({
+      signal: runtimeController.signal,
       bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
       name: 'test-runtime-worker',
       workerSource: 'self.steps.push("worker")'
@@ -95,7 +97,8 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
     })
     vm.runInContext(createdBlobs[2].source, httpContext)
     expect(Array.from(httpContext.self.steps)).toStrictEqual(['shim', 'compiler', 'worker'])
-    runtimeWorker.dispose()
+    runtimeController.abort()
+    runtimeController.abort()
     expect(TestWorker.instances[0]?.terminated).toBe(true)
     expect(revokedUrls).toStrictEqual(['blob:test-0', 'blob:test-1', 'blob:test-2'])
 
@@ -107,7 +110,9 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
       value: { protocol: 'file:' }
     })
 
+    const fileController = new AbortController()
     const fileWorker = createRuntimeWorker({
+      signal: fileController.signal,
       bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
       name: 'file-runtime-worker',
       workerSource: 'self.steps.push("worker")'
@@ -117,7 +122,15 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
     const fileContext = vm.createContext({ self: {} })
     vm.runInContext(createdBlobs[0].source, fileContext)
     expect(Array.from(fileContext.self.steps)).toStrictEqual(['shim', 'compiler', 'worker'])
-    fileWorker.dispose()
+    fileController.abort()
+    expect(() =>
+      createRuntimeWorker({
+        name: 'aborted-worker',
+        signal: fileController.signal,
+        workerSource: ''
+      })
+    ).toThrow(fileController.signal.reason)
+    expect(TestWorker.instances).toHaveLength(1)
   } finally {
     TestWorker.instances.length = 0
     Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
@@ -180,15 +193,18 @@ test('Module Worker 协议与生命周期', async () => {
     }
 
     // 主线程：创建即下发初始化消息。
+    const moduleController = new AbortController()
     const moduleWorker = createRuntimeModuleWorker({
+      signal: moduleController.signal,
       bootstrapScripts: [{ source: '/* bootstrap */' }],
       initialization,
       name: 'test-module-worker',
       workerSource: '/* worker */'
     })
     const moduleWorkerInstance = TestWorker.instances[0]!
+    expect(moduleWorker).toBe(moduleWorkerInstance)
     expect(moduleWorkerInstance.messages).toStrictEqual([{ ...initialization, type: 'initialize' }])
-    moduleWorker.dispose()
+    moduleController.abort()
     expect(moduleWorkerInstance.terminated).toBe(true)
 
     // 主线程：初始化消息发送失败时终止 Worker 并回收 blob URL。
@@ -201,7 +217,12 @@ test('Module Worker 协议与生命周期', async () => {
     }
     try {
       expect(() =>
-        createRuntimeModuleWorker({ initialization, name: 'unreachable', workerSource: '/* worker */' })
+        createRuntimeModuleWorker({
+          initialization,
+          name: 'unreachable',
+          signal: new AbortController().signal,
+          workerSource: '/* worker */'
+        })
       ).toThrow(/postMessage 失败/)
       expect(TestWorker.instances[0]?.terminated).toBe(true)
       expect(revokedUrls.length).toBe(1)

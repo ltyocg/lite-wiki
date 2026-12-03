@@ -9,21 +9,14 @@ const pluginDefinitions = pluginReferences.map(({ definition }) => definition)
 const sourcePluginIds = source
   ? pluginDefinitions.map((plugin) => plugin.id)
   : resolveSourcePluginIds(sourcePluginNames, pluginReferences)
-const result = await buildLiteWiki({
+const outputFile = await buildLiteWiki({
   outputFileName,
-  pluginDefinitions,
   pluginReferences,
   ...(sourcePluginIds.length > 0 ? { sourcePlugins: sourcePluginIds } : {})
 })
 
-console.log(`生成完成: ${result.outputFile}`)
+console.log(`生成完成: ${outputFile}`)
 console.log(`插件组合: ${pluginDefinitions.map((plugin) => plugin.id).join(', ')}`)
-console.log(`构建报告: ${result.reportFile}`)
-console.log(`资源条目数量: ${result.resourceCount}`)
-console.log(`HTML 大小: ${result.report.htmlBytes} bytes`)
-console.log(`最大模块: ${result.report.largestModule.path} (${result.report.largestModule.bytes} bytes)`)
-console.log(`Preview Worker: ${result.report.previewWorkerBytes} bytes`)
-console.log(`预览运行时总和: ${result.report.previewRuntimeBytes} bytes`)
 
 function parseBuildOptions(args: readonly string[]): {
   outputFileName?: string

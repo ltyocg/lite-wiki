@@ -1,7 +1,7 @@
 import { rewriteModuleRequests } from '@lite-wiki/runtime'
 import { updateEntities, updateEntity } from './entity-updates.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
-import { documentsPool } from './preview-dependency-resolver.ts'
+import { documentsImportResolverName } from './wiki-paths.ts'
 
 const fencedCode = /^ {0,3}(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*\r?$|(?![\s\S]))/gm
 const jsxTag = /<[A-Za-z][\w.:-]*(?:[^<>"']|"[^"]*"|'[^']*')*>/
@@ -71,7 +71,7 @@ function rewriteDocumentReferences(
 ): string {
   const rewriteImports = (text: string): string => {
     return rewriteModuleRequests(text, (request) => {
-      if (request.attributes.resolver !== documentsPool) return null
+      if (request.attributes.resolver !== documentsImportResolverName) return null
       const next = changedPaths.get(request.specifier)
       const quote = text[request.specifierStart - 1]
       return next && quote ? next.replaceAll(quote, '\\' + quote) : null

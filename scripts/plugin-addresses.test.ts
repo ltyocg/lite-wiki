@@ -3,8 +3,8 @@ import { systemMainPath } from '@lite-wiki/runtime'
 import { expect, test } from 'vitest'
 import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
 import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
-import { firstPartyPluginDefinitions, firstPartyPluginReferences } from './lib/first-party-plugin-catalog.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
+import { resolveFirstPartyPluginReferences } from './lib/plugin-selection.ts'
 
 test('插件 ID、资源入口地址、运行时插件定义和源码目录边界', () => {
   expect(systemMainPath).toBe('$:/core/application/main.js')
@@ -44,7 +44,8 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(classifyPackage('@lite-wiki/react', process.cwd())).toBe('plugin')
   expect(classifyPackage('react', process.cwd())).toBe('external')
 
-  expect(firstPartyPluginDefinitions.length).toBe(firstPartyPluginReferences.length)
+  const firstPartyPluginReferences = resolveFirstPartyPluginReferences()
+  const firstPartyPluginDefinitions = firstPartyPluginReferences.map(({ definition }) => definition)
   for (const plugin of firstPartyPluginDefinitions) {
     expect(isPluginId(plugin.id)).toBe(true)
   }
@@ -52,9 +53,15 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
     firstPartyPluginDefinitions.every((plugin) => plugin.version === '0.1.0'),
     '版本从 package.json 生成'
   ).toBe(true)
-  expect(firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/mdx')?.contentTypes).toStrictEqual([
-    { contentType: 'text/markdown', module: '$:/plugins/@lite-wiki/mdx/mdx-handler.ts' },
-    { contentType: 'text/mdx', module: '$:/plugins/@lite-wiki/mdx/mdx-handler.ts' }
+  expect(firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/mdx')?.contentModules).toBe(
+    '$:/plugins/@lite-wiki/mdx/content-modules.ts'
+  )
+  expect(
+    firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-shell')?.pluginDependencies
+  ).toStrictEqual(['@lite-wiki/css-modules', '@lite-wiki/mdx', '@lite-wiki/react', '@lite-wiki/wiki-domain'])
+  expect(resolveFirstPartyPluginReferences(['tiddlywiki-shell']).map(({ definition }) => definition.id)).toStrictEqual([
+    '@lite-wiki/wiki-domain',
+    '@lite-wiki/tiddlywiki-shell'
   ])
 
   const sourcePathMapper = createPluginSourcePathMapper(
@@ -63,12 +70,14 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(sourcePathMapper('plugins/wiki-shell/src/index.ts')).toBe('$:/plugins/@lite-wiki/wiki-shell/index.js')
-  expect(sourcePathMapper('plugins/react/src/jsx-handler.ts')).toBe('$:/plugins/@lite-wiki/react/jsx-handler.js')
-  expect(sourcePathMapper('plugins/css-modules/src/css-handler.ts')).toBe(
-    '$:/plugins/@lite-wiki/css-modules/css-handler.js'
+  expect(sourcePathMapper('plugins/wiki-shell/src/index.tsx')).toBe('$:/plugins/@lite-wiki/wiki-shell/index.js')
+  expect(sourcePathMapper('plugins/react/src/content-modules.ts')).toBe(
+    '$:/plugins/@lite-wiki/react/content-modules.js'
   )
-  expect(sourcePathMapper('plugins/mdx/src/mdx-handler.ts')).toBe('$:/plugins/@lite-wiki/mdx/mdx-handler.js')
+  expect(sourcePathMapper('plugins/css-modules/src/content-modules.ts')).toBe(
+    '$:/plugins/@lite-wiki/css-modules/content-modules.js'
+  )
+  expect(sourcePathMapper('plugins/mdx/src/content-modules.ts')).toBe('$:/plugins/@lite-wiki/mdx/content-modules.js')
   expect(sourcePathMapper('packages/core/src/application/main.ts'), '契约 ResourceId 与源码位置一致').toBe(
     systemMainPath
   )
@@ -82,7 +91,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(rawSourcePathMapper('plugins/wiki-shell/src/index.ts'), '源码模式保留插件源文件扩展名').toBe(
-    '$:/plugins/@lite-wiki/wiki-shell/index.ts'
+  expect(rawSourcePathMapper('plugins/wiki-shell/src/index.tsx'), '源码模式保留插件源文件扩展名').toBe(
+    '$:/plugins/@lite-wiki/wiki-shell/index.tsx'
   )
 })

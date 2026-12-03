@@ -1,12 +1,12 @@
 import { transformSync } from '@babel/core'
-import type { PluginBuildHook } from '@lite-wiki/plugin-cli'
+import { definePluginBuild } from '@lite-wiki/plugin-cli'
 import reactCompiler from 'babel-plugin-react-compiler'
 import path from 'node:path'
 import { type Plugin } from 'rolldown'
 
 const supportedExtensions = new Set(['.js', '.jsx', '.ts', '.tsx'])
 
-export default {
+export default definePluginBuild({
   planImplicitDependencies(plugins) {
     const reactPlugins = plugins.filter((plugin) => plugin.dependencies?.react)
     return {
@@ -17,7 +17,7 @@ export default {
   createModulePlugins({ srcDir, sourceDirectories }) {
     return [createReactCompilerPlugin(srcDir, sourceDirectories)]
   }
-} satisfies PluginBuildHook
+})
 
 function createReactCompilerPlugin(srcDir: string, sourceDirectories: readonly string[]): Plugin {
   return {

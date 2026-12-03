@@ -1,11 +1,5 @@
 import { type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import type {
-  PreviewCompileRequest,
-  PreviewCompileResult,
-  PreviewContentHandler,
-  PreviewDependencyResolver,
-  PreviewDiagnostic
-} from './compiler.ts'
+import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './compiler.ts'
 import { ModuleReadiness, type RuntimeModuleWorkerInitializeMessage } from './module-worker.ts'
 
 export type PreviewWorkerRequest =
@@ -46,9 +40,7 @@ let compilerModule: Pick<
 > | null = null
 let cache: ReturnType<PreviewCompilerModule['createPreviewCompilerCache']> | null = null
 let moduleLoader: RuntimeModuleLoader | null = null
-/** handler 模块按 ResourceId 缓存；Worker 重建时自然清空。 */
-const contentHandlers = new Map<string, Promise<PreviewContentHandler>>()
-const dependencyResolvers = new Map<string, Promise<PreviewDependencyResolver>>()
+const contentModuleProviders = new Map<string, Promise<unknown>>()
 const readiness = new ModuleReadiness()
 
 workerScope.addEventListener('message', (event) => {
@@ -81,37 +73,16 @@ workerScope.addEventListener('message', (event) => {
   void compileRequest(message)
 })
 
-/** 按 ResourceId 经 Runtime 模块加载器解析内容编译 handler，并做导出形状校验。 */
-function loadContentHandler(moduleId: string): Promise<PreviewContentHandler> {
-  const existing = contentHandlers.get(moduleId)
+/** 只缓存提供函数，不共享请求快照；默认导出由编译器校验。 */
+function loadContentModules(moduleId: string): Promise<unknown> {
+  const existing = contentModuleProviders.get(moduleId)
   if (existing) return existing
 
   const pending = (async () => {
     await readiness.requireInitialized()
-    const handler = (await moduleLoader!.import(moduleId)) as unknown as PreviewContentHandler
-    if (!handler || typeof handler.compile !== 'function') {
-      throw new Error(`Content handler did not provide a valid runtime module: ${moduleId}`)
-    }
-    return handler
+    return (await moduleLoader!.import(moduleId)).default
   })()
-  contentHandlers.set(moduleId, pending)
-  return pending
-}
-
-/** 按 ResourceId 经 Runtime 模块加载器解析依赖解析模块，并做导出形状校验。 */
-function loadDependencyResolver(moduleId: string): Promise<PreviewDependencyResolver> {
-  const existing = dependencyResolvers.get(moduleId)
-  if (existing) return existing
-
-  const pending = (async () => {
-    await readiness.requireInitialized()
-    const resolver = (await moduleLoader!.import(moduleId)) as unknown as PreviewDependencyResolver
-    if (!resolver || typeof resolver.resolveDependency !== 'function') {
-      throw new Error(`Dependency resolver did not provide a valid runtime module: ${moduleId}`)
-    }
-    return resolver
-  })()
-  dependencyResolvers.set(moduleId, pending)
+  contentModuleProviders.set(moduleId, pending)
   return pending
 }
 
@@ -123,8 +94,7 @@ async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'co
     const result = await compiler.compilePreviewRequest(message.request, {
       cache: previewCache,
       isCancelled: () => cancelledRequests.has(message.requestId),
-      loadContentHandler,
-      loadDependencyResolver
+      loadContentModules
     })
     if (cancelledRequests.has(message.requestId)) {
       cancelledRequests.delete(message.requestId)

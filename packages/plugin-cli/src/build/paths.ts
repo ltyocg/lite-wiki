@@ -2,11 +2,7 @@ import { createPluginResourcePath, type PluginManifest } from '@lite-wiki/core'
 import path from 'node:path'
 
 export type BuildPluginDefinition = PluginManifest & {
-  contentTypeSources: readonly {
-    contentType: string
-    file: string
-  }[]
-  dependencyResolverSource?: string
+  contentModulesEntry?: string
   packageDirectory: string
   buildEntry?: string
   htmlEntry?: string
@@ -21,6 +17,17 @@ const bootPrefix = '$:/boot/'
 
 export function normalizePath(filePath: string): string {
   return filePath.split(path.sep).join('/')
+}
+
+export function createPluginWorkerEntries(
+  plugins: readonly Pick<BuildPluginDefinition, 'contentModulesEntry'>[],
+  root: string
+): { absolutePath: string; name: string }[] {
+  const toEntry = (absolutePath: string) => ({
+    absolutePath,
+    name: normalizePath(path.relative(root, absolutePath)).replace(/\.[^.]+$/, '')
+  })
+  return plugins.flatMap(({ contentModulesEntry }) => (contentModulesEntry ? [toEntry(contentModulesEntry)] : []))
 }
 
 export function toSourcePath(relativePath: string): string {

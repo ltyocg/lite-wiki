@@ -43,23 +43,15 @@ export function Reader({
   useEffect(() => {
     if (page.kind === 'style' || page.contentType === 'text/plain' || !page.source.trim()) return
     const controller = new AbortController()
-    let dispose: (() => void) | undefined
     void load(page, wiki, controller.signal).then(
-      (value) => {
-        if (controller.signal.aborted) value.dispose()
-        else {
-          dispose = value.dispose
-          setResult({ page, wiki, content: value.content })
-        }
+      (content) => {
+        if (!controller.signal.aborted) setResult({ page, wiki, content })
       },
       (error: unknown) => {
         if (!controller.signal.aborted) setResult({ page, wiki, error })
       }
     )
-    return () => {
-      controller.abort()
-      dispose?.()
-    }
+    return () => controller.abort()
   }, [load, page, wiki])
 
   useEffect(() => {

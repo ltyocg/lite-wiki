@@ -8,26 +8,23 @@ import type { ApplicationRuntime } from './main.ts'
 
 export type ApplicationState = {
   current?: ApplicationRuntime & { unmount(preserveState?: boolean): Promise<void> }
-  controller?: AbortController
+  hotUpdateController?: AbortController
   starting?: Promise<ApplicationRuntime>
   restarting: boolean
-  shellStates: Map<string, Record<string, unknown>>
-  shellDisposers: Map<string, () => void>
+  shellSession?: { pluginId: string; state: Record<string, unknown>; controller: AbortController }
   errorNode?: HTMLElement
 }
 
 export const applicationStateKey = defineSharedKey<ApplicationState>('lite-wiki.application-lifecycle')
-export const applicationCompositionResourceId = '$:/core/application.json'
 
 /** 模块热更新驱动应用重启的状态机：不可接受的热更新先卸载，reload/after 阶段重新拉起应用入口。 */
 export async function handleApplicationUpdate(
   state: ApplicationState,
   loader: RuntimeModuleLoader,
   event: RuntimeModuleUpdateEvent
-): Promise<void> {
+) {
   if (event.phase === 'before') {
-    state.restarting =
-      state.restarting || event.unaccepted.length > 0 || event.changed.includes(applicationCompositionResourceId)
+    state.restarting = state.restarting || event.unaccepted.length > 0
     if (state.restarting) {
       await state.current?.unmount(true)
       state.current = undefined
@@ -35,9 +32,10 @@ export async function handleApplicationUpdate(
     return
   }
   if (event.phase === 'error') {
+    const message = String(event.error)
     state.current?.host.diagnostics.report({
       code: 'runtime-hot-update-failed',
-      message: String(event.error),
+      message,
       details: event.error,
       severity: 'error',
       source: 'lite-wiki.runtime'
@@ -46,7 +44,7 @@ export async function handleApplicationUpdate(
     state.errorNode?.remove()
     const node = document.createElement('pre')
     node.dataset.liteWiki = 'runtime-error'
-    node.textContent = `Hot update failed. It will retry after the resources are fixed.\n${String(event.error)}`
+    node.textContent = `Hot update failed. It will retry after the resources are fixed.\n${message}`
     document.body.append(node)
     state.errorNode = node
     return

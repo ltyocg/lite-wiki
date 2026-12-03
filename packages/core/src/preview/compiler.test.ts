@@ -1,5 +1,11 @@
-import { expect, test } from 'vitest'
-import { serializePreviewDiagnostic } from './compiler.ts'
+import { expect, test, vi } from 'vitest'
+import {
+  compilePreviewRequest,
+  createPreviewCompilerCache,
+  type PreviewCompileRequest,
+  serializePreviewDiagnostic
+} from './compiler.ts'
+import { type ContentModule, type ContentModuleSourceRequest, definePluginContentModules } from './content-modules.ts'
 
 test('预览诊断保留错误与翻译信息，过滤空字段和不支持的插值', () => {
   const error = Object.assign(new Error('编译失败'), {
@@ -24,4 +30,177 @@ test('预览诊断保留错误与翻译信息，过滤空字段和不支持的�
     message: '错误'
   })
   expect(serializePreviewDiagnostic('失败')).toEqual({ message: '失败' })
+})
+
+const root = '$:/fixture/root.js'
+const firstId = '$:/articles/by-id/1.js'
+const secondId = '$:/articles/by-id/2.js'
+const baseRequest: PreviewCompileRequest = {
+  entry: { provider: 'entry', id: root },
+  contentModules: { entry: '$:/plugins/entry/content-modules.js', articles: '$:/plugins/articles/content-modules.js' },
+  hostModules: [],
+  runtimeModules: [],
+  runtimeAliases: []
+}
+const js = (id: string, source: string): ContentModule => ({ id, contentType: 'text/javascript', source })
+
+test('同一函数处理入口或导入；命名导入和快照由各提供者解释，转译缓存不缓存寻址', async () => {
+  const source = [
+    `import article from '标题' with { resolver: 'notes' }`,
+    `import css from './theme.css' with { type: 'css' }`,
+    `export const later = () => import('标题', { with: { resolver: 'notes' } })`,
+    'export default article'
+  ].join('\n')
+  const provideEntry = vi.fn(({ importer }: ContentModuleSourceRequest, _snapshot: unknown) =>
+    importer ? null : js(root, source)
+  )
+  const provideArticle = vi.fn((request: ContentModuleSourceRequest, id: string) =>
+    request.attributes.resolver === 'notes' ? js(id, `export default ${JSON.stringify(id)}`) : null
+  )
+  const entry = definePluginContentModules((request, snapshot) =>
+    request.kind === 'module' ? provideEntry(request, snapshot) : null
+  )
+  const articles = definePluginContentModules((request, id: string) =>
+    request.kind === 'module' ? provideArticle(request, id) : null
+  )
+  const cache = createPreviewCompilerCache()
+  const compile = (id: string) =>
+    compilePreviewRequest(
+      { ...baseRequest, snapshots: { articles: id } },
+      {
+        cache,
+        loadContentModules: (moduleId) => (moduleId === baseRequest.contentModules.entry ? entry : articles)
+      }
+    )
+  const first = await compile(firstId)
+  const second = await compile(secondId)
+  expect(provideEntry.mock.calls[0]).toEqual([{ kind: 'module', specifier: root, attributes: {} }, undefined])
+  const articleRequest = {
+    kind: 'module',
+    specifier: '标题',
+    importer: baseRequest.entry,
+    attributes: { resolver: 'notes' }
+  }
+  expect(provideArticle.mock.calls).toEqual([
+    [articleRequest, firstId],
+    [articleRequest, firstId],
+    [articleRequest, secondId],
+    [articleRequest, secondId]
+  ])
+  expect(first.cache.misses).toBe(2)
+  expect(first.modules[root].dependencies).toEqual([firstId])
+  expect(second.modules[root].dependencies).toEqual([secondId])
+  expect(second.modules[root].source).toContain(`import('${secondId}')`)
+  expect(second.modules[root].source).not.toContain('resolver')
+  expect(second.modules[root].source).toContain('import css from \'./theme.css\' with { type: \'css\' }')
+  expect(second.cache.hits).toBeGreaterThan(0)
+})
+
+test('显式选择器未被处理时，即使存在同名 Runtime 别名也报错', async () => {
+  const entry = definePluginContentModules((request) =>
+    request.kind === 'module' && !request.importer
+      ? js(root, `import v from 'title' with { resolver: 'unknown' }; export default v`)
+      : null
+  )
+  await expect(
+    compilePreviewRequest(
+      { ...baseRequest, runtimeAliases: ['title'] },
+      {
+        loadContentModules: () => entry
+      }
+    )
+  ).rejects.toMatchObject({
+    translationKey: '@lite-wiki/core:unresolvedContentImport',
+    values: { specifier: 'title', resolver: 'unknown' }
+  })
+})
+
+test('多个提供者处理同一请求时报冲突，不按插件顺序选第一个', async () => {
+  const entry = definePluginContentModules((request) => {
+    if (request.kind !== 'module') return null
+    return request.importer ? js(firstId, 'export default 2') : js(root, `import v from 'shared'; export default v`)
+  })
+  const articles = definePluginContentModules(() => js(secondId, 'export default 3'))
+  await expect(
+    compilePreviewRequest(baseRequest, {
+      loadContentModules: (moduleId) => (moduleId === baseRequest.contentModules.entry ? entry : articles)
+    })
+  ).rejects.toMatchObject({
+    translationKey: '@lite-wiki/core:contentModuleImportConflict',
+    values: { specifier: 'shared', providers: 'articles, entry' }
+  })
+})
+
+test('同一运行时模块 ID 不能由不同提供者在同一依赖图中占用', async () => {
+  const entry = definePluginContentModules((request) => {
+    if (request.kind !== 'module') return null
+    const { importer, attributes } = request
+    return !importer
+      ? js(root, `import 'relative'; import 'named' with { resolver: 'notes' }; export default 1`)
+      : attributes.resolver
+        ? null
+        : js(firstId, 'export default 2')
+  })
+  const articles = definePluginContentModules((request) =>
+    request.kind === 'module' && request.attributes.resolver === 'notes' ? js(firstId, 'export default 3') : null
+  )
+  await expect(
+    compilePreviewRequest(baseRequest, {
+      loadContentModules: (moduleId) => (moduleId === baseRequest.contentModules.entry ? entry : articles)
+    })
+  ).rejects.toThrow(/Duplicate content module ID/)
+})
+
+const customType = 'text/x-fixture'
+const typedEntry = { ...js(root, 'hello'), contentType: customType }
+
+test('同一个函数可提供模块和编译器；编译缓存区分编译函数', async () => {
+  const first = vi.fn((source: string) => `export default ${JSON.stringify(source)}`)
+  const second = vi.fn(() => 'export default 2')
+  const provide = definePluginContentModules((request, useSecond: boolean) => {
+    if (request.kind === 'module') return request.importer ? null : typedEntry
+    return request.contentType === customType ? (useSecond ? second : first) : null
+  })
+  const cache = createPreviewCompilerCache()
+  const compile = (useSecond: boolean) =>
+    compilePreviewRequest(
+      {
+        ...baseRequest,
+        contentModules: { entry: baseRequest.contentModules.entry },
+        snapshots: { entry: useSecond }
+      },
+      { cache, loadContentModules: () => provide }
+    )
+  expect((await compile(false)).modules[root].source).toBe('export default "hello"')
+  expect((await compile(false)).cache.hits).toBe(1)
+  expect(first).toHaveBeenCalledTimes(1)
+  expect((await compile(true)).modules[root].source).toBe('export default 2')
+  expect(second).toHaveBeenCalledTimes(1)
+})
+
+test('编译前检查 MIME 是否有且仅有一个编译器', async () => {
+  const compile = vi.fn(() => 'export default 1')
+  const entry = definePluginContentModules((request, claim: boolean) =>
+    request.kind === 'module' ? typedEntry : claim ? compile : null
+  )
+  const articles = definePluginContentModules((request, claim: boolean) =>
+    request.kind === 'compiler' && claim ? compile : null
+  )
+  const preview = (claim: boolean) =>
+    compilePreviewRequest(
+      {
+        ...baseRequest,
+        snapshots: { entry: claim, articles: claim }
+      },
+      { loadContentModules: (id) => (id === baseRequest.contentModules.entry ? entry : articles) }
+    )
+  await expect(preview(false)).rejects.toMatchObject({
+    translationKey: '@lite-wiki/core:contentHandlerMissing',
+    values: { contentType: customType }
+  })
+  await expect(preview(true)).rejects.toMatchObject({
+    translationKey: '@lite-wiki/core:contentModuleCompilerConflict',
+    values: { contentType: customType, providers: 'articles, entry' }
+  })
+  expect(compile).not.toHaveBeenCalled()
 })

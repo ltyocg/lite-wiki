@@ -1,13 +1,23 @@
-import { isTextMimeType, type ModuleResource, runtimeCompilerResourceId } from '@lite-wiki/runtime'
-import { type DependencyResourceBundle, isPluginResourceBundle, type StoreReader } from '../resources.ts'
-import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './compiler.ts'
-import { collectPreviewWorkerModuleIds } from './manifest.ts'
-import { createRuntimeModuleWorker, type RuntimeWorker } from './module-worker.ts'
+import {
+  isJavaScriptMimeType,
+  isTextMimeType,
+  iterateModuleRequests,
+  type ModuleResource,
+  resolveModuleResourceId,
+  runtimeCompilerResourceId,
+  runtimeResolverAttributeKey
+} from '@lite-wiki/runtime'
+import type { StoreReader } from '../resources.ts'
+import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic, PreviewRequest } from './compiler.ts'
+import { collectContentModuleProviders, collectPreviewWorkerModuleIds } from './manifest.ts'
+import { createRuntimeModuleWorker } from './module-worker.ts'
 import type { PreviewWorkerRequest, PreviewWorkerResponse } from './worker.ts'
 
 /** Core 自带的预览编译 Worker；入口与模块是构建期固定生成的 core 资源。 */
 const previewWorkerName = 'lite-wiki-preview'
 const previewWorkerEntryPath = '$:/core/preview/worker.js'
+const previewCompilerPath = '$:/core/preview/compiler.js'
+const bootstrapPaths = new Set([previewWorkerEntryPath, runtimeCompilerResourceId])
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -17,8 +27,7 @@ export class PreviewCompileCancelledError extends Error {
 }
 
 export type PreviewEngine = {
-  compile(request: PreviewCompileRequest, options?: { signal?: AbortSignal }): Promise<PreviewCompileResult>
-  dispose(): void
+  compile(request: PreviewRequest, options?: { signal?: AbortSignal }): Promise<PreviewCompileResult>
 }
 
 type PendingRequest = {
@@ -26,23 +35,21 @@ type PendingRequest = {
   resolve: (result: PreviewCompileResult) => void
 }
 
-export function createPreviewEngine(resourceStore: StoreReader, options: { signal?: AbortSignal } = {}): PreviewEngine {
-  options?.signal?.throwIfAborted()
-  let workerState = createPreviewWorkerState(resourceStore)
-  const controller = new AbortController()
-  let disposed = false
+export function createPreviewEngine(resourceStore: StoreReader, { signal }: { signal: AbortSignal }): PreviewEngine {
+  signal.throwIfAborted()
+  let workerController = new AbortController()
+  let workerGraph = collectPreviewWorkerRecords(resourceStore)
+  let worker = createPreviewWorker(resourceStore, workerGraph, workerController.signal)
   let needsRestart = false
-  const readAliases = () => JSON.stringify(collectPreviewWorkerRecords(resourceStore).moduleAliases)
-  let aliases = readAliases()
-  /** 声明 contentTypes 或 dependencyResolver 的插件整段前缀；这些插件的 JS 资源变化需要重启 Worker。 */
-  const readHandlerPrefixes = () => collectPreviewWorkerModulePluginPrefixes(resourceStore)
-  let handlerPrefixes = readHandlerPrefixes()
   const pendingRequests = new Map<number, PendingRequest>()
+  const rejectPending = (error: unknown) => {
+    for (const pending of pendingRequests.values()) pending.reject(error)
+  }
   let nextRequestId = 1
 
-  let bindController = new AbortController()
   const bindWorker = () => {
-    workerState.worker.addEventListener(
+    const signal = workerController.signal
+    worker.addEventListener(
       'message',
       (event: MessageEvent<PreviewWorkerResponse>) => {
         const message = event.data
@@ -51,79 +58,79 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
         } else {
           pendingRequests.get(message.requestId)?.reject(createPreviewDiagnosticError(message.diagnostic))
         }
-        pendingRequests.delete(message.requestId)
       },
-      { signal: bindController.signal }
+      { signal }
     )
-    workerState.worker.addEventListener(
+    worker.addEventListener(
       'error',
       (event: ErrorEvent) => {
         const error = event.error ?? createPreviewWorkerUnknownError(event.message)
-        for (const pending of pendingRequests.values()) pending.reject(error)
-        pendingRequests.clear()
+        rejectPending(error)
       },
-      { signal: bindController.signal }
+      { signal }
     )
   }
   bindWorker()
   resourceStore.subscribe(
     ({ changes, bundleIds }) => {
-      const nextAliases = bundleIds.length > 0 ? readAliases() : aliases
-      const nextHandlerPrefixes = bundleIds.length > 0 ? readHandlerPrefixes() : handlerPrefixes
+      if (needsRestart) return
       if (
-        nextAliases !== aliases ||
-        JSON.stringify(nextHandlerPrefixes) !== JSON.stringify(handlerPrefixes) ||
         changes.some(
           ({ id, previous, next }) =>
-            (id.startsWith('$:/dependencies/') ||
-              id.startsWith('$:/core/') ||
-              nextHandlerPrefixes.some((prefix) => id.startsWith(prefix))) &&
-            [previous?.content.mimeType, next?.content.mimeType].some(
-              (mimeType) => mimeType === 'application/javascript'
-            ) &&
+            workerGraph.reachable.has(id) &&
             (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType)
-        )
+        ) ||
+        (bundleIds.length > 0 && workerGraph.identity !== collectPreviewWorkerRecords(resourceStore).identity)
       ) {
         needsRestart = true
-        for (const pending of pendingRequests.values()) pending.reject(new PreviewCompileCancelledError())
-        pendingRequests.clear()
+        rejectPending(new PreviewCompileCancelledError())
       }
-      aliases = nextAliases
-      handlerPrefixes = nextHandlerPrefixes
     },
-    { signal: controller.signal }
+    { signal }
+  )
+  signal.addEventListener(
+    'abort',
+    () => {
+      rejectPending(new PreviewCompileCancelledError())
+      workerController.abort()
+    },
+    { once: true }
   )
 
-  const engine: PreviewEngine = {
+  return {
     compile(request, options) {
-      if (disposed) return Promise.reject(new Error('Preview Engine has been disposed.'))
+      const requestSignal = options?.signal
+      if (signal.aborted || requestSignal?.aborted) return Promise.reject(new PreviewCompileCancelledError())
       if (needsRestart) {
         try {
-          const nextWorker = createPreviewWorkerState(resourceStore)
-          bindController.abort()
-          bindController = new AbortController()
-          workerState.dispose()
-          workerState = nextWorker
+          const nextController = new AbortController()
+          const nextGraph = collectPreviewWorkerRecords(resourceStore)
+          const nextWorker = createPreviewWorker(resourceStore, nextGraph, nextController.signal)
+          workerController.abort()
+          workerController = nextController
+          worker = nextWorker
+          workerGraph = nextGraph
           bindWorker()
           needsRestart = false
         } catch (error) {
           return Promise.reject(error)
         }
       }
-      const signal = options?.signal
-      if (signal?.aborted) return Promise.reject(new PreviewCompileCancelledError())
 
       const requestId = nextRequestId
       nextRequestId += 1
       return new Promise<PreviewCompileResult>((resolve, reject) => {
-        let removeAbortListener = () => {}
         const cleanup = () => {
           pendingRequests.delete(requestId)
-          removeAbortListener()
+          requestSignal?.removeEventListener('abort', handleAbort)
         }
         const rejectResult = (error: unknown) => {
           cleanup()
           reject(error)
+        }
+        const handleAbort = () => {
+          rejectResult(new PreviewCompileCancelledError())
+          worker.postMessage({ requestId, type: 'cancel' } satisfies PreviewWorkerRequest)
         }
 
         pendingRequests.set(requestId, {
@@ -133,95 +140,93 @@ export function createPreviewEngine(resourceStore: StoreReader, options: { signa
             resolve(result)
           }
         })
-        if (signal) {
-          const handleAbort = () => {
-            workerState.worker.postMessage({ requestId, type: 'cancel' } as PreviewWorkerRequest)
-            rejectResult(new PreviewCompileCancelledError())
+        requestSignal?.addEventListener('abort', handleAbort, { once: true })
+        try {
+          const compileRequest: PreviewCompileRequest = {
+            ...request,
+            contentModules: collectContentModuleProviders(resourceStore),
+            runtimeModules: resourceStore
+              .listResources()
+              .filter(({ content }) => isTextMimeType(content.mimeType))
+              .map(({ id }) => id),
+            runtimeAliases: resourceStore.listBundles().flatMap(({ moduleAliases }) => Object.keys(moduleAliases ?? {}))
           }
-          signal.addEventListener('abort', handleAbort, { once: true })
-          removeAbortListener = () => signal.removeEventListener('abort', handleAbort)
+          worker.postMessage({ request: compileRequest, requestId, type: 'compile' } satisfies PreviewWorkerRequest)
+        } catch (error) {
+          rejectResult(error)
         }
-        workerState.worker.postMessage({ request, requestId, type: 'compile' })
       })
-    },
-    dispose() {
-      if (disposed) return
-      disposed = true
-      controller.abort()
-      for (const pending of pendingRequests.values()) pending.reject(new PreviewCompileCancelledError())
-      pendingRequests.clear()
-      workerState.dispose()
     }
   }
-  options?.signal?.addEventListener('abort', () => engine.dispose(), { once: true })
-  return engine
 }
 
-function createPreviewWorkerState(resourceStore: StoreReader): RuntimeWorker {
+type PreviewWorkerGraph = {
+  identity: string
+  moduleAliases: Readonly<Record<string, string>>
+  reachable: ReadonlySet<string>
+  records: readonly ModuleResource[]
+}
+
+function createPreviewWorker(resourceStore: StoreReader, graph: PreviewWorkerGraph, signal: AbortSignal): Worker {
   const workerContent = requireTextResource(resourceStore, previewWorkerEntryPath)
   const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerResourceId)
-  const workerResources = collectPreviewWorkerRecords(resourceStore)
   return createRuntimeModuleWorker({
     bootstrapScripts: [{ source: runtimeCompilerContent }],
-    initialization: { moduleAliases: workerResources.moduleAliases, records: workerResources.records },
+    initialization: { moduleAliases: graph.moduleAliases, records: graph.records },
     name: previewWorkerName,
+    signal,
     workerSource: workerContent
   })
 }
 
-function collectPreviewWorkerRecords(resourceStore: StoreReader): {
-  moduleAliases: Readonly<Record<string, string>>
-  records: ModuleResource[]
-} {
-  // 预览编译核心、各内容编译 handler 与依赖解析模块均构建为自包含单文件（external: []、codeSplitting: false），
-  // 跨包导入会内联进产物，因此 records 只需要 core、依赖别名表和按声明收集的 worker 模块。
-  const prefixes = ['$:/core/']
-  const workerModuleIds = collectPreviewWorkerModuleIds(resourceStore)
-  const bootstrapPaths = new Set([previewWorkerEntryPath, runtimeCompilerResourceId])
-  const moduleAliases: Record<string, string> = {}
-  for (const bundle of resourceStore.listBundles()) {
-    if (bundle.bundleType !== 'dependency') continue
-    const dependencyBundle = bundle as DependencyResourceBundle
-    for (const [moduleAlias, resourceId] of Object.entries(dependencyBundle.moduleAliases)) {
-      if (Object.hasOwn(moduleAliases, moduleAlias) && moduleAliases[moduleAlias] !== resourceId) {
-        throw new Error('Dependency module alias conflict: ' + moduleAlias)
-      }
-      moduleAliases[moduleAlias] = resourceId
+function collectPreviewWorkerRecords(resourceStore: StoreReader): PreviewWorkerGraph {
+  const roots = [previewCompilerPath, ...collectPreviewWorkerModuleIds(resourceStore)].sort()
+  const reachable = new Set(bootstrapPaths)
+  const records: ModuleResource[] = []
+  const aliases = new Map<string, string>()
+  for (const { moduleAliases } of resourceStore.listBundles()) {
+    for (const [alias, id] of Object.entries(moduleAliases ?? {})) {
+      if (aliases.has(alias) && aliases.get(alias) !== id) throw new Error('Module alias conflict: ' + alias)
+      aliases.set(alias, id)
     }
   }
 
-  const records = resourceStore.listResources().flatMap((record) => {
-    if (
-      bootstrapPaths.has(record.id) ||
-      !isTextMimeType(record.content.mimeType) ||
-      (!workerModuleIds.has(record.id) &&
-        !record.id.startsWith('$:/dependencies/') &&
-        !prefixes.some((prefix) => record.id.startsWith(prefix)))
-    ) {
-      return []
-    }
-    if (!['application/javascript', 'text/typescript', 'text/ts', 'text/tsx'].includes(record.content.mimeType))
-      return []
-    return [
-      {
-        id: record.id,
-        content: { mimeType: record.content.mimeType, data: record.content.data }
-      }
-    ]
-  })
-  return { moduleAliases, records }
-}
-
-/** 声明了 contentTypes 或 dependencyResolver 的插件整段前缀，按 id 排序保证比较稳定。 */
-function collectPreviewWorkerModulePluginPrefixes(resourceStore: StoreReader): string[] {
-  const prefixes: string[] = []
-  for (const bundle of resourceStore.listBundles()) {
-    if (!isPluginResourceBundle(bundle)) continue
-    if ((bundle.manifest.contentTypes ?? []).length > 0 || bundle.manifest.dependencyResolver !== undefined) {
-      prefixes.push(`$:/plugins/${bundle.manifest.id}/`)
+  const usedAliases = new Map<string, string>()
+  const catalog = {
+    read: (id: string) => resourceStore.getResource(id),
+    resolve: (specifier: string) => {
+      const id = aliases.get(specifier)
+      if (!id) return null
+      usedAliases.set(specifier, id)
+      return resourceStore.getResource(id)
     }
   }
-  return prefixes.toSorted()
+  const visit = (id: string) => {
+    if (reachable.has(id)) return
+    reachable.add(id)
+    const record = catalog.read(id)
+    if (!record || !isTextMimeType(record.content.mimeType)) return
+    records.push({ id, content: record.content })
+    const { data, mimeType } = record.content
+    if (!isJavaScriptMimeType(mimeType) && !['text/typescript', 'text/ts', 'text/tsx', 'text/jsx'].includes(mimeType))
+      return
+    for (const { attributes, specifier } of iterateModuleRequests(data)) {
+      const target =
+        attributes[runtimeResolverAttributeKey] === undefined
+          ? resolveModuleResourceId(catalog, id, specifier, attributes.type !== undefined)
+          : specifier
+      if (target) visit(target)
+    }
+  }
+  // 静态和字面量动态导入都属于闭包；未被 Worker 引用的浏览器模块不跨线程传输。
+  for (const id of roots) visit(id)
+  const moduleAliases = Object.fromEntries([...usedAliases].sort(([left], [right]) => left.localeCompare(right)))
+  return {
+    identity: JSON.stringify([roots, records.map(({ id }) => id), moduleAliases]),
+    moduleAliases,
+    reachable,
+    records
+  }
 }
 
 function requireTextResource(resourceStore: StoreReader, id: string): string {

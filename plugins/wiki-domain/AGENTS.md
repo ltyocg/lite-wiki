@@ -1,6 +1,6 @@
 # AGENTS.md — Wiki Domain
 
-这里定义文档、组件、样式和工作区的领域数据，以及预览依赖的实体池寻址。不要把这些规则上移到 Core 或下放到某个 Shell。
+这里定义文档、组件、样式和工作区的领域数据，以及内容模块的寻址与源码读取。不要把这些规则上移到 Core 或下放到某个 Shell。
 
 ## 领域约定
 
@@ -12,6 +12,6 @@
 
 ## 导入约定
 
-- 组件和样式直接用 `$:/components/<路径>` 作为 import 说明符，不需要导入属性，编译不转译该说明符。文档用 `with { resolver: 'documents' }`，按标题路径导入。
-- 用 `documents` resolver 导入 TXT 时，[预览编译底座](../../docs/subsystems/preview.md#默认导入)将原文作为字符串默认导出，无需内容 handler。
-- [`package.json`](package.json) 声明 `liteWiki.importResolvers: ["documents"]` 和 `liteWiki.dependencyResolver`。解析模块 [`preview-dependency-resolver.ts`](src/preview-dependency-resolver.ts) 扩展 `$:/components/` 和组件间相对导入的寻址。文档池按 resolver 名称与标题路径查找，在预览作用域执行。
+- 组件和样式直接用 `$:/components/<路径>` 作为 import 说明符，不需要导入属性。文档用 `with { resolver: 'documents' }`，按标题路径导入。
+- 用 `documents` resolver 导入 TXT 时，[预览编译底座](../../docs/subsystems/preview.md#编译扩展)将原文作为字符串默认导出，无需内容 handler。
+- 约定入口 [`content-modules.ts`](src/content-modules.ts) 在提供函数内部按快照建立索引。入口按 ID 读取，`resolver: 'documents'` 按标题路径读取，其他 Wiki 导入按 `$:/components/` 或组件间相对路径读取；都直接返回模块源码和内容类型。

@@ -1,17 +1,17 @@
-import { JSDOM } from 'jsdom'
+// @vitest-environment jsdom
+
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { CatalogPane } from './catalog-pane.tsx'
 
 test('the catalog separator resizes by pointer or keyboard within its bounds', () => {
-  const { window } = new JSDOM('<html style="font-size: 16px"></html>')
-  vi.stubGlobal('window', window)
-  vi.stubGlobal('document', window.document)
-  vi.stubGlobal('getComputedStyle', window.getComputedStyle)
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  const host = window.document.body
+  const host = document.body
   const root = createRoot(host)
+  const { style } = document.documentElement
+  const originalFontSize = style.fontSize
+  style.fontSize = '16px'
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
   try {
     act(() =>
@@ -57,6 +57,6 @@ test('the catalog separator resizes by pointer or keyboard within its bounds', (
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()
-    window.close()
+    style.fontSize = originalFontSize
   }
 })

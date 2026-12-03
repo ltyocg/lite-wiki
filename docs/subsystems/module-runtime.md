@@ -5,18 +5,19 @@
 ## 模块目录与作用域
 
 `ModuleResource` 只包含 `id`、`content.mimeType` 和 `content.data`。`createRecordCatalogFrom()` 从调用方展开的候选资源投影目录，按 [Store 的生效规则](resource-store.md#生效版本与写入)选取版本，拷贝 `content`，合并各来源别名；同一别名指向不同 ID 时抛错。`createScope(catalog)` 独立执行本地模块，目录外的模块由父
-Loader 解析并复用；释放子作用域不释放父实例。
+Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域不关闭父 Loader 或父实例。
 
 ## 寻址与导入
 
 - `$:/…` 按精确资源 ID 寻址；裸说明符使用调用方提供的别名，不能从包名或文件名推断。相对说明符按导入方资源地址解析；未写扩展名时尝试 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt`。
-- `resolver` 是保留的导入属性。在 Runtime 中此类请求直接使用说明符作为目标资源 ID，然后移除该属性；领域名和路径如何在编译阶段转换见[预览编译](preview.md#编译扩展)。
+- `resolver` 是保留的导入属性。[内容模块编译](preview.md#内容模块提供者)将该属性交给内容提供者解释，并在产物中只保留目标 ID；已有该属性的 Runtime 请求则直接使用说明符作为目标资源 ID，不调用内容提供者。
 - JavaScript、TypeScript、JSX 和 TSX 模块交给 Runtime Compiler。调用方未提供且全局尚未发布编译器时，Loader 加载 [`runtimeCompilerResourceId`](../../packages/runtime/src/bridge.ts) 指向的模块。
 - 普通 CSS、JSON 和 TXT 与 JavaScript 一样由 Runtime 内置，不需要声明插件扩展。`with { type: 'json' }` 解析 `application/json`，`with { type: 'text' }` 默认导出原始文本，`text/plain` 也接受 `type: 'text/plain'`。非代码资源需要支持的 `type` 属性。
 - 模块实例按 **资源 ID + `type`** 缓存。同一资源可同时作为 JSON 和原文、或样式表和原文加载；同一解释复用实例，别名和 `resolver` 不影响实例身份。其他解释已缓存也不会跳过缺失或不匹配的 `type` 检查。
 - `text/css` 以 `with { type: 'css' }` 导入时默认导出构造样式表；调用方持有引用并经 `document.adoptedStyleSheets` 挂载，裸副作用导入不挂载。同一资源复用样式表对象，内容更新用 `replaceSync` 原位生效；显式 `type` 导入 `.module.css`
   时访问原始资源；类名映射使用 [CSS Modules](../../plugins/css-modules/AGENTS.md)。
-- `.module.css` 的包装在模块求值时读取已注册的 CSS Module runtime，未注册时抛错。调用方应在加载依赖样式的模块前，通过 [`@lite-wiki/css-modules/api`](../../plugins/css-modules/src/api.ts) 调用 `ensureCssModuleRuntime()`；首次调用注册并返回实例，后续调用复用实例。
+- `.module.css` 的包装和预览样式模块在求值时读取由 [`@lite-wiki/css-modules`](../../plugins/css-modules/src/index.ts) 激活时注册的运行时，未注册时抛错。使用 CSS Modules 的插件须在 `dependencies` 声明该插件；[激活顺序](plugin-system.md#启用与停止)保证入口及其静态样式导入在运行时就绪后求值。插件停止时注销运行时；每次模块求值生成自己的样式表，由
+  `import.meta.hot.signal` 在模块失效或所在 Loader 关闭时移除。
 - `import.meta.url` 是虚拟资源 ID，不是浏览器 URL；需要文本资源的 Blob URL 时用 `loader.createResourceUrl(id)`。资源发生变化或 Loader 释放时，旧 URL 会被撤销。
 
 ## 热更新
@@ -24,16 +25,19 @@ Loader 解析并复用；释放子作用域不释放父实例。
 `loader.update(nextCatalog, { invalidate })` 串行更新目录；可选的 `invalidate` 显式指定失效项。更新比较内容、MIME 和导入解析结果，而非标题等元数据。失效沿已执行的静态、动态依赖向上走，每条路径都必须到达 `accept` 边界，否则独立宿主需要处理未接收的入口。返回值区分变更的 `changed`、图中失效的 `invalidated` 和未接收的
 `unaccepted`，均按资源 ID 报告。内部按导入解释传播：CSS 样式表自接收更新时，读取同一资源原文的模块仍接收失效。原生 URL 动态导入不进入图。
 
-| `import.meta.hot`              | 调用约定                                                                                                       |
-|--------------------------------|----------------------------------------------------------------------------------------------------------------|
-| `accept(callback?)`            | 由模块自身接收；重新执行后把新导出交给旧实例的回调。                                                           |
-| `accept(specifier, callback)`  | 接收指定依赖；回调收到该说明符实际导入的解释。无法区分多种解释时继续传播失效。依赖删除时回调收到 `undefined`。 |
-| `dispose(callback)` / `signal` | 模块失效或 Loader 释放时清理；`signal` 会终止，`dispose` 可异步。                                              |
-| `data`                         | 同一 Loader 中同一模块重新执行时复用的数据对象。                                                               |
+| `import.meta.hot`             | 调用约定                                                                                                       |
+|-------------------------------|----------------------------------------------------------------------------------------------------------------|
+| `accept(callback?)`           | 由模块自身接收；重新执行后把新导出交给旧实例的回调。                                                           |
+| `accept(specifier, callback)` | 接收指定依赖；回调收到该说明符实际导入的解释。无法区分多种解释时继续传播失效。依赖删除时回调收到 `undefined`。 |
+| `signal`                      | 模块失效或 Loader 关闭时中止，用于解绑订阅、取消任务和同步清理。                                               |
+| `onDispose(callback)`         | 登记需要等待的清理；Loader 在中止模块信号后等待回调，回调可异步并接收 `data`。                                 |
+| `data`                        | 同一 Loader 中同一模块重新执行时复用的数据对象。                                                               |
 
 Loader 在释放旧实例前通知 `before`，在重新求值前通知 `reload`，完成后通知 `after`；失败通过 `error` 报告并向调用方抛出。清理也覆盖执行失败的模块实例。编译器资源更新会使依赖旧编译器的模块重新求值。
 
-浏览器中由 [Core](../../packages/core/src/application/runtime.ts) 把 Store 变更同步到 Loader，Core 内部与集成测试可用 `applicationRuntimeContext.hotUpdates.whenIdle()` 等待队列并观察失败；插件不负责同步目录。应用组合或插件声明变更、或者传播到未接收入口时，Core
+用 `loader.import(id, { reload: 'host' })` 标记的入口失效时报告为未接收，即使模块声明自接收，也只由宿主重新导入。Core 用这个选项加载插件入口，防止 Loader 在应用重建后自行求值已停用的入口。
+
+浏览器中由 [Core](../../packages/core/src/application/runtime.ts) 把 Store 变更同步到 Loader。Store 和 Loader 的热更新订阅共用同一信号，在替换订阅或停止应用时中止。Core 内部与集成测试可用 `applicationRuntimeContext.hotUpdates.whenIdle()` 等待队列并观察失败；插件不负责同步目录。应用组合或插件声明变更、或者传播到未接收入口时，Core
 在当前页面重建宿主；失败不会把资源改回旧值，修复后可再次更新。[Shell 清理](plugin-system.md#shell-挂载与清理)与模块实例清理是不同的生命周期，内联 Boot 不由 Loader 更新。
 
 验证入口：[Runtime 加载与热更新](../../packages/runtime/src/index.test.ts)、[Core 应用热更新](../../scripts/application-hot-update.test.ts)。

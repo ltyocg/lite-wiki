@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
+
 import { localization } from '@lite-wiki/core'
 import type { LiteWikiDocument } from '@lite-wiki/wiki-domain/helpers'
-import { JSDOM } from 'jsdom'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
@@ -12,14 +13,6 @@ test('the document section preserves its branches and opens for navigation and n
     lng: 'en',
     resources: { en: { translation: { newRootPage: 'New top-level document' } } }
   })
-  const dom = new JSDOM()
-  const { window } = dom
-  vi.stubGlobal('window', window)
-  vi.stubGlobal('document', window.document)
-  vi.stubGlobal('Document', window.Document)
-  vi.stubGlobal('AbortController', window.AbortController)
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  window.HTMLElement.prototype.scrollIntoView = () => {}
 
   const home: LiteWikiDocument = {
     id: 'home',
@@ -41,7 +34,7 @@ test('the document section preserves its branches and opens for navigation and n
     slug: 'child',
     canonicalPath: 'home/child'
   }
-  const host = window.document.body
+  const host = document.body
   const root = createRoot(host)
   const onCreate = vi.fn((parentId: string | null) => {
     render(home.id, { title: 'New document', parentId, move: vi.fn() })
@@ -60,6 +53,9 @@ test('the document section preserves its branches and opens for navigation and n
     )
   }
 
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
+  HTMLElement.prototype.scrollIntoView = vi.fn()
   try {
     act(() => render(home.id))
     const heading = host.querySelector<HTMLButtonElement>('h2 button')!
@@ -88,6 +84,7 @@ test('the document section preserves its branches and opens for navigation and n
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()
-    window.close()
+    if (originalScrollIntoView) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView)
+    else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
   }
 })

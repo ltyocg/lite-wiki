@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as ts from 'typescript'
 import { expect, test } from 'vitest'
+import { loadPluginPackageSync } from '../packages/plugin-cli/src/plugin-package.ts'
 
 const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = path.resolve(scriptsDirectory, '..')
@@ -72,9 +73,8 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenTargets: ['plugins/wiki-shell/src/', 'scripts/']
   },
   {
-    name: '插件只能通过 Core 统一入口访问 Core',
+    name: '插件不能直接导入 Core 源码',
     sourcePrefixes: ['plugins/'],
-    forbiddenExternal: (specifier) => specifier.startsWith('@lite-wiki/core/'),
     forbiddenTargets: ['packages/core/src/']
   },
   {
@@ -99,28 +99,22 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
     .filter((filePath) => !isTestScopeFile(filePath))
   const sourceFileSet = new Set(sourceFiles)
   const violations: BoundaryViolation[] = []
-  const pluginPackages = await Promise.all(
-    (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map(async (entry) => {
-        const root = path.join(repositoryRoot, 'plugins', entry.name)
-        const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
-          name: string
-          exports: Record<string, string>
-          liteWiki: { build?: string }
-        }
-        expect(
-          Object.keys(pkg.exports).some((key) => key.includes('*')),
-          '插件不能发布 wildcard exports：' + pkg.name
-        ).toBe(false)
-        return {
-          root,
-          id: pkg.name,
-          exports: pkg.exports,
-          build: pkg.liteWiki.build ? path.resolve(root, pkg.liteWiki.build) : undefined
-        }
-      })
-  )
+  const corePackage = JSON.parse(await readFile(path.join(repositoryRoot, 'packages/core/package.json'), 'utf8')) as {
+    name: string
+    exports: Record<string, unknown>
+  }
+  const coreExports = new Set(Object.keys(corePackage.exports).map((subpath) => corePackage.name + subpath.slice(1)))
+  const pluginPackages = (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry): PluginPackage => {
+      const pkg = loadPluginPackageSync(path.join(repositoryRoot, 'plugins', entry.name), repositoryRoot)
+      return {
+        root: pkg.directory,
+        id: pkg.manifest.id,
+        exports: pkg.packageJson.exports ?? {},
+        buildEntry: pkg.buildEntry
+      }
+    })
   const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
 
   for (const filePath of sourceFiles) {
@@ -148,12 +142,15 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
     for (const specifier of collectModuleSpecifiers(sourceFile)) {
       if (
         owner &&
-        filePath !== owner.build &&
+        filePath !== owner.buildEntry &&
         (specifier === '@lite-wiki/plugin-cli' || specifier.startsWith('node:'))
       ) {
         violations.push({ from: relativeFrom, specifier, message: 'Build Host 能力不能进入浏览器插件实现' })
       }
       const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
+      if (owner && packageId === corePackage.name && !coreExports.has(specifier)) {
+        violations.push({ from: relativeFrom, specifier, message: '插件只能通过 Core 明确公开的入口访问 Core' })
+      }
       const targetPlugin = pluginById.get(packageId)
       if (owner && targetPlugin && targetPlugin.id !== owner.id) {
         const subpath = specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)
@@ -245,8 +242,8 @@ function collectBootSnapshotNames(sourceFile: ts.SourceFile): string[] {
 type PluginPackage = {
   root: string
   id: string
-  exports: Record<string, string>
-  build?: string
+  exports: Record<string, unknown>
+  buildEntry?: string
 }
 
 function resolveSourceTarget(
@@ -264,14 +261,12 @@ function resolveSourceTarget(
     const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
     const pkg = pluginById.get(packageId)
     const exported = pkg?.exports[specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)]
-    if (!pkg || !exported) return null
+    if (!pkg || typeof exported !== 'string') return null
     candidate = path.resolve(pkg.root, exported)
   }
 
   const candidates = [candidate]
-  if (!path.extname(candidate)) {
-    candidates.push(`${candidate}.ts`, `${candidate}.tsx`)
-  }
+  if (!path.extname(candidate)) candidates.push(`${candidate}.ts`, `${candidate}.tsx`)
   for (const candidatePath of candidates) {
     const resolved = path.resolve(candidatePath)
     if (sourceFileSet.has(resolved)) return resolved

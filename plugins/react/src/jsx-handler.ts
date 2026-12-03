@@ -1,20 +1,8 @@
+import type { ContentModuleCompileOptions } from '@lite-wiki/core'
 import { transpileJsxModule } from './jsx.ts'
 
-/**
- * JSX/TSX 组件编译 handler。构建为 Preview Worker 可加载的自包含单文件模块；
- * 协议与 Core 编译底座的 `PreviewContentHandler` 结构兼容——协议类型不跨包
- * import（避免包循环），由 Preview Worker 加载时的形状校验和集成测试兜底。
- */
-
-type ContentCompileOptions = {
-  contentType: string
-  path: string
-  purpose: 'entity' | 'preview'
-  title: string
-}
-
 /** 实体（组件本体）必须显式 default export；组件 previewSource 的格式校验由 Preview 底座执行。 */
-export function compile(source: string, options: ContentCompileOptions): string {
+export function compile(source: string, options: ContentModuleCompileOptions): string {
   if (options.purpose === 'entity') {
     validateJsxModuleSource(source)
   }

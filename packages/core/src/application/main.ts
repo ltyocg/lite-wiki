@@ -1,39 +1,28 @@
 import { getSharedSingletons, runtimeApi, type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import { HtmlResourceStorePersistence, pruneHtmlRuntimeNodes, saveApplicationHtml } from '../platform/html.ts'
-import { disposeLocalization, initializeLocalization, localization } from '../platform/i18n/localization.ts'
+import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from '../platform/html.ts'
+import { initializeLocalization, localization } from '../platform/i18n/localization.ts'
 import { PluginHost } from '../plugins/host.ts'
 import {
   assertPluginHtmlDefinition,
-  assertPluginId,
-  assertPluginManifest,
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   type PluginManifest,
   type PluginModule
 } from '../plugins/manifest.ts'
-import { isPluginResourceBundle, type StoreReader } from '../resources.ts'
-import type { ApplicationHost, ApplicationShellContext } from './contracts.ts'
+import { isPluginResourceBundle } from '../resources.ts'
+import type { ApplicationHost } from './contracts.ts'
 import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
-import {
-  applicationCompositionResourceId,
-  type ApplicationState,
-  applicationStateKey,
-  handleApplicationUpdate
-} from './update.ts'
+import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './update.ts'
 
 export type ApplicationRuntime = {
   host: PluginHost
   plugins: readonly PluginManifest[]
-  dispose(): Promise<void>
+  stop(): Promise<void>
 }
 
 export default function startApplication(): Promise<ApplicationRuntime> {
   const sharedSingletons = getSharedSingletons()
-  const state: ApplicationState = sharedSingletons.get(applicationStateKey) ?? {
-    restarting: false,
-    shellStates: new Map(),
-    shellDisposers: new Map()
-  }
+  const state: ApplicationState = sharedSingletons.get(applicationStateKey) ?? { restarting: false }
   sharedSingletons.set(applicationStateKey, state)
   if (state.starting) return state.starting
   state.starting = Promise.resolve()
@@ -46,31 +35,29 @@ export default function startApplication(): Promise<ApplicationRuntime> {
 
 async function mountApplication(state: ApplicationState): Promise<ApplicationRuntime> {
   if (state.current) await state.current.unmount(true)
-  refreshApplicationRuntimeContext()
+  state.hotUpdateController?.abort()
+  const hotUpdateController = (state.hotUpdateController = new AbortController())
+  refreshApplicationRuntimeContext(hotUpdateController.signal)
   const { resourceStore, runtimeModuleLoader } = applicationRuntimeContext
-  state.controller?.abort()
-  state.controller = new AbortController()
   runtimeModuleLoader.subscribe((event) => handleApplicationUpdate(state, runtimeModuleLoader, event), {
-    signal: state.controller.signal
+    signal: hotUpdateController.signal
   })
   state.errorNode?.remove()
-  initializeLocalization()
-  let definitions: readonly { manifest: PluginManifest; module: PluginModule }[]
+  const Controller = document.defaultView?.AbortController ?? AbortController
+  const localizationController = new Controller()
+  initializeLocalization(localizationController.signal)
+  const plugins = resourceStore
+    .listBundles()
+    .flatMap((bundle) => (isPluginResourceBundle(bundle) && bundle.enabled ? [bundle.manifest] : []))
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
   let htmlPlugins: readonly PluginHtmlDefinition[]
   try {
-    definitions = await loadApplicationPlugins(resourceStore, runtimeModuleLoader)
-    htmlPlugins = await loadPluginHtml(
-      definitions.map((item) => item.manifest),
-      runtimeModuleLoader
-    )
+    htmlPlugins = await loadPluginHtml(plugins, runtimeModuleLoader)
   } catch (error) {
-    disposeLocalization()
+    localizationController.abort()
     throw error
   }
-  const plugins = definitions.map((item) => item.manifest)
-  const htmlPersistence = new HtmlResourceStorePersistence(resourceStore, htmlPlugins, document)
-  const Controller = document.defaultView?.AbortController ?? AbortController
-  const readyListeners = new Set<() => void>()
+  const readyListeners = new Map<() => void, () => void>()
   let ready = false
   const applicationHost: ApplicationHost = {
     document,
@@ -78,15 +65,19 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     moduleLoader: runtimeModuleLoader,
     compiler: runtimeApi.readRuntimeCompiler(),
     localization,
-    onReady(listener, options) {
-      options?.signal?.throwIfAborted()
-      if (ready) listener()
-      else readyListeners.add(listener)
-      const unsubscribe = () => {
-        readyListeners.delete(listener)
+    onReady(listener, { signal } = {}) {
+      signal?.throwIfAborted()
+      if (ready) {
+        listener()
+        return
       }
-      options?.signal?.addEventListener('abort', unsubscribe, { once: true })
-      return unsubscribe
+      if (readyListeners.has(listener)) return
+      const remove = () => {
+        readyListeners.delete(listener)
+        signal?.removeEventListener('abort', remove)
+      }
+      readyListeners.set(listener, remove)
+      signal?.addEventListener('abort', remove, { once: true })
     },
     saveHtml: (options) => saveApplicationHtml({ resourceStore, plugins: htmlPlugins, title: options?.title })
   }
@@ -95,110 +86,97 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     requireShell: true,
     createAbortController: () => new Controller()
   })
-  const shellController = new Controller()
-  let disposed = false
-  let shellCleanup: (() => void) | undefined
-  const lifecycle: ApplicationShellContext['lifecycle'] = {
-    reason: 'dispose',
-    onDispose(cleanup) {
-      shellCleanup = cleanup
-    }
-  }
-  const runtime: ApplicationRuntime & { unmount(preserveState?: boolean): Promise<void> } = {
+  const mountController = new Controller()
+  let htmlPersistence: ReturnType<typeof startHtmlResourceStorePersistence> | undefined
+  let unmounting: Promise<void> | undefined
+  let stopping: Promise<void> | undefined
+  const runtime: NonNullable<ApplicationState['current']> = {
     host,
     plugins,
-    async dispose() {
-      const errors: unknown[] = []
-      try {
-        await runtime.unmount()
-      } catch (error) {
-        errors.push(error)
-      }
-      if (state.current === runtime || state.current === undefined) {
-        for (const cleanup of state.shellDisposers.values()) {
+    stop() {
+      return (stopping ??= Promise.resolve().then(async () => {
+        // 应用不会在等待插件清理时再响应新的资源变更。
+        if (state.current === runtime || state.current === undefined) state.hotUpdateController?.abort()
+        const errors: unknown[] = []
+        try {
+          await runtime.unmount()
+        } catch (error) {
+          errors.push(error)
+        }
+        if (state.current === runtime || state.current === undefined) {
+          endShellSession(state)
+          state.current = undefined
           try {
-            cleanup()
+            await runtimeModuleLoader.close()
           } catch (error) {
             errors.push(error)
           }
         }
-        state.shellDisposers.clear()
-        state.shellStates.clear()
-        state.controller?.abort()
-        applicationRuntimeContext.hotUpdates.dispose()
-        state.current = undefined
-        try {
-          await runtimeModuleLoader.dispose()
-        } catch (error) {
-          errors.push(error)
-        }
-      }
-      if (errors.length) throw new AggregateError(errors, 'Application disposal failed.')
+        if (errors.length) throw new AggregateError(errors, 'Application stop failed.')
+      }))
     },
-    async unmount(preserveState = false) {
-      if (disposed) return
-      disposed = true
-      lifecycle.reason = preserveState ? 'update' : 'dispose'
-      ready = false
-      readyListeners.clear()
-      shellController.abort()
-      const errors: unknown[] = []
-      if (!preserveState) {
+    unmount(preserveState = false) {
+      return (unmounting ??= Promise.resolve().then(async () => {
+        ready = false
+        for (const remove of readyListeners.values()) remove()
+        mountController.abort()
+        if (!preserveState) endShellSession(state)
+        const errors: unknown[] = []
         try {
-          shellCleanup?.()
+          htmlPersistence?.flush()
         } catch (error) {
           errors.push(error)
         }
-      }
-      try {
-        htmlPersistence.flush()
-      } catch (error) {
-        errors.push(error)
-      }
-      htmlPersistence.stop()
-      try {
-        await host.stop()
-      } catch (error) {
-        errors.push(error)
-      }
-      disposeLocalization()
-      if (errors.length) throw new AggregateError(errors, 'Application unmount failed.')
+        try {
+          await host.stop()
+        } catch (error) {
+          errors.push(error)
+        }
+        localizationController.abort()
+        if (errors.length) throw new AggregateError(errors, 'Application unmount failed.')
+      }))
     }
   }
   state.current = runtime
+  let createdShellSession = false
   try {
-    htmlPersistence.start()
-    for (const definition of definitions) host.register(definition.manifest, definition.module)
+    htmlPersistence = startHtmlResourceStorePersistence(resourceStore, htmlPlugins, document, mountController.signal)
+    for (const manifest of plugins) {
+      host.register(manifest, async () => {
+        const module = await runtimeModuleLoader.import(manifest.entry, { reload: 'host' })
+        return module.default as PluginModule
+      })
+    }
     await host.start()
     const { pluginId: shellId, shell } = host.requireShell()
-    for (const [id, cleanup] of state.shellDisposers) {
-      if (id !== shellId) {
-        cleanup()
-        state.shellDisposers.delete(id)
-        state.shellStates.delete(id)
-      }
+    let session = state.shellSession
+    if (session?.pluginId !== shellId) {
+      endShellSession(state)
+      session = { pluginId: shellId, state: {}, controller: new Controller() }
+      state.shellSession = session
+      createdShellSession = true
     }
     pruneHtmlRuntimeNodes(document)
-    const shellState = state.shellStates.get(shellId) ?? {}
-    state.shellStates.set(shellId, shellState)
     await shell.mount({
       application: applicationHost,
       host: host.access,
-      signal: shellController.signal,
-      state: shellState,
-      lifecycle
+      signal: mountController.signal,
+      lifetimeSignal: session.controller.signal,
+      state: session.state
     })
-    if (shellCleanup) state.shellDisposers.set(shellId, shellCleanup)
     htmlPersistence.flush()
     state.restarting = false
     ready = true
-    for (const listener of readyListeners) listener()
-    readyListeners.clear()
+    for (const [listener, remove] of readyListeners) {
+      remove()
+      listener()
+    }
     return runtime
   } catch (error) {
     let cleanupError: unknown
     try {
-      await runtime.unmount()
+      // 已存在的 Shell 会话保留给热更新重试；新建会话的启动失败需要回滚。
+      await runtime.unmount(!createdShellSession)
     } catch (failure) {
       cleanupError = failure
     }
@@ -208,37 +186,10 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   }
 }
 
-async function loadApplicationPlugins(
-  resourceStore: StoreReader,
-  loader: RuntimeModuleLoader
-): Promise<readonly { manifest: PluginManifest; module: PluginModule }[]> {
-  const configuration = resourceStore.getResource(applicationCompositionResourceId)
-  if (!configuration || configuration.content.mimeType !== 'application/json')
-    throw new Error('Application composition is missing.')
-  const composition = JSON.parse(configuration.content.data) as { plugins?: unknown }
-  if (!Array.isArray(composition.plugins)) throw new Error('Application composition plugins must be an array.')
-  const manifests = new Map<string, PluginManifest>()
-  for (const bundle of resourceStore.listBundles()) {
-    if (!isPluginResourceBundle(bundle)) continue
-    assertPluginManifest(bundle.manifest)
-    if (manifests.has(bundle.manifest.id)) throw new Error('Duplicate Plugin Manifest: ' + bundle.manifest.id)
-    manifests.set(bundle.manifest.id, bundle.manifest)
-  }
-  const selected = new Set<string>()
-  for (const id of composition.plugins) {
-    assertPluginId(id)
-    if (selected.has(id)) throw new Error('Duplicate enabled plugin: ' + id)
-    if (!manifests.has(id)) throw new Error('Enabled plugin is not installed: ' + id)
-    selected.add(id)
-  }
-  const definitions = []
-  for (const id of [...selected].sort()) {
-    const manifest = manifests.get(id)!
-    const module = (await loader.import(manifest.entry)) as { default?: PluginModule }
-    if (!module.default) throw new Error('Plugin entry has no default description: ' + manifest.entry)
-    definitions.push({ manifest, module: module.default })
-  }
-  return definitions
+function endShellSession(state: ApplicationState): void {
+  const session = state.shellSession
+  state.shellSession = undefined
+  session?.controller.abort()
 }
 
 async function loadPluginHtml(

@@ -5,6 +5,7 @@ import {
   createResourceBundleSnapshot,
   type DependencyResourceBundle,
   isResourceBundle,
+  type PluginResourceBundle,
   type Resource,
   type ResourceBundle,
   type ResourceBundleWrite,
@@ -43,6 +44,23 @@ test('Store 修订号只随生效变更递增，且在通知前更新', () => {
   expect(new ResourceStore(store.exportItems()).revision).toBe(0)
 })
 
+test('Store 订阅由信号取消，已中止的信号不会建立订阅', () => {
+  const store = new ResourceStore([])
+  const first = new AbortController()
+  const second = new AbortController()
+  const calls: number[] = []
+  const listener = () => calls.push(store.revision)
+  store.subscribe(listener, { signal: first.signal })
+  store.subscribe(listener, { signal: second.signal })
+  store.subscribe(() => calls.push(-1), { signal: AbortSignal.abort() })
+  store.writeResource('a', resource('a', 'A'))
+  first.abort()
+  store.writeResource('b', resource('b', 'B'))
+  second.abort()
+  store.writeResource('c', resource('c', 'C'))
+  expect(calls).toStrictEqual([1, 1, 2])
+})
+
 test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套数据', () => {
   const store = new ResourceStore([])
   const write: ResourceBundleWrite & { readonly: boolean; extra: string } = {
@@ -63,6 +81,25 @@ test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套�
   Object.assign(bundle.moduleAliases!, { fixture: 'changed output alias' })
   expect(store.getBundle(bundle.id)?.entries[0].content.data).toBe('export default 1')
   expect(store.getBundle(bundle.id)?.moduleAliases).toEqual({ fixture: '$:/dependencies/fixture.js' })
+})
+
+test('插件 Bundle 的布尔 enabled 必须显式提供，并随快照和写入保留', () => {
+  const id = '$:/plugins/fixture'
+  const entry = resource(`${id}/index.js`, 'export default {}', 'application/javascript')
+  const bundle: Omit<PluginResourceBundle, 'enabled'> = {
+    id,
+    bundleType: 'plugin',
+    title: 'fixture',
+    manifest: { id: 'fixture', version: '1', entry: entry.id, pluginDependencies: [] },
+    entries: [entry]
+  }
+  expect(() => ResourceStore.fromSnapshot([bundle])).toThrow(/enabled must be a boolean/)
+  expect(() => ResourceStore.fromSnapshot([{ ...bundle, enabled: 'false' }])).toThrow(/enabled must be a boolean/)
+
+  const store = ResourceStore.fromSnapshot([{ ...bundle, enabled: false }])
+  expect(store.getBundle(id)).toMatchObject({ enabled: false })
+  store.writeBundle(id, { ...bundle, enabled: true })
+  expect(ResourceStore.fromSnapshot(store.exportItems()).getBundle(id)).toMatchObject({ enabled: true })
 })
 
 test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {
@@ -106,6 +143,10 @@ test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直�
   expect(snapshotStore.getResource('$:/core/main.ts')?.content.data).toBe('snapshot')
   expect(() => ResourceStore.fromSnapshot({})).toThrow(/Store items must be an array/)
   expect(() => ResourceStore.fromSnapshot([null])).toThrow(/Invalid Store item/)
+  expect(() => ResourceStore.fromSnapshot([{ id: 'invalid', bundleType: 'generic' }])).toThrow(
+    'Invalid ResourceBundle: invalid'
+  )
+  expect(() => ResourceStore.fromSnapshot([{ id: Symbol(), bundleType: 'generic' }])).toThrow(/Invalid ResourceBundle/)
   expect(() => ResourceStore.fromSnapshot([{ id: 'invalid', content: {} }])).toThrow(/Invalid Resource/)
   for (const fields of [null, [], 'invalid', 1, false]) {
     expect(() =>

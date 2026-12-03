@@ -146,8 +146,7 @@ if (!runtime) throw new Error('LiteWiki Runtime API not found.')
 const sharedSingletons = runtime.getSharedSingletons()
 const cssRuntime = sharedSingletons.get('lite-wiki.css-modules.runtime')
 if (!cssRuntime) throw new Error('LiteWiki CSS Module runtime not found.')
-import.meta.hot?.dispose(() => cssRuntime.removeModule(${JSON.stringify(sourcePath)}))
-export default cssRuntime.createModule(cssText, ${JSON.stringify(sourcePath)})`
+export default cssRuntime.createModule(cssText, ${JSON.stringify(sourcePath)}, import.meta.hot.signal)`
 }
 
 function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {

@@ -3,6 +3,13 @@ import { createWikiDomainError } from './domain-errors.ts'
 const localStyleSuffix = '.module.css'
 const fileLikeSegmentPattern = /\.(jsx|tsx|module\.css)$/i
 
+export const wikiContentModuleProviderId = '@lite-wiki/wiki-domain'
+export const documentsImportResolverName = 'documents'
+
+export function wikiContentModuleId(entity: { id: string; kind: 'document' | 'component' | 'style' }): string {
+  return entity.kind === 'document' ? `$:/wiki-content/documents/${entity.id}.js` : `${entity.id}.js`
+}
+
 /** 组件/样式松散资源的 ResourceId 前缀；路径部分即内容路径。 */
 export const componentResourcePrefix = '$:/components/'
 

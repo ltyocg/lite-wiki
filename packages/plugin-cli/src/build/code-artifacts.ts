@@ -1,8 +1,10 @@
 // 插件 CLI 与应用构建共用的代码产物构建器。
 import { build, type MinifyOptions, type Plugin, type RolldownLog } from 'rolldown'
 import type { ModuleEntry } from './collect.ts'
-import { toSourcePath } from './paths.ts'
+import type { DependencyBuildPlan } from './dependencies.ts'
+import { toDependencyPath, toSourcePath } from './paths.ts'
 import type { BuildResourceEntry } from './resources.ts'
+import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
 
 export type BuiltCodeArtifact = BuildResourceEntry & {
   fileName: string
@@ -18,6 +20,34 @@ export function hasRuntimeCode(artifact: BuiltCodeArtifact): boolean {
   return artifact.data.replace(/\n?\/\/# sourceURL=.*\n?$/, '').trim() !== ''
 }
 
+export async function buildDependencyArtifacts(
+  plan: DependencyBuildPlan,
+  rootDir: string,
+  distDir: string
+): Promise<BuiltCodeArtifact[]> {
+  const aliases = new Map(Object.entries(plan.imports).map(([specifier, id]) => [id, specifier]))
+  const artifacts = await buildCodeArtifacts({
+    distDir,
+    entries: plan.entries,
+    external: [],
+    pathMapper: toDependencyPath,
+    plugins: [
+      createLiteWikiBuildPlugin(rootDir, toDependencyPath, {
+        dependencyResourceIds: plan.imports,
+        dependencyResolutions: plan.resolutions,
+        externalizeInternalModules: false
+      })
+    ],
+    rootDir,
+    shareDependencyChunks: true
+  })
+  return artifacts.map((artifact) => ({
+    ...artifact,
+    moduleAlias: aliases.get(artifact.path),
+    fields: { resourceType: 'module' }
+  }))
+}
+
 export async function buildCodeArtifacts(options: {
   distDir: string
   entries: ModuleEntry[]
@@ -27,6 +57,7 @@ export async function buildCodeArtifacts(options: {
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
   rootDir: string
+  shareDependencyChunks?: boolean
 }): Promise<BuiltCodeArtifact[]> {
   const {
     distDir,
@@ -36,13 +67,15 @@ export async function buildCodeArtifacts(options: {
     minify = true,
     pathMapper = toSourcePath,
     plugins,
-    rootDir
+    rootDir,
+    shareDependencyChunks = false
   } = options
   const outputMinify = format === 'es' && minify === true ? esmMinifyOptions : minify
   const artifacts: BuiltCodeArtifact[] = []
-  for (const entry of entries) {
+  const batches = shareDependencyChunks && entries.length ? [entries] : entries.map((entry) => [entry])
+  for (const batch of batches) {
     const result = await build({
-      input: { [entry.name]: entry.absolutePath },
+      input: Object.fromEntries(batch.map(({ name, absolutePath }) => [name, absolutePath])),
       cwd: rootDir,
       external,
       write: false,
@@ -71,10 +104,12 @@ export async function buildCodeArtifacts(options: {
         ...(format === 'es' ? { minifyInternalExports: false } : {}),
         dir: distDir,
         entryFileNames: '[name].js',
-        minify: outputMinify,
+        // 保留 renderChunk 为共享依赖分配的非遮蔽导入名，供运行时转换。
+        minify: shareDependencyChunks ? { ...esmMinifyOptions, mangle: { toplevel: false } } : outputMinify,
         sourcemap: false,
-        // 运行时按 ResourceId 单独加载模块，没有 chunk 图的概念，每个入口必须产出自包含单文件。
-        codeSplitting: false,
+        // 只允许共享依赖内部形成分块图，不把不同应用层或插件的实现合并进一个块。
+        codeSplitting: shareDependencyChunks,
+        ...(shareDependencyChunks ? { chunkFileNames: '_chunks/[hash:16].js', hashCharacters: 'hex' as const } : {}),
         // 把 ResourceId 写进 sourceURL，DevTools 里能显示资源身份而不是匿名 blob。
         postFooter: (chunk) => `\n//# sourceURL=${pathMapper(chunk.fileName)}\n`
       }

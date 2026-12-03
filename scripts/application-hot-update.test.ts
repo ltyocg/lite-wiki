@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
+
 import { definePlugin, type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '@lite-wiki/core'
 import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
-import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
 import startApplication, { type ApplicationRuntime } from '../packages/core/src/application/main.ts'
@@ -10,26 +11,8 @@ import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
 import { createPluginManifest } from './lib/plugin-fixtures.ts'
 
 test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新、失败修复和订阅回收', async () => {
-  const dom = new JSDOM('<!doctype html><html lang="en"><head></head><body></body></html>', {
-    url: 'https://lite-wiki.test/'
-  })
-  installAdoptedStyleSheetsStub(dom.window.document)
-  const descriptors = new Map<string, PropertyDescriptor | undefined>()
-  for (const name of [
-    'window',
-    'document',
-    'CSSStyleSheet',
-    'navigator',
-    'location',
-    'MutationObserver',
-    'HTMLElement',
-    'HTMLScriptElement',
-    'HTMLStyleElement',
-    'HTMLHeadElement'
-  ]) {
-    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-    Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
-  }
+  document.documentElement.lang = 'en'
+  installAdoptedStyleSheetsStub(document)
   const events: string[] = []
   let latest: ApplicationRuntime | undefined
   const globals = globalThis as unknown as Record<string, unknown>
@@ -49,25 +32,36 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
   })
   const depId = '$:/dependencies/dep.js'
   const shellId = 'hot-fixture-shell'
+  const styleProviderManifest = createPluginManifest('z-hot-fixture-style-provider')
   const prefix = `$:/plugins/${shellId}/`
   const styleId = `${prefix}main.css`
   const plugin = resource(
     `${prefix}index.js`,
     `
   import { version } from 'dep'
+  import mountLayout from './layout.js'
   const {definePlugin} = globalThis.__liteWikiApplicationTest.kernel
   export default definePlugin({
     activate(context) {
-      globalThis.__liteWikiApplicationTest.styleService = { version }
       globalThis.__liteWikiApplicationTest.events.push('activate:' + version)
+      const cancelledReady = new AbortController()
       context.application.onReady(() => {
-        globalThis.__liteWikiApplicationTest.events.push('ready:' + document.querySelector('.fixture-shell')?.dataset.version)
+        const events = globalThis.__liteWikiApplicationTest.events
+        context.application.onReady(() => events.push('ready:immediate:' + version), { signal: context.signal })
+        events.push('ready:' + document.querySelector('.fixture-shell')?.dataset.version)
       }, { signal: context.signal })
-      context.signal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('abort:' + version))
-      const dispose = () => { globalThis.__liteWikiApplicationTest.styleService = undefined; globalThis.__liteWikiApplicationTest.events.push('cleanup:' + version) }
-      return { dispose, shell: { async mount(shellContext) {
-        const layout = await import('./layout.js')
-        await layout.default(shellContext, { version })
+      context.application.onReady(() => {
+        globalThis.__liteWikiApplicationTest.events.push('ready:cancelled:' + version)
+      }, { signal: cancelledReady.signal })
+      cancelledReady.abort()
+      context.signal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('abort:' + version), { once: true })
+      context.onDispose(async () => {
+        await Promise.resolve()
+        if (globalThis.__liteWikiApplicationTest.styleService?.version !== version) throw new Error('provider stopped too soon')
+        globalThis.__liteWikiApplicationTest.events.push('cleanup:' + version)
+      })
+      return { shell: { mount(shellContext) {
+        mountLayout(shellContext, { version })
       } } }
     }
   })
@@ -82,7 +76,10 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
   import { version } from 'dep'
   import sheet from './main.css' with { type: 'css' }
   import styleInfo from './styles.js'
-  export default ({ signal, state }, services) => {
+  export default ({ signal, lifetimeSignal, state }, services) => {
+    if (state.mounts === undefined) {
+      lifetimeSignal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('shell:session-end'), { once: true })
+    }
     if (sheet && !document.adoptedStyleSheets.includes(sheet)) {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
       signal.addEventListener('abort', () => {
@@ -118,11 +115,13 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     entries: [resource(depId, "export const version = 'v1'", 'application/javascript', true)]
   }
   const shellBundle: PluginResourceBundle = {
-    manifest: createPluginManifest(shellId as string, {
-      version: '1' as string
+    manifest: createPluginManifest(shellId, {
+      version: '1',
+      pluginDependencies: [styleProviderManifest.id]
     }),
     id: `$:/plugins/${shellId}`,
     bundleType: 'plugin',
+    enabled: true,
     title: shellId,
     entries: [
       plugin,
@@ -138,11 +137,59 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
       )
     ]
   }
+  const styleProviderBundle: PluginResourceBundle = {
+    id: `$:/plugins/${styleProviderManifest.id}`,
+    bundleType: 'plugin',
+    enabled: true,
+    title: styleProviderManifest.id,
+    manifest: styleProviderManifest,
+    entries: [
+      resource(
+        styleProviderManifest.entry,
+        `
+      import { version } from 'dep'
+      const fixture = globalThis.__liteWikiApplicationTest
+      export default fixture.kernel.definePlugin({
+        async activate({ signal }) {
+          await Promise.resolve()
+          signal.throwIfAborted()
+          fixture.styleService = { version }
+          signal.addEventListener('abort', () => { fixture.styleService = undefined }, { once: true })
+        }
+      })
+    `
+      )
+    ]
+  }
+  const providerManifest = createPluginManifest('hot-fixture-provider')
+  const providerBundle: PluginResourceBundle = {
+    id: `$:/plugins/${providerManifest.id}`,
+    bundleType: 'plugin',
+    enabled: false,
+    title: providerManifest.id,
+    manifest: providerManifest,
+    entries: [
+      resource(
+        providerManifest.entry,
+        `
+        const { events, kernel } = globalThis.__liteWikiApplicationTest
+        export const value = 42
+        export default kernel.definePlugin({
+          activate({ signal }) {
+            events.push('provider:activate')
+            signal.addEventListener('abort', () => events.push('provider:stop'), { once: true })
+          }
+        })
+        `
+      )
+    ]
+  }
   const initialStore = new ResourceStore([
-    resource('$:/core/application.json', JSON.stringify({ plugins: [shellId] }), 'application/json'),
     resource(systemMainPath, 'export default globalThis.__liteWikiApplicationTest.start'),
     dependencyBundle,
     shellBundle,
+    styleProviderBundle,
+    providerBundle,
     resource('用户文档', '# 用户数据', 'text/mdx')
   ])
   const loader = new RuntimeModuleLoader(
@@ -158,15 +205,18 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
   try {
     const main = await loader.import(systemMainPath)
     await (main.default as () => Promise<ApplicationRuntime>)()
+    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([shellId, styleProviderManifest.id])
+    expect((await loader.import(providerManifest.entry)).value).toBe(42)
+    expect(events).not.toContain('provider:activate')
     expect(
       events.filter((event) => event.startsWith('ready:')),
-      'Shell 挂载后才派发应用就绪事件'
-    ).toStrictEqual(['ready:v1'])
+      'Shell 挂载后才派发就绪事件；已就绪时同步通知，等待中取消的回调不会执行'
+    ).toStrictEqual(['ready:immediate:v1', 'ready:v1'])
     const store = applicationRuntimeContext.resourceStore
-    const shell = () => dom.window.document.querySelector<HTMLElement>('.fixture-shell')!
-    const input = dom.window.document.querySelector('input')!
+    const shell = () => document.querySelector<HTMLElement>('.fixture-shell')!
+    const input = document.querySelector('input')!
     input.value = '尚未保存的草稿'
-    input.dispatchEvent(new dom.window.Event('input'))
+    input.dispatchEvent(new Event('input'))
     const writeVersion = (version: string) =>
       store.writeResource(depId, {
         content: { mimeType: 'application/javascript', data: `export const version = '${version}'` },
@@ -176,19 +226,19 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(shell().dataset.version).toBe('v2')
     expect(shell().dataset.mounts).toBe('2')
-    expect(dom.window.document.querySelector('input')?.value).toBe('尚未保存的草稿')
-    expect(dom.window.document.querySelectorAll('.fixture-shell').length).toBe(1)
+    expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
+    expect(document.querySelectorAll('.fixture-shell').length).toBe(1)
     expect(applicationRuntimeContext.resourceStore).toBe(store)
     expect(store.getResource('用户文档')?.content.data).toBe('# 用户数据')
     expect(events.indexOf('cleanup:v1') < events.indexOf('activate:v2')).toBeTruthy()
-    dom.window.dispatchEvent(new dom.window.Event('fixture-event'))
+    window.dispatchEvent(new Event('fixture-event'))
     expect(events.filter((event) => event.startsWith('event:'))).toStrictEqual(['event:v2'])
-    const stylesheet = dom.window.document.adoptedStyleSheets[0]!
+    const stylesheet = document.adoptedStyleSheets[0]!
     expect(stylesheet.cssRules[0]?.cssText ?? '').toMatch(/red/)
     store.writeResource(styleId, { content: { mimeType: 'text/css', data: 'body { color: blue }' }, fields: {} })
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(stylesheet.cssRules[0]?.cssText ?? '').toMatch(/blue/)
-    expect(dom.window.document.adoptedStyleSheets[0], '热更新复用同一份样式表').toBe(stylesheet)
+    expect(document.adoptedStyleSheets[0], '热更新复用同一份样式表').toBe(stylesheet)
     expect(shell().dataset.mounts, '普通 stylesheet 更新不重挂 Shell').toBe('2')
     store.writeResource(`${prefix}fixture.module.css`, {
       content: { mimeType: 'text/css', data: '.root { color: green }' },
@@ -196,7 +246,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     })
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(shell().dataset.css, '服务恢复之后才重新执行 CSS Module 的使用方').toBe('.root { color: green }')
-    expect(dom.window.document.querySelector('input')?.value).toBe('尚未保存的草稿')
+    expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
     store.deleteResource(depId)
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(shell().dataset.version).toBe('v1')
@@ -205,16 +255,14 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
       fields: {}
     })
     await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(/Failed to compile/)
-    expect(dom.window.document.querySelectorAll('.fixture-shell').length).toBe(0)
-    expect(dom.window.document.querySelector('[data-lite-wiki="runtime-error"]')!.textContent!).toMatch(
-      /Hot update failed/
-    )
+    expect(document.querySelectorAll('.fixture-shell').length).toBe(0)
+    expect(document.querySelector('[data-lite-wiki="runtime-error"]')!.textContent!).toMatch(/Hot update failed/)
     expect(diagnostics.length).toBe(1)
     writeVersion('v3')
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(shell().dataset.version).toBe('v3')
-    expect(dom.window.document.querySelector('[data-lite-wiki="runtime-error"]')).toBe(null)
-    expect(dom.window.document.querySelector('input')?.value).toBe('尚未保存的草稿')
+    expect(document.querySelector('[data-lite-wiki="runtime-error"]')).toBe(null)
+    expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
     const mounts = Number(shell().dataset.mounts)
     writeVersion('v4')
     writeVersion('v5')
@@ -224,24 +272,89 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     expect(events.filter((event) => event.startsWith('ready:')).at(-1), '重挂 Shell 后再次派发就绪事件').toBe(
       'ready:v5'
     )
-    await latest!.dispose()
-    expect(dom.window.document.querySelectorAll('.fixture-shell').length).toBe(0)
-    expect(dom.window.document.adoptedStyleSheets.length, '应用释放后样式表随 Shell 卸载移除').toBe(0)
+    const providerEvents = () => events.filter((event) => event.startsWith('provider:'))
+    store.writeBundle(providerBundle.id, { ...providerBundle, enabled: true })
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([providerManifest.id, shellId, styleProviderManifest.id])
+    expect(providerEvents()).toStrictEqual(['provider:activate'])
+    store.writeBundle(providerBundle.id, providerBundle)
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([shellId, styleProviderManifest.id])
+    expect(providerEvents()).toStrictEqual(['provider:activate', 'provider:stop'])
+    store.writeResource(providerManifest.entry, {
+      content: { mimeType: 'application/javascript', data: 'throw new Error(\'disabled entry must not be evaluated\')' },
+      fields: {}
+    })
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(providerEvents()).toStrictEqual(['provider:activate', 'provider:stop'])
+    store.writeBundle(styleProviderBundle.id, { ...styleProviderBundle, enabled: false })
+    await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(
+      `Plugin dependency is missing or disabled: ${shellId} -> ${styleProviderManifest.id}`
+    )
+    expect(document.querySelector('.fixture-shell')).toBe(null)
+    store.writeBundle(styleProviderBundle.id, styleProviderBundle)
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(shell().dataset.css).toBe('.root { color: green }')
+    expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
+
+    const installedManifest = {
+      ...createPluginManifest('hot-fixture-installed'),
+      pluginDependencies: [styleProviderManifest.id],
+      dependencyRequirements: { dep: { version: dependencyBundle.version, modules: { dep: depId } } }
+    }
+    const installed: PluginResourceBundle = {
+      id: `$:/plugins/${installedManifest.id}`,
+      bundleType: 'plugin',
+      title: installedManifest.id,
+      enabled: false,
+      readonly: true,
+      manifest: installedManifest,
+      entries: [
+        resource(
+          installedManifest.entry,
+          `
+        import { version } from 'dep'
+        const { events, kernel } = globalThis.__liteWikiApplicationTest
+        export default kernel.definePlugin({ activate({ onDispose }) {
+          events.push('installed:' + version)
+          onDispose(() => events.push('installed:stop'))
+        } })
+      `,
+          'application/javascript',
+          true
+        )
+      ]
+    }
+    store.installPlugin([installed], { enabled: true })
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(latest?.plugins.map(({ id }) => id)).toContain(installedManifest.id)
+    expect(events).toContain('installed:v5')
+    expect(() => store.removePlugin(styleProviderManifest.id)).toThrow(/is required by/)
+    store.removePlugin(installedManifest.id)
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(latest?.plugins.map(({ id }) => id)).not.toContain(installedManifest.id)
+    expect(events.filter((event) => event.startsWith('installed:'))).toEqual(['installed:v5', 'installed:stop'])
+    expect(shell().dataset.version).toBe('v5')
+
+    expect(events).not.toContain('shell:session-end')
+    const stop = latest!.stop()
+    expect(latest!.stop()).toBe(stop)
+    await stop
+    expect(events.filter((event) => event === 'shell:session-end')).toHaveLength(1)
+    expect(document.querySelectorAll('.fixture-shell').length).toBe(0)
+    expect(document.adoptedStyleSheets.length, '应用释放后样式表随 Shell 卸载移除').toBe(0)
     const count = events.length
-    dom.window.dispatchEvent(new dom.window.Event('fixture-event'))
+    window.dispatchEvent(new Event('fixture-event'))
     expect(events.length).toBe(count)
     writeVersion('v6')
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(loader.catalog.read(depId)?.content.data, '应用释放后取消资源订阅').toBe("export const version = 'v5'")
   } finally {
-    await latest?.dispose()
-    await loader.dispose()
+    await latest?.stop()
+    await loader.close()
     console.error = originalError
     delete globals.__liteWikiApplicationTest
-    dom.window.close()
-    for (const [name, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
-      else Reflect.deleteProperty(globalThis, name)
-    }
+    Reflect.deleteProperty(document, 'adoptedStyleSheets')
+    document.documentElement.removeAttribute('lang')
   }
 })

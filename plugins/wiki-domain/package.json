@@ -20,10 +20,6 @@
     "@lite-wiki/plugin-cli": "workspace:*"
   },
   "liteWiki": {
-    "kind": "plugin",
-    "importResolvers": [
-      "documents"
-    ],
-    "dependencyResolver": "./src/preview-dependency-resolver.ts"
+    "kind": "plugin"
   }
 }

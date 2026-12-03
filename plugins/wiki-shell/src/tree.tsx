@@ -71,7 +71,10 @@ export function useOpenOnDragHover(
 export function TreeDragOverlay() {
   return (
     <DragOverlay className={styles.overlay} dropAnimation={null}>
-      {(source) => <span className={styles.ghost}>{String(source.data.title ?? '')}</span>}
+      {(source) => {
+        const { title } = source.data
+        return <span className={styles.ghost}>{typeof title === 'string' ? title : ''}</span>
+      }}
     </DragOverlay>
   )
 }

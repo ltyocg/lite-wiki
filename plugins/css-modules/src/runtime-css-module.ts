@@ -1,100 +1,37 @@
-import { adoptStyleSheet, removeAdoptedStyleSheet } from '@lite-wiki/core'
-import { defineSharedKey, getSharedSingletons, type SharedSingletons } from '@lite-wiki/runtime'
+import { adoptStyleSheet } from '@lite-wiki/core'
+import { defineSharedKey, getSharedSingletons } from '@lite-wiki/runtime'
 import { createCssModuleClassName } from './css-module-naming.ts'
-
 import { cssModuleRuntimeServiceKeyDescription } from './source.ts'
 
 export { cssModuleRuntimeServiceKeyDescription, createLocalCssModuleSource } from './source.ts'
 const cssModuleRuntimeKey = defineSharedKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
-const localCssModuleRegistryKey = defineSharedKey<Map<string, { classes: Record<string, string>; cssText: string }>>(
-  'lite-wiki.local-css-module-registry'
-)
-const localCssModuleSheetMapKey = defineSharedKey<Map<string, CSSStyleSheet>>('lite-wiki.local-css-module-sheet-map')
 
 export type CompiledLocalCssModule = {
   classes: Record<string, string>
   cssText: string
 }
 
-export type CssModuleRuntime = {
-  createModule(cssText: string, modulePath: string): Record<string, string>
-  removeModule(modulePath: string): void
+type CssModuleRuntime = {
+  createModule(cssText: string, modulePath: string, signal: AbortSignal): Record<string, string>
 }
 
-export function createLocalCssModule(cssText: string, modulePath: string): Record<string, string> {
-  const compiled = compileLocalCssModule(cssText, modulePath)
-  const sharedSingletons = getCssModuleSharedSingletons()
-  const registry = getOrCreateLocalCssModuleRegistry(sharedSingletons)
-  let record = registry.get(modulePath)
-  if (!record || record.cssText !== compiled.cssText) {
-    applyLiteWikiLocalCssModule(modulePath, compiled.cssText)
-    record = { classes: compiled.classes, cssText: compiled.cssText }
-    registry.set(modulePath, record)
-  }
-  return record.classes
-}
-
-export const cssModuleRuntime: CssModuleRuntime = {
-  createModule: createLocalCssModule,
-  removeModule(modulePath) {
-    const sharedSingletons = getSharedSingletons()
-    sharedSingletons.get(localCssModuleRegistryKey)?.delete(modulePath)
-    const sheets = sharedSingletons.get(localCssModuleSheetMapKey)
-    const sheet = sheets?.get(modulePath)
-    if (sheet) {
-      removeAdoptedStyleSheet(document, sheet)
-      sheets?.delete(modulePath)
-    }
-  }
-}
-
-export function installCssModuleRuntime(signal: AbortSignal): CssModuleRuntime {
+export function installCssModuleRuntime(signal: AbortSignal): void {
   signal.throwIfAborted()
   const sharedSingletons = getSharedSingletons()
   const active: CssModuleRuntime = {
-    createModule(cssText, path) {
+    createModule(source, path, moduleSignal) {
       signal.throwIfAborted()
-      return cssModuleRuntime.createModule(cssText, path)
-    },
-    removeModule: cssModuleRuntime.removeModule
+      moduleSignal.throwIfAborted()
+      const { classes, cssText } = compileLocalCssModule(source, path)
+      const stylesheet = new CSSStyleSheet()
+      stylesheet.replaceSync(cssText)
+      adoptStyleSheet(document, stylesheet, moduleSignal)
+      return classes
+    }
   }
   sharedSingletons.set(cssModuleRuntimeKey, active)
+  // 宿主重挂载可能复用样式模块实例；注销运行时不代替模块自己的样式清理。
   signal.addEventListener('abort', () => sharedSingletons.delete(cssModuleRuntimeKey, active), { once: true })
-  return active
-}
-
-function applyLiteWikiLocalCssModule(modulePath: string, cssText: string): void {
-  const sharedSingletons = getCssModuleSharedSingletons()
-  const sheets = getOrCreateLocalCssModuleSheetMap(sharedSingletons)
-  let stylesheet = sheets.get(modulePath)
-  if (!(stylesheet instanceof CSSStyleSheet)) {
-    stylesheet = new CSSStyleSheet()
-    sheets.set(modulePath, stylesheet)
-  }
-  stylesheet.replaceSync(cssText)
-  adoptStyleSheet(document, stylesheet)
-}
-
-function getCssModuleSharedSingletons() {
-  return getSharedSingletons()
-}
-
-function getOrCreateLocalCssModuleRegistry(
-  sharedSingletons: SharedSingletons
-): Map<string, { classes: Record<string, string>; cssText: string }> {
-  const existing = sharedSingletons.get(localCssModuleRegistryKey)
-  if (existing) return existing
-  const registry = new Map<string, { classes: Record<string, string>; cssText: string }>()
-  sharedSingletons.set(localCssModuleRegistryKey, registry)
-  return registry
-}
-
-function getOrCreateLocalCssModuleSheetMap(sharedSingletons: SharedSingletons): Map<string, CSSStyleSheet> {
-  const existing = sharedSingletons.get(localCssModuleSheetMapKey)
-  if (existing) return existing
-  const sheets = new Map<string, CSSStyleSheet>()
-  sharedSingletons.set(localCssModuleSheetMapKey, sheets)
-  return sheets
 }
 
 export function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
@@ -170,9 +107,7 @@ function transformCssBlocks(
 
     const prelude = source.slice(segmentStart, cursor)
     const blockEnd = findMatchingBrace(source, cursor)
-    if (blockEnd === -1) {
-      break
-    }
+    if (blockEnd === -1) break
     const body = source.slice(cursor + 1, blockEnd)
     const { body: bodyWithoutComposes, names: compositionNames } = isAtRulePrelude(prelude)
       ? { body, names: [] }
@@ -202,8 +137,8 @@ function transformCssBlocks(
 
 function extractComposes(body: string): { body: string; names: string[] } {
   const names: string[] = []
-  const nextBody = body.replace(/(^\s*|[;\r\n]\s*)composes\s*:\s*([^;{}]+);?/gi, (_match, prefix, value) => {
-    const tokens = String(value).trim().split(/\s+/)
+  const nextBody = body.replace(/(^\s*|[;\r\n]\s*)composes\s*:\s*([^;{}]+);?/gi, (_, prefix: string, value: string) => {
+    const tokens = value.trim().split(/\s+/)
     if (tokens.length === 0 || tokens.some((token) => token === 'from' || token.includes('/'))) {
       // translationKey 指向本插件 locale；显示侧直接使用，不跨包查表。message 是开发者诊断文本。
       throw Object.assign(new Error('Cross-file composes is not supported in live CSS modules.'), {
@@ -323,16 +258,11 @@ function replaceAnimationNames(source: string, scopedAnimationNames: Map<string,
     /(^\s*|[;{]\s*|[\r\n]\s*)(animation(?:-name)?\s*:\s*)([^;{}]+)/gi,
     (_match, prefix, property, value) => {
       let nextValue = value
-      for (const [name, scopedName] of scopedAnimationNames) {
-        nextValue = nextValue.replace(new RegExp(`\\b${escapeRegExp(name)}\\b`, 'g'), scopedName)
-      }
+      for (const [name, scopedName] of scopedAnimationNames)
+        nextValue = nextValue.replace(new RegExp(`\\b${RegExp.escape(name)}\\b`, 'g'), scopedName)
       return `${prefix}${property}${nextValue}`
     }
   )
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 function getScopedClassName(localName: string, modulePath: string, scopedClassNames: Map<string, string>): string {
@@ -346,11 +276,7 @@ function getScopedClassName(localName: string, modulePath: string, scopedClassNa
 
 function readCssIdentifier(source: string, start: number): string {
   let cursor = start
-
-  while (cursor < source.length && /[A-Za-z0-9_-]/.test(source[cursor] ?? '')) {
-    cursor += 1
-  }
-
+  while (cursor < source.length && /[A-Za-z0-9_-]/.test(source[cursor] ?? '')) cursor += 1
   return cursor === start ? '' : source.slice(start, cursor)
 }
 
@@ -375,9 +301,7 @@ function findMatchingBrace(source: string, braceStart: number): number {
       depth += 1
     } else if (source[cursor] === '}') {
       depth -= 1
-      if (depth === 0) {
-        return cursor
-      }
+      if (depth === 0) return cursor
     }
     cursor += 1
   }
@@ -451,22 +375,3 @@ function skipBlockComment(source: string, commentStart: number): number {
   const commentEnd = source.indexOf('*/', commentStart + 2)
   return commentEnd === -1 ? source.length : commentEnd + 2
 }
-
-let moduleRuntime: CssModuleRuntime | undefined
-let moduleController: AbortController | undefined
-
-export function ensureCssModuleRuntime(): CssModuleRuntime {
-  if (!moduleRuntime) {
-    moduleController = new AbortController()
-    moduleRuntime = installCssModuleRuntime(moduleController.signal)
-  }
-  return moduleRuntime
-}
-
-export function disposeCssModuleRuntime(): void {
-  moduleController?.abort()
-  moduleController = undefined
-  moduleRuntime = undefined
-}
-
-import.meta.hot?.dispose(disposeCssModuleRuntime)

@@ -6,20 +6,13 @@ export {
   isRelativeImportSpecifier,
   resolveComponentDependencyPath,
   resolveLocalCssModuleFilePath,
+  resolveWikiResourceImport,
   rewriteComponentImportSpecifier,
   rewriteLocalStyleImportSpecifier,
   rewriteModuleRequests,
   rewriteModuleSpecifiers
 } from './component-imports.ts'
 export { documentsBundle, documentsBundleId } from './content-bundles.ts'
-export {
-  componentsPool,
-  documentsPool,
-  type PreviewDependencyOrigin,
-  type PreviewDependencyResolver,
-  type PreviewDependencyRule,
-  resolveDependency
-} from './preview-dependency-resolver.ts'
 export { createWikiEntityId } from './entity-id.ts'
 export { renameComponentResourceReferences, rewriteResourceImports } from './resource-rename.ts'
 export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'
@@ -36,7 +29,9 @@ export {
   getComponentRelativePath,
   parseComponentReference,
   parseComponentResourceId,
-  parseStyleReference
+  parseStyleReference,
+  wikiContentModuleId,
+  wikiContentModuleProviderId
 } from './wiki-paths.ts'
 export {
   countCharacters,

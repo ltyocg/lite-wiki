@@ -1,151 +1,20 @@
 import { type DependencyResourceBundle, type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
-import { cssModuleContentType } from '@lite-wiki/css-modules/api'
 import { expect, test } from 'vitest'
-import { compile as compileCssHandler } from '../../../../plugins/css-modules/src/css-handler.ts'
-import { compile as compileMdxHandler } from '../../../../plugins/mdx/src/mdx-handler.ts'
-import { compile as compileJsxHandler } from '../../../../plugins/react/src/jsx-handler.ts'
-import { resolveDependency } from '../../../../plugins/wiki-domain/src/preview-dependency-resolver.ts'
-import '../platform/compiler.ts'
-import {
-  compilePreviewRequest,
-  createPreviewCompilerCache,
-  type PreviewContentHandler,
-  type PreviewDependencyResolver
-} from './compiler.ts'
+import type { PreviewCompileResult, PreviewRequest } from './compiler.ts'
 import { createPreviewEngine } from './engine.ts'
 import type { PreviewWorkerRequest } from './worker.ts'
 
-const contentHandlers = {
-  [cssModuleContentType]: '$:/plugins/@lite-wiki/css-modules/css-handler.js',
-  'text/jsx': '$:/plugins/@lite-wiki/react/jsx-handler.js',
-  'text/markdown': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
-  'text/mdx': '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
-  'text/tsx': '$:/plugins/@lite-wiki/react/jsx-handler.js'
-} as const
-const handlerModules: Record<string, PreviewContentHandler> = {
-  '$:/plugins/@lite-wiki/css-modules/css-handler.js': { compile: compileCssHandler },
-  '$:/plugins/@lite-wiki/mdx/mdx-handler.js': { compile: compileMdxHandler },
-  '$:/plugins/@lite-wiki/react/jsx-handler.js': { compile: compileJsxHandler }
+const request: PreviewRequest = {
+  entry: { id: '$:/content/test.js', provider: 'test-provider' },
+  snapshots: { 'test-provider': { data: 'draft' } },
+  hostModules: []
 }
-const loadContentHandler = (moduleId: string): PreviewContentHandler => {
-  const handler = handlerModules[moduleId]
-  if (!handler) throw new Error('测试缺少 handler 模块：' + moduleId)
-  return handler
+const firstResult: PreviewCompileResult = {
+  cache: { hits: 0, misses: 1 },
+  current: request.entry.id,
+  modules: { [request.entry.id]: { id: request.entry.id, source: 'export default 1', dependencies: [] } },
+  previewSource: null
 }
-const dependencyResolverModuleId = '$:/plugins/@lite-wiki/wiki-domain/preview-dependency-resolver.js'
-const loadDependencyResolver = (): PreviewDependencyResolver => ({ resolveDependency })
-
-const cache = createPreviewCompilerCache()
-const request = {
-  contentHandlers,
-  currentEntity: {
-    contentType: 'text/mdx' as const,
-    path: '测试',
-    pool: 'documents' as const,
-    source: "import Button from '$:/components/Button.tsx'\n\n# 测试\n\n<Button />",
-    title: '测试'
-  },
-  dependencyResolver: dependencyResolverModuleId,
-  hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/mdx/components', '@lite-wiki/wiki-shell/link'],
-  importResolvers: ['documents'],
-  modules: [],
-  pools: {
-    components: [
-      {
-        contentType: 'text/tsx' as const,
-        path: 'Button.tsx',
-        pool: 'components' as const,
-        source:
-          "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Button</button> }",
-        title: 'Button.tsx'
-      }
-    ],
-    documents: [] as Array<{
-      contentType: string
-      path: string
-      pool: 'documents'
-      source: string
-      title: string
-    }>
-  },
-  styles: [
-    {
-      path: 'Button.module.css',
-      text: '.root { color: red; }',
-      type: cssModuleContentType
-    }
-  ]
-}
-
-const firstResult = await compilePreviewRequest(request, { cache, loadContentHandler, loadDependencyResolver })
-
-test('预览编译、缓存和受控用户 API', async () => {
-  expect(firstResult.current.source).toMatch(/react\/jsx-runtime/)
-  expect(firstResult.pools.components?.['Button.tsx']?.dependencies[0]).toBe(undefined)
-  expect(firstResult.styles['Button.module.css']).toBeTruthy()
-  expect(firstResult.cache.misses >= 3).toBeTruthy()
-
-  const secondResult = await compilePreviewRequest(request, { cache, loadContentHandler, loadDependencyResolver })
-  expect(secondResult.cache.hits >= 3).toBeTruthy()
-  expect(secondResult.current.cacheKey).toBe(firstResult.current.cacheKey)
-
-  await expect(
-    compilePreviewRequest(
-      {
-        ...request,
-        currentEntity: {
-          contentType: 'text/tsx',
-          path: 'Broken.tsx',
-          pool: 'components',
-          source: '<div />',
-          title: 'Broken'
-        }
-      },
-      { loadContentHandler, loadDependencyResolver }
-    )
-  ).rejects.toMatchObject({ translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage' })
-
-  const userApiResult = await compilePreviewRequest(
-    {
-      ...request,
-      pools: { components: [], documents: [] },
-      styles: [],
-      modules: [],
-      currentEntity: {
-        path: 'Navigation.tsx',
-        contentType: 'text/tsx',
-        pool: 'components',
-        title: 'Navigation',
-        source:
-          "import { DocumentLink } from '@lite-wiki/wiki-shell/link'; export default function Navigation() { return <DocumentLink path='test'>go</DocumentLink> }"
-      }
-    },
-    { loadContentHandler, loadDependencyResolver }
-  )
-  expect(userApiResult.current.source, '受控用户 API 不依赖生产或源码目标的模块文件后缀').toMatch(
-    /@lite-wiki\/wiki-shell\/link/
-  )
-})
-
-test('组件的预览参数可以单独导入组件及样式依赖', async () => {
-  const result = await compilePreviewRequest(
-    {
-      ...request,
-      currentEntity: {
-        pool: 'components',
-        path: 'Panel.tsx',
-        title: 'Panel',
-        contentType: 'text/tsx',
-        source: 'export default function Panel({ children }) { return <section>{children}</section> }',
-        previewSource: "import Button from './Button.tsx'; export default { props: { children: <Button /> } }"
-      }
-    },
-    { loadContentHandler, loadDependencyResolver }
-  )
-  expect(result.previewSource).toContain('Button.tsx')
-  expect(result.pools.components?.['Button.tsx']).toBeDefined()
-  expect(result.styles['Button.module.css']).toBeDefined()
-})
 
 test('Worker 资源目录初始化', testWorkerResourceCatalog)
 test('Worker 热更新、元数据变更与取消', testWorkerHotUpdate)
@@ -182,32 +51,44 @@ function testWorkerResourceCatalog(): void {
     moduleAliases: { dep: '$:/dependencies/dep.js' },
     entries: [module('$:/dependencies/dep.js', 'original')]
   }
-  const handlerModuleId = '$:/plugins/@lite-wiki/mdx/mdx-handler.js'
+  const sharedChunkId = '$:/dependencies/_chunks/shared.js'
+  const unusedDependency: DependencyResourceBundle = {
+    id: '$:/dependencies/browser-only',
+    bundleType: 'dependency',
+    title: 'browser-only',
+    version: 'test',
+    moduleAliases: { 'browser-only': '$:/dependencies/browser-only.js' },
+    entries: [module('$:/dependencies/browser-only.js', 'export default 0')]
+  }
+  const compilerProviderId = '$:/plugins/@lite-wiki/mdx/content-modules.js'
+  const compilerSource = 'export const compile = () => import("dep");'
+  const dependencySource = `export * from "${sharedChunkId}";`
   const mdxPlugin: PluginResourceBundle = {
     id: '$:/plugins/@lite-wiki/mdx',
     bundleType: 'plugin',
+    enabled: true,
     title: '@lite-wiki/mdx',
     manifest: {
       id: '@lite-wiki/mdx',
       version: 'test',
       entry: '$:/plugins/@lite-wiki/mdx/index.js',
-      contentTypes: [
-        { contentType: 'text/markdown', module: handlerModuleId },
-        { contentType: 'text/mdx', module: handlerModuleId }
-      ]
+      pluginDependencies: [],
+      contentModules: compilerProviderId
     },
-    entries: [module('$:/plugins/@lite-wiki/mdx/index.js', ''), module(handlerModuleId, 'handler')]
+    entries: [module('$:/plugins/@lite-wiki/mdx/index.js', ''), module(compilerProviderId, compilerSource)]
   }
-  const resolverModuleId = '$:/plugins/@lite-wiki/wiki-domain/preview-dependency-resolver.js'
+  const resolverModuleId = '$:/plugins/@lite-wiki/wiki-domain/content-modules.js'
   const wikiDomainPlugin: PluginResourceBundle = {
     id: '$:/plugins/@lite-wiki/wiki-domain',
     bundleType: 'plugin',
+    enabled: true,
     title: '@lite-wiki/wiki-domain',
     manifest: {
       id: '@lite-wiki/wiki-domain',
       version: 'test',
       entry: '$:/plugins/@lite-wiki/wiki-domain/index.js',
-      dependencyResolver: resolverModuleId
+      pluginDependencies: [],
+      contentModules: resolverModuleId
     },
     entries: [module('$:/plugins/@lite-wiki/wiki-domain/index.js', ''), module(resolverModuleId, 'resolver')]
   }
@@ -215,48 +96,51 @@ function testWorkerResourceCatalog(): void {
     module('$:/core/preview/worker.js', ''),
     module('$:/core/preview/compiler.js', ''),
     module('$:/core/platform/compiler.js', ''),
+    module('$:/core/browser.js', 'export default "browser"'),
     dependency,
-    module('$:/dependencies/dep.js', 'shadow', false),
+    unusedDependency,
+    module('$:/dependencies/dep.js', dependencySource, false),
+    module(sharedChunkId, 'export const value = 1'),
     mdxPlugin,
     wikiDomainPlugin
   ])
+  const controller = new AbortController()
   try {
-    const engine = createPreviewEngine(store)
-    try {
-      const initialization = messages[0]
-      expect(initialization?.type).toBe('initialize')
-      if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
-      expect(initialization.moduleAliases).toStrictEqual(dependency.moduleAliases)
-      // 依赖别名资源 + 底座 worker 模块 + 按 manifest 声明收集的 handler 与依赖解析模块；bootstrap 与 core 编译器不进 records。
-      expect(initialization.records).toContainEqual({
-        id: '$:/dependencies/dep.js',
-        content: { mimeType: 'application/javascript', data: 'shadow' }
-      })
-      expect(initialization.records).toContainEqual({
-        id: '$:/core/preview/compiler.js',
-        content: { mimeType: 'application/javascript', data: '' }
-      })
-      expect(initialization.records).toContainEqual({
-        id: handlerModuleId,
-        content: { mimeType: 'application/javascript', data: 'handler' }
-      })
-      expect(initialization.records).toContainEqual({
-        id: resolverModuleId,
-        content: { mimeType: 'application/javascript', data: 'resolver' }
-      })
-      expect(initialization.records.map((record) => record.id).sort()).toStrictEqual(
-        [
-          '$:/dependencies/dep.js',
-          '$:/plugins/@lite-wiki/mdx/mdx-handler.js',
-          '$:/core/preview/compiler.js',
-          resolverModuleId
-        ].sort()
-      )
-    } finally {
-      engine.dispose()
-    }
+    createPreviewEngine(store, { signal: controller.signal })
+    const initialization = messages[0]
+    expect(initialization?.type).toBe('initialize')
+    if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
+    expect(initialization.moduleAliases).toStrictEqual(dependency.moduleAliases)
+    // 只发送实际可达的别名与资源；读取共享依赖的生效覆盖版本。
+    expect(initialization.records).toContainEqual({
+      id: '$:/dependencies/dep.js',
+      content: { mimeType: 'application/javascript', data: dependencySource }
+    })
+    expect(initialization.records).toContainEqual({
+      id: '$:/core/preview/compiler.js',
+      content: { mimeType: 'application/javascript', data: '' }
+    })
+    expect(initialization.records).toContainEqual({
+      id: compilerProviderId,
+      content: { mimeType: 'application/javascript', data: compilerSource }
+    })
+    expect(initialization.records).toContainEqual({
+      id: resolverModuleId,
+      content: { mimeType: 'application/javascript', data: 'resolver' }
+    })
+    expect(initialization.records.map((record) => record.id).sort()).toStrictEqual(
+      [
+        '$:/dependencies/dep.js',
+        sharedChunkId,
+        compilerProviderId,
+        '$:/core/preview/compiler.js',
+        resolverModuleId
+      ].sort()
+    )
+    controller.abort()
     expect(terminated).toBe(true)
   } finally {
+    controller.abort()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
     else Reflect.deleteProperty(globalThis, 'Worker')
     if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation)
@@ -294,11 +178,24 @@ async function testWorkerHotUpdate(): Promise<void> {
     fields: {}
   })
   const depId = '$:/dependencies/dep.js'
+  const provider = request.entry.provider
+  const initialProviderId = `$:/plugins/${provider}/content-modules.js`
+  const nextProviderId = `$:/plugins/${provider}/next-content-modules.js`
+  const entry = `$:/plugins/${provider}/index.js`
+  const bundle: PluginResourceBundle = {
+    id: `$:/plugins/${provider}`,
+    bundleType: 'plugin',
+    enabled: false,
+    title: provider,
+    manifest: { id: provider, version: 'test', entry, pluginDependencies: [], contentModules: initialProviderId },
+    entries: [resource(entry), resource(initialProviderId, `import '${depId}'`), resource(nextProviderId)]
+  }
   const store = new ResourceStore([
     resource('$:/core/preview/worker.js'),
     resource('$:/core/preview/compiler.js'),
     resource('$:/core/platform/compiler.js'),
-    resource(depId, 'original')
+    resource(depId, 'original'),
+    bundle
   ])
   const controller = new AbortController()
   const engine = createPreviewEngine(store, {
@@ -319,6 +216,7 @@ async function testWorkerHotUpdate(): Promise<void> {
       expect(initialize.records.find(({ id }) => id === depId)?.content.data).toBe('updated')
     const compile = worker.messages[1]
     if (compile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
+    expect(compile.request).toMatchObject({ ...request, contentModules: { [provider]: initialProviderId } })
     worker.dispatchEvent(
       new MessageEvent('message', { data: { type: 'compiled', requestId: compile.requestId, result: firstResult } })
     )
@@ -327,8 +225,12 @@ async function testWorkerHotUpdate(): Promise<void> {
       content: { mimeType: 'application/javascript', data: 'updated' },
       fields: { title: 'metadata' }
     })
+    store.writeResource('$:/dependencies/browser-only.js', {
+      content: { mimeType: 'application/javascript', data: 'export default 0' },
+      fields: {}
+    })
     const metadataRequest = engine.compile(request)
-    expect(TestWorker.instances.length, '元数据变更不会重新创建 Worker').toBe(2)
+    expect(TestWorker.instances.length, '元数据和不可达资源变更不会重新创建 Worker').toBe(2)
     const metadataCompile = worker.messages.at(-1)!
     if (metadataCompile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
     worker.dispatchEvent(
@@ -337,11 +239,37 @@ async function testWorkerHotUpdate(): Promise<void> {
       })
     )
     await metadataRequest
-    controller.abort()
+
+    const requestController = new AbortController()
+    const cancelledRequest = engine.compile(request, { signal: requestController.signal })
+    const cancelled = expect(cancelledRequest).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    requestController.abort()
+    expect(worker.messages.at(-1)).toMatchObject({ type: 'cancel' })
+    expect(worker.terminated).toBe(false)
+    await cancelled
+
+    const previous = engine.compile(request)
+    const replaced = expect(previous).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    store.writeBundle(bundle.id, { ...bundle, manifest: { ...bundle.manifest, contentModules: nextProviderId } })
+    await replaced
+    const pendingAtStop = engine.compile(request)
+    const replacementWorker = TestWorker.instances[2]!
     expect(worker.terminated).toBe(true)
-    await expect(engine.compile(request)).rejects.toThrow(/disposed/)
+    expect(replacementWorker.messages[0]).toMatchObject({
+      type: 'initialize',
+      records: expect.arrayContaining([expect.objectContaining({ id: nextProviderId })])
+    })
+    expect(replacementWorker.messages[1]).toMatchObject({
+      type: 'compile',
+      request: { contentModules: { [provider]: nextProviderId } }
+    })
+    const cancelledAtStop = expect(pendingAtStop).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    controller.abort()
+    expect(replacementWorker.terminated).toBe(true)
+    await cancelledAtStop
+    await expect(engine.compile(request)).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
   } finally {
-    engine.dispose()
+    controller.abort()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)
     else Reflect.deleteProperty(globalThis, 'Worker')
     if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation)

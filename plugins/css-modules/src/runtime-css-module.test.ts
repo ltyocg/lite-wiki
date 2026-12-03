@@ -1,13 +1,18 @@
+// @vitest-environment jsdom
+
+import { PluginHost } from '@lite-wiki/core'
 import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../../../packages/core/src/platform/compiler.ts'
-import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
 import { buildResourceComponents } from '../../../packages/plugin-cli/src/build/resources.ts'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
-import { compileLocalCssModule, cssModuleRuntime, installCssModuleRuntime } from './runtime-css-module.ts'
+import { packageManifest } from '../../../scripts/lib/plugin-fixtures.ts'
+import { compile as compileCssHandler } from './css-handler.ts'
+import cssModulesPlugin from './index.ts'
+import { compileLocalCssModule } from './runtime-css-module.ts'
 
 test('原生嵌套选择器局部化时保留前后的 CSS 声明', () => {
   const source = `
@@ -25,20 +30,23 @@ test('原生嵌套选择器局部化时保留前后的 CSS 声明', () => {
   expect(cssText).toBe(source.replace('.root', '.' + classes.root).replaceAll('.label', '.' + classes.label))
 })
 
+test('关键帧和动画声明使用同一个局部名称', () => {
+  const source = `
+@keyframes fade-in { to { opacity: 1; } }
+.root { animation: fade-in 1s; animation-name: fade-in; }`
+  const { cssText } = compileLocalCssModule(source, 'Panel.module.css')
+  const scopedName = cssText.match(/@keyframes (lw_fade-in_[a-z0-9]+)/)?.[1]
+  expect(scopedName).toBeDefined()
+  expect(cssText).toContain(`animation: ${scopedName} 1s; animation-name: ${scopedName};`)
+})
+
 test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复和资源回收', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-hot-'))
-  const dom = new JSDOM('<!doctype html><html><head></head><body></body></html>')
-  installAdoptedStyleSheetsStub(dom.window.document)
-  const descriptors = new Map<string, PropertyDescriptor | undefined>()
-  for (const name of ['document', 'CSSStyleSheet']) {
-    descriptors.set(name, Object.getOwnPropertyDescriptor(globalThis, name))
-    Object.defineProperty(globalThis, name, { configurable: true, value: Reflect.get(dom.window, name) })
-  }
-  const adoptedRuleText = () =>
-    dom.window.document.adoptedStyleSheets.map((sheet) => sheet.cssRules[0]?.cssText ?? '').join('\n')
-  const cssController = new AbortController()
-  installCssModuleRuntime(cssController.signal)
+  installAdoptedStyleSheetsStub(document)
+  const adoptedRuleText = () => document.adoptedStyleSheets.map((sheet) => sheet.cssRules[0]?.cssText ?? '').join('\n')
+  const host = new PluginHost()
   try {
+    host.register(packageManifest('css-modules'), () => cssModulesPlugin)
     const cssFile = path.join(directory, 'Button.module.css')
     await fs.writeFile(cssFile, '.root { color: red }', 'utf8')
     const prefix = '$:/plugins/css-hot-fixture/'
@@ -63,6 +71,8 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       runtimeCompiler: runtimeApi.readRuntimeCompiler()
     })
     try {
+      await expect(loader.import(entry.id)).rejects.toThrow(/CSS Module runtime not found/)
+      await host.start()
       const initial = await loader.import(entry.id)
       expect(typeof initial.default).toBe('string')
       expect(adoptedRuleText()).toMatch(/red/)
@@ -77,25 +87,21 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       const update = await loader.update(createRecordCatalog(next))
       expect(update.invalidated.includes(entry.id), '源码模式 CSS 导入通过生成的 JS 模块连接到原始文本').toBeTruthy()
       expect(adoptedRuleText()).toMatch(/blue/)
-      expect(dom.window.document.adoptedStyleSheets.length).toBe(1)
+      expect(document.adoptedStyleSheets.length).toBe(1)
       await expect(
         loader.update(createRecordCatalog(next.filter((record) => record.id !== source.id)))
       ).rejects.toThrow(/not found/)
-      expect(dom.window.document.adoptedStyleSheets.length).toBe(0)
+      expect(document.adoptedStyleSheets.length).toBe(0)
       await loader.update(createRecordCatalog(next))
       expect(adoptedRuleText()).toMatch(/blue/)
-      cssModuleRuntime.removeModule(source.id)
-      expect(dom.window.document.adoptedStyleSheets.length).toBe(0)
+      await loader.close()
+      expect(document.adoptedStyleSheets.length).toBe(0)
     } finally {
-      await loader.dispose()
+      await loader.close()
     }
   } finally {
-    cssController.abort()
-    dom.window.close()
-    for (const [name, descriptor] of descriptors) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor)
-      else Reflect.deleteProperty(globalThis, name)
-    }
+    await host.stop()
+    Reflect.deleteProperty(document, 'adoptedStyleSheets')
     const resolved = path.resolve(directory)
     if (
       !resolved.startsWith(path.resolve(os.tmpdir()) + path.sep) ||
@@ -104,5 +110,56 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       await Promise.reject(new Error('拒绝清理不属于本测试的目录。'))
     }
     await fs.rm(resolved, { recursive: true, force: true })
+  }
+})
+
+test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作用域的同路径样式', async () => {
+  installAdoptedStyleSheetsStub(document)
+  const host = new PluginHost()
+  const parent = new RuntimeModuleLoader(createRecordCatalog([]), { runtimeCompiler: runtimeApi.readRuntimeCompiler() })
+  const createScope = (color: string) => {
+    const path = 'Panel.module.css'
+    return parent.createScope(
+      createRecordCatalog([
+        {
+          id: '$:/preview/panel.js',
+          content: {
+            mimeType: 'application/javascript',
+            data: compileCssHandler(`.root { color: ${color} }`, {
+              contentType: 'text/x-css-module',
+              path,
+              purpose: 'entity',
+              title: path
+            })
+          }
+        }
+      ])
+    )
+  }
+  const first = createScope('red')
+  const second = createScope('blue')
+  try {
+    host.register(packageManifest('css-modules'), () => cssModulesPlugin)
+    await host.start()
+    const id = '$:/preview/panel.js'
+    const firstExports = await first.import(id)
+    expect(await first.import(id)).toBe(firstExports)
+    expect(document.adoptedStyleSheets).toHaveLength(1)
+    expect((await second.import(id)).default).toEqual(firstExports.default)
+    expect(document.adoptedStyleSheets).toHaveLength(2)
+
+    await first.close()
+    expect(document.adoptedStyleSheets).toHaveLength(1)
+    expect(document.adoptedStyleSheets[0].cssRules[0].cssText).toContain('blue')
+    await second.close()
+    expect(document.adoptedStyleSheets).toHaveLength(0)
+  } finally {
+    try {
+      await Promise.all([first.close(), second.close()])
+      await parent.close()
+      await host.stop()
+    } finally {
+      Reflect.deleteProperty(document, 'adoptedStyleSheets')
+    }
   }
 })

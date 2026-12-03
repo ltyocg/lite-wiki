@@ -6,6 +6,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { moveDocument, savePage } from './content.ts'
+import type { LoadPage } from './preview.ts'
 import { Shell } from './shell.tsx'
 
 function documentResource(id: string, title: string, parentId: string | null = null): Resource {
@@ -28,7 +29,7 @@ const article = documentResource('another-page', 'Another page')
 const home = documentResource('home', 'Home')
 const child = documentResource('child', 'Child page', home.id)
 
-async function mountShell(entries: Resource[], hash = '') {
+async function mountShell(entries: Resource[], hash = '', load = vi.fn<LoadPage>(async () => null)) {
   const i18n = localization.createInstance()
   await i18n.init({ lng: 'en' })
   const { window } = new JSDOM('', { url: 'file:///lite-wiki.html' + hash })
@@ -46,7 +47,6 @@ async function mountShell(entries: Resource[], hash = '') {
   const host = window.document.body
   const root = createRoot(host)
   const onPendingChange = vi.fn()
-  const load = vi.fn(async () => ({ content: null, dispose: vi.fn() }))
   const unmount = () => {
     act(() => root.unmount())
     vi.unstubAllGlobals()
@@ -104,6 +104,33 @@ test.each([
   } finally {
     unmount()
   }
+})
+
+test('导航和卸载会中止页面预览，迟到的结果不更新当前页面', async () => {
+  const oldPreview = Promise.withResolvers<string>()
+  const nextPreview = Promise.withResolvers<string>()
+  const load = vi.fn<LoadPage>().mockReturnValueOnce(oldPreview.promise).mockReturnValueOnce(nextPreview.promise)
+  const entries = [home, article].map((entry) => ({ ...entry, content: { ...entry.content, data: '# Preview' } }))
+  const { window, host, unmount } = await mountShell(entries, '#page=home', load)
+  try {
+    expect(load.mock.calls[0]?.[2].aborted).toBe(false)
+    await act(async () => {
+      const changed = new Promise<void>((resolve) =>
+        window.addEventListener('hashchange', () => resolve(), { once: true })
+      )
+      window.location.hash = '#page=another-page'
+      await changed
+    })
+    expect(load.mock.calls[0]?.[2].aborted).toBe(true)
+    expect(load.mock.calls[1]?.[2].aborted).toBe(false)
+    await act(async () => nextPreview.resolve('当前预览'))
+    await act(async () => oldPreview.resolve('过期预览'))
+    expect(host.textContent).toContain('当前预览')
+    expect(host.textContent).not.toContain('过期预览')
+  } finally {
+    unmount()
+  }
+  expect(load.mock.calls[1]?.[2].aborted).toBe(true)
 })
 
 test('the sidebar and home track Bundle order, and a reorder is a pending change', async () => {

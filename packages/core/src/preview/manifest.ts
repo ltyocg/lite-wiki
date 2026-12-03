@@ -1,40 +1,19 @@
-import { assertPreviewContentTypes, assertPreviewImportResolvers } from '../plugins/manifest.ts'
 import { isPluginResourceBundle, type StoreReader } from '../resources.ts'
 
-/** 从插件 Bundle 的 manifest 收集已注册的 resolver 名称；每次编译时读取，store 热更新后自然生效。 */
-export function collectPreviewImportResolvers(resourceStore: StoreReader): readonly string[] {
-  const names = resourceStore
-    .listBundles()
-    .flatMap((bundle) => (isPluginResourceBundle(bundle) ? (bundle.manifest.importResolvers ?? []) : []))
-  assertPreviewImportResolvers(names)
-  return names
+/** 插件 ID -> 内容模块提供者入口；不要求插件已经激活。 */
+export function collectContentModuleProviders(resourceStore: StoreReader): Record<string, string> {
+  return Object.fromEntries(
+    resourceStore
+      .listBundles()
+      .flatMap((bundle) =>
+        isPluginResourceBundle(bundle) && bundle.manifest.contentModules
+          ? [[bundle.manifest.id, bundle.manifest.contentModules]]
+          : []
+      )
+  )
 }
 
-/** 从插件 Bundle 的 manifest 收集 contentType -> handler 模块映射；每次编译时读取，store 热更新后自然生效。 */
-export function collectPreviewContentHandlers(resourceStore: StoreReader): Record<string, string> {
-  const entries = resourceStore
-    .listBundles()
-    .flatMap((bundle) => (isPluginResourceBundle(bundle) ? (bundle.manifest.contentTypes ?? []) : []))
-  assertPreviewContentTypes(entries)
-  return Object.fromEntries(entries.map((entry) => [entry.contentType, entry.module]))
-}
-
-/** 查找应用声明的可选领域依赖解析模块 ResourceId。 */
-export function findPreviewDependencyResolverModuleId(resourceStore: StoreReader): string | undefined {
-  for (const bundle of resourceStore.listBundles()) {
-    if (!isPluginResourceBundle(bundle)) continue
-    if (bundle.manifest.dependencyResolver !== undefined) return bundle.manifest.dependencyResolver
-  }
-  return undefined
-}
-
-/** 插件 manifest 声明的 contentTypes handler 与 dependencyResolver 模块 ResourceId；精确收集，避免整插件前缀涌入 Worker。 */
+/** 精确收集内容模块入口，避免整插件前缀涌入 Worker。 */
 export function collectPreviewWorkerModuleIds(resourceStore: StoreReader): Set<string> {
-  const ids = new Set<string>()
-  for (const bundle of resourceStore.listBundles()) {
-    if (!isPluginResourceBundle(bundle)) continue
-    for (const entry of bundle.manifest.contentTypes ?? []) ids.add(entry.module)
-    if (bundle.manifest.dependencyResolver !== undefined) ids.add(bundle.manifest.dependencyResolver)
-  }
-  return ids
+  return new Set(Object.values(collectContentModuleProviders(resourceStore)))
 }

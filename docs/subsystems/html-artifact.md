@@ -14,14 +14,14 @@
 
 ## 静态 HTML 扩展
 
-插件以 `liteWiki.html` 指定独立模块，使用 [`definePluginHtml`](../../packages/core/src/plugins/manifest.ts) 默认导出同步渲染函数：接收 `readonly StoreItem[]`，返回 `readonly HTMLElement[]`。渲染器用全局 `document` 每次创建新节点，以 DOM API 设置文本和属性，不拼接 HTML，也不依赖插件激活或 Shell
-状态。构建时由 [Build Host](../../scripts/lib/html.ts) 临时提供 JSDOM 文档，渲染结束后恢复原来的全局 `document`。
+插件通过[约定的 `html` 入口](plugin-system.md#约定入口)提供独立模块，使用 `@lite-wiki/core` 的 [`definePluginHtml`](../../packages/core/src/plugins/manifest.ts) 默认导出同步渲染函数：接收 `readonly StoreItem[]`，返回 `readonly HTMLElement[]`。渲染器用全局 `document` 每次创建新节点，以 DOM API 设置文本和属性，不拼接
+HTML，也不依赖插件激活或 Shell 状态。构建时由 [Build Host](../../scripts/lib/html.ts) 临时提供 JSDOM 文档，渲染结束后恢复原来的全局 `document`。
 
 Core 在同步时移除旧的插件输出，按插件 ID 排序渲染，将返回的节点收养进目标文档并加归属标记。非数组、非元素以及 `html`、`head`、`body` 返回项均被拒绝。
 
 ## 同步与导出
 
-- [`HtmlResourceStorePersistence`](../../packages/core/src/platform/html.ts) 订阅 Store 并合并同一同步批次内的写入；`pagehide` 和页面变为隐藏时也会将当前快照同步到 DOM。同步更新的是页面中的原始 JSON，不会写回磁盘文件。
+- [`startHtmlResourceStorePersistence`](../../packages/core/src/platform/html.ts) 立即同步并订阅 Store，合并同一同步批次内的写入；`pagehide` 和页面变为隐藏时也会将当前快照同步到 DOM。当前挂载的信号中止后不再自动同步；`flush()` 仍可显式同步最后一份快照。同步更新的是页面中的原始 JSON，不会写回磁盘文件。
 - `ApplicationHost.saveHtml()` 导出时克隆文档，移除未标记的 `body` 直接子节点，不递归清理。它更新标题、写入当前物理快照、重建静态插件节点，再将 HTML 下载为文件。它不拿生效资源列表代替物理快照。
 - 初次构建与导出共用序列化。Store 的 `script` 是原始文本节点，即使类型是 JSON，直接取 `outerHTML` 也不会转义其中的 `<`。序列化仅在副本上把 Store JSON 的 `<` 写为 `\u003C`，防止正文改变 HTML 解析；下次 `JSON.parse` 还原原值。只整理页面骨架，不递归格式化脚本或插件子树。
 

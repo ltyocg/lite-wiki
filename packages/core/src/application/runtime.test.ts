@@ -2,7 +2,7 @@ import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoad
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test } from 'vitest'
 import { ResourceStore } from '../resources.ts'
-import { applicationRuntimeContext } from './runtime.ts'
+import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
 import '../platform/compiler.ts'
 
 const compiler = runtimeApi.readRuntimeCompiler()
@@ -28,6 +28,8 @@ test('Runtime Resource Store 连接的资源同步与别名更新', async () => 
   const initialStore = new ResourceStore([bundle, { ...entry, fields: {} }])
   const loader = makeLoader([entry, dep, other], bundle.moduleAliases)
   runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)
+  const controller = new AbortController()
+  refreshApplicationRuntimeContext(controller.signal)
   const store = applicationRuntimeContext.resourceStore
   const events: string[] = []
   loader.subscribe((event) => {
@@ -53,7 +55,7 @@ test('Runtime Resource Store 连接的资源同步与别名更新', async () => 
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect((await loader.import(entry.id)).default, '别名变化不需要源码同时变化').toBe(16)
   } finally {
-    applicationRuntimeContext.hotUpdates.dispose()
-    await loader.dispose()
+    controller.abort()
+    await loader.close()
   }
 })
