@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@lite-wiki/runtime": "workspace:*",
-    "i18next": "^26.5.2",
+    "i18next": "^27.2.10",
     "sucrase": "^3.35.1"
   }
 }

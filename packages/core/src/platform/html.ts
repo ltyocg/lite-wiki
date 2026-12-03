@@ -98,9 +98,9 @@ export function serializeApplicationHtmlDocument(root: Document | HTMLHtmlElemen
 
 /** 只拆分 html/head/body 的空壳，直接子元素的 outerHTML 保持完整。 */
 function serializeHtmlContainer(element: Element, children: readonly string[]): string {
-  const shell = (element.cloneNode(false) as Element).outerHTML
-  const closingOffset = shell.lastIndexOf('</')
-  return [shell.slice(0, closingOffset), ...children, shell.slice(closingOffset)].join('\n')
+  const emptyElementHtml = (element.cloneNode(false) as Element).outerHTML
+  const closingOffset = emptyElementHtml.lastIndexOf('</')
+  return [emptyElementHtml.slice(0, closingOffset), ...children, emptyElementHtml.slice(closingOffset)].join('\n')
 }
 
 function getPluginHtmlRenderers(plugins: readonly PluginHtmlDefinition[]) {

@@ -38,7 +38,7 @@ function indexWiki(wiki: WikiContent): WikiModuleIndex {
       source: entity.source,
       path: entity.path,
       title: entity.title,
-      contentType: entity.kind === 'style' ? 'text/x-css-module' : entity.contentType
+      contentType: entity.contentType
     })
   }
   const index = { modules, documentsByPath }
@@ -51,9 +51,8 @@ export default definePluginContentModules((request, wiki: WikiContent | undefine
   const { specifier, importer, attributes } = request
   const { modules, documentsByPath } = indexWiki(wiki)
   if (!importer) return modules.get(specifier) ?? null
-  if (attributes.resolver !== undefined) {
+  if (attributes.resolver !== undefined)
     return attributes.resolver === documentsImportResolverName ? (documentsByPath.get(specifier) ?? null) : null
-  }
   const origin = importer.provider === wikiContentModuleProviderId ? modules.get(importer.id)?.resourceId : undefined
   const resourceId = resolveWikiResourceImport(specifier, origin ?? '')
   if (resourceId === null) return null

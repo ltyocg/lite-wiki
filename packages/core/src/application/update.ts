@@ -11,7 +11,7 @@ export type ApplicationState = {
   hotUpdateController?: AbortController
   starting?: Promise<ApplicationRuntime>
   restarting: boolean
-  shellSession?: { pluginId: string; state: Record<string, unknown>; controller: AbortController }
+  uiSession?: { pluginId: string; state: Record<string, unknown>; controller: AbortController }
   errorNode?: HTMLElement
 }
 

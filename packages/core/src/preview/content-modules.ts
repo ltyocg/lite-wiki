@@ -9,7 +9,9 @@ export type ContentModuleSourceRequest = Readonly<{
   attributes: Readonly<Record<string, string>>
 }>
 
-export type ContentModuleRequest = ContentModuleSourceRequest | Readonly<{ kind: 'compiler'; contentType: string }>
+export type ContentModuleRequest =
+  | ContentModuleSourceRequest
+  | Readonly<{ kind: 'compiler'; contentType: string; path: string }>
 
 export type ContentModule = Readonly<{
   id: string
@@ -28,7 +30,7 @@ export type ContentModuleCompileOptions = Readonly<{
 
 export type ContentModuleCompiler = (source: string, options: ContentModuleCompileOptions) => string | Promise<string>
 
-/** 同一个入口提供模块源码或按类型选择编译函数；返回 null 表示不处理。 */
+/** 同一个入口提供模块源码或按内容类型和路径选择编译函数；返回 null 表示不处理。 */
 export type PluginContentModules<Snapshot = unknown> = (
   request: ContentModuleRequest,
   snapshot: Snapshot

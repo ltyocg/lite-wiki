@@ -113,9 +113,10 @@ export async function compilePreviewRequest(
     assertNotCancelled()
   }
   const askProvider = (provider: string, provide: PluginContentModules, contentRequest: ContentModuleRequest) => {
-    const snapshot =
+    return provide(
+      contentRequest,
       request.snapshots && Object.hasOwn(request.snapshots, provider) ? request.snapshots[provider] : undefined
-    return provide(contentRequest, snapshot)
+    )
   }
 
   const provideModule = (
@@ -137,39 +138,36 @@ export async function compilePreviewRequest(
     return { provider, module }
   }
 
-  const getCompiler = (contentType: string): ContentModuleCompiler => {
-    const existing = compilers.get(contentType)
+  const getCompiler = (contentType: string, path: string): ContentModuleCompiler => {
+    const key = JSON.stringify([contentType, path])
+    const existing = compilers.get(key)
     if (existing) return existing
     let selected: { provider: string; compile: ContentModuleCompiler } | undefined
     for (const [provider, provide] of providers) {
-      const compile = askProvider(provider, provide, { kind: 'compiler', contentType })
+      const compile = askProvider(provider, provide, { kind: 'compiler', contentType, path })
       if (compile === null) continue
       if (typeof compile !== 'function')
-        throw new Error(`Invalid content module compiler for ${contentType} (${provider})`)
+        throw new Error(`Invalid content module compiler for ${path} (${contentType}, ${provider})`)
       if (selected) {
         const conflicts = [selected.provider, provider].sort().join(', ')
         throw createPreviewCompileError(
-          `Conflicting content module compilers for ${contentType}: ${conflicts}`,
+          `Conflicting content module compilers for ${path} (${contentType}): ${conflicts}`,
           'lite-wiki:content-handler',
           {
             translationKey: '@lite-wiki/core:contentModuleCompilerConflict',
-            values: { contentType, providers: conflicts }
+            values: { contentType, path, providers: conflicts }
           }
         )
       }
       selected = { provider, compile }
     }
     if (!selected) {
-      throw createPreviewCompileError(
-        `No content compiler for content type: ${contentType}`,
-        'lite-wiki:content-handler',
-        {
-          translationKey: '@lite-wiki/core:contentHandlerMissing',
-          values: { contentType }
-        }
-      )
+      throw createPreviewCompileError(`No content compiler for ${path} (${contentType})`, 'lite-wiki:content-handler', {
+        translationKey: '@lite-wiki/core:contentHandlerMissing',
+        values: { contentType, path }
+      })
     }
-    compilers.set(contentType, selected.compile)
+    compilers.set(key, selected.compile)
     return selected.compile
   }
 
@@ -180,7 +178,7 @@ export async function compilePreviewRequest(
     const title = module.title ?? path
     if (purpose === 'preview') validatePreviewModuleSource(source)
     const plainText = purpose === 'entity' && contentType === 'text/plain'
-    const compiler = plainText || isJavaScriptMimeType(contentType) ? null : getCompiler(contentType)
+    const compiler = plainText || isJavaScriptMimeType(contentType) ? null : getCompiler(contentType, path)
     const slot = JSON.stringify([id, purpose])
     const key = JSON.stringify([path, title, contentType, hashString(source)])
     const cached = cache.sources.get(slot)

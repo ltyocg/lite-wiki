@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
     "./api": "./src/api.ts",
     "./helpers": "./src/helpers.ts"
   },
@@ -14,7 +13,7 @@
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
-    "i18next": "^26.5.2"
+    "i18next": "^27.2.10"
   },
   "devDependencies": {
     "@lite-wiki/plugin-cli": "workspace:*"

@@ -35,13 +35,17 @@ import {
   buildSourceModuleResources
 } from '../../packages/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildPlugin } from '../../packages/plugin-cli/src/build/rolldown-plugin.ts'
-import { projectPluginManifest } from '../../packages/plugin-cli/src/plugin-package.ts'
+import {
+  type LiteWikiPackageJson,
+  type LoadedPluginPackage,
+  projectPluginManifest
+} from '../../packages/plugin-cli/src/plugin-package.ts'
 import { loadApplicationContent } from './application-content.ts'
 import { assertNoDuplicateVirtualPaths, assertRuntimeResourceReferences } from './checks.ts'
-import { type ApplicationPluginReference, defaultFirstPartyPluginRoots } from './first-party-plugin-catalog.ts'
+import { defaultFirstPartyPluginRoots } from './first-party-plugin-catalog.ts'
 import { buildHtml } from './html.ts'
 import { loadBuildHtmlDefinitions, resolveBuildPluginDefinitions } from './plugin-build-definition.ts'
-import { collectPluginReferences } from './plugin-selection.ts'
+import { collectApplicationPlugins } from './plugin-selection.ts'
 
 const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
@@ -51,7 +55,7 @@ const resourceTypes = new Map<string, string>([
 
 export type LiteWikiBuildOptions = {
   outputFileName?: string
-  pluginReferences?: readonly ApplicationPluginReference[]
+  pluginPackages?: readonly LoadedPluginPackage[]
   rootDir?: string
   sourcePlugins?: readonly string[]
 }
@@ -70,10 +74,10 @@ const appIgnoredResourceDirectories = new Set([
 export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<string> {
   const rootDir = options?.rootDir ?? process.cwd()
   const outputFileName = normalizeOutputFileName(options?.outputFileName)
-  const pluginReferences = collectPluginReferences(options?.pluginReferences ?? defaultFirstPartyPluginRoots)
+  const packages = collectApplicationPlugins(options?.pluginPackages ?? defaultFirstPartyPluginRoots)
   const sourcePluginIds = new Set(options?.sourcePlugins ?? [])
-  const plugins = pluginReferences.map(({ definition }) => ({
-    manifest: projectPluginManifest(definition, sourcePluginIds.has(definition.id)),
+  const plugins = packages.map(({ manifest }) => ({
+    manifest: projectPluginManifest(manifest, sourcePluginIds.has(manifest.id)),
     enabled: true
   }))
   const selectedPluginIds = new Set(plugins.map(({ manifest }) => manifest.id))
@@ -82,16 +86,16 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   }
   const sourceRootDir = rootDir
   const coreSourceDirectory = 'packages/core/src'
-  const coreSourceDir = path.join(rootDir, 'packages', 'core', 'src')
-  const buildPluginDefinitions = resolveBuildPluginDefinitions(pluginReferences, rootDir)
+  const corePackageDir = path.join(rootDir, 'packages', 'core')
+  const coreSourceDir = path.join(corePackageDir, 'src')
+  const buildPluginDefinitions = resolveBuildPluginDefinitions(packages, rootDir)
   const sourcePathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
     preserveExtensionsForPluginIds: sourcePluginIds,
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
-  const packages = pluginReferences.map((item) => item.package)
   await validatePluginContentModules(packages)
   const buildHooks = await loadPluginBuildHooks(packages)
-  const htmlDefinitions = await loadBuildHtmlDefinitions(pluginReferences)
+  const htmlDefinitions = await loadBuildHtmlDefinitions(packages)
   const runBuild = async (): Promise<string> => {
     const bootFile = path.join(rootDir, 'packages', 'boot', 'src', 'index.ts')
     const compilerFile = path.join(coreSourceDir, 'platform', 'compiler.ts')
@@ -132,11 +136,10 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     const moduleEntries = browserGraph.filter(
       (entry) => entry.absolutePath !== compilerFile && !coreWorkerPaths.has(entry.absolutePath)
     )
-    const dependencyDeclarations = createDependencyDeclarations(buildPluginDefinitions, {
-      '@lite-wiki/runtime': '0.1.0',
-      i18next: '^26.4.3',
-      sucrase: '^3.35.1'
-    })
+    const corePackage = JSON.parse(
+      await fs.readFile(path.join(corePackageDir, 'package.json'), 'utf8')
+    ) as LiteWikiPackageJson
+    const dependencyDeclarations = createDependencyDeclarations(buildPluginDefinitions, corePackage.dependencies ?? {})
     await assertDependencyDeclarations(
       [
         ...moduleEntries,
@@ -233,15 +236,15 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
       ? await buildCodeArtifacts({
           distDir,
           entries: workerRuntimeEntries,
-        external: dependencyBuildPlan.specifiers,
+          external: dependencyBuildPlan.specifiers,
           format: 'es',
           pathMapper: workerPathMapper,
-        plugins: [
-          createLiteWikiBuildPlugin(sourceRootDir, workerPathMapper, {
-            ...externalOptions,
-            externalizeInternalModules: false
-          })
-        ],
+          plugins: [
+            createLiteWikiBuildPlugin(sourceRootDir, workerPathMapper, {
+              ...externalOptions,
+              externalizeInternalModules: false
+            })
+          ],
           rootDir
         })
       : []

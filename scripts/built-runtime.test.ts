@@ -1,9 +1,4 @@
-import {
-  collectContentModuleProviders,
-  dependencyChunkPrefix,
-  isPluginResourceBundle,
-  ResourceStore
-} from '@lite-wiki/core'
+import { dependencyChunkPrefix, isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
   iterateModuleRequests,
@@ -31,9 +26,10 @@ import { fixtureComponent, fixtureDocument, fixtureStyle, fixtureWiki } from './
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
 test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () => {
   const reactPluginId = '@lite-wiki/react'
-  const shellId = '@lite-wiki/wiki-shell'
-  const pluginReferences = defaultFirstPartyPluginRoots.filter(({ definition }) => definition.id === shellId)
-  const outputFile = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html', pluginReferences })
+  const uiId = '@lite-wiki/wiki-ui'
+  const cssPluginId = '@lite-wiki/css-modules'
+  const pluginPackages = defaultFirstPartyPluginRoots.filter(({ manifest }) => manifest.id === uiId)
+  const outputFile = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html', pluginPackages })
   const dom = new JSDOM(await fs.readFile(outputFile, 'utf8'), {
     runScripts: 'outside-only',
     pretendToBeVisual: true,
@@ -44,13 +40,13 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
   expect(store.getResource('$:/core/application.json')).toBeNull()
   const pluginBundles = store.listBundles().filter(isPluginResourceBundle)
-  const dependencies = ['@lite-wiki/css-modules', '@lite-wiki/mdx', reactPluginId, '@lite-wiki/wiki-domain']
-  expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual([...dependencies, shellId])
+  const dependencies = [cssPluginId, '@lite-wiki/mdx', reactPluginId, '@lite-wiki/wiki-domain']
+  expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual([...dependencies, uiId])
   expect(
     pluginBundles.every(({ enabled }) => enabled),
-    '构建会启用选中 Shell 的所有插件依赖'
+    '构建会启用选中主界面的所有插件依赖'
   ).toBe(true)
-  expect(pluginBundles.find(({ manifest }) => manifest.id === shellId)?.manifest.pluginDependencies).toStrictEqual(
+  expect(pluginBundles.find(({ manifest }) => manifest.id === uiId)?.manifest.pluginDependencies).toStrictEqual(
     dependencies
   )
   const { documents } = JSON.parse(
@@ -71,12 +67,26 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
   const compiler = runtimeApi.readRuntimeCompiler()
   const catalog = createRecordCatalogFrom(store.listResources(), store.listBundles())
+  expect(catalog.resolve(`${uiId}/link`)?.id).toBe(`$:/plugins/${uiId}/ui/link.js`)
   const reactBundle = pluginBundles.find(({ manifest }) => manifest.id === reactPluginId)
   expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
   expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
-  const providerPaths = Object.fromEntries(dependencies.map((id) => [id, `$:/plugins/${id}/content-modules.js`]))
-  expect(collectContentModuleProviders(store)).toStrictEqual(providerPaths)
-  for (const path of Object.values(providerPaths)) {
+  for (const { manifest } of pluginBundles) {
+    if (manifest.id === cssPluginId) {
+      expect(manifest.entry).toBe(`$:/plugins/${cssPluginId}/index.js`)
+    } else {
+      expect(manifest).not.toHaveProperty('entry')
+      expect(store.getResource(`$:/plugins/${manifest.id}/index.js`)).toBeNull()
+    }
+    if (manifest.id === uiId) {
+      expect(manifest.ui).toBe(`$:/plugins/${uiId}/ui/index.js`)
+      expect(store.getResource(manifest.ui!)?.content.mimeType).toBe('application/javascript')
+      expect(manifest.contentModules).toBeUndefined()
+      continue
+    }
+    expect(manifest.ui).toBeUndefined()
+    const path = `$:/plugins/${manifest.id}/content-modules.js`
+    expect(manifest.contentModules).toBe(path)
     const content = store.getResource(path)?.content
     expect(content?.mimeType).toBe('application/javascript')
     expect(content?.data, `${path} 不应复制宿主本地化依赖`).not.toContain('i18next')
@@ -125,15 +135,15 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
     }
   })
   try {
-    await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, shellId])
+    await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId])
     for (const record of loader.catalog.list()) {
       if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
         await loader.import(record.id)
       }
     }
-    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-shell/catalog.js')
-    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-shell/index.js')
-    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-shell/shell.js')
+    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/catalog.js')
+    expect(checked).toContain(`$:/plugins/${cssPluginId}/index.js`)
+    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/wiki-ui.js')
     expect(checked.length > 50).toBeTruthy()
     await testBuiltPreviewWorker(store, 'http:')
     await testBuiltPreviewWorker(store, 'file:')
@@ -158,12 +168,12 @@ async function testBuiltApplication(dom: JSDOM, compilerSource: string, pluginId
     const error = document.querySelector('[data-lite-wiki-bootstrap-error]')
     expect(error, error?.textContent ?? 'Boot 启动成功').toBe(null)
     expect(state()?.current?.host.listStates()).toEqual(pluginIds.map((id) => ({ id, state: 'active' })))
-    expect(document.querySelector('[data-wiki-shell]')?.className).toMatch(/^lw_/)
-    expect(document.adoptedStyleSheets.length, '静态导入的 CSS Modules 随 Shell 加载').toBeGreaterThan(1)
+    expect(document.querySelector('[data-wiki-ui]')?.className).toMatch(/^lw_/)
+    expect(document.adoptedStyleSheets.length, '静态导入的 CSS Modules 随主界面加载').toBeGreaterThan(1)
   } finally {
     await state()?.current?.stop()
   }
-  expect(document.querySelector('[data-wiki-shell]')).toBe(null)
+  expect(document.querySelector('[data-wiki-ui]')).toBe(null)
   expect(document.adoptedStyleSheets).toHaveLength(0)
 }
 
@@ -176,6 +186,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
   const originalCreateObjectUrl = URL.createObjectURL
   const originalRevokeObjectUrl = URL.revokeObjectURL
   const importedScripts: string[] = []
+  let workerContext: vm.Context | undefined
 
   class TestBlob {
     readonly source: string
@@ -218,6 +229,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
           }
         }
       })
+      workerContext = context
       vm.runInContext(sources.get(url)!, context, { filename: url })
     }
 
@@ -255,7 +267,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     const engine = createPreviewEngine(store, { signal: controller.signal })
-    const plainText = ' # 文本\r\n  <b>不解析</b>\nimport Missing from \'not-a-dependency\'\n'
+    const plainText = " # 文本\r\n  <b>不解析</b>\nimport Missing from 'not-a-dependency'\n"
     const entry = fixtureDocument(
       'worker-entry',
       'Worker 测试',
@@ -265,6 +277,8 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
         `import plainText from '纯文本' with { resolver: 'documents' }`,
         '',
         '# Worker 测试',
+        '',
+        '&copy; &euro; &NotEqualTilde;',
         '',
         '<Button />',
         '',
@@ -281,7 +295,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     const plain = fixtureDocument('plain', '纯文本', plainText, 'text/plain')
     const button = fixtureComponent(
       'ui/Button.tsx',
-      'import classes from \'./Button.module.css\'\nexport default function Button() { return <button className={classes.root}>Worker</button> }'
+      "import classes from './Button.module.css'\nexport default function Button() { return <button className={classes.root}>Worker</button> }"
     )
     const style = fixtureStyle('ui/Button.module.css', '.root { color: red; }')
     const wiki = fixtureWiki({ documents: [entry, notes, plain], userComponents: [button], userStyles: [style] })
@@ -299,6 +313,8 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     const current = result.modules[result.current]
     expect(current.source).toMatch(/react\/jsx-runtime/)
     expect(current.source).toMatch(/table/)
+    expect(current.source).toContain('© € ≂̸')
+    expect(Object.hasOwn(workerContext!, 'document')).toBe(false)
     expect(current.dependencies).toStrictEqual([button, notes, plain].map(wikiContentModuleId))
     expect(current.source).not.toContain('resolver:')
     expect(result.modules[wikiContentModuleId(button)].source).toMatch(/react\/jsx-runtime/)
@@ -323,7 +339,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
       snapshots: {
         [wikiContentModuleProviderId]: fixtureWiki({ userComponents: [panel, editedButton], userStyles: [style] })
       },
-      previewSource: 'import Button from \'./Button.tsx\'; export default { props: { children: <Button /> } }'
+      previewSource: "import Button from './Button.tsx'; export default { props: { children: <Button /> } }"
     })
     expect(draft.previewSource).toContain(wikiContentModuleId(button))
     expect(draft.modules[wikiContentModuleId(button)].source).toContain('Draft')

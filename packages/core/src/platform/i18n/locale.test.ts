@@ -1,12 +1,5 @@
 import { expect, test } from 'vitest'
-import {
-  LocaleRegistry,
-  normalizeLocale,
-  normalizeLocaleOrder,
-  orderLocales,
-  resolveSupportedLocale,
-  selectInitialLocale
-} from './locale.ts'
+import { LocaleRegistry, normalizeLocale, orderLocales, resolveSupportedLocale, selectInitialLocale } from './locale.ts'
 
 test('Locale Registry 注册、Intl.Locale 规范化、排序和初始语言选择', () => {
   const registry = new LocaleRegistry()
@@ -21,7 +14,6 @@ test('Locale Registry 注册、Intl.Locale 规范化、排序和初始语言选�
   expect(() => normalizeLocale('not a locale')).toThrow(RangeError)
   expect(registry.listLocales()).toStrictEqual(['zh-CN'])
 
-  expect(normalizeLocaleOrder(['zh-cn', 'en', 'zh-CN'])).toStrictEqual(['zh-CN', 'en'])
   expect(orderLocales(['en', 'fr'], ['zh-CN', 'en'])).toStrictEqual(['en', 'zh-CN'])
   expect(resolveSupportedLocale('en-US', ['en', 'zh-CN'])).toBe('en')
   expect(resolveSupportedLocale('zh', ['en', 'zh-CN'])).toBe('zh-CN')
@@ -50,4 +42,10 @@ test('Locale Registry 注册、Intl.Locale 规范化、排序和初始语言选�
   expect(registry.getBundle('zh-CN', 'temp')?.messages.hello).toBe('临时')
   controller.abort()
   expect(registry.getBundle('zh-CN', 'temp')).toBe(undefined)
+})
+
+test('Locale 排序规范化并去重，保留首选顺序并追加排序后的其余选项', () => {
+  const preferred = ['zh-cn', 'en', 'zh-CN']
+  const available = ['en', 'zh-CN', 'es', 'de', 'DE']
+  expect(orderLocales(preferred, available)).toStrictEqual(['zh-CN', 'en', 'de', 'es'])
 })

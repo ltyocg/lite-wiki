@@ -5,10 +5,8 @@ import {
   buildDocumentCanonicalPathMap,
   commitDocumentWorkspaceMutation,
   createComponentPath,
-  createInitialComponentSource,
   deleteDocumentFromWorkspace,
   documentsBundleId,
-  getComponentExportName,
   type LiteWikiDocument,
   type LiteWikiUserComponentEntity,
   type LiteWikiUserStyleEntity,
@@ -54,14 +52,6 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   ]
 
   const referenceComponent = createComponent('[子页](<旧首页/子页>)')
-
-  const initialComponentSource = createInitialComponentSource('UserComponent')
-  expect(initialComponentSource).toMatch(/export default function UserComponent\(\)/)
-  expect(initialComponentSource).toMatch(/<div \/>/)
-  expect(initialComponentSource).not.toMatch(/<div><\/button>/)
-  expect(() => getComponentExportName('123 button')).toThrow(/valid function name/)
-  expect(() => getComponentExportName('新建组件')).toThrow(/valid function name/)
-  expect(() => getComponentExportName('default')).toThrow(/valid function name/)
 
   const renamedDocuments = previousDocuments.map((document) =>
     document.id === rootId

@@ -1,7 +1,10 @@
 import type { PluginManifest } from '@lite-wiki/core'
 import { loadPluginPackageSync, projectPluginManifest } from '../../packages/plugin-cli/src/plugin-package.ts'
 
-export function createPluginManifest(id: string, options: Partial<PluginManifest> = {}): PluginManifest {
+export function createPluginManifest(
+  id: string,
+  options: Omit<Partial<PluginManifest>, 'entry'> = {}
+): PluginManifest & { entry: string } {
   return { id, version: '1.0.0', entry: '$:/plugins/' + id + '/index.js', pluginDependencies: [], ...options }
 }
 

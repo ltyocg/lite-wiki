@@ -1,12 +1,7 @@
 import vm from 'node:vm'
 import { expect, test } from 'vitest'
 import '../platform/compiler.ts'
-import {
-  createRuntimeModuleWorker,
-  createRuntimeWorker,
-  ModuleReadiness,
-  type RuntimeModuleWorkerInitialization
-} from './module-worker.ts'
+import { createRuntimeModuleWorker, ModuleReadiness, type RuntimeModuleWorkerInitialization } from './module-worker.ts'
 
 type TestBlob = {
   mimeType: string
@@ -35,7 +30,7 @@ class TestWorker {
   }
 }
 
-test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
+test('Module Worker 按顺序加载启动脚本、兼容 file: 并在取消时清理资源', () => {
   const originalBlob = globalThis.Blob
   const originalWorker = globalThis.Worker
   const originalCreateObjectUrl = URL.createObjectURL
@@ -43,6 +38,7 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
   const createdBlobs: TestBlob[] = []
   const revokedUrls: string[] = []
+  const initialization = { records: [] }
 
   Object.defineProperty(globalThis, 'Blob', {
     configurable: true,
@@ -78,7 +74,8 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
     })
 
     const runtimeController = new AbortController()
-    const runtimeWorker = createRuntimeWorker({
+    const runtimeWorker = createRuntimeModuleWorker({
+      initialization,
       signal: runtimeController.signal,
       bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
       name: 'test-runtime-worker',
@@ -111,7 +108,8 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
     })
 
     const fileController = new AbortController()
-    const fileWorker = createRuntimeWorker({
+    const fileWorker = createRuntimeModuleWorker({
+      initialization,
       signal: fileController.signal,
       bootstrapScripts: [{ source: 'self.steps = ["shim"]' }, { source: 'self.steps.push("compiler")' }],
       name: 'file-runtime-worker',
@@ -124,7 +122,8 @@ test('通用 Runtime Worker 创建、Bootstrap 注入和 file 协议', () => {
     expect(Array.from(fileContext.self.steps)).toStrictEqual(['shim', 'compiler', 'worker'])
     fileController.abort()
     expect(() =>
-      createRuntimeWorker({
+      createRuntimeModuleWorker({
+        initialization,
         name: 'aborted-worker',
         signal: fileController.signal,
         workerSource: ''

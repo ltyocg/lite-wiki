@@ -31,9 +31,9 @@ async function main(): Promise<void> {
 async function runCreate(args: string[]): Promise<void> {
   const pluginId = takePositional(args, 'create requires a plugin ID, for example example or @acme/example.')
   const directory = takeOption(args, '--directory')
-  const shell = takeBooleanOption(args, '--shell')
+  const ui = takeBooleanOption(args, '--ui')
   assertNoArguments(args)
-  const plugin = await createPluginPackage({ directory, pluginId, shell })
+  const plugin = await createPluginPackage({ directory, pluginId, ui })
   console.log(`Plugin created: ${plugin.directory}`)
   console.log(`Plugin ID: ${plugin.manifest.id}`)
   console.log('Next step: pnpm plugin -- check ' + plugin.directory)
@@ -97,6 +97,6 @@ function assertNoArguments(args: readonly string[]): void {
 
 function printHelp(): void {
   console.log(
-    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--shell]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-shell --shell\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`
+    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--ui]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-ui --ui\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`
   )
 }

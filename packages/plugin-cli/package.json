@@ -11,9 +11,9 @@
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
+    "@typescript/typescript6": "^6.0.2",
     "lightningcss": "^1.33.0",
-    "rolldown": "^1.2.14",
-    "sucrase": "^3.35.1",
-    "typescript": "^6.0.3"
+    "rolldown": "^1.3.4",
+    "sucrase": "^3.35.1"
   }
 }

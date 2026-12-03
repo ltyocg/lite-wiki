@@ -1,15 +1,16 @@
 // 插件 CLI 与应用构建共用的 LiteWiki Rolldown 插件。
 import { rewriteModuleRequests } from '@lite-wiki/runtime'
+import ts from '@typescript/typescript6'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { type Plugin } from 'rolldown'
-import ts from 'typescript'
 import {
   classifyPackage,
   type DependencyBuildPlan,
   getBarePackageName,
   parseVirtualDependencyId,
+  resolveWorkerSafeDependency,
   virtualDependencyPrefix
 } from './dependencies.ts'
 import { normalizePath, toCssModuleRuntimePath, toSourcePath } from './paths.ts'
@@ -40,15 +41,22 @@ export function createLiteWikiBuildPlugin(
     name: 'lite-wiki-build',
     async resolveId(source, importer, { kind }) {
       if (source.startsWith(virtualDependencyPrefix)) return source
+      const workerEntry =
+        importer && options?.dependencyResolutions && path.isAbsolute(importer)
+          ? resolveWorkerSafeDependency(source, importer)?.path
+          : undefined
       const dependencyResourceId = dependencyResourceIds[source]
       const expected = options?.dependencyResolutions?.get(source)
       if (importer && dependencyResourceId && expected) {
         // vendor 内部仅在确实解析到同一个包入口时复用别名，不把传递依赖的不同版本串在一起。
-        const actual = await this.resolve(source, importer, { kind, skipSelf: true })
+        const actual = workerEntry
+          ? { id: workerEntry, external: false }
+          : await this.resolve(source, importer, { kind, skipSelf: true })
         if (actual && !actual.external && normalizePath(actual.id) === expected.resolvedPath) {
           return `${dependencyAliasPrefix}${encodeURIComponent(source)}`
         }
       }
+      if (workerEntry) return workerEntry
       if (externalSpecifiers.has(source)) return null
       if (importer && path.isAbsolute(importer)) {
         const packageName = getBarePackageName(source)

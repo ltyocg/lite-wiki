@@ -1,9 +1,9 @@
 // 插件 CLI 与应用构建共用的源码收集器。
+import ts from '@typescript/typescript6'
 import { existsSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import ts from 'typescript'
 import { normalizePath } from './paths.ts'
 
 export type ModuleEntry = {

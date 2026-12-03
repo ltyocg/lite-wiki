@@ -1,4 +1,5 @@
 import { planPluginActivation, type PluginManifest } from '@lite-wiki/core'
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -13,6 +14,7 @@ import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
   createDependencyDeclarations,
+  findDependencyPackageJson,
   getThirdPartyDependencies
 } from './build/dependencies.ts'
 import {
@@ -139,16 +141,16 @@ export async function buildPluginPackage(options: {
     ? await buildCodeArtifacts({
         distDir: outputDirectory,
         entries: workerRuntimeEntries,
-      external: dependencyBuildPlan.specifiers,
+        external: dependencyBuildPlan.specifiers,
         format: 'es',
         rootDir: projectRoot,
         pathMapper: workerPathMapper,
-      plugins: [
-        createLiteWikiBuildPlugin(projectRoot, workerPathMapper, {
-          ...externalOptions,
-          externalizeInternalModules: false
-        })
-      ]
+        plugins: [
+          createLiteWikiBuildPlugin(projectRoot, workerPathMapper, {
+            ...externalOptions,
+            externalizeInternalModules: false
+          })
+        ]
       })
     : []
   const sourceModuleResources = options.source
@@ -171,7 +173,9 @@ export async function buildPluginPackage(options: {
         rootDir: projectRoot
       })
   const dependencyEntries = await buildDependencyArtifacts(dependencyBuildPlan, projectRoot, outputDirectory)
-  const resourceFiles = await collectSourceFiles(pluginPackage.sourceRoot, new Set(resourceTypes.keys()))
+  const resourceFiles = existsSync(pluginPackage.sourceRoot)
+    ? await collectSourceFiles(pluginPackage.sourceRoot, new Set(resourceTypes.keys()))
+    : []
   const resourceEntries = await buildResourceComponents(resourceFiles, sourceRootDirectory, resourceTypes, {
     minify: !options.source,
     preserveSource: options.source,
@@ -227,10 +231,10 @@ async function collectPluginPackages(pkg: LoadedPluginPackage, root: string): Pr
   const visit = async (current: LoadedPluginPackage) => {
     if (packages.has(current.manifest.id)) return
     packages.set(current.manifest.id, current)
-    const resolver = createRequire(current.packageJsonPath)
     for (const name of current.manifest.pluginDependencies) {
-      const entry = resolver.resolve(name)
-      await visit(await loadPluginPackage(path.dirname(path.dirname(entry)), root))
+      const declaration = findDependencyPackageJson(name, current.directory)
+      if (!declaration) throw new Error(`Plugin dependency package is missing: ${current.manifest.id} -> ${name}`)
+      await visit(await loadPluginPackage(path.dirname(declaration), root))
     }
   }
   await visit(pkg)

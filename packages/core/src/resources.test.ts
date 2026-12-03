@@ -102,6 +102,28 @@ test('插件 Bundle 的布尔 enabled 必须显式提供，并随快照和写入
   expect(ResourceStore.fromSnapshot(store.exportItems()).getBundle(id)).toMatchObject({ enabled: true })
 })
 
+test('仅有主界面入口的插件不需要激活资源，但声明的入口必须随 Bundle 交付', () => {
+  const id = '$:/plugins/fixture'
+  const entry = resource(`${id}/index.js`, 'export default {}', 'application/javascript')
+  const ui = resource(`${id}/ui.js`, 'export default { mount() {} }', 'application/javascript')
+  const bundle: PluginResourceBundle = {
+    id,
+    bundleType: 'plugin',
+    title: 'fixture',
+    enabled: false,
+    manifest: { id: 'fixture', version: '1', ui: ui.id, pluginDependencies: [] },
+    entries: [ui]
+  }
+  expect(() => ResourceStore.fromSnapshot([{ ...bundle, entries: [] }])).toThrow(
+    `Plugin Manifest resource is missing: ${ui.id}`
+  )
+  expect(() => ResourceStore.fromSnapshot([{ ...bundle, manifest: { ...bundle.manifest, entry: entry.id } }])).toThrow(
+    `Plugin Manifest resource is missing: ${entry.id}`
+  )
+  const store = ResourceStore.fromSnapshot([bundle])
+  expect(store.getBundle(id)).toMatchObject({ manifest: { ui: ui.id }, enabled: false })
+})
+
 test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {
   const originalBundle: CoreResourceBundle = {
     id: '$:/core',

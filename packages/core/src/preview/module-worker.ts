@@ -14,7 +14,7 @@ export type RuntimeWorkerOptions = {
   workerSource: string
 }
 
-export function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker: Worker) => void): Worker {
+function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker: Worker) => void): Worker {
   options.signal.throwIfAborted()
   const resourceUrls: string[] = []
   const revokeUrls = () => {

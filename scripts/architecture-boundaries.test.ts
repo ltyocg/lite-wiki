@@ -1,7 +1,7 @@
+import * as ts from '@typescript/typescript6'
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as ts from 'typescript'
 import { expect, test } from 'vitest'
 import { loadPluginPackageSync } from '../packages/plugin-cli/src/plugin-package.ts'
 
@@ -68,9 +68,9 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) => /^(?:react(?:-[^/]+)?|@lite-wiki\/react)(?:\/|$)/.test(specifier)
   },
   {
-    name: 'Wiki Domain 不得反向依赖页面、宿主和 Wiki Shell',
+    name: 'Wiki Domain 不得反向依赖页面、宿主和 Wiki UI',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
-    forbiddenTargets: ['plugins/wiki-shell/src/', 'scripts/']
+    forbiddenTargets: ['plugins/wiki-ui/src/', 'scripts/']
   },
   {
     name: '插件不能直接导入 Core 源码',
@@ -80,12 +80,12 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'MDX 编译插件不得反向依赖页面或构建脚本',
     sourcePrefixes: ['plugins/mdx/src/'],
-    forbiddenTargets: ['plugins/wiki-shell/src/', 'scripts/']
+    forbiddenTargets: ['plugins/wiki-ui/src/', 'scripts/']
   },
   {
     name: '内容编译 handler 不得反向依赖页面 UI',
     sourcePrefixes: ['plugins/react/src/', 'plugins/css-modules/src/'],
-    forbiddenTargets: ['plugins/wiki-shell/src/']
+    forbiddenTargets: ['plugins/wiki-ui/src/']
   }
 ]
 

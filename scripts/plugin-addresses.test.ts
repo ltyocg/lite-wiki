@@ -4,14 +4,12 @@ import { expect, test } from 'vitest'
 import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
 import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
-import { resolveFirstPartyPluginReferences } from './lib/plugin-selection.ts'
+import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'
 
 test('插件 ID、资源入口地址、运行时插件定义和源码目录边界', () => {
   expect(systemMainPath).toBe('$:/core/application/main.js')
   expect(toBootPath('index.js')).toBe('$:/boot/index.js')
-  expect(createPluginResourcePath('@lite-wiki/wiki-shell', 'layout.js')).toBe(
-    '$:/plugins/@lite-wiki/wiki-shell/layout.js'
-  )
+  expect(createPluginResourcePath('@lite-wiki/wiki-ui', 'layout.js')).toBe('$:/plugins/@lite-wiki/wiki-ui/layout.js')
   expect(isPluginId('@example/plugin-name')).toBe(true)
   expect(isPluginId('@publisher/plugin.name_2')).toBe(true)
   expect(isPluginId('@-publisher/-plugin_name.')).toBe(true)
@@ -30,13 +28,13 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(isPluginId('@publisher/plugin$')).toBe(false)
   expect(isPluginId(`@example/${'a'.repeat(214)}`)).toBe(false)
   expect(createPluginResourcePath('react', 'index.js')).toBe('$:/plugins/react/index.js')
-  expect(() => createPluginResourcePath('Wiki Shell', 'layout.js')).toThrow(/Invalid plugin ID format/)
-  expect(() => createPluginResourcePath('@lite-wiki/wiki-shell', '')).toThrow(/Invalid plugin resource relative path/)
-  expect(() => createPluginResourcePath('@lite-wiki/wiki-shell', '../layout.js')).toThrow(
+  expect(() => createPluginResourcePath('Wiki UI', 'layout.js')).toThrow(/Invalid plugin ID format/)
+  expect(() => createPluginResourcePath('@lite-wiki/wiki-ui', '')).toThrow(/Invalid plugin resource relative path/)
+  expect(() => createPluginResourcePath('@lite-wiki/wiki-ui', '../layout.js')).toThrow(
     /Invalid plugin resource relative path/
   )
-  expect(createPluginResourcePath('@lite-wiki/wiki-shell', 'assets/../layout.js')).toBe(
-    '$:/plugins/@lite-wiki/wiki-shell/layout.js'
+  expect(createPluginResourcePath('@lite-wiki/wiki-ui', 'assets/../layout.js')).toBe(
+    '$:/plugins/@lite-wiki/wiki-ui/layout.js'
   )
   expect(classifyPackage('@lite-wiki/core', process.cwd())).toBe('core')
   expect(classifyPackage('@lite-wiki/css-modules', process.cwd())).toBe('plugin')
@@ -44,8 +42,8 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(classifyPackage('@lite-wiki/react', process.cwd())).toBe('plugin')
   expect(classifyPackage('react', process.cwd())).toBe('external')
 
-  const firstPartyPluginReferences = resolveFirstPartyPluginReferences()
-  const firstPartyPluginDefinitions = firstPartyPluginReferences.map(({ definition }) => definition)
+  const firstPartyPlugins = resolveFirstPartyPlugins()
+  const firstPartyPluginDefinitions = firstPartyPlugins.map(({ manifest }) => manifest)
   for (const plugin of firstPartyPluginDefinitions) {
     expect(isPluginId(plugin.id)).toBe(true)
   }
@@ -57,20 +55,24 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
     '$:/plugins/@lite-wiki/mdx/content-modules.ts'
   )
   expect(
-    firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-shell')?.pluginDependencies
+    firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-ui')?.pluginDependencies
   ).toStrictEqual(['@lite-wiki/css-modules', '@lite-wiki/mdx', '@lite-wiki/react', '@lite-wiki/wiki-domain'])
-  expect(resolveFirstPartyPluginReferences(['tiddlywiki-shell']).map(({ definition }) => definition.id)).toStrictEqual([
+  expect(firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-ui')?.ui).toBe(
+    '$:/plugins/@lite-wiki/wiki-ui/ui/index.tsx'
+  )
+  expect(resolveFirstPartyPlugins(['tiddlywiki-ui']).map(({ manifest }) => manifest.id)).toStrictEqual([
     '@lite-wiki/wiki-domain',
-    '@lite-wiki/tiddlywiki-shell'
+    '@lite-wiki/tiddlywiki-ui'
   ])
 
   const sourcePathMapper = createPluginSourcePathMapper(
-    resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
+    resolveBuildPluginDefinitions(firstPartyPlugins, process.cwd()),
     {
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(sourcePathMapper('plugins/wiki-shell/src/index.tsx')).toBe('$:/plugins/@lite-wiki/wiki-shell/index.js')
+  expect(sourcePathMapper('plugins/css-modules/src/index.ts')).toBe('$:/plugins/@lite-wiki/css-modules/index.js')
+  expect(sourcePathMapper('plugins/wiki-ui/src/ui/index.tsx')).toBe('$:/plugins/@lite-wiki/wiki-ui/ui/index.js')
   expect(sourcePathMapper('plugins/react/src/content-modules.ts')).toBe(
     '$:/plugins/@lite-wiki/react/content-modules.js'
   )
@@ -85,13 +87,13 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(sourcePathMapper('packages/core/src/preview/worker.ts')).toBe('$:/core/preview/worker.js')
 
   const rawSourcePathMapper = createPluginSourcePathMapper(
-    resolveBuildPluginDefinitions(firstPartyPluginReferences, process.cwd()),
+    resolveBuildPluginDefinitions(firstPartyPlugins, process.cwd()),
     {
-      preserveExtensionsForPluginIds: new Set(['@lite-wiki/wiki-shell']),
+      preserveExtensionsForPluginIds: new Set(['@lite-wiki/wiki-ui']),
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(rawSourcePathMapper('plugins/wiki-shell/src/index.tsx'), '源码模式保留插件源文件扩展名').toBe(
-    '$:/plugins/@lite-wiki/wiki-shell/index.tsx'
+  expect(rawSourcePathMapper('plugins/wiki-ui/src/ui/index.tsx'), '源码模式保留插件源文件扩展名').toBe(
+    '$:/plugins/@lite-wiki/wiki-ui/ui/index.tsx'
   )
 })

@@ -793,30 +793,19 @@ function assertResourceBundle(bundle: ResourceBundle): void {
       throw new Error('Plugin ResourceBundle title must be a non-empty string: ' + bundle.id)
     }
     assertPluginId(pluginBundle.title)
-    const entryPaths = bundle.entries.filter(
-      (entry) =>
-        entry.id === '$:/plugins/' + pluginBundle.title + '/index.js' ||
-        entry.id === '$:/plugins/' + pluginBundle.title + '/index.ts' ||
-        entry.id === '$:/plugins/' + pluginBundle.title + '/index.tsx'
-    )
-    if (entryPaths.length !== 1)
-      throw new Error(
-        'Plugin ResourceBundle must contain exactly one index.js, index.ts or index.tsx entry: ' + bundle.id
-      )
-    assertPluginManifest(pluginBundle.manifest)
+    const { manifest } = pluginBundle
+    assertPluginManifest(manifest)
     if (
-      pluginBundle.manifest.id !== pluginBundle.title ||
-      (bundle.id !== 'bundle-write' && bundle.id !== '$:/plugins/' + pluginBundle.manifest.id)
+      manifest.id !== pluginBundle.title ||
+      (bundle.id !== 'bundle-write' && bundle.id !== '$:/plugins/' + manifest.id)
     ) {
       throw new Error('Plugin Bundle identity does not match Manifest: ' + bundle.id)
     }
-    if (entryPaths[0].id !== pluginBundle.manifest.entry)
-      throw new Error('Plugin Manifest entry mismatch: ' + bundle.id)
-    if (bundle.entries.some(({ id }) => !id.startsWith(`$:/plugins/${pluginBundle.manifest.id}/`))) {
+    if (bundle.entries.some(({ id }) => !id.startsWith(`$:/plugins/${manifest.id}/`))) {
       throw new Error('Plugin Bundle contains a resource outside its namespace: ' + bundle.id)
     }
     const ids = new Set(bundle.entries.map((entry) => entry.id))
-    for (const path of [pluginBundle.manifest.html, pluginBundle.manifest.contentModules]) {
+    for (const path of [manifest.entry, manifest.html, manifest.ui, manifest.contentModules]) {
       if (path && !ids.has(path)) throw new Error('Plugin Manifest resource is missing: ' + path)
     }
   }

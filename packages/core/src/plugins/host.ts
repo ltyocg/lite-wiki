@@ -1,4 +1,4 @@
-import type { ApplicationHost, IApplicationShell } from '../application/contracts.ts'
+import type { ApplicationHost } from '../application/contracts.ts'
 import {
   assertPluginManifest,
   planPluginActivation,
@@ -28,10 +28,9 @@ export type PluginHostState = 'created' | 'starting' | 'active' | 'stopping' | '
 
 interface Registration {
   manifest: PluginManifest
-  load: () => PluginModule | Promise<PluginModule>
+  load?: () => PluginModule | Promise<PluginModule>
   state: PluginState
   controller?: AbortController
-  shell?: IApplicationShell
   cleanups: Array<() => void | Promise<void>>
 }
 
@@ -41,7 +40,6 @@ export interface PluginHostAccess {
 
 export interface PluginHostOptions {
   application?: ApplicationHost
-  requireShell?: boolean
   createAbortController?: () => AbortController
 }
 
@@ -80,21 +78,18 @@ export class PluginHost {
     return [...this.#plugins.values()].map((item) => ({ id: item.manifest.id, state: item.state }))
   }
 
-  register(manifest: PluginManifest, load: Registration['load']): void {
+  register(manifest: PluginManifest, load?: Registration['load']): void {
     if (this.#state !== 'created') throw new Error('Cannot register plugins in host state: ' + this.#state)
     assertPluginManifest(manifest)
     if (manifest.id === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin.')
     if (this.#plugins.has(manifest.id)) throw new Error('Plugin ID already registered: ' + manifest.id)
-    if (typeof load !== 'function') throw new Error('Plugin entry requires a loader: ' + manifest.id)
+    if (manifest.entry !== undefined && typeof load !== 'function') {
+      throw new Error('Plugin entry requires a loader: ' + manifest.id)
+    }
+    if (manifest.entry === undefined && load !== undefined) {
+      throw new Error('Plugin without an entry cannot have a loader: ' + manifest.id)
+    }
     this.#plugins.set(manifest.id, { manifest: structuredClone(manifest), load, state: 'registered', cleanups: [] })
-  }
-
-  requireShell(): { pluginId: string; shell: IApplicationShell } {
-    const shells = this.#order.flatMap((item) =>
-      item.shell ? [{ pluginId: item.manifest.id, shell: item.shell }] : []
-    )
-    if (shells.length !== 1) throw new Error('Application must provide exactly one Shell, found: ' + shells.length)
-    return shells[0]
   }
 
   start(): Promise<void> {
@@ -134,6 +129,10 @@ export class PluginHost {
       this.#order = planPluginActivation(manifests).map(({ id }) => this.#plugins.get(id)!)
       for (const item of this.#order) {
         if (this.#stopping) throw new DOMException('Plugin startup cancelled.', 'AbortError')
+        if (!item.load) {
+          item.state = 'active'
+          continue
+        }
         const controller = this.#options.createAbortController?.() ?? new AbortController()
         item.controller = controller
         item.state = 'loading'
@@ -158,18 +157,9 @@ export class PluginHost {
         }
         const result = await abortable(Promise.resolve(module.activate?.(context)), controller.signal)
         controller.signal.throwIfAborted()
-        if (result !== undefined) {
-          if (!result || typeof result !== 'object' || Array.isArray(result))
-            throw new Error('Invalid plugin activation: ' + item.manifest.id)
-          for (const field of Object.keys(result))
-            if (field !== 'shell') throw new Error('Core does not register plugin-defined APIs: ' + field)
-          if (result.shell !== undefined && typeof result.shell?.mount !== 'function')
-            throw new Error('Invalid Application Shell: ' + item.manifest.id)
-          item.shell = result.shell
-        }
+        if (result !== undefined) throw new Error('Plugin activate must not return a value: ' + item.manifest.id)
         item.state = 'active'
       }
-      if (this.#options.requireShell) this.requireShell()
       this.#state = 'active'
     } catch (error) {
       const item = this.#order.find((item) => item.state === 'loading' || item.state === 'activating')
@@ -192,7 +182,6 @@ export class PluginHost {
     for (const item of this.#order.slice().reverse()) {
       item.controller?.abort()
       item.controller = undefined
-      item.shell = undefined
       for (const cleanup of item.cleanups.splice(0).reverse()) {
         try {
           await cleanup()

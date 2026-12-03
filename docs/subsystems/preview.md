@@ -1,6 +1,6 @@
 # 内容模块与预览编译
 
-[内容模块提供函数](../../packages/core/src/preview/content-modules.ts)可提供源码或编译器。Core 追踪依赖、按内容类型转译源码并检查循环；预览是这套机制的调用方，不定义文档、组件或样式的地址。
+[内容模块提供函数](../../packages/core/src/preview/content-modules.ts)可提供源码或编译器。Core 追踪依赖、选择编译器转译源码并检查循环；预览是这套机制的调用方，不定义文档、组件或样式的地址。
 
 ## 内容模块提供者
 
@@ -13,16 +13,17 @@
 
 ## 编译扩展
 
-同一个提供函数也可以响应 `{ kind: 'compiler', contentType }` 请求：支持该类型时返回 [`compile(source, options)`](../../packages/core/src/preview/content-modules.ts)，否则返回 `null`，不需要提供模块源码。Core 在需要转译时才查询；找不到编译器、或有多个提供者同时提供编译器，都在调用编译函数前报错。编译函数可同步或异步返回
-JavaScript 源码，`options.purpose` 区分内容本体与预览配置。
+同一个提供函数也可以响应 `{ kind: 'compiler', contentType, path }` 请求：按内容类型和编译路径决定是否返回 [`compile(source, options)`](../../packages/core/src/preview/content-modules.ts)，不处理时返回 `null`。未指定编译路径时，`path` 为模块 ID。Core 在需要转译时才查询；找不到编译器、或有多个提供者同时提供编译器，都在调用编译函数前报错。编译函数可同步或异步返回 JavaScript 源码，`options.purpose` 区分内容本体与预览配置。
+
+转译缓存用编译函数的引用区分实现。编译行为不变时应复用同一个函数以命中缓存；如果快照中的配置改变了编译行为，应返回不同的函数以避免复用旧产物。
 
 JavaScript 内容直接作为模块，`text/plain` 内容把原文作为字符串默认导出，都不查询编译器。普通 JavaScript、CSS、JSON 或 TXT 资源的 [Runtime 导入](module-runtime.md#寻址与导入)也不需要内容编译扩展。
 
 ## Worker 与主线程
 
-- 调用方向[预览 Engine](../../packages/core/src/preview/engine.ts)提交入口模块 ID、提供者 ID、快照和可选的组件预览配置。Engine 从当前 Store 补充提供者入口、Runtime 资源与别名。`hostModules` 放行由主线程提供的裸说明符（如 `react`），不是要求 Worker 加载它们。
+- 调用方向[预览 Engine](../../packages/core/src/preview/engine.ts)提交入口模块 ID、提供者 ID、快照和可选的组件预览配置。Engine 从当前 Store 的插件 Manifest 读取提供者入口，并补充 Runtime 资源与别名。`hostModules` 放行由主线程提供的裸说明符（如 `react`），不是要求 Worker 加载它们。
 - Worker 的初始目录只包含平台编译模块、提供者及它们通过静态导入或字面量动态导入可达的资源和别名。共享依赖从 `$:/dependencies` 引用，同一资源在各自的 Loader 中求值；只在主线程使用的依赖不会传给 Worker。
 - [Worker](../../packages/core/src/preview/worker.ts) 按 ID 返回编译模块和可选的预览配置，或返回诊断。解析到的内容导入在编译结果中已经改写为目标 ID；主线程不重复运行领域解析器。转译缓存不保存寻址结果，下一次请求重新按快照解析。
-- Wiki Shell 用 [Runtime 子作用域](module-runtime.md#模块目录与作用域)加载结果并渲染。页面或 Shell 结束时关闭作用域并取消请求；Worker 代码目录变化时取消在途请求，下次编译重建 Worker。
+- Wiki UI 用 [Runtime 子作用域](module-runtime.md#模块目录与作用域)加载结果并渲染。页面或主界面结束时关闭作用域并取消请求；Worker 代码目录变化时取消在途请求，下次编译重建 Worker。
 
 验证入口：[编译器契约](../../packages/core/src/preview/compiler.test.ts)、[Worker 取消和更新](../../packages/core/src/preview/engine.test.ts)、[实际产物中的 Worker](../../scripts/built-runtime.test.ts)。

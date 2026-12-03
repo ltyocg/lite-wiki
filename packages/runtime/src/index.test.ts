@@ -167,15 +167,11 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
       createModuleRecord('$:/core/import-method.js', 'export default (object) => object.import()'),
       createModuleRecord('$:/core/native-url-import.js', 'export default (url) => import(url)'),
       createModuleRecord(
-        '$:/plugins/@lite-wiki/raw-shell/index.ts',
+        '$:/plugins/@lite-wiki/raw-ui/index.ts',
         `import { coreValue } from '@lite-wiki/core'\nimport { helperValue } from './helper.ts'\nexport default coreValue + helperValue`,
         'text/typescript'
       ),
-      createModuleRecord(
-        '$:/plugins/@lite-wiki/raw-shell/helper.ts',
-        'export const helperValue = 3',
-        'text/typescript'
-      ),
+      createModuleRecord('$:/plugins/@lite-wiki/raw-ui/helper.ts', 'export const helperValue = 3', 'text/typescript'),
       createModuleRecord('$:/core/index.js', 'export const coreValue = 2')
     ]
     const loader = new RuntimeModuleLoader(
@@ -228,7 +224,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
     )
     expect(nativeUrlResult.default).toBe(9)
 
-    const rawSourcePlugin = await loader.import('$:/plugins/@lite-wiki/raw-shell/index.ts')
+    const rawSourcePlugin = await loader.import('$:/plugins/@lite-wiki/raw-ui/index.ts')
     expect(rawSourcePlugin.default).toBe(5)
 
     expect(await readResourceUrl(loader.createResourceUrl('$:/data.json'))).toBe('{"value": 1}')

@@ -1,12 +1,12 @@
 // 插件 CLI 与应用构建共用的依赖分析器。
-import type { PluginDependencyRequirements } from '@lite-wiki/core'
+import { isPluginId, type PluginDependencyRequirements } from '@lite-wiki/core'
+import ts from '@typescript/typescript6'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { ResolverFactory } from 'rolldown/experimental'
-import ts from 'typescript'
+import { type ResolveResult, ResolverFactory } from 'rolldown/experimental'
 import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toDependencyPath } from './paths.ts'
 
@@ -59,11 +59,21 @@ export function classifyPackage(packageName: string, rootDir: string): LiteWikiP
   const cachedKind = packageKindCache.get(cacheKey)
   if (cachedKind) return cachedKind
 
-  const resolveFromRoot = createRequire(path.join(rootDir, 'package.json'))
-  const packageJsonPath = tryResolvePackageJson(resolveFromRoot, packageName)
+  const packageJsonPath = findDependencyPackageJson(packageName, rootDir)
   const kind = packageJsonPath ? readPackageKind(packageJsonPath) : 'external'
   packageKindCache.set(cacheKey, kind)
   return kind
+}
+
+/** 查找已安装的包声明，不要求包公开根导出或 package.json。 */
+export function findDependencyPackageJson(packageName: string, fromDirectory: string): string | undefined {
+  if (!isPluginId(packageName)) return
+  const resolver = createRequire(path.join(fromDirectory, 'package.json'))
+  const metadata = `${packageName}/package.json`
+  for (const directory of resolver.resolve.paths(metadata) ?? []) {
+    const candidate = path.join(directory, metadata)
+    if (existsSync(candidate)) return realpathSync(candidate)
+  }
 }
 
 export type DependencyBuildOptions = {
@@ -301,6 +311,21 @@ type ResolvedDependency = {
   version: string
 }
 
+const workerDependencyResolver = new ResolverFactory({ conditionNames: ['worker'], moduleType: true })
+
+export function resolveWorkerSafeDependency(
+  specifier: string,
+  importer: string
+): (ResolveResult & { path: string }) | null {
+  // 实体解码库的 worker 导出不依赖 DOM，也可在主线程使用。不改变其他包的解析条件。
+  if (specifier !== 'decode-named-character-reference') return null
+  const result = workerDependencyResolver.sync(path.dirname(importer), specifier)
+  if (!result.path) {
+    throw new Error(`Worker-safe dependency ${specifier} cannot be resolved from ${importer}. ${result.error ?? ''}`)
+  }
+  return { ...result, path: normalizePath(realpathSync(result.path)) }
+}
+
 function createDependencyResolver(): (specifier: string, importer: string) => ResolvedDependency {
   const resolver = new ResolverFactory({
     aliasFields: ['browser'],
@@ -315,7 +340,7 @@ function createDependencyResolver(): (specifier: string, importer: string) => Re
     const key = `${directory}\0${specifier}`
     const existing = resolutions.get(key)
     if (existing) return existing
-    const result = resolver.sync(directory, specifier)
+    const result = resolveWorkerSafeDependency(specifier, importer) ?? resolver.sync(directory, specifier)
     const packageName = getBarePackageName(specifier)
     if (!packageName || !result.path || !result.packageJsonPath) {
       throw new Error(`Runtime dependency ${specifier} cannot be resolved from ${importer}. ${result.error ?? ''}`)
@@ -342,25 +367,6 @@ function createDependencyResolver(): (specifier: string, importer: string) => Re
     const dependency = { commonJs, packageEntry, packageName, resolvedPath, version }
     resolutions.set(key, dependency)
     return dependency
-  }
-}
-
-function tryResolvePackageJson(resolveFromRoot: NodeJS.Require, packageName: string): string | null {
-  try {
-    return resolveFromRoot.resolve(`${packageName}/package.json`)
-  } catch {
-    try {
-      let currentDirectory = path.dirname(resolveFromRoot.resolve(packageName))
-      while (true) {
-        const packageJsonPath = path.join(currentDirectory, 'package.json')
-        if (existsSync(packageJsonPath)) return packageJsonPath
-        const parentDirectory = path.dirname(currentDirectory)
-        if (parentDirectory === currentDirectory) return null
-        currentDirectory = parentDirectory
-      }
-    } catch {
-      return null
-    }
   }
 }
 

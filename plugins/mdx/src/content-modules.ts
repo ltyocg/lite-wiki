@@ -1,11 +1,21 @@
-import { type ContentModuleCompiler, definePluginContentModules } from '@lite-wiki/core/content-modules'
-
-// 声明可在 Build Host 求值，但只在编译时加载需要 DOM shim 的 MDX 实现。
-const compile: ContentModuleCompiler = async (source, options) =>
-  (await import('./mdx-handler.ts')).compile(source, options)
+import { type ContentModuleCompileOptions, definePluginContentModules } from '@lite-wiki/core/content-modules'
+import { compile } from '@mdx-js/mdx'
+import remarkGfm from 'remark-gfm'
 
 export default definePluginContentModules((request) =>
   request.kind === 'compiler' && (request.contentType === 'text/markdown' || request.contentType === 'text/mdx')
-    ? compile
+    ? compileMarkdown
     : null
 )
+
+async function compileMarkdown(source: string, { contentType }: ContentModuleCompileOptions): Promise<string> {
+  return String(
+    await compile(source, {
+      format: contentType === 'text/markdown' ? 'md' : 'mdx',
+      jsx: false,
+      outputFormat: 'program',
+      providerImportSource: '@lite-wiki/mdx/components',
+      remarkPlugins: [remarkGfm]
+    })
+  )
+}

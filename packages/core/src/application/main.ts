@@ -7,10 +7,11 @@ import {
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   type PluginManifest,
-  type PluginModule
+  type PluginModule,
+  requireApplicationUI
 } from '../plugins/manifest.ts'
 import { isPluginResourceBundle } from '../resources.ts'
-import type { ApplicationHost } from './contracts.ts'
+import type { ApplicationHost, IApplicationUI } from './contracts.ts'
 import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
 import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './update.ts'
 
@@ -43,13 +44,14 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     signal: hotUpdateController.signal
   })
   state.errorNode?.remove()
-  const Controller = document.defaultView?.AbortController ?? AbortController
-  const localizationController = new Controller()
-  initializeLocalization(localizationController.signal)
   const plugins = resourceStore
     .listBundles()
     .flatMap((bundle) => (isPluginResourceBundle(bundle) && bundle.enabled ? [bundle.manifest] : []))
     .sort((a, b) => (a.id < b.id ? -1 : 1))
+  const { pluginId: uiId, entry: uiEntry } = requireApplicationUI(plugins)
+  const Controller = document.defaultView?.AbortController ?? AbortController
+  const localizationController = new Controller()
+  initializeLocalization(localizationController.signal)
   let htmlPlugins: readonly PluginHtmlDefinition[]
   try {
     htmlPlugins = await loadPluginHtml(plugins, runtimeModuleLoader)
@@ -83,7 +85,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   }
   const host = new PluginHost({
     application: applicationHost,
-    requireShell: true,
     createAbortController: () => new Controller()
   })
   const mountController = new Controller()
@@ -104,7 +105,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
           errors.push(error)
         }
         if (state.current === runtime || state.current === undefined) {
-          endShellSession(state)
+          endUISession(state)
           state.current = undefined
           try {
             await runtimeModuleLoader.close()
@@ -120,7 +121,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         ready = false
         for (const remove of readyListeners.values()) remove()
         mountController.abort()
-        if (!preserveState) endShellSession(state)
+        if (!preserveState) endUISession(state)
         const errors: unknown[] = []
         try {
           htmlPersistence?.flush()
@@ -138,26 +139,32 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     }
   }
   state.current = runtime
-  let createdShellSession = false
+  let createdUISession = false
   try {
     htmlPersistence = startHtmlResourceStorePersistence(resourceStore, htmlPlugins, document, mountController.signal)
     for (const manifest of plugins) {
-      host.register(manifest, async () => {
-        const module = await runtimeModuleLoader.import(manifest.entry, { reload: 'host' })
-        return module.default as PluginModule
-      })
+      const { entry } = manifest
+      host.register(
+        manifest,
+        entry
+          ? async () => (await runtimeModuleLoader.import(entry, { reload: 'host' })).default as PluginModule
+          : undefined
+      )
     }
     await host.start()
-    const { pluginId: shellId, shell } = host.requireShell()
-    let session = state.shellSession
-    if (session?.pluginId !== shellId) {
-      endShellSession(state)
-      session = { pluginId: shellId, state: {}, controller: new Controller() }
-      state.shellSession = session
-      createdShellSession = true
+    const ui = (await runtimeModuleLoader.import(uiEntry, { reload: 'host' })).default as IApplicationUI | undefined
+    if (typeof ui?.mount !== 'function') {
+      throw new Error(`Invalid Application UI: ${uiId}. Expected a default export with mount(context): ${uiEntry}`)
+    }
+    let session = state.uiSession
+    if (session?.pluginId !== uiId) {
+      endUISession(state)
+      session = { pluginId: uiId, state: {}, controller: new Controller() }
+      state.uiSession = session
+      createdUISession = true
     }
     pruneHtmlRuntimeNodes(document)
-    await shell.mount({
+    await ui.mount({
       application: applicationHost,
       host: host.access,
       signal: mountController.signal,
@@ -175,8 +182,8 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   } catch (error) {
     let cleanupError: unknown
     try {
-      // 已存在的 Shell 会话保留给热更新重试；新建会话的启动失败需要回滚。
-      await runtime.unmount(!createdShellSession)
+      // 已存在的主界面会话保留给热更新重试；新建会话的启动失败需要回滚。
+      await runtime.unmount(!createdUISession)
     } catch (failure) {
       cleanupError = failure
     }
@@ -186,9 +193,9 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   }
 }
 
-function endShellSession(state: ApplicationState): void {
-  const session = state.shellSession
-  state.shellSession = undefined
+function endUISession(state: ApplicationState): void {
+  const session = state.uiSession
+  state.uiSession = undefined
   session?.controller.abort()
 }
 

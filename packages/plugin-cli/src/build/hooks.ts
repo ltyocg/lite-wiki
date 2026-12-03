@@ -1,9 +1,9 @@
 import { assertPluginContentModules } from '@lite-wiki/core'
+import ts from '@typescript/typescript6'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { type Plugin } from 'rolldown'
-import ts from 'typescript'
 import type { LoadedPluginPackage } from '../plugin-package.ts'
 
 /** 参与隐式依赖计划的插件声明子集。 */

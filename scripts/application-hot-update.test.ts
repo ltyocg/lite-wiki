@@ -10,7 +10,7 @@ import { applicationRuntimeContext } from '../packages/core/src/application/runt
 import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
 import { createPluginManifest } from './lib/plugin-fixtures.ts'
 
-test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新、失败修复和订阅回收', async () => {
+test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷新、失败修复和订阅回收', async () => {
   document.documentElement.lang = 'en'
   installAdoptedStyleSheetsStub(document)
   const events: string[] = []
@@ -31,15 +31,15 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     fields: {}
   })
   const depId = '$:/dependencies/dep.js'
-  const shellId = 'hot-fixture-shell'
+  const uiId = 'hot-fixture-ui'
   const styleProviderManifest = createPluginManifest('z-hot-fixture-style-provider')
-  const prefix = `$:/plugins/${shellId}/`
+  const prefix = `$:/plugins/${uiId}/`
   const styleId = `${prefix}main.css`
+  const uiEntry = `${prefix}ui.js`
   const plugin = resource(
     `${prefix}index.js`,
     `
   import { version } from 'dep'
-  import mountLayout from './layout.js'
   const {definePlugin} = globalThis.__liteWikiApplicationTest.kernel
   export default definePlugin({
     activate(context) {
@@ -48,7 +48,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
       context.application.onReady(() => {
         const events = globalThis.__liteWikiApplicationTest.events
         context.application.onReady(() => events.push('ready:immediate:' + version), { signal: context.signal })
-        events.push('ready:' + document.querySelector('.fixture-shell')?.dataset.version)
+        events.push('ready:' + document.querySelector('.fixture-ui')?.dataset.version)
       }, { signal: context.signal })
       context.application.onReady(() => {
         globalThis.__liteWikiApplicationTest.events.push('ready:cancelled:' + version)
@@ -60,9 +60,6 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
         if (globalThis.__liteWikiApplicationTest.styleService?.version !== version) throw new Error('provider stopped too soon')
         globalThis.__liteWikiApplicationTest.events.push('cleanup:' + version)
       })
-      return { shell: { mount(shellContext) {
-        mountLayout(shellContext, { version })
-      } } }
     }
   })
 
@@ -70,15 +67,16 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     'application/javascript',
     true
   )
-  const layout = resource(
-    `${prefix}layout.js`,
+  const uiModule = resource(
+    uiEntry,
     `
   import { version } from 'dep'
   import sheet from './main.css' with { type: 'css' }
   import styleInfo from './styles.js'
-  export default ({ signal, lifetimeSignal, state }, services) => {
+  import.meta.hot.accept()
+  export default { mount({ signal, lifetimeSignal, state }) {
     if (state.mounts === undefined) {
-      lifetimeSignal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('shell:session-end'), { once: true })
+      lifetimeSignal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('ui:session-end'), { once: true })
     }
     if (sheet && !document.adoptedStyleSheets.includes(sheet)) {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
@@ -88,7 +86,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     }
     state.mounts = (state.mounts ?? 0) + 1
     const element = document.createElement('main')
-    element.className = 'fixture-shell'
+    element.className = 'fixture-ui'
     element.dataset.version = version
     element.dataset.css = styleInfo.css
     if (styleInfo.serviceVersion !== version) throw new Error('stale style service')
@@ -100,8 +98,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     element.append(input)
     document.body.append(element)
     signal.addEventListener('abort', () => element.remove(), { once: true })
-    if (services.version !== version) throw new Error('stale injected service')
-  }
+  } }
 `,
     'application/javascript',
     true
@@ -114,18 +111,19 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     moduleAliases: { dep: depId },
     entries: [resource(depId, "export const version = 'v1'", 'application/javascript', true)]
   }
-  const shellBundle: PluginResourceBundle = {
-    manifest: createPluginManifest(shellId, {
+  const uiBundle: PluginResourceBundle = {
+    manifest: createPluginManifest(uiId, {
       version: '1',
+      ui: uiEntry,
       pluginDependencies: [styleProviderManifest.id]
     }),
-    id: `$:/plugins/${shellId}`,
+    id: `$:/plugins/${uiId}`,
     bundleType: 'plugin',
     enabled: true,
-    title: shellId,
+    title: uiId,
     entries: [
       plugin,
-      layout,
+      uiModule,
       resource(styleId, 'body { color: red }', 'text/css'),
       resource(`${prefix}fixture.module.css`, '.root { color: red }', 'text/css'),
       resource(
@@ -187,7 +185,7 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
   const initialStore = new ResourceStore([
     resource(systemMainPath, 'export default globalThis.__liteWikiApplicationTest.start'),
     dependencyBundle,
-    shellBundle,
+    uiBundle,
     styleProviderBundle,
     providerBundle,
     resource('用户文档', '# 用户数据', 'text/mdx')
@@ -205,15 +203,15 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
   try {
     const main = await loader.import(systemMainPath)
     await (main.default as () => Promise<ApplicationRuntime>)()
-    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([shellId, styleProviderManifest.id])
+    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([uiId, styleProviderManifest.id])
     expect((await loader.import(providerManifest.entry)).value).toBe(42)
     expect(events).not.toContain('provider:activate')
     expect(
       events.filter((event) => event.startsWith('ready:')),
-      'Shell 挂载后才派发就绪事件；已就绪时同步通知，等待中取消的回调不会执行'
+      '主界面挂载后才派发就绪事件；已就绪时同步通知，等待中取消的回调不会执行'
     ).toStrictEqual(['ready:immediate:v1', 'ready:v1'])
     const store = applicationRuntimeContext.resourceStore
-    const shell = () => document.querySelector<HTMLElement>('.fixture-shell')!
+    const ui = () => document.querySelector<HTMLElement>('.fixture-ui')!
     const input = document.querySelector('input')!
     input.value = '尚未保存的草稿'
     input.dispatchEvent(new Event('input'))
@@ -224,10 +222,10 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
       })
     writeVersion('v2')
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(shell().dataset.version).toBe('v2')
-    expect(shell().dataset.mounts).toBe('2')
+    expect(ui().dataset.version).toBe('v2')
+    expect(ui().dataset.mounts).toBe('2')
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
-    expect(document.querySelectorAll('.fixture-shell').length).toBe(1)
+    expect(document.querySelectorAll('.fixture-ui').length).toBe(1)
     expect(applicationRuntimeContext.resourceStore).toBe(store)
     expect(store.getResource('用户文档')?.content.data).toBe('# 用户数据')
     expect(events.indexOf('cleanup:v1') < events.indexOf('activate:v2')).toBeTruthy()
@@ -239,63 +237,83 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(stylesheet.cssRules[0]?.cssText ?? '').toMatch(/blue/)
     expect(document.adoptedStyleSheets[0], '热更新复用同一份样式表').toBe(stylesheet)
-    expect(shell().dataset.mounts, '普通 stylesheet 更新不重挂 Shell').toBe('2')
+    expect(ui().dataset.mounts, '普通 stylesheet 更新不重挂主界面').toBe('2')
     store.writeResource(`${prefix}fixture.module.css`, {
       content: { mimeType: 'text/css', data: '.root { color: green }' },
       fields: {}
     })
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(shell().dataset.css, '服务恢复之后才重新执行 CSS Module 的使用方').toBe('.root { color: green }')
+    expect(ui().dataset.css, '服务恢复之后才重新执行 CSS Module 的使用方').toBe('.root { color: green }')
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
     store.deleteResource(depId)
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(shell().dataset.version).toBe('v1')
+    expect(ui().dataset.version).toBe('v1')
     store.writeResource(depId, {
       content: { mimeType: 'application/javascript', data: 'export const version = ;' },
       fields: {}
     })
     await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(/Failed to compile/)
-    expect(document.querySelectorAll('.fixture-shell').length).toBe(0)
+    expect(document.querySelectorAll('.fixture-ui').length).toBe(0)
     expect(document.querySelector('[data-lite-wiki="runtime-error"]')!.textContent!).toMatch(/Hot update failed/)
     expect(diagnostics.length).toBe(1)
     writeVersion('v3')
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(shell().dataset.version).toBe('v3')
+    expect(ui().dataset.version).toBe('v3')
     expect(document.querySelector('[data-lite-wiki="runtime-error"]')).toBe(null)
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
-    const mounts = Number(shell().dataset.mounts)
+    const mounts = Number(ui().dataset.mounts)
     writeVersion('v4')
     writeVersion('v5')
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(shell().dataset.version).toBe('v5')
-    expect(Number(shell().dataset.mounts), '同步批次内只重挂一次').toBe(mounts + 1)
-    expect(events.filter((event) => event.startsWith('ready:')).at(-1), '重挂 Shell 后再次派发就绪事件').toBe(
-      'ready:v5'
-    )
+    expect(ui().dataset.version).toBe('v5')
+    expect(Number(ui().dataset.mounts), '同步批次内只重挂一次').toBe(mounts + 1)
+    expect(events.filter((event) => event.startsWith('ready:')).at(-1), '重挂主界面后再次派发就绪事件').toBe('ready:v5')
     const providerEvents = () => events.filter((event) => event.startsWith('provider:'))
     store.writeBundle(providerBundle.id, { ...providerBundle, enabled: true })
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([providerManifest.id, shellId, styleProviderManifest.id])
+    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([providerManifest.id, uiId, styleProviderManifest.id])
     expect(providerEvents()).toStrictEqual(['provider:activate'])
     store.writeBundle(providerBundle.id, providerBundle)
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([shellId, styleProviderManifest.id])
+    expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([uiId, styleProviderManifest.id])
     expect(providerEvents()).toStrictEqual(['provider:activate', 'provider:stop'])
     store.writeResource(providerManifest.entry, {
-      content: { mimeType: 'application/javascript', data: 'throw new Error(\'disabled entry must not be evaluated\')' },
+      content: { mimeType: 'application/javascript', data: "throw new Error('disabled entry must not be evaluated')" },
       fields: {}
     })
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(providerEvents()).toStrictEqual(['provider:activate', 'provider:stop'])
     store.writeBundle(styleProviderBundle.id, { ...styleProviderBundle, enabled: false })
     await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(
-      `Plugin dependency is missing or disabled: ${shellId} -> ${styleProviderManifest.id}`
+      `Plugin dependency is missing or disabled: ${uiId} -> ${styleProviderManifest.id}`
     )
-    expect(document.querySelector('.fixture-shell')).toBe(null)
+    expect(document.querySelector('.fixture-ui')).toBe(null)
     store.writeBundle(styleProviderBundle.id, styleProviderBundle)
     await applicationRuntimeContext.hotUpdates.whenIdle()
-    expect(shell().dataset.css).toBe('.root { color: green }')
+    expect(ui().dataset.css).toBe('.root { color: green }')
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
+
+    const mountsBeforeInvalidUI = Number(ui().dataset.mounts)
+    store.writeResource(uiEntry, {
+      content: { mimeType: 'application/javascript', data: 'export default {}' },
+      fields: {}
+    })
+    await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(`Invalid Application UI: ${uiId}`)
+    expect(ui()).toBeNull()
+    expect(events.slice(-3)).toEqual(['activate:v5', 'abort:v5', 'cleanup:v5'])
+    store.deleteResource(uiEntry)
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(Number(ui().dataset.mounts)).toBe(mountsBeforeInvalidUI + 1)
+    expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
+
+    store.writeBundle(uiBundle.id, { ...uiBundle, enabled: false })
+    await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(
+      'Expected exactly one Application UI, found: 0'
+    )
+    expect(ui()).toBeNull()
+    store.writeBundle(uiBundle.id, uiBundle)
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(ui().dataset.version).toBe('v5')
 
     const installedManifest = {
       ...createPluginManifest('hot-fixture-installed'),
@@ -334,15 +352,15 @@ test('应用热更新的插件重建、Shell 卸载、草稿保留、CSS 刷新�
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(latest?.plugins.map(({ id }) => id)).not.toContain(installedManifest.id)
     expect(events.filter((event) => event.startsWith('installed:'))).toEqual(['installed:v5', 'installed:stop'])
-    expect(shell().dataset.version).toBe('v5')
+    expect(ui().dataset.version).toBe('v5')
 
-    expect(events).not.toContain('shell:session-end')
+    expect(events).not.toContain('ui:session-end')
     const stop = latest!.stop()
     expect(latest!.stop()).toBe(stop)
     await stop
-    expect(events.filter((event) => event === 'shell:session-end')).toHaveLength(1)
-    expect(document.querySelectorAll('.fixture-shell').length).toBe(0)
-    expect(document.adoptedStyleSheets.length, '应用释放后样式表随 Shell 卸载移除').toBe(0)
+    expect(events.filter((event) => event === 'ui:session-end')).toHaveLength(1)
+    expect(document.querySelectorAll('.fixture-ui').length).toBe(0)
+    expect(document.adoptedStyleSheets.length, '应用释放后样式表随主界面卸载移除').toBe(0)
     const count = events.length
     window.dispatchEvent(new Event('fixture-event'))
     expect(events.length).toBe(count)

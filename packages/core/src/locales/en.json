@@ -8,8 +8,8 @@
   "unsupportedImport": "Unsupported module import: {{specifier}}",
   "unresolvedContentImport": "No content module found for import {{specifier}} with resolver {{resolver}}.",
   "contentModuleImportConflict": "Multiple providers handle import {{specifier}}: {{providers}}.",
-  "contentModuleCompilerConflict": "Multiple compilers handle content type {{contentType}}: {{providers}}.",
+  "contentModuleCompilerConflict": "Multiple compilers handle {{path}} ({{contentType}}): {{providers}}.",
   "dynamicImportNotStatic": "Dynamic import must use a string literal, and import attributes must be static objects.",
-  "contentHandlerMissing": "No compile plugin is registered for content type {{contentType}}.",
+  "contentHandlerMissing": "No compiler handles {{path}} ({{contentType}}).",
   "previewWorkerUnknownError": "The preview worker encountered an unknown error."
 }

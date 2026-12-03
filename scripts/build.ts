@@ -1,17 +1,18 @@
+import path from 'node:path'
+import type { LoadedPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
-import { availableFirstPartyPluginReferences } from './lib/first-party-plugin-catalog.ts'
-import { getPluginDirectoryName } from './lib/plugin-build-definition.ts'
-import { resolveFirstPartyPluginReferences } from './lib/plugin-selection.ts'
+import { availableFirstPartyPlugins } from './lib/first-party-plugin-catalog.ts'
+import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'
 
 const { outputFileName, pluginNames, source, sourcePluginNames } = parseBuildOptions(process.argv.slice(2))
-const pluginReferences = resolveFirstPartyPluginReferences(pluginNames)
-const pluginDefinitions = pluginReferences.map(({ definition }) => definition)
+const pluginPackages = resolveFirstPartyPlugins(pluginNames)
+const pluginDefinitions = pluginPackages.map(({ manifest }) => manifest)
 const sourcePluginIds = source
   ? pluginDefinitions.map((plugin) => plugin.id)
-  : resolveSourcePluginIds(sourcePluginNames, pluginReferences)
+  : resolveSourcePluginIds(sourcePluginNames, pluginPackages)
 const outputFile = await buildLiteWiki({
   outputFileName,
-  pluginReferences,
+  pluginPackages,
   ...(sourcePluginIds.length > 0 ? { sourcePlugins: sourcePluginIds } : {})
 })
 
@@ -102,16 +103,19 @@ function parseBuildOptions(args: readonly string[]): {
 
 function resolveSourcePluginIds(
   names: readonly string[] | undefined,
-  references: readonly { definition: { id: string }; sourceUrl: string }[]
+  packages: readonly LoadedPluginPackage[]
 ): string[] {
   if (!names?.length) return []
   const byName = new Map<string, string>()
-  for (const reference of availableFirstPartyPluginReferences) {
-    byName.set(reference.definition.id, reference.definition.id)
-    byName.set(getPluginDirectoryName(reference.sourceUrl), reference.definition.id)
+  for (const {
+    directory,
+    manifest: { id }
+  } of availableFirstPartyPlugins) {
+    byName.set(id, id)
+    byName.set(path.basename(directory), id)
   }
   const selected = new Set<string>()
-  const enabledIds = new Set(references.map((item) => item.definition.id))
+  const enabledIds = new Set(packages.map(({ manifest }) => manifest.id))
   for (const name of names) {
     const id = byName.get(name.trim())
     if (!id) throw new Error('未知插件：' + name)

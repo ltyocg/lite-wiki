@@ -6,11 +6,10 @@ export function createInitialComponentSource(title: string): string {
 }`
 }
 
-export function getComponentExportName(title: string): string {
+function getComponentExportName(title: string): string {
   const name = title.trim()
-  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) || reservedComponentNames.has(name)) {
+  if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) || reservedComponentNames.has(name))
     throw new Error(`Component title cannot produce a valid function name: ${title}`)
-  }
   return name
 }
 

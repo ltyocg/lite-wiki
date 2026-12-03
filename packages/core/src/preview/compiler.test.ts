@@ -178,7 +178,29 @@ test('同一个函数可提供模块和编译器；编译缓存区分编译函�
   expect(second).toHaveBeenCalledTimes(1)
 })
 
-test('编译前检查 MIME 是否有且仅有一个编译器', async () => {
+test('同一内容类型可按编译路径选择不同编译器', async () => {
+  const styles = new Map([
+    ['scoped', { id: firstId, path: 'ui/Panel.module.css', contentType: 'text/css', source: '.root {}' }],
+    ['global', { id: secondId, path: 'theme.css', contentType: 'text/css', source: '.root {}' }]
+  ])
+  const provide = definePluginContentModules((request) => {
+    if (request.kind === 'module') {
+      return request.importer ? (styles.get(request.specifier) ?? null) : js(root, `import 'scoped'; import 'global'`)
+    }
+    if (request.contentType !== 'text/css') return null
+    if (request.path === 'ui/Panel.module.css') return () => 'export default "scoped"'
+    if (request.path === 'theme.css') return () => 'export default "global"'
+    return null
+  })
+  const result = await compilePreviewRequest(
+    { ...baseRequest, contentModules: { entry: baseRequest.contentModules.entry } },
+    { loadContentModules: () => provide }
+  )
+  expect(result.modules[firstId].source).toBe('export default "scoped"')
+  expect(result.modules[secondId].source).toBe('export default "global"')
+})
+
+test('编译前检查每个模块是否有且仅有一个编译器', async () => {
   const compile = vi.fn(() => 'export default 1')
   const entry = definePluginContentModules((request, claim: boolean) =>
     request.kind === 'module' ? typedEntry : claim ? compile : null
@@ -196,11 +218,11 @@ test('编译前检查 MIME 是否有且仅有一个编译器', async () => {
     )
   await expect(preview(false)).rejects.toMatchObject({
     translationKey: '@lite-wiki/core:contentHandlerMissing',
-    values: { contentType: customType }
+    values: { contentType: customType, path: root }
   })
   await expect(preview(true)).rejects.toMatchObject({
     translationKey: '@lite-wiki/core:contentModuleCompilerConflict',
-    values: { contentType: customType, providers: 'articles, entry' }
+    values: { contentType: customType, path: root, providers: 'articles, entry' }
   })
   expect(compile).not.toHaveBeenCalled()
 })

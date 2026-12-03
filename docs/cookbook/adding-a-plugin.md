@@ -8,11 +8,11 @@
 pnpm plugin create '@example/example-plugin'
 ```
 
-脚手架创建 `plugins/example-plugin/`；生成 Shell 时加 `--shell`。在本仓库开发时，将生成的 `devDependencies` 中 `@lite-wiki/plugin-cli` 设为 `workspace:*`，再运行 `pnpm install` 连接 workspace 依赖。
+脚手架创建 `plugins/example-plugin/`，不生成空的激活入口；加 `--ui` 会生成主界面入口 `src/ui.ts`。在本仓库开发时，将生成的 `devDependencies` 中 `@lite-wiki/plugin-cli` 设为 `workspace:*`，再运行 `pnpm install` 连接 workspace 依赖。
 
 ## 2. 接入实际能力
 
-在入口定义插件，把调用方需要的模块加入 `package.json` 的 `exports`。依赖其他插件时，将其加入 `package.json.dependencies`。提供构建钩子、静态 HTML 或内容模块时，添加对应的[约定入口](../subsystems/plugin-system.md#约定入口)；[内容转译器](../subsystems/preview.md#编译扩展)也由 `content-modules` 入口提供。
+只有需要在应用启动时初始化资源，才添加 `src/index.ts` 作为激活入口。构建钩子、静态 HTML、主界面或内容模块各有独立的[约定入口](../subsystems/plugin-system.md#约定入口)；[内容转译器](../subsystems/preview.md#编译扩展)也由 `content-modules` 入口提供。把调用方需要导入的模块加入 `package.json.exports`，依赖的其他插件加入 `package.json.dependencies`。
 
 ## 3. 检查并独立打包
 
@@ -25,6 +25,6 @@ pnpm --dir plugins/example-plugin build
 
 ## 4. 加入应用验证
 
-1. 在[内置插件目录](../../scripts/lib/first-party-plugin-catalog.ts)登记插件供选择；只在它应作为默认入口时加入默认根插件。新增 Shell 时，在同一文件登记为可选 Shell；不另列其插件依赖。
-2. 普通插件可用 `pnpm build --plugins "wiki-shell,example-plugin" --output lite-wiki-example.html` 验证。若新增的是 Shell，用它替换 `wiki-shell`，不要同时选择两个 Shell。
+1. 在[内置插件目录](../../scripts/lib/first-party-plugin-catalog.ts)登记插件供命令行选择；只在它应默认启用时加入默认根插件。无需单独登记主界面或插件依赖。
+2. 普通插件可用 `pnpm build --plugins "wiki-ui,example-plugin" --output lite-wiki-example.html` 验证。若插件提供主界面，用它替换 `wiki-ui`，不要同时选择两个主界面。
 3. 打开构建结果，检查该插件声明的行为；新增导出或生命周期路径，补对应的包内或跨包测试，按[验证矩阵](../testing.md#验证矩阵)检查。

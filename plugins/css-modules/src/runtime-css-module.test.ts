@@ -6,11 +6,11 @@ import '../../../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from 'vitest'
+import { assert, expect, test } from 'vitest'
 import { buildResourceComponents } from '../../../packages/plugin-cli/src/build/resources.ts'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
 import { packageManifest } from '../../../scripts/lib/plugin-fixtures.ts'
-import { compile as compileCssHandler } from './css-handler.ts'
+import provideContentModules from './content-modules.ts'
 import cssModulesPlugin from './index.ts'
 import { compileLocalCssModule } from './runtime-css-module.ts'
 
@@ -114,30 +114,28 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
 })
 
 test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作用域的同路径样式', async () => {
+  const modulePath = 'Panel.module.css'
+  const contentType = 'text/css'
+  const compile = provideContentModules({ kind: 'compiler', contentType, path: modulePath }, undefined)
+  assert(typeof compile === 'function')
+  const compileColor = (color: string) =>
+    compile(`.root { color: ${color} }`, { contentType, path: modulePath, purpose: 'entity', title: modulePath })
+  const [redModule, blueModule] = await Promise.all([compileColor('red'), compileColor('blue')])
+
   installAdoptedStyleSheetsStub(document)
   const host = new PluginHost()
   const parent = new RuntimeModuleLoader(createRecordCatalog([]), { runtimeCompiler: runtimeApi.readRuntimeCompiler() })
-  const createScope = (color: string) => {
-    const path = 'Panel.module.css'
-    return parent.createScope(
+  const createScope = (data: string) =>
+    parent.createScope(
       createRecordCatalog([
         {
           id: '$:/preview/panel.js',
-          content: {
-            mimeType: 'application/javascript',
-            data: compileCssHandler(`.root { color: ${color} }`, {
-              contentType: 'text/x-css-module',
-              path,
-              purpose: 'entity',
-              title: path
-            })
-          }
+          content: { mimeType: 'application/javascript', data }
         }
       ])
     )
-  }
-  const first = createScope('red')
-  const second = createScope('blue')
+  const first = createScope(redModule)
+  const second = createScope(blueModule)
   try {
     host.register(packageManifest('css-modules'), () => cssModulesPlugin)
     await host.start()

@@ -407,9 +407,9 @@ async function testPersistenceAndExport() {
     expect(stale.isConnected).toBe(false)
     expect(document.querySelector('noscript')).toBeTruthy()
 
-    const shell = document.createElement('main')
-    shell.id = 'runtime-shell'
-    document.body.append(shell)
+    const ui = document.createElement('main')
+    ui.id = 'runtime-ui'
+    document.body.append(ui)
     const currentHtml = document.documentElement.outerHTML
     const exported = createApplicationHtmlDocument(store, title, plugins, document)
     expect(document.documentElement.outerHTML).toBe(currentHtml)
@@ -418,7 +418,7 @@ async function testPersistenceAndExport() {
       expect(reopened.window.document.title).toBe(title)
       expect(readStore(reopened.window.document)).toStrictEqual(store.exportItems())
       expect(resourceIds(reopened.window.document)).toStrictEqual(store.exportItems().map(({ id }) => id))
-      expect(reopened.window.document.getElementById('runtime-shell')).toBe(null)
+      expect(reopened.window.document.getElementById('runtime-ui')).toBe(null)
       expect(reopened.window.document.querySelector('section > p')?.textContent).toBe('3 items')
       expect(reopened.window.document.querySelector('script[data-lite-wiki="bootstrap"]')?.textContent).toBe(bootstrap)
     } finally {
@@ -467,7 +467,7 @@ async function testPersistenceAndExport() {
       changedTag.window.close()
     }
     pruneHtmlRuntimeNodes(document)
-    expect(shell.isConnected).toBe(false)
+    expect(ui.isConnected).toBe(false)
     expect(document.querySelector('noscript')).toBeTruthy()
 
     document.body.replaceChildren()
@@ -576,9 +576,9 @@ async function testLoadingLifecycle() {
     const persistence = startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
     host.register(packageManifest('loading'), () => loadingModule)
     await host.start()
-    expect(document.adoptedStyleSheets.length, '插件激活完成时仍需等待 Shell 挂载').toBe(0)
-    const shell = document.createElement('main')
-    document.body.append(shell)
+    expect(document.adoptedStyleSheets.length, '插件激活完成时仍需等待主界面挂载').toBe(0)
+    const ui = document.createElement('main')
+    document.body.append(ui)
     for (const listener of readyListeners) listener()
     expect(hiddenByAdoptedStyle(), '应用就绪后通过 adopted stylesheet 隐藏 loading').toBe(true)
     store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
@@ -617,18 +617,23 @@ async function testLoadingLifecycle() {
 }
 
 function testPluginSelection() {
+  expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === '@lite-wiki/wiki-ui')).toBe(true)
+  expect(() => resolveFirstPartyPluginDefinitions(['loading'])).toThrow('Expected exactly one Application UI, found: 0')
+  expect(() => resolveFirstPartyPluginDefinitions(['minimal-ui', 'tiddlywiki-ui'])).toThrow(
+    'Expected exactly one Application UI, found: 2'
+  )
   expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingPlugin.id)).toBeTruthy()
   expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id)).toBeTruthy()
-  expect(resolveFirstPartyPluginDefinitions(['minimal-shell', 'loading']).map(({ id }) => id)).toStrictEqual([
+  expect(resolveFirstPartyPluginDefinitions(['minimal-ui', 'loading']).map(({ id }) => id)).toStrictEqual([
     '@lite-wiki/loading',
-    '@lite-wiki/minimal-shell'
+    '@lite-wiki/minimal-ui'
   ])
-  expect(resolveFirstPartyPluginDefinitions(['minimal-shell']).map(({ id }) => id)).toStrictEqual([
-    '@lite-wiki/minimal-shell'
+  expect(resolveFirstPartyPluginDefinitions(['minimal-ui']).map(({ id }) => id)).toStrictEqual([
+    '@lite-wiki/minimal-ui'
   ])
-  expect(resolveFirstPartyPluginDefinitions(['minimal-shell', 'noscript']).map(({ id }) => id)).toStrictEqual([
+  expect(resolveFirstPartyPluginDefinitions(['minimal-ui', 'noscript']).map(({ id }) => id)).toStrictEqual([
     '@lite-wiki/noscript',
-    '@lite-wiki/minimal-shell'
+    '@lite-wiki/minimal-ui'
   ])
 }
 

@@ -8,9 +8,25 @@ const add = (host: PluginHost, id: string, module: PluginModule) =>
   host.register(createPluginManifest(id), () => module)
 
 test('插件生命周期与启动/停止错误处理', testLifecycle)
-test('Shell 扩展的挂载与唯一性校验', testShell)
-test('取消启动时等待已登记的清理，不接收迟到的 Shell', testCancellation)
+test('激活返回无效值仍会执行已登记的清理', testInvalidActivation)
+test('取消启动时等待已登记的清理，不接收迟到的激活', testCancellation)
 test('Core 边界与插件注册校验', testBoundary)
+
+test('没有激活入口的插件仍参与依赖排序和生命周期', async () => {
+  const host = new PluginHost()
+  host.register(createPluginManifest('a-consumer', { pluginDependencies: ['bridge'] }), () => {
+    expect(host.listStates()).toContainEqual({ id: 'z-provider', state: 'active' })
+    expect(host.listStates()).toContainEqual({ id: 'bridge', state: 'active' })
+    return definePlugin({})
+  })
+  host.register({ id: 'bridge', version: '1', pluginDependencies: ['z-provider'] })
+  add(host, 'z-provider', definePlugin({}))
+
+  await host.start()
+  expect(host.listStates().every(({ state }) => state === 'active')).toBe(true)
+  await host.stop()
+  expect(host.listStates()).toContainEqual({ id: 'bridge', state: 'stopped' })
+})
 
 test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清理', async () => {
   const host = new PluginHost()
@@ -20,7 +36,7 @@ test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清�
   const consumerStopping = Promise.withResolvers<void>()
   const releaseConsumer = Promise.withResolvers<void>()
   for (const [id, pluginDependencies] of [
-    ['a-shell', ['b-view', 'z-provider']],
+    ['a-ui', ['b-view', 'z-provider']],
     ['b-view', ['z-provider']],
     ['z-provider', []]
   ] as const) {
@@ -35,7 +51,7 @@ test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清�
           log.push('active:' + id)
           onDispose(async () => {
             expect(signal.aborted).toBe(true)
-            if (id === 'a-shell') {
+            if (id === 'a-ui') {
               consumerStopping.resolve()
               await releaseConsumer.promise
             }
@@ -50,31 +66,24 @@ test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清�
   expect(log).toStrictEqual(['load:z-provider'])
   releaseProvider.resolve()
   await start
-  const startup = [
-    'load:z-provider',
-    'active:z-provider',
-    'load:b-view',
-    'active:b-view',
-    'load:a-shell',
-    'active:a-shell'
-  ]
+  const startup = ['load:z-provider', 'active:z-provider', 'load:b-view', 'active:b-view', 'load:a-ui', 'active:a-ui']
   const stop = host.stop()
   await consumerStopping.promise
   expect(log).toStrictEqual(startup)
   releaseConsumer.resolve()
   await stop
-  expect(log).toStrictEqual([...startup, 'stop:a-shell', 'stop:b-view', 'stop:z-provider'])
+  expect(log).toStrictEqual([...startup, 'stop:a-ui', 'stop:b-view', 'stop:z-provider'])
 })
 
 test.each([
-  { leafDependencies: ['missing-provider'], message: 'missing or disabled: a-shell -> z-provider -> missing-provider' },
-  { leafDependencies: ['a-shell'], message: 'cycle: a-shell -> z-provider -> a-shell' }
+  { leafDependencies: ['missing-provider'], message: 'missing or disabled: a-ui -> z-provider -> missing-provider' },
+  { leafDependencies: ['a-ui'], message: 'cycle: a-ui -> z-provider -> a-ui' }
 ])('无效激活图在求值入口前报出依赖链：$message', async ({ leafDependencies, message }) => {
   const host = new PluginHost()
   const loaded: string[] = []
   for (const [id, pluginDependencies] of [
     ['a-independent', []],
-    ['a-shell', ['z-provider']],
+    ['a-ui', ['z-provider']],
     ['z-provider', leafDependencies]
   ] as const) {
     host.register(createPluginManifest(id, { pluginDependencies }), () => {
@@ -101,14 +110,14 @@ test('依赖方入口求值失败会清理此前激活的提供方', async () =>
       }
     })
   )
-  host.register(createPluginManifest('a-shell', { pluginDependencies: ['z-provider'] }), () => {
+  host.register(createPluginManifest('a-ui', { pluginDependencies: ['z-provider'] }), () => {
     log.push('loading')
     throw new Error('entry failed')
   })
   await expect(host.start()).rejects.toThrow('entry failed')
   expect(log).toStrictEqual(['active', 'loading', 'cleanup'])
   expect(host.diagnostics.list()).toContainEqual(
-    expect.objectContaining({ source: 'a-shell', code: 'plugin-startup-failed' })
+    expect.objectContaining({ source: 'a-ui', code: 'plugin-startup-failed' })
   )
 })
 
@@ -134,7 +143,7 @@ test('取消启动时等正在求值的入口结束再停依赖，不激活取�
       }
     })
   )
-  host.register(createPluginManifest('a-shell', { pluginDependencies: ['z-provider'] }), async () => {
+  host.register(createPluginManifest('a-ui', { pluginDependencies: ['z-provider'] }), async () => {
     entered.resolve()
     await release.promise
     expect(active).toBe(true)
@@ -268,70 +277,20 @@ async function testLifecycle() {
   expect(stops.state).toBe('stopped')
 }
 
-async function testShell() {
-  const host = new PluginHost({ requireShell: true })
-  let mounted = false
-  add(
-    host,
-    'shell',
-    definePlugin({
-      activate() {
-        return {
-          shell: {
-            mount() {
-              mounted = true
-            }
-          }
-        }
-      }
-    })
-  )
-  await host.start()
-  const shell = host.requireShell()
-  expect(shell.pluginId).toBe('shell')
-  await shell.shell.mount({} as Parameters<typeof shell.shell.mount>[0])
-  expect(mounted).toBe(true)
-  await host.stop()
-  expect(() => host.requireShell()).toThrow(/exactly one Shell/)
-
-  const missing = new PluginHost({ requireShell: true })
-  add(missing, 'library', definePlugin({}))
-  await expect(missing.start()).rejects.toThrow(/exactly one Shell/)
-
-  const duplicate = new PluginHost({ requireShell: true })
-  for (const id of ['one', 'two'])
-    add(
-      duplicate,
-      id,
-      definePlugin({
-        activate() {
-          return {
-            shell: {
-              mount() {}
-            }
-          }
-        }
-      })
-    )
-  await expect(duplicate.start()).rejects.toThrow(/exactly one Shell/)
-
+async function testInvalidActivation() {
   let invalidCleanups = 0
   const invalid = new PluginHost()
-  add(
-    invalid,
-    'invalid-shell',
-    definePlugin({
-      activate({ onDispose }) {
-        onDispose(() => {
-          invalidCleanups++
-        })
-        return { shell: {} as import('@lite-wiki/core').IApplicationShell }
-      }
-    })
-  )
-  await expect(invalid.start()).rejects.toThrow(/Invalid Application Shell/)
+  add(invalid, 'invalid-activation', {
+    activate({ onDispose }) {
+      onDispose(() => {
+        invalidCleanups++
+      })
+      return { ui: { mount() {} } } as unknown as void
+    }
+  })
+  await expect(invalid.start()).rejects.toThrow(/Plugin activate must not return a value/)
   await invalid.stop()
-  expect(invalidCleanups, 'Core 扩展校验失败时仍执行已登记的清理').toBe(1)
+  expect(invalidCleanups).toBe(1)
 }
 
 async function testCancellation() {
@@ -354,15 +313,8 @@ async function testCancellation() {
         })
         entered.resolve()
         await releaseActivation.promise
-        expect(() => onDispose(() => {
-        })).toThrow(signal.reason)
+        expect(() => onDispose(() => {})).toThrow(signal.reason)
         activationReturned.resolve()
-        return {
-          shell: {
-            mount() {
-            }
-          }
-        }
       }
     })
   )
@@ -381,7 +333,7 @@ async function testCancellation() {
   releaseActivation.resolve()
   await activationReturned.promise
   await Promise.resolve()
-  expect(() => host.requireShell()).toThrow(/exactly one Shell/)
+  expect(host.listStates()).toEqual([{ id: 'pending', state: 'failed' }])
 }
 
 async function testBoundary() {
@@ -390,6 +342,10 @@ async function testBoundary() {
   }
   const host = new PluginHost()
   expect(() => add(host, 'INVALID', definePlugin({}))).toThrow(/Invalid plugin ID/)
+  expect(() => host.register(createPluginManifest('missing-loader'))).toThrow(/entry requires a loader/)
+  expect(() => host.register({ id: 'no-entry', version: '1', pluginDependencies: [] }, () => definePlugin({}))).toThrow(
+    /without an entry cannot have a loader/
+  )
   add(host, 'valid', definePlugin({}))
   expect(() => add(host, 'valid', definePlugin({}))).toThrow(/already registered/)
   add(host, 'old-protocol', { consumes: {} } as unknown as PluginModule)

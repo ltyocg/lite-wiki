@@ -8,8 +8,8 @@
   "unsupportedImport": "不支持的模块导入：{{specifier}}",
   "unresolvedContentImport": "找不到导入“{{specifier}}”对应的内容模块（resolver: {{resolver}}）。",
   "contentModuleImportConflict": "多方同时处理导入“{{specifier}}”：{{providers}}。",
-  "contentModuleCompilerConflict": "多个编译器同时处理内容类型 {{contentType}}：{{providers}}。",
+  "contentModuleCompilerConflict": "多个编译器同时处理“{{path}}”（{{contentType}}）：{{providers}}。",
   "dynamicImportNotStatic": "动态 import 必须使用字符串字面量，并且 import attributes 必须使用静态对象。",
-  "contentHandlerMissing": "没有为内容类型 {{contentType}} 注册编译插件。",
+  "contentHandlerMissing": "没有编译器能处理“{{path}}”（{{contentType}}）。",
   "previewWorkerUnknownError": "预览 Worker 发生未知错误。"
 }

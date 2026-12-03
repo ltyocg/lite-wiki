@@ -3,11 +3,7 @@ export {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
-  isRelativeImportSpecifier,
-  resolveComponentDependencyPath,
-  resolveLocalCssModuleFilePath,
   resolveWikiResourceImport,
-  rewriteComponentImportSpecifier,
   rewriteLocalStyleImportSpecifier,
   rewriteModuleRequests,
   rewriteModuleSpecifiers
@@ -52,7 +48,7 @@ export {
   normalizeTitle
 } from './wiki-content.ts'
 export { type WikiDomainServices } from './services.ts'
-export { createInitialComponentSource, getComponentExportName } from './component-template.ts'
+export { createInitialComponentSource } from './component-template.ts'
 export { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 export {
   createDocumentPath,

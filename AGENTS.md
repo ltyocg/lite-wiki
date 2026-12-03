@@ -14,7 +14,7 @@ lite-wiki 将平台、插件和内容组装为一个可在浏览器中编辑、�
 | 目录                              | 职责                                 |
 |-----------------------------------|--------------------------------------|
 | [`packages/`](packages/AGENTS.md) | Boot、Runtime、Core 和插件构建工具   |
-| [`plugins/`](plugins/AGENTS.md)   | 内容领域、编译扩展、Shell 和启动插件 |
+| [`plugins/`](plugins/AGENTS.md)   | 内容领域、编译扩展、主界面和启动插件 |
 | [`scripts/`](scripts/AGENTS.md)   | 应用组装、内容收集和跨包集成测试     |
 | [`content/`](content/AGENTS.md)   | 随应用发布的内容                     |
 | [`docs/`](docs/AGENTS.md)         | 架构、专题契约、验证与文档维护约定   |

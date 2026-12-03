@@ -4,6 +4,7 @@ import {
   ResourceStore,
   type StoreItem
 } from '@lite-wiki/core'
+import { compileLocalCssModule } from '@lite-wiki/css-modules/api'
 import { collectModuleRequests, createRecordCatalog, createRecordCatalogFrom } from '@lite-wiki/runtime'
 import {
   type LiteWikiDocument,
@@ -15,7 +16,7 @@ import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from 'vitest'
+import { assert, expect, test } from 'vitest'
 import {
   compilePreviewRequest,
   createPreviewCompilerCache,
@@ -24,7 +25,7 @@ import {
 } from '../packages/core/src/preview/compiler.ts'
 import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
 import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
-import { compileLocalCssModule, createLocalCssModuleSource } from '../plugins/css-modules/src/runtime-css-module.ts'
+import cssContentModules from '../plugins/css-modules/src/content-modules.ts'
 import mdxContentModules from '../plugins/mdx/src/content-modules.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
 import reactContentModules from '../plugins/react/src/content-modules.ts'
@@ -210,16 +211,20 @@ async function testCssModuleMatrix() {
 @media (min-width: 400px) { .root { color: red; } }
 @supports (display: grid) { .label { display: grid; } }
 `
-  const compiled = compileLocalCssModule(source, 'Panel.module.css')
-  const runtimeModule = createLocalCssModuleSource(source, 'Panel.module.css')
+  const modulePath = 'Panel.module.css'
+  const contentType = 'text/css'
+  const compiled = compileLocalCssModule(source, modulePath)
+  const compile = cssContentModules({ kind: 'compiler', contentType, path: modulePath }, undefined)
+  assert(typeof compile === 'function')
+  const runtimeModule = await compile(source, { contentType, path: modulePath, purpose: 'entity', title: modulePath })
   expect(compiled.classes.root ?? '').toMatch(/^lw_root_[A-Za-z0-9_-]+$/)
   expect(compiled.cssText).toMatch(/@keyframes lw_pulse_/)
   expect(compiled.cssText).toMatch(/@media \(min-width: 400px\)/)
   expect(compiled.cssText).toMatch(/\.page\s+\.lw_root_/)
   expect(runtimeModule).toMatch(/lite-wiki\.css-modules\.runtime/)
-  expect(() =>
-    compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', 'Panel.module.css')
-  ).toThrow(/Cross-file composes/)
+  expect(() => compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', modulePath)).toThrow(
+    /Cross-file composes/
+  )
 
   const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-matrix-'))
   try {
@@ -275,7 +280,7 @@ async function testPreviewMatrix() {
         'react/jsx-runtime',
         '@lite-wiki/mdx/components',
         '@lite-wiki/core',
-        '@lite-wiki/wiki-shell/link'
+        '@lite-wiki/wiki-ui/link'
       ],
       runtimeModules: ['$:/plugins/demo/runtime.js', '$:/components/Old.tsx'],
       runtimeAliases: ['demo-dependency'],
@@ -303,7 +308,7 @@ async function testPreviewMatrix() {
         'import runtime from \'$:/plugins/demo/runtime.js\'',
         'import data from \'data.json\' with { type: \'json\' }',
         'import { createPluginResourcePath } from \'@lite-wiki/core\'',
-        'import { DocumentLink } from \'@lite-wiki/wiki-shell/link\'',
+        'import { DocumentLink } from \'@lite-wiki/wiki-ui/link\'',
         '',
         '# Runtime'
       ].join('\n')
@@ -316,7 +321,7 @@ async function testPreviewMatrix() {
       'demo-dependency',
       '$:/plugins/demo/runtime.js',
       '@lite-wiki/core',
-      '@lite-wiki/wiki-shell/link'
+      '@lite-wiki/wiki-ui/link'
     ])
   )
   expect(

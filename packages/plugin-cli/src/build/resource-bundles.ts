@@ -4,6 +4,7 @@ import {
   dependencyChunkPrefix,
   dependencyChunksBundleId,
   type DependencyResourceBundle,
+  isResourceBundle,
   type PluginResourceBundle,
   type Resource,
   type ResourceBundle,
@@ -32,9 +33,9 @@ export async function collectPackageModuleAliases(
   for (const directory of packageDirectories) {
     const pkg = JSON.parse(await fs.readFile(path.join(directory, 'package.json'), 'utf8')) as {
       name: string
-      exports: Record<string, string>
+      exports?: Record<string, string>
     }
-    for (const [specifier, source] of Object.entries(pkg.exports)) {
+    for (const [specifier, source] of Object.entries(pkg.exports ?? {})) {
       const resourceId = pathMapper(normalizePath(path.relative(rootDirectory, path.resolve(directory, source))))
       // Build Host 和纯类型导出不进入运行目录，因此也不发布对应别名。
       if (!resourceIds.has(resourceId)) continue
@@ -73,9 +74,22 @@ export function buildResourceBundleItems(
     }
     declaredBundles.set(entry.path, entry.bundle)
   }
-  return createResourceBundleSnapshot(resources, (resource) =>
-    resolveResourceBundle(resource, declaredBundles, options.plugins, dependencyAliases, options.dependencyVersions)
+  const pluginBundles = options.plugins.map(({ enabled, manifest }): PluginResourceBundle => ({
+    id: '$:/plugins/' + manifest.id,
+    readonly: true,
+    bundleType: 'plugin',
+    title: manifest.id,
+    enabled,
+    manifest: structuredClone(manifest),
+    ...(dependencyAliases.has(manifest.id) ? { moduleAliases: dependencyAliases.get(manifest.id) } : {}),
+    entries: []
+  }))
+  const snapshot = createResourceBundleSnapshot(resources, (resource) =>
+    resolveResourceBundle(resource, declaredBundles, pluginBundles, dependencyAliases, options.dependencyVersions)
   )
+  // 仅声明依赖或构建钩子的插件也需要交付 Manifest，即使没有运行时资源。
+  const bundledIds = new Set(snapshot.filter(isResourceBundle).map(({ id }) => id))
+  return [...snapshot, ...pluginBundles.filter(({ id }) => !bundledIds.has(id))]
 }
 
 function collectModuleAliases(
@@ -102,7 +116,7 @@ function collectModuleAliases(
 function resolveResourceBundle(
   resource: Resource,
   declaredBundles: ReadonlyMap<string, NonNullable<BuildResourceEntry['bundle']>>,
-  plugins: ResourceBundleBuildOptions['plugins'],
+  plugins: readonly PluginResourceBundle[],
   dependencyAliases: ReadonlyMap<string, Readonly<Record<string, string>>>,
   dependencyVersions: Readonly<Record<string, string>>
 ): ResourceBundle | null {
@@ -116,22 +130,8 @@ function resolveResourceBundle(
     } as CoreResourceBundle
   }
 
-  const plugin = plugins.find(({ manifest }) => resource.id.startsWith('$:/plugins/' + manifest.id + '/'))
-  if (plugin) {
-    const { enabled, manifest } = plugin
-    const id = manifest.id
-    const bundle: PluginResourceBundle = {
-      id: '$:/plugins/' + id,
-      readonly: true,
-      bundleType: 'plugin',
-      title: id,
-      enabled,
-      manifest: structuredClone(manifest),
-      ...(dependencyAliases.has(id) ? { moduleAliases: dependencyAliases.get(id) } : {}),
-      entries: []
-    }
-    return bundle
-  }
+  const plugin = plugins.find(({ id }) => resource.id.startsWith(id + '/'))
+  if (plugin) return plugin
 
   if (resource.id.startsWith('$:/dependencies/')) {
     if (resource.id.startsWith(dependencyChunkPrefix)) {

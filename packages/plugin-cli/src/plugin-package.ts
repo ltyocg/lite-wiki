@@ -1,8 +1,8 @@
 import { assertPluginId, assertPluginManifest, type PluginManifest } from '@lite-wiki/core'
+import ts from '@typescript/typescript6'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import ts from 'typescript'
 import { classifyPackage } from './build/dependencies.ts'
 
 export type LiteWikiPackageJson = {
@@ -20,7 +20,7 @@ export type LiteWikiPackageJson = {
 
 export type LoadedPluginPackage = {
   directory: string
-  entryFile: string
+  entryFile?: string
   packageJson: LiteWikiPackageJson
   packageJsonPath: string
   manifest: PluginManifest
@@ -49,9 +49,6 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   if (packageJson.name === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin package.')
   if (typeof packageJson.version !== 'string' || !packageJson.version.trim())
     throw new Error('Package version is missing.')
-  const entry = packageJson.exports?.['.']
-  if (entry !== './src/index.ts' && entry !== './src/index.tsx')
-    throw new Error('package.json exports["."] must point to "./src/index.ts" or "./src/index.tsx".')
   const sourceRoot = path.join(packageDirectory, 'src')
   const resolveSource = (value: unknown): string => {
     if (typeof value !== 'string' || !value.startsWith('./src/') || value.split(/[\\/]/).includes('..'))
@@ -65,22 +62,24 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   const toResource = (file: string) =>
     '$:/plugins/' + packageJson.name + '/' + normalizePath(path.relative(sourceRoot, file))
-  const entryFile = resolveSource(entry)
+  const entryFile = findSourceFile(sourceRoot, ['index.ts', 'index.tsx'])
   const buildEntry = findConventionalEntry(sourceRoot, 'build')
   const htmlEntry = findConventionalEntry(sourceRoot, 'html')
+  const uiEntry = findConventionalEntry(sourceRoot, 'ui')
   const contentModulesEntry = findConventionalEntry(sourceRoot, 'content-modules')
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
-    entry: toResource(entryFile),
+    ...(entryFile ? { entry: toResource(entryFile) } : {}),
     pluginDependencies: Object.keys(packageJson.dependencies ?? {})
       .filter((id) => classifyPackage(id, packageDirectory) === 'plugin')
       .sort(),
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
+    ...(uiEntry ? { ui: toResource(uiEntry) } : {}),
     ...(contentModulesEntry ? { contentModules: toResource(contentModulesEntry) } : {})
   }
   assertPluginManifest(manifest)
-  const browserEntries = new Set<string>([entryFile])
+  const browserEntries = new Set<string>(entryFile ? [entryFile] : [])
   for (const [specifier, value] of Object.entries(packageJson.exports ?? {})) {
     if (specifier.includes('*')) throw new Error('Plugin exports must be explicit: ' + specifier)
     if (typeof value !== 'string') throw new Error('Plugin export must point to a source file: ' + specifier)
@@ -88,9 +87,10 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     if (file !== buildEntry) browserEntries.add(file)
   }
   if (htmlEntry) browserEntries.add(htmlEntry)
+  if (uiEntry) browserEntries.add(uiEntry)
   return {
     directory: packageDirectory,
-    entryFile,
+    ...(entryFile ? { entryFile } : {}),
     packageJson,
     packageJsonPath,
     manifest,
@@ -103,8 +103,15 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
 }
 
-function findConventionalEntry(sourceRoot: string, name: 'build' | 'html' | 'content-modules'): string | undefined {
-  return [name + '.ts', name + '/index.ts', name + '/index.tsx']
+function findConventionalEntry(
+  sourceRoot: string,
+  name: 'build' | 'html' | 'ui' | 'content-modules'
+): string | undefined {
+  return findSourceFile(sourceRoot, [name + '.ts', name + '/index.ts', name + '/index.tsx'])
+}
+
+function findSourceFile(sourceRoot: string, candidates: readonly string[]): string | undefined {
+  return candidates
     .map((candidate) => path.join(sourceRoot, candidate))
     .find((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
 }
@@ -119,9 +126,10 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
   const compiled = (file: string) => file.replace(/\.(?:tsx?|jsx?)$/, '.js')
   return {
     ...structuredClone(manifest),
-    entry: sourceMode ? manifest.entry : compiled(manifest.entry),
+    ...(manifest.entry ? { entry: sourceMode ? manifest.entry : compiled(manifest.entry) } : {}),
     ...(manifest.contentModules ? { contentModules: compiled(manifest.contentModules) } : {}),
-    ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {})
+    ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {}),
+    ...(manifest.ui ? { ui: sourceMode ? manifest.ui : compiled(manifest.ui) } : {})
   }
 }
 
@@ -139,48 +147,54 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
       warnings.push('Set scripts.check to "lite-wiki-plugin check .".')
     if (loaded.packageJson.scripts?.build !== 'lite-wiki-plugin build .')
       warnings.push('Set scripts.build to "lite-wiki-plugin build .".')
-    const source = await fs.readFile(loaded.entryFile, 'utf8')
-    const ast = ts.createSourceFile(loaded.entryFile, source, ts.ScriptTarget.Latest, true)
-    const declaration = ast.statements.find(ts.isExportAssignment)
-    if (!declaration || declaration.isExportEquals) errors.push('Plugin entry must provide a default export.')
-    if (declaration && ts.isCallExpression(declaration.expression) && declaration.expression.arguments[0]) {
-      const descriptor = declaration.expression.arguments[0]
-      if (ts.isObjectLiteralExpression(descriptor)) {
-        for (const property of descriptor.properties) {
-          if (
-            property.name &&
-            [
-              'id',
-              'version',
-              'register',
-              'deactivate',
-              'requires',
-              'shell',
-              'assets',
-              'workers',
-              'html',
-              'contentModules',
-              'consumes',
-              'provides',
-              'extensionPoints'
-            ].includes(property.name.getText(ast).replace(/^['"]|['"]$/g, ''))
-          ) {
-            errors.push('Runtime entry contains package or legacy field: ' + property.name.getText(ast))
-          }
-        }
-      }
-    }
+    if (loaded.entryFile) await inspectActivationEntry(loaded.entryFile, errors)
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error))
   }
   return { errors: [...new Set(errors)], package: loaded, warnings }
 }
 
+async function inspectActivationEntry(file: string, errors: string[]): Promise<void> {
+  const source = await fs.readFile(file, 'utf8')
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const declaration = ast.statements.find(ts.isExportAssignment)
+  if (!declaration || declaration.isExportEquals) {
+    errors.push('Plugin entry must provide a default export.')
+    return
+  }
+  if (!ts.isCallExpression(declaration.expression)) return
+  const descriptor = declaration.expression.arguments[0]
+  if (!descriptor || !ts.isObjectLiteralExpression(descriptor)) return
+  for (const property of descriptor.properties) {
+    const name = property.name?.getText(ast)
+    if (
+      name &&
+      [
+        'id',
+        'version',
+        'register',
+        'deactivate',
+        'requires',
+        'ui',
+        'assets',
+        'workers',
+        'html',
+        'contentModules',
+        'consumes',
+        'provides',
+        'extensionPoints'
+      ].includes(name.replace(/^['"]|['"]$/g, ''))
+    ) {
+      errors.push('Runtime entry contains package or legacy field: ' + name)
+    }
+  }
+}
+
 export async function createPluginPackage(options: {
   directory?: string
   pluginId: string
   projectRoot?: string
-  shell?: boolean
+  ui?: boolean
 }): Promise<LoadedPluginPackage> {
   const projectRoot = options.projectRoot ?? process.cwd()
   assertPluginId(options.pluginId)
@@ -198,23 +212,26 @@ export async function createPluginPackage(options: {
     version: '0.1.0',
     type: 'module',
     liteWiki: { kind: 'plugin' },
-    exports: { '.': './src/index.ts' },
     scripts: { check: 'lite-wiki-plugin check .', build: 'lite-wiki-plugin build .' },
     dependencies: { '@lite-wiki/core': 'workspace:*' },
     devDependencies: { '@lite-wiki/plugin-cli': '^0.1.0' }
   }
-  const index = options.shell
-    ? "import { definePlugin } from '@lite-wiki/core'\n\nexport default definePlugin({\n  activate() {\n    return { shell: { async mount(context) {\n      const { default: mount } = await import('./layout.ts')\n      mount(context)\n    } } }\n  }\n})\n"
-    : "import { definePlugin } from '@lite-wiki/core'\n\nexport default definePlugin({})\n"
   await fs.mkdir(path.join(directory, 'src'), { recursive: true })
   await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify(packageJson, null, 2) + '\n', 'utf8')
-  await fs.writeFile(path.join(directory, 'src', 'index.ts'), index, 'utf8')
-  if (options.shell) {
-    await fs.writeFile(
-      path.join(directory, 'src', 'layout.ts'),
-      "import type { ApplicationShellContext } from '@lite-wiki/core'\n\nexport default function mountShell({ signal }: ApplicationShellContext): void {\n  const element = document.createElement('main')\n  element.textContent = 'LiteWiki Shell'\n  document.body.append(element)\n  signal.addEventListener('abort', () => element.remove(), { once: true })\n}\n",
-      'utf8'
-    )
+  if (options.ui) {
+    const ui = `import type { IApplicationUI } from '@lite-wiki/core'
+
+export default {
+  mount({ application: { document }, signal }) {
+    signal.throwIfAborted()
+    const element = document.createElement('main')
+    element.textContent = 'LiteWiki UI'
+    document.body.append(element)
+    signal.addEventListener('abort', () => element.remove(), { once: true })
+  }
+} satisfies IApplicationUI
+`
+    await fs.writeFile(path.join(directory, 'src', 'ui.ts'), ui, 'utf8')
   }
   return loadPluginPackage(directory, projectRoot)
 }

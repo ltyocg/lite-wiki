@@ -1,48 +1,36 @@
-import { planPluginActivation, type PluginManifest } from '@lite-wiki/core'
-import {
-  type ApplicationPluginReference,
-  availableFirstPartyPluginReferences,
-  defaultFirstPartyPluginRoots,
-  firstPartyShellDirectories
-} from './first-party-plugin-catalog.ts'
-import { getPluginDirectoryName } from './plugin-build-definition.ts'
+import { planPluginActivation, type PluginManifest, requireApplicationUI } from '@lite-wiki/core'
+import path from 'node:path'
+import type { LoadedPluginPackage } from '../../packages/plugin-cli/src/plugin-package.ts'
+import { availableFirstPartyPlugins, defaultFirstPartyPluginRoots } from './first-party-plugin-catalog.ts'
 
 export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]): readonly PluginManifest[] {
-  return resolveFirstPartyPluginReferences(requested).map((item) => item.definition)
+  return resolveFirstPartyPlugins(requested).map(({ manifest }) => manifest)
 }
 
-export function resolveFirstPartyPluginReferences(
-  requested?: readonly string[]
-): readonly ApplicationPluginReference[] {
-  const byName = new Map<string, ApplicationPluginReference>()
-  for (const reference of availableFirstPartyPluginReferences) {
-    byName.set(reference.definition.id, reference)
-    byName.set(getPluginDirectoryName(reference.sourceUrl), reference)
+export function resolveFirstPartyPlugins(requested?: readonly string[]): readonly LoadedPluginPackage[] {
+  const byName = new Map<string, LoadedPluginPackage>()
+  for (const pkg of availableFirstPartyPlugins) {
+    byName.set(pkg.manifest.id, pkg)
+    byName.set(path.basename(pkg.directory), pkg)
   }
   const roots = requested?.length
     ? requested.map((name) => {
-      const reference = byName.get(name.trim())
-      if (!reference) throw new Error('未知插件：' + name)
-      return reference
-    })
+        const pkg = byName.get(name.trim())
+        if (!pkg) throw new Error('未知插件：' + name)
+        return pkg
+      })
     : defaultFirstPartyPluginRoots
-  const references = collectPluginReferences(roots)
-  const shells = references.filter((item) => firstPartyShellDirectories.has(getPluginDirectoryName(item.sourceUrl)))
-  if (shells.length !== 1) throw new Error('应用组合必须包含一个 Application Shell，当前数量：' + shells.length)
-  return references
+  return collectApplicationPlugins(roots)
 }
 
-export function collectPluginReferences(
-  roots: readonly ApplicationPluginReference[]
-): readonly ApplicationPluginReference[] {
-  const available = new Map(
-    [...availableFirstPartyPluginReferences, ...roots].map((item) => [item.definition.id, item])
-  )
-  const references = [...available.values()]
+export function collectApplicationPlugins(roots: readonly LoadedPluginPackage[]): readonly LoadedPluginPackage[] {
+  const available = new Map([...availableFirstPartyPlugins, ...roots].map((pkg) => [pkg.manifest.id, pkg]))
+  const packages = [...available.values()]
   const activation = planPluginActivation(
-    references.map(({ definition }) => definition),
-    roots.map(({ definition }) => definition.id)
+    packages.map(({ manifest }) => manifest),
+    roots.map(({ manifest }) => manifest.id)
   )
+  requireApplicationUI(activation)
   const enabled = new Set(activation.map(({ id }) => id))
-  return references.filter(({ definition }) => enabled.has(definition.id))
+  return packages.filter(({ manifest }) => enabled.has(manifest.id))
 }

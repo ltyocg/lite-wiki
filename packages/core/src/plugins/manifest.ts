@@ -1,16 +1,19 @@
-import type { ApplicationHost, IApplicationShell } from '../application/contracts.ts'
+import type { ApplicationHost } from '../application/contracts.ts'
 import type { StoreItem } from '../resources.ts'
 
 /** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
 export interface PluginManifest {
   id: string
   version: string
-  entry: string
+  /** 可选的浏览器激活入口资源地址。 */
+  entry?: string
   /** 从 package.json dependencies 投影的直接插件依赖；不包含普通库。 */
   pluginDependencies: readonly string[]
   /** 构建时锁定的共享依赖入口；与 package.json 的版本范围不同。 */
   dependencyRequirements?: PluginDependencyRequirements
   html?: string
+  /** 约定的应用主界面入口在浏览器中的资源地址。 */
+  ui?: string
   /** 约定的内容模块提供者入口在 Worker 中的资源地址。 */
   contentModules?: string
 }
@@ -66,11 +69,14 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
       throw new Error('Plugin Manifest resource is outside its namespace: ' + String(path))
     }
   }
-  assertPath(manifest.entry)
-  if (!/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
-    throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
+  if (manifest.entry !== undefined) {
+    assertPath(manifest.entry)
+    if (!/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
+      throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
+    }
   }
   if (manifest.html !== undefined) assertPath(manifest.html)
+  if (manifest.ui !== undefined) assertPath(manifest.ui)
   if (manifest.contentModules !== undefined) assertPath(manifest.contentModules)
   if (manifest.dependencyRequirements !== undefined) {
     if (!isMapping(manifest.dependencyRequirements)) throw new Error(`Invalid dependency requirements: ${manifest.id}`)
@@ -139,9 +145,12 @@ export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition): void {
   if (typeof plugin.html !== 'function') throw new Error('Plugin ' + plugin.id + ' HTML renderer must be a function.')
 }
 
-/** Core 只接收自己的扩展，不登记插件内部对象。 */
-export interface PluginActivation {
-  shell?: IApplicationShell
+export function requireApplicationUI(plugins: readonly PluginManifest[]): { pluginId: string; entry: string } {
+  const candidates = plugins.flatMap(({ id, ui }) => (ui === undefined ? [] : [{ pluginId: id, entry: ui }]))
+  if (candidates.length !== 1) {
+    throw new Error('Expected exactly one Application UI, found: ' + candidates.length)
+  }
+  return candidates[0]
 }
 
 export interface PluginContext {
@@ -154,7 +163,7 @@ export interface PluginContext {
 }
 
 export interface PluginModule {
-  activate?(context: PluginContext): void | PluginActivation | Promise<void | PluginActivation>
+  activate?(context: PluginContext): void | Promise<void>
 }
 
 export function definePlugin(module: PluginModule): PluginModule {

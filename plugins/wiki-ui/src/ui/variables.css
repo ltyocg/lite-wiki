@@ -1,0 +1,17 @@
+html {
+  color-scheme: light dark;
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+}
+
+[data-wiki-ui] {
+  --paper: light-dark(rgb(253 252 249), rgb(28 32 30));
+  --panel: light-dark(rgb(244 243 237), rgb(36 41 38));
+  --line: light-dark(rgb(222 223 214), rgb(59 69 62));
+  --muted: light-dark(rgb(88 98 92), rgb(170 183 175));
+  --accent: light-dark(rgb(35 92 77), rgb(162 219 194));
+  --tint: light-dark(rgb(229 238 228), rgb(48 62 54));
+}

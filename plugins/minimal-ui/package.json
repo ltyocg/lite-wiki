@@ -1,0 +1,19 @@
+{
+  "name": "@lite-wiki/minimal-ui",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "check": "lite-wiki-plugin check .",
+    "build": "lite-wiki-plugin build ."
+  },
+  "dependencies": {
+    "@lite-wiki/core": "workspace:*",
+    "i18next": "^27.2.10"
+  },
+  "devDependencies": {
+    "@lite-wiki/plugin-cli": "workspace:*"
+  },
+  "liteWiki": {
+    "kind": "plugin"
+  }
+}

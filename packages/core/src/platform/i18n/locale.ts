@@ -9,7 +9,7 @@ export function normalizeLocale(locale: string): string {
 }
 
 /** 规范化并去重 Locale 列表，同时保留首次出现的顺序。 */
-export function normalizeLocaleOrder(locales: readonly string[]): readonly string[] {
+function normalizeLocaleOrder(locales: readonly string[]): readonly string[] {
   const normalized: string[] = []
   const seen = new Set<string>()
   for (const locale of locales) {

@@ -1,9 +1,8 @@
 import { adoptStyleSheet } from '@lite-wiki/core'
 import { defineSharedKey, getSharedSingletons } from '@lite-wiki/runtime'
+import { cssModuleRuntimeServiceKeyDescription } from './content-modules.ts'
 import { createCssModuleClassName } from './css-module-naming.ts'
-import { cssModuleRuntimeServiceKeyDescription } from './source.ts'
 
-export { cssModuleRuntimeServiceKeyDescription, createLocalCssModuleSource } from './source.ts'
 const cssModuleRuntimeKey = defineSharedKey<CssModuleRuntime>(cssModuleRuntimeServiceKeyDescription)
 
 export type CompiledLocalCssModule = {

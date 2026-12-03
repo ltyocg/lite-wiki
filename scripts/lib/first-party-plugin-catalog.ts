@@ -1,26 +1,16 @@
-import type { PluginManifest } from '@lite-wiki/core'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { type LoadedPluginPackage, loadPluginPackageSync } from '../../packages/plugin-cli/src/plugin-package.ts'
-
-export type ApplicationPluginReference = {
-  definition: PluginManifest
-  sourceUrl: string
-  package: LoadedPluginPackage
-}
+import { fileURLToPath } from 'node:url'
+import { loadPluginPackageSync } from '../../packages/plugin-cli/src/plugin-package.ts'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 
-function reference(directory: string): ApplicationPluginReference {
-  const pkg = loadPluginPackageSync(path.join(root, 'plugins', directory), root)
-  return { definition: pkg.manifest, sourceUrl: pathToFileURL(pkg.entryFile).href, package: pkg }
+function load(directory: string) {
+  return loadPluginPackageSync(path.join(root, 'plugins', directory), root)
 }
 
-export const defaultFirstPartyPluginRoots = ['loading', 'noscript', 'wiki-shell'].map(reference)
+export const defaultFirstPartyPluginRoots = ['loading', 'noscript', 'wiki-ui'].map(load)
 
-export const availableFirstPartyPluginReferences = [
+export const availableFirstPartyPlugins = [
   ...defaultFirstPartyPluginRoots,
-  ...['css-modules', 'wiki-domain', 'react', 'mdx', 'minimal-shell', 'tiddlywiki-shell'].map(reference)
+  ...['css-modules', 'wiki-domain', 'react', 'mdx', 'minimal-ui', 'tiddlywiki-ui'].map(load)
 ]
-
-export const firstPartyShellDirectories = new Set(['wiki-shell', 'minimal-shell', 'tiddlywiki-shell'])
