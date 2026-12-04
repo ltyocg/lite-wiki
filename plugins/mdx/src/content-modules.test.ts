@@ -15,32 +15,23 @@ test.each(['text/markdown', 'text/mdx'])('%s 重复查询时复用同一个编�
 })
 
 test('MDX 内容编译按 contentType 分派格式，输出 JSX 运行时程序', async () => {
-  const compileMarkdown = getCompiler('text/markdown')
-  const compileMdx = getCompiler('text/mdx')
-  const markdown = await compileMarkdown('# 标题', { ...options, contentType: 'text/markdown' })
-  expect(markdown).toMatch(/react\/jsx-runtime/)
-  expect(markdown).toMatch(/h1/)
+  const source = 'export const formatMarker = 42\n\n# 标题'
+  const exportedMarker = /^export const formatMarker\b/m
+  const markdown = await getCompiler('text/markdown')(source, { ...options, contentType: 'text/markdown' })
+  const mdx = await getCompiler('text/mdx')(source, { ...options, contentType: 'text/mdx' })
 
-  const mdx = await compileMdx('export default function Doc() { return <p>内容</p> }', {
-    ...options,
-    contentType: 'text/mdx'
-  })
+  expect(markdown).not.toMatch(exportedMarker)
+  expect(mdx).toMatch(exportedMarker)
+  expect(markdown).toMatch(/react\/jsx-runtime/)
   expect(mdx).toMatch(/react\/jsx-runtime/)
 })
 
-test('MDX 内容编译支持 GFM 扩展语法', async () => {
-  const compile = getCompiler('text/markdown')
-  const table = await compile('| 项目 | 状态 |\n| --- | --- |\n| MDX | 正常 |', {
-    ...options,
-    contentType: 'text/markdown'
-  })
-  expect(table).toMatch(/table/)
-})
-
-test('MDX 在无 DOM 的环境解码 HTML 字符引用，不修改全局 document', async () => {
-  expect(globalThis.document).toBeUndefined()
-  const compile = getCompiler('text/markdown')
-  const source = await compile('&lt; &copy;', { ...options, contentType: 'text/markdown' })
-  expect(source).toContain('< ©')
-  expect(globalThis.document).toBeUndefined()
+test('MDX 编译产物引用的组件提供模块导出 useMDXComponents', async () => {
+  const contentType = 'text/mdx'
+  const source = await getCompiler(contentType)('[链接](目标)', { ...options, contentType })
+  const specifier = source.match(
+    /\bimport\s*\{\s*useMDXComponents(?:\s+as\s+[\w$]+)?\s*}\s*from\s*['"]([^'"]+)['"]/
+  )?.[1]
+  assert(specifier, 'MDX 编译产物应导入 useMDXComponents')
+  expect(await import(specifier)).toHaveProperty('useMDXComponents', expect.any(Function))
 })

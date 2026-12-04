@@ -139,10 +139,10 @@ export function planPageEdit(
   const renamed =
     original && original.kind !== 'document' && original.path !== path
       ? renameComponentResourceReferences({
-        documents: next.documents,
-        userComponents: next.userComponents,
-        pathChanges: new Map([[original.path, path]])
-      })
+          documents: next.documents,
+          userComponents: next.userComponents,
+          pathChanges: new Map([[original.path, path]])
+        })
       : null
   return { wiki: { ...next, ...renamed }, page: renamed?.userComponents.find((item) => item.id === id) ?? file }
 }
@@ -172,8 +172,7 @@ export function savePage(
     },
     t
   )
-  if (page.kind !== 'document' && page.id !== original?.id && store.get(page.id)) throw new Error(t('duplicateFile'))
-  if (next !== wiki) syncWorkspaceResources(store, next)
+  if (next !== wiki) syncWorkspaceResources(store, wiki, next)
   return page.id
 }
 
@@ -190,17 +189,11 @@ export function sameEditablePage(left: LiteWikiEntity, right: LiteWikiEntity): b
   return editSnapshot(left) === editSnapshot(right)
 }
 
-export function moveFile(store: ResourceStore, sourcePath: string, drop: FileDropTarget, locale: string, t: Translate) {
+export function moveFile(store: ResourceStore, sourcePath: string, drop: FileDropTarget, locale: string) {
   const previous = readWikiContent(store)
   const result = moveFileInWorkspace({ wiki: previous, sourcePath, drop, locale, updatedAt: new Date().toISOString() })
   if (!result) return
-  for (const [from, to] of result.pathChanges) {
-    if (store.get(createComponentResourceId(to))) throw new Error(t('duplicateFile'))
-    if (store.getResourceVersions(createComponentResourceId(from)).some(({ readonly }) => readonly)) {
-      throw new Error(t('fileMoveReadonly', { path: from }))
-    }
-  }
-  syncWorkspaceResources(store, result.wiki)
+  syncWorkspaceResources(store, previous, result.wiki)
   return { ...result, previous }
 }
 
@@ -212,7 +205,7 @@ export function moveDocument(
   const wiki = readWikiContent(store)
   const result = moveDocumentInWorkspace({ ...wiki, sourceId, drop, updatedAt: new Date().toISOString() })
   if (!result) return
-  syncWorkspaceResources(store, { ...wiki, ...result })
+  syncWorkspaceResources(store, wiki, { ...wiki, ...result })
   return result.documents.find(({ id }) => id === sourceId)
 }
 

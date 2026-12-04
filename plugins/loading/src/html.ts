@@ -44,7 +44,7 @@ export default definePluginHtml(() => {
   }
 }
 
-:root:has([data-lite-wiki-bootstrap-error], [data-lite-wiki="runtime-error"]) .${loadingClass} {
+:root:has([data-lite-wiki-bootstrap-error], lw-runtime-error) .${loadingClass} {
   display: none;
 }
 `.trim()

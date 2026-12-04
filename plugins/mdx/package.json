@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./components": "./src/mdx-components.ts"
+    "./components": "./src/components.ts"
   },
   "scripts": {
     "check": "lite-wiki-plugin check .",

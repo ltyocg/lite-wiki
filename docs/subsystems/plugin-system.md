@@ -21,15 +21,22 @@
 
 ### 约定入口
 
-以下入口均可选，由构建器按文件名发现，不通过 `package.json` 配置。构建器对每种入口独立查找，按下表顺序使用第一个存在的文件；都不存在时跳过该扩展。
+单个插件的约定入口均可省略，不在 `package.json` 中配置。构建器按以下顺序查找每种入口，采用第一个存在的文件；找不到则跳过该入口。
 
-| 入口              | 由高到低的优先级                                                                                  | 职责                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index`           | `./src/index.ts` → `./src/index.tsx`                                                              | 默认导出 `definePlugin` 描述，构建器写入 `manifest.entry`，供浏览器按插件依赖顺序激活。                                                                                   |
-| `build`           | `./src/build.ts` → `./src/build/index.ts` → `./src/build/index.tsx`                               | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../packages/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。 |
-| `html`            | `./src/html.ts` → `./src/html/index.ts` → `./src/html/index.tsx`                                  | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                       |
-| `ui`              | `./src/ui.ts` → `./src/ui/index.ts` → `./src/ui/index.tsx`                                        | 默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                                                             |
-| `content-modules` | `./src/content-modules.ts` → `./src/content-modules/index.ts` → `./src/content-modules/index.tsx` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](preview.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供 Worker 加载。                       |
+- `index`：`./src/index.ts` → `./src/index.tsx`。
+- 其他入口（`<name>` 为下表的入口名）：`./src/<name>.ts` → `./src/<name>/index.ts` → `./src/<name>/index.tsx`。
+
+| 入口              | 职责                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index`           | 默认导出 `definePlugin` 描述，构建器写入 `manifest.entry`，供浏览器按插件依赖顺序激活。                                                                                   |
+| `build`           | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../packages/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。 |
+| `html`            | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                       |
+| `ui`              | 使用 `defineApplicationUI` 定义并默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                            |
+| `content-modules` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](preview.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供 Worker 加载。                       |
+
+### 应用插件发现
+
+[应用构建](../../scripts/lib/first-party-plugin-catalog.ts) 从仓库 `plugins/` 的直接子目录发现声明 `liteWiki.kind: "plugin"` 的包。`--plugins` 和 `--source-plugins` 均接受目录名或包 ID；同一个名称指向不同的包时拒绝构建。发现不会启用插件：默认根插件由应用显式指定，`--plugins` 可替换默认组合。
 
 ## 运行时安装与卸载
 
@@ -39,7 +46,7 @@
 
 ## 启用与停止
 
-- 插件 Bundle 的 `enabled` 是应用状态，不是包声明。应用构建启用选中的根插件及其传递插件依赖；独立打包的插件标为 `false`。可写 Bundle 的 `enabled` 变更通过[热更新](module-runtime.md#热更新)重建应用。
+- 插件 Bundle 的 `enabled` 是应用状态，不是包声明。应用构建启用选中的根插件及其传递插件依赖；独立打包的插件标为 `false`。`resourceStore.setPluginsEnabled(pluginIds, enabled)` 原子修改启用状态（包括只读插件 Bundle），不改动包内容；若会破坏任何启用插件的硬依赖，整次拒绝。应用运行中修改启用状态会通过[热更新](module-runtime.md#热更新)重建宿主。
 - Core 从 `enabled: true` 的 Manifest 规划拓扑顺序，缺失、禁用或成环的硬依赖在求值插件入口前报出依赖链，不在运行时自动启用。按顺序导入有激活入口的插件并等待其 `activate` 完成；没有激活入口的插件仍参与依赖排序，但不导入模块或调用激活钩子。处理完全部启用的插件后才挂载主界面。
 - 插件入口由 Core 调度，默认导出 `definePlugin` 描述。可选 [`activate(context)`](../../packages/core/src/plugins/manifest.ts) 执行副作用，并在结束前完成依赖方需要的初始化，不返回值。Core 不注入或登记插件自己的服务、命令、事件与工厂；这些 API 由公开子路径直接导出。普通模块导入不会激活插件，
   `enabled` 也不限制模块寻址或[预览编译](preview.md#编译扩展)读取声明。静态 HTML、编译扩展及其他激活前可加载的模块不应导入运行时插件入口或在求值时读取活动服务。
@@ -50,11 +57,17 @@
 
 ## 主界面挂载与清理
 
-构建应用和 Core 启动时，启用的全部插件（含硬依赖）中必须恰有一个声明 `manifest.ui`。此校验不适用于独立插件打包。Build Host 不执行该入口；Core 在全部插件激活后才加载它，要求默认导出实现 [`IApplicationUI`](../../packages/core/src/application/contracts.ts) 的对象，再调用其 `mount(context)`。
+应用构建和启动要求启用的插件（含硬依赖）中至少有一个声明 `manifest.ui`，独立插件打包不受此限制。只有一个时直接启动；有多个时，Core 在插件激活前显示选择界面，只保留选中的主界面插件为启用，其余主界面插件被禁用但不卸载。其他插件的启用状态不变，因此会破坏硬依赖的选项不可选；没有可选项时报告依赖错误。
+
+选择写入当前页面的 Store 快照，不写回打开的文件，也不记录为浏览器偏好。选中界面启动后，页面会在浏览器顶层显示非模态的保存提示。点击「保存 HTML」可下载包含本次选择的文件，重新打开保存后的 HTML 时不再询问；点击 `×` 只收起提示，不保存或撤销选择。重新打开原文件仍须选择。选择框和保存提示的文案随 `<html lang>` 更新。
+
+Build Host 不执行主界面入口。插件从 `@lite-wiki/core` 导入 [`defineApplicationUI`](../../packages/core/src/application/contracts.ts) 声明并默认导出主界面；Core 在所选组合的插件激活后才加载入口并调用 `mount(context)`。
+
+Core 仅在本轮挂载信号未中止时调用 `mount`，并在 `mount` 完成后再次检查，未中止才发布就绪通知。插件不必在入口重复检查，但异步挂载仍需响应中止，避免取消后继续挂载。
 
 每次挂载用 `ApplicationUIContext.signal` 绑定该轮的订阅、任务和渲染根；中止后不能把已停止的实例留在 `state`。同一主界面热更新时复用 `state` 和 `lifetimeSignal`；需要跨重挂载保留的资源用 `lifetimeSignal` 同步清理，在切换主界面或停止应用时中止。
 
-验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
+验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[主界面挂载取消](../../packages/core/src/application/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
 
 ## React 宿主适配
 

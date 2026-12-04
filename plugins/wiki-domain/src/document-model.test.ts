@@ -178,12 +178,17 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
     title: 'styles/theme.module.css',
     updatedAt: '2026-10-12T00:00:00.000Z'
   }
-  syncWorkspaceResources(resourceStore, {
+  const original = {
     documents: previousDocuments,
     userComponents: [referenceComponent],
     userStyles: [styleEntity],
     userDirectories: []
-  })
+  }
+  syncWorkspaceResources(
+    resourceStore,
+    { documents: [], userComponents: [], userStyles: [], userDirectories: [] },
+    original
+  )
   expect(resourceStore.getBundle(documentsBundleId)?.entries.map((entry) => entry.id)).toStrictEqual([
     rootId,
     childId,
@@ -209,16 +214,12 @@ test('文档身份、路径、父子关系和内容 Bundle 存取模型', () => 
   const updatedDocuments = previousDocuments.map((document) =>
     document.id === rootId ? { ...document, source: '# 已更新', updatedAt: '2026-10-15T00:00:00.000Z' } : document
   )
-  syncWorkspaceResources(resourceStore, {
-    documents: updatedDocuments,
-    userComponents: [referenceComponent],
-    userStyles: [styleEntity],
-    userDirectories: []
-  })
+  const updated = { ...original, documents: updatedDocuments }
+  syncWorkspaceResources(resourceStore, original, updated)
   expect(resourceStore.getResource(rootId)?.createdAt).toBe('2026-10-12T00:00:00.000Z')
   expect(resourceStore.getResource(rootId)?.content.data).toBe('# 已更新')
 
-  syncWorkspaceResources(resourceStore, {
+  syncWorkspaceResources(resourceStore, updated, {
     documents: updatedDocuments.filter((document) => document.id !== rootId),
     userComponents: [referenceComponent],
     userStyles: [],

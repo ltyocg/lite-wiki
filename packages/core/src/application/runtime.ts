@@ -47,8 +47,7 @@ class RuntimeResourceConnection {
     // #pending 必须同步换新：whenIdle 靠同步比较本轮与下一轮的引用判断是否还有更新在排队。
     this.#pending = this.#applyScheduledUpdate()
     // 自动更新的错误通过 Loader 的 error 事件报告；whenIdle 仍保留拒绝结果。
-    void this.#pending.catch(() => {
-    })
+    void this.#pending.catch(() => {})
   }
 
   async #applyScheduledUpdate(): Promise<void> {
@@ -106,11 +105,17 @@ function getInitializedApplicationRuntimeContext(): ApplicationRuntimeContext {
   return context
 }
 
-/** 更新 Store 实现并连接本轮热更新。调用方先中止上一轮信号。 */
-export function refreshApplicationRuntimeContext(signal: AbortSignal): void {
-  signal.throwIfAborted()
+/** 刷新 Store 实现，供应用在连接本轮热更新前读取和调整启动快照。 */
+export function prepareApplicationRuntimeContext() {
   const context = getInitializedApplicationRuntimeContext()
   if (Object.getPrototypeOf(context.resourceStore) !== ResourceStore.prototype)
     context.resourceStore = ResourceStore.fromSnapshot(context.resourceStore.exportItems())
+  return context
+}
+
+/** 调用方先中止上一轮信号，再用当前 Store 状态作为本轮热更新的基线。 */
+export function refreshApplicationRuntimeContext(signal: AbortSignal): void {
+  signal.throwIfAborted()
+  const context = prepareApplicationRuntimeContext()
   context.hotUpdates = new RuntimeResourceConnection(context.resourceStore, context.runtimeModuleLoader, signal)
 }

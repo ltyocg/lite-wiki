@@ -1,18 +1,12 @@
-import {
-  adoptStyleSheet,
-  type ApplicationUIContext,
-  type IApplicationUI,
-  isTextMimeType,
-  type StoreReader
-} from '@lite-wiki/core'
-import type { LiteWikiDocument } from '@lite-wiki/wiki-domain/helpers'
-import { createInitialWorkspace } from '@lite-wiki/wiki-domain/helpers'
+import { adoptStyleSheet, type ApplicationUIContext, defineApplicationUI, type StoreReader } from '@lite-wiki/core'
+import { documentsBundleId, readWikiDocuments } from '@lite-wiki/wiki-domain/helpers'
 import type { i18n as I18nInstance } from 'i18next'
 import sheet from './main.css' with { type: 'css' }
 
 type Localization = Pick<I18nInstance, 'on' | 't'>
 
 type Tiddler = {
+  id: string
   contentType: string
   path: string
   source: string
@@ -37,7 +31,7 @@ type UILabels = {
 
 type UIState = {
   filter: string
-  openPaths: string[]
+  openIds: string[]
 }
 
 type SidebarView = {
@@ -45,18 +39,17 @@ type SidebarView = {
   update(visibleTiddlers: readonly Tiddler[], allTiddlers: readonly Tiddler[]): void
 }
 
-export default { mount } satisfies IApplicationUI
+export default defineApplicationUI({ mount })
 
 function mount({ application: { resourceStore, localization }, signal, state: session }: ApplicationUIContext): void {
-  signal.throwIfAborted()
   adoptStyleSheet(document, sheet, signal)
   const container = document.createElement('div')
   document.body.append(container)
   signal.addEventListener('abort', () => container.remove(), { once: true })
-  const documents = createInitialWorkspace(resourceStore).documents
+  let catalog = readTiddlers(resourceStore)
   const state: UIState = (session.tiddlyWiki as UIState | undefined) ?? {
     filter: '',
-    openPaths: []
+    openIds: []
   }
   session.tiddlyWiki = state
   const labels = createLabels(localization)
@@ -81,7 +74,7 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     left.className = 'lw-tiddly-topbar-left'
     const homeButton = createActionButton('⌂', labels.allTiddlers, () => {
       resetFilter()
-      state.openPaths = []
+      state.openIds = []
       renderContent()
     })
     const title = document.createElement('span')
@@ -92,7 +85,7 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     const right = document.createElement('div')
     right.className = 'lw-tiddly-topbar-right'
     const collapseButton = createActionButton('×', labels.collapseAll, () => {
-      state.openPaths = []
+      state.openIds = []
       renderContent()
     })
     right.append(collapseButton)
@@ -100,24 +93,23 @@ function mount({ application: { resourceStore, localization }, signal, state: se
   }
 
   const renderContent = () => {
-    const tiddlers = readTiddlers(resourceStore, documents)
+    const { tiddlers, byId, byPath } = catalog
     const visibleTiddlers = filterTiddlers(tiddlers, state.filter)
-    const tiddlersByPath = new Map(tiddlers.map((tiddler) => [tiddler.path, tiddler]))
-    state.openPaths = state.openPaths.filter((path) => tiddlersByPath.has(path))
+    state.openIds = state.openIds.filter((id) => byId.has(id))
 
-    if (state.openPaths.length === 0 && visibleTiddlers.length > 0) {
-      state.openPaths = [visibleTiddlers[0].path]
+    if (state.openIds.length === 0 && visibleTiddlers.length > 0) {
+      state.openIds = [visibleTiddlers[0].id]
     }
 
     sidebarView?.update(visibleTiddlers, tiddlers)
     const nextStory = createStoryRiver(
-      state.openPaths.map((path) => tiddlersByPath.get(path)).filter((tiddler): tiddler is Tiddler => Boolean(tiddler)),
-      tiddlersByPath,
+      state.openIds.map((id) => byId.get(id)!),
+      byPath,
       state,
       labels,
       openTiddler,
       () => {
-        state.openPaths = []
+        state.openIds = []
         renderContent()
       }
     )
@@ -126,7 +118,9 @@ function mount({ application: { resourceStore, localization }, signal, state: se
   }
 
   const openTiddler = (path: string) => {
-    if (!state.openPaths.includes(path)) state.openPaths = [...state.openPaths, path]
+    const tiddler = catalog.byPath.get(path)
+    if (!tiddler) return
+    if (!state.openIds.includes(tiddler.id)) state.openIds = [...state.openIds, tiddler.id]
     renderContent()
     for (const element of content.querySelectorAll<HTMLElement>('[data-tiddler-path]')) {
       if (element.dataset.tiddlerPath === path) {
@@ -149,7 +143,14 @@ function mount({ application: { resourceStore, localization }, signal, state: se
   renderHeader()
   renderContent()
 
-  resourceStore.subscribe(renderContent, { signal })
+  resourceStore.subscribe(
+    ({ bundleIds }) => {
+      if (!bundleIds.includes(documentsBundleId)) return
+      catalog = readTiddlers(resourceStore)
+      renderContent()
+    },
+    { signal }
+  )
   const languageChanged = () => {
     Object.assign(labels, createLabels(localization))
     renderHeader()
@@ -228,7 +229,7 @@ function createSidebarView(
       const button = document.createElement('button')
       button.className = 'lw-tiddly-tiddler-link'
       button.type = 'button'
-      button.dataset.active = state.openPaths.includes(tiddler.path) ? 'true' : 'false'
+      button.dataset.active = state.openIds.includes(tiddler.id) ? 'true' : 'false'
       button.addEventListener('click', () => openTiddler(tiddler.path))
       const title = document.createElement('span')
       title.textContent = tiddler.title
@@ -300,7 +301,7 @@ function createTiddlerCard(
   titleGroup.append(title, path)
 
   const closeButton = createActionButton('×', `${labels.collapseAll}: ${tiddler.title}`, () => {
-    state.openPaths = state.openPaths.filter((pathValue) => pathValue !== tiddler.path)
+    state.openIds = state.openIds.filter((id) => id !== tiddler.id)
     card.remove()
   })
   closeButton.classList.add('lw-tiddly-icon-button', 'lw-tiddly-tiddler-close')
@@ -487,20 +488,22 @@ function appendInlineMarkdown(
   appendText(container, source.slice(lastIndex))
 }
 
-function readTiddlers(resourceStore: StoreReader, documents: readonly LiteWikiDocument[]): Tiddler[] {
-  return documents
-    .map((document) => {
-      const resource = resourceStore.getResource(document.id)
-      const text = resource && isTextMimeType(resource.content.mimeType) ? resource.content.data : document.source
-      return {
-        contentType: document.contentType,
-        path: document.canonicalPath,
-        source: text,
-        title: document.title || document.canonicalPath.split('/').at(-1) || document.canonicalPath,
-        updatedAt: document.updatedAt
-      } satisfies Tiddler
-    })
-    .toSorted(compareTiddlers)
+function readTiddlers(resourceStore: StoreReader) {
+  const tiddlers = readWikiDocuments(resourceStore)
+    .map(({ id, canonicalPath, contentType, source, title, updatedAt }): Tiddler => ({
+      id,
+      path: canonicalPath,
+      contentType,
+      source,
+      title,
+      updatedAt
+    }))
+    .sort(compareTiddlers)
+  return {
+    tiddlers,
+    byId: new Map(tiddlers.map((tiddler) => [tiddler.id, tiddler])),
+    byPath: new Map(tiddlers.map((tiddler) => [tiddler.path, tiddler]))
+  }
 }
 
 function resolveDocumentPath(

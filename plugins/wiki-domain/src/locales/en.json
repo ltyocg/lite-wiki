@@ -36,6 +36,7 @@
     "directoryNameInvalid": "Enter a valid directory name.",
     "directoryMissing": "The parent directory no longer exists.",
     "fileMoveConflict": "The destination already has an entry named “{{title}}”.",
+    "fileMoveReadonly": "The file “{{path}}” is read-only.",
     "documentMoveConflict": "A document at the destination already has the same path as “{{title}}”."
   }
 }

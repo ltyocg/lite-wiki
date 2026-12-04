@@ -6,7 +6,7 @@ lite-wiki 把平台、应用启用的插件和发布内容交付为一个 HTML�
 
 1. [Build Host](../scripts/lib/build-lite-wiki.ts) 将插件、依赖与发布内容组装进 [HTML 产物](subsystems/html-artifact.md)。应用组合选定根插件，包声明决定插件身份、公开入口与硬依赖。
 2. [Boot](../packages/boot/src/index.ts) 从 HTML 读取原始快照，展开资源来建立 [Runtime 目录](subsystems/module-runtime.md)，经共享桥接把快照和 Loader 交给 Core。
-3. [Core](../packages/core/src/application/main.ts) 解析原始快照为 [ResourceStore](subsystems/resource-store.md)，建立 HTML 持久化并激活插件，再加载并挂载应用组合声明的主界面。[插件系统](subsystems/plugin-system.md)定义平台接入和生命周期。
+3. [Core](../packages/core/src/application/main.ts) 解析原始快照为 [ResourceStore](subsystems/resource-store.md)，确定要启用的主界面，建立 HTML 持久化并激活插件，再加载并挂载主界面。[插件系统](subsystems/plugin-system.md)定义平台接入和生命周期。
 4. [Wiki UI](../plugins/wiki-ui/AGENTS.md) 提供默认主界面，负责导航、编辑和渲染；[Wiki Domain](../plugins/wiki-domain/AGENTS.md) 定义内容的寻址与源码读取。需要渲染时，主界面提供入口和快照，Core 调度 [内容模块编译](subsystems/preview.md)，主界面在主线程加载结果。
 
 ## 依赖方向

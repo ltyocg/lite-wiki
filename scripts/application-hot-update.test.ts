@@ -1,24 +1,32 @@
 // @vitest-environment jsdom
 
-import { definePlugin, type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '@lite-wiki/core'
+import {
+  defineApplicationUI,
+  definePlugin,
+  type DependencyResourceBundle,
+  type PluginResourceBundle,
+  ResourceStore
+} from '@lite-wiki/core'
 import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
 import startApplication, { type ApplicationRuntime } from '../packages/core/src/application/main.ts'
 import { applicationRuntimeContext } from '../packages/core/src/application/runtime.ts'
-import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
+import { installAdoptedStyleSheetsStub, installDialogStub, installPopoverStub } from './lib/dom-stubs.ts'
 import { createPluginManifest } from './lib/plugin-fixtures.ts'
 
 test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷新、失败修复和订阅回收', async () => {
   document.documentElement.lang = 'en'
   installAdoptedStyleSheetsStub(document)
+  installDialogStub(document)
+  installPopoverStub(document)
   const events: string[] = []
   let latest: ApplicationRuntime | undefined
   const globals = globalThis as unknown as Record<string, unknown>
   globals.__liteWikiApplicationTest = {
     events,
-    kernel: { definePlugin },
+    kernel: { defineApplicationUI, definePlugin },
     start: async () => {
       latest = await startApplication()
       return latest
@@ -74,7 +82,8 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   import sheet from './main.css' with { type: 'css' }
   import styleInfo from './styles.js'
   import.meta.hot.accept()
-  export default { mount({ signal, lifetimeSignal, state }) {
+  const { defineApplicationUI } = globalThis.__liteWikiApplicationTest.kernel
+  export default defineApplicationUI({ mount({ signal, lifetimeSignal, state }) {
     if (state.mounts === undefined) {
       lifetimeSignal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('ui:session-end'), { once: true })
     }
@@ -98,7 +107,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     element.append(input)
     document.body.append(element)
     signal.addEventListener('abort', () => element.remove(), { once: true })
-  } }
+  } })
 `,
     'application/javascript',
     true
@@ -254,12 +263,15 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     })
     await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(/Failed to compile/)
     expect(document.querySelectorAll('.fixture-ui').length).toBe(0)
-    expect(document.querySelector('[data-lite-wiki="runtime-error"]')!.textContent!).toMatch(/Hot update failed/)
+    const runtimeErrorTag = 'lw-runtime-error'
+    const errorElement = document.querySelector(runtimeErrorTag)
+    expect(errorElement).toBeInstanceOf(window.customElements.get(runtimeErrorTag)!)
+    expect(errorElement?.shadowRoot?.querySelector('[role="alert"]')?.textContent).toMatch(/Hot update failed/)
     expect(diagnostics.length).toBe(1)
     writeVersion('v3')
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(ui().dataset.version).toBe('v3')
-    expect(document.querySelector('[data-lite-wiki="runtime-error"]')).toBe(null)
+    expect(document.querySelector(runtimeErrorTag)).toBeNull()
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
     const mounts = Number(ui().dataset.mounts)
     writeVersion('v4')
@@ -308,7 +320,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
 
     store.writeBundle(uiBundle.id, { ...uiBundle, enabled: false })
     await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(
-      'Expected exactly one Application UI, found: 0'
+      'Expected at least one enabled Application UI.'
     )
     expect(ui()).toBeNull()
     store.writeBundle(uiBundle.id, uiBundle)
@@ -354,12 +366,47 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     expect(events.filter((event) => event.startsWith('installed:'))).toEqual(['installed:v5', 'installed:stop'])
     expect(ui().dataset.version).toBe('v5')
 
+    const alternativeId = 'hot-fixture-alternative-ui'
+    const alternativeEntry = `$:/plugins/${alternativeId}/ui.js`
+    const alternativeManifest = createPluginManifest(alternativeId, { ui: alternativeEntry })
+    const alternative: PluginResourceBundle = {
+      id: `$:/plugins/${alternativeId}`,
+      bundleType: 'plugin',
+      title: alternativeId,
+      readonly: true,
+      enabled: false,
+      manifest: alternativeManifest,
+      entries: [alternativeManifest.entry, alternativeEntry].map((id) =>
+        resource(id, 'throw new Error("未选择的插件不能求值")', 'application/javascript', true)
+      )
+    }
+    const mountsBeforeChoice = events.filter((event) => event === 'activate:v5').length
+    store.installPlugin([alternative], { enabled: true })
+    const choosing = applicationRuntimeContext.hotUpdates.whenIdle()
+    const choice = await vi.waitFor(() => {
+      const button = document
+        .querySelector('lw-ui-choice')
+        ?.shadowRoot?.querySelector<HTMLButtonElement>(`dialog[open] button[value="${uiId}"]`)
+      expect(button).toBeDefined()
+      expect(button).not.toBeNull()
+      return button!
+    })
+    expect(ui()).toBeNull()
+    choice.click()
+    await choosing
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(events.filter((event) => event === 'activate:v5')).toHaveLength(mountsBeforeChoice + 1)
+    expect(store.getBundle(alternative.id)).toMatchObject({ enabled: false })
+    expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
+
     expect(events).not.toContain('ui:session-end')
+    expect(document.querySelector('lw-ui-choice-save')).not.toBeNull()
     const stop = latest!.stop()
     expect(latest!.stop()).toBe(stop)
     await stop
     expect(events.filter((event) => event === 'ui:session-end')).toHaveLength(1)
     expect(document.querySelectorAll('.fixture-ui').length).toBe(0)
+    expect(document.querySelector('lw-ui-choice-save')).toBeNull()
     expect(document.adoptedStyleSheets.length, '应用释放后样式表随主界面卸载移除').toBe(0)
     const count = events.length
     window.dispatchEvent(new Event('fixture-event'))

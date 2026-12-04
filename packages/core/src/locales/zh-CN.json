@@ -1,4 +1,9 @@
 {
+  "applicationUIChoiceTitle": "选择要启用的主界面",
+  "applicationUIChoiceHint": "选择后会禁用其余主界面。保存 HTML 才能保留此次选择，原文件不会自动改写。",
+  "applicationUIChoiceSaveHint": "保存 HTML 以保留此次主界面选择。",
+  "applicationUIChoiceSave": "保存 HTML",
+  "applicationUIChoiceClose": "关闭",
   "componentPreviewDefaultExportRequiredTitle": "预览模块格式不正确",
   "componentPreviewDefaultExportRequiredMessage": "组件预览模块必须显式使用 export default 导出预览配置。",
   "componentPreviewDefaultExportRequiredHint": "请改成例如：export default { props: { title: '示例标题' } }",

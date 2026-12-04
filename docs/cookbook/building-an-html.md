@@ -10,15 +10,19 @@ pnpm build
 
 打开 `dist/lite-wiki.html`，应看到默认 Wiki UI。
 
+发布文档会在组装前检查 ID 和层级。如果构建报告 `content/documents.json` 中有重复 ID、缺失父文档、层级成环或重复路径，请修正对应条目后重跑构建。
+
 ## 2. 按需选择组合或源码目标
 
 ```sh
 pnpm build --plugins "minimal-ui,noscript" --output lite-wiki-minimal.html
 pnpm build --source-plugins wiki-ui --output lite-wiki-source.html
+pnpm build --plugins "wiki-ui,minimal-ui,loading" --output lite-wiki-ui-choice.html
 ```
 
-- 第一条选择 Minimal UI 和无脚本降级输出。`--plugins` 接受[插件目录](../../scripts/lib/first-party-plugin-catalog.ts)里的目录名或包 ID；组合应选一个主界面。只选 `wiki-ui` 时，其[插件硬依赖](../subsystems/plugin-system.md#包与资源交付)也会被打包并启用。
+- 第一条选择 Minimal UI 和无脚本降级输出。`--plugins` 可选择[发现的插件](../subsystems/plugin-system.md#应用插件发现)，组合至少需要一个主界面。只选 `wiki-ui` 时，其[插件硬依赖](../subsystems/plugin-system.md#包与资源交付)也会被打包并启用。
 - 第二条保留已启用的 `wiki-ui` 的源码，其余插件仍走编译目标。要为所有已启用插件保留源码，用 `--source`，不要与 `--source-plugins` 混用。Worker 编译入口仍生成 JavaScript。`--output` 只接受单个 `.html` 文件名，产物仍写入 `dist/`。
+- 第三条生成可在启动时[选择主界面](../subsystems/plugin-system.md#主界面挂载与清理)的 HTML。打开后选择一个主界面，点击「保存 HTML」，打开下载的文件，应直接进入所选界面；重新打开构建产物仍会看到选项。
 
 ## 3. 验证结果
 

@@ -9,9 +9,7 @@ export default definePluginContentModules((request) =>
 
 /** 实体（组件本体）必须显式 default export；组件 previewSource 的格式校验由 Preview 底座执行。 */
 function compile(source: string, options: ContentModuleCompileOptions): string {
-  if (options.purpose === 'entity') {
-    validateJsxModuleSource(source)
-  }
+  if (options.purpose === 'entity') validateJsxModuleSource(source)
   try {
     return runtimeApi.readRuntimeCompiler().transform(source, {
       filePath: options.purpose === 'preview' ? `${options.path}.preview` : options.path,
@@ -25,21 +23,18 @@ function compile(source: string, options: ContentModuleCompileOptions): string {
 }
 
 function validateJsxModuleSource(source: string) {
-  if (!/(^|[\n\r;])\s*export\s+default\b/.test(source)) {
+  if (!/(^|[\n\r;])\s*export\s+default\b/.test(source))
     throw createJsxModuleError('JSX document must explicitly export a default component.', {
       translationHintKey: '@lite-wiki/react:jsxDefaultExportRequiredHint',
       translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage',
       translationTitleKey: '@lite-wiki/react:jsxDefaultExportRequiredTitle'
     })
-  }
-
-  if (/(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)) {
+  if (/(^|[\n\r;])\s*export\s+(?!default\b)/.test(source))
     throw createJsxModuleError('JSX document only supports import and export default.', {
       translationHintKey: '@lite-wiki/react:jsxDefaultExportRequiredHint',
       translationKey: '@lite-wiki/react:jsxNamedExportUnsupportedMessage',
       translationTitleKey: '@lite-wiki/react:jsxDefaultExportRequiredTitle'
     })
-  }
 }
 
 function createJsxModuleError(
@@ -85,7 +80,8 @@ function createJsxTranspileError(cause: unknown): Error {
       : typeof sucraseError.column === 'number'
         ? sucraseError.column + 1
         : undefined
-  const message = formatTransformErrorMessage(cause)
+  const message =
+    cause instanceof Error ? cause.message.replace(/\s+\(\d+:\d+\)\s*$/, '').trim() || cause.message : String(cause)
   const error = new Error(message) as Error & {
     column?: number
     line?: number
@@ -100,12 +96,4 @@ function createJsxTranspileError(cause: unknown): Error {
   error.column = column
 
   return error
-}
-
-function formatTransformErrorMessage(error: unknown): string {
-  if (!(error instanceof Error)) {
-    return String(error)
-  }
-
-  return error.message.replace(/\s+\(\d+:\d+\)\s*$/, '').trim() || error.message
 }

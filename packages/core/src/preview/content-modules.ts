@@ -36,6 +36,10 @@ export type PluginContentModules<Snapshot = unknown> = (
   snapshot: Snapshot
 ) => ContentModule | ContentModuleCompiler | null
 
+/**
+ * 声明内容模块提供者。响应 `kind: 'compiler'` 并返回编译函数时，行为不变应复用同一函数引用以命中转译缓存；
+ * 行为改变时应返回不同的函数引用，避免复用旧产物。
+ */
 export function definePluginContentModules<Snapshot>(
   provide: PluginContentModules<Snapshot>
 ): PluginContentModules<Snapshot> {
@@ -44,7 +48,5 @@ export function definePluginContentModules<Snapshot>(
 }
 
 export function assertPluginContentModules(value: unknown, provider?: string): asserts value is PluginContentModules {
-  if (typeof value !== 'function') {
-    throw new Error('Content module provider must default export a function' + (provider ? ` (${provider})` : ''))
-  }
+  if (typeof value !== 'function') throw new Error(`Content module provider must default export a function${provider ? ` (${provider})` : ''}`)
 }

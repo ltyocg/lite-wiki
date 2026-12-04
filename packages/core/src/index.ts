@@ -1,6 +1,11 @@
 // LiteWiki Core 的统一公共入口。这里只转发公共 API，初始化由各自的宿主显式执行。
 export { isTextMimeType } from '@lite-wiki/runtime'
-export type { ApplicationHost, ApplicationUIContext, IApplicationUI } from './application/contracts.ts'
+export {
+  type ApplicationHost,
+  type ApplicationUIContext,
+  defineApplicationUI,
+  type IApplicationUI
+} from './application/contracts.ts'
 export * from './platform/html.ts'
 export * from './platform/i18n/locale.ts'
 export * from './platform/i18n/localization.ts'

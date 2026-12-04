@@ -1,17 +1,14 @@
 import { expect, test } from 'vitest'
-import { LocaleRegistry, normalizeLocale, orderLocales, resolveSupportedLocale, selectInitialLocale } from './locale.ts'
+import { LocaleRegistry, orderLocales, resolveSupportedLocale, selectInitialLocale } from './locale.ts'
 
-test('Locale Registry 注册、Intl.Locale 规范化、排序和初始语言选择', () => {
+test('Locale Registry 注册与清理、排序和初始语言选择', () => {
   const registry = new LocaleRegistry()
   registry.register({
     locale: 'zh-cn',
     messages: { hello: '你好' },
     namespace: 'test'
   })
-  expect(normalizeLocale('zh-cn')).toBe('zh-CN')
   expect(registry.getBundle('zh-CN', 'test')?.messages.hello).toBe('你好')
-  expect(() => registry.getBundle('zh_CN', 'test')).toThrow(RangeError)
-  expect(() => normalizeLocale('not a locale')).toThrow(RangeError)
   expect(registry.listLocales()).toStrictEqual(['zh-CN'])
 
   expect(orderLocales(['en', 'fr'], ['zh-CN', 'en'])).toStrictEqual(['en', 'zh-CN'])

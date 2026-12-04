@@ -29,9 +29,10 @@ async function main(): Promise<void> {
 }
 
 async function runCreate(args: string[]): Promise<void> {
-  const pluginId = takePositional(args, 'create requires a plugin ID, for example example or @acme/example.')
   const directory = takeOption(args, '--directory')
   const ui = takeBooleanOption(args, '--ui')
+  const pluginId = takePositional(args)
+  if (!pluginId) throw new Error('create requires a plugin ID, for example example or @acme/example.')
   assertNoArguments(args)
   const plugin = await createPluginPackage({ directory, pluginId, ui })
   console.log(`Plugin created: ${plugin.directory}`)
@@ -40,11 +41,10 @@ async function runCreate(args: string[]): Promise<void> {
 }
 
 async function runCheck(args: string[]): Promise<void> {
-  const directory = takePositional(args, '.')
+  const directory = takePositional(args) ?? '.'
   assertNoArguments(args)
   const result = await inspectPluginPackage(directory)
   const packageDirectory = resolvePluginDirectory(directory)
-  for (const warning of result.warnings) console.warn(`Warning: ${warning}`)
   if (result.errors.length > 0) {
     console.error(`Plugin check failed: ${packageDirectory}`)
     for (const error of result.errors) console.error(`- ${error}`)
@@ -56,9 +56,9 @@ async function runCheck(args: string[]): Promise<void> {
 }
 
 async function runBuild(args: string[]): Promise<void> {
-  const directory = takePositional(args, '.')
   const outputDirectory = takeOption(args, '--output')
   const source = takeBooleanOption(args, '--source')
+  const directory = takePositional(args) ?? '.'
   assertNoArguments(args)
   const result = await buildPluginPackage({ packageDirectory: directory, outputDirectory, source })
   console.log(`Plugin build completed: ${result.pluginId}`)
@@ -68,11 +68,9 @@ async function runBuild(args: string[]): Promise<void> {
   console.log(`Resource file count: ${result.fileCount}`)
 }
 
-function takePositional(args: string[], message: string): string {
+function takePositional(args: string[]): string | undefined {
   const index = args.findIndex((argument) => !argument.startsWith('--'))
-  if (index < 0) throw new Error(message)
-  const [value] = args.splice(index, 1)
-  return value
+  return index < 0 ? undefined : args.splice(index, 1)[0]
 }
 
 function takeOption(args: string[], name: string): string | undefined {
@@ -97,6 +95,6 @@ function assertNoArguments(args: readonly string[]): void {
 
 function printHelp(): void {
   console.log(
-    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--ui]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-ui --ui\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`
+    `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--ui]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nThe package directory defaults to the current working directory.\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-ui --ui\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`
   )
 }

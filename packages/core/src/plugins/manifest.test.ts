@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { createPluginManifest } from '../../../../scripts/lib/plugin-fixtures.ts'
-import { assertPluginManifest, requireApplicationUI } from './manifest.ts'
+import { assertPluginManifest, planApplicationUIChoices } from './manifest.ts'
 
 test('Plugin Manifest 必须提供无重复的直接插件 ID 数组', () => {
   const manifest = createPluginManifest('plugin-a', { pluginDependencies: ['@scope/plugin-b'] })
@@ -33,11 +33,27 @@ test('激活入口可省略，声明时必须是插件根目录的 index 模块'
   )
 })
 
-test('应用组合从 Manifest 选择唯一的主界面入口', () => {
+test('应用组合必须提供主界面，但可以提供多个待选入口', () => {
   const library = createPluginManifest('library')
   const one = createPluginManifest('one', { ui: '$:/plugins/one/ui.js' })
   const two = createPluginManifest('two', { ui: '$:/plugins/two/ui/index.tsx' })
-  expect(requireApplicationUI([library, one])).toEqual({ pluginId: 'one', entry: one.ui })
-  expect(() => requireApplicationUI([library])).toThrow('Expected exactly one Application UI, found: 0')
-  expect(() => requireApplicationUI([one, two])).toThrow('Expected exactly one Application UI, found: 2')
+  expect(planApplicationUIChoices([library, one])).toEqual([{ pluginId: 'one', entry: one.ui }])
+  expect(() => planApplicationUIChoices([library])).toThrow('Expected at least one enabled Application UI.')
+  expect(planApplicationUIChoices([library, one, two])).toEqual([
+    { pluginId: 'one', entry: one.ui },
+    { pluginId: 'two', entry: two.ui }
+  ])
+})
+
+test('不会提供使其他启用插件缺失硬依赖的主界面选项', () => {
+  const one = createPluginManifest('one', { ui: '$:/plugins/one/ui.js' })
+  const two = createPluginManifest('two', { ui: '$:/plugins/two/ui.js' })
+  const library = createPluginManifest('library', { pluginDependencies: ['one'] })
+  expect(planApplicationUIChoices([library, one, two])).toEqual([
+    { pluginId: 'one', entry: one.ui },
+    { pluginId: 'two', entry: two.ui, unavailableReason: 'Plugin dependency is missing or disabled: library -> one' }
+  ])
+  expect(() => planApplicationUIChoices([{ ...library, pluginDependencies: ['one', 'two'] }, one, two])).toThrow(
+    'No Application UI can be enabled on its own'
+  )
 })

@@ -13,14 +13,19 @@ import { documentsBundleId, wikiContentModuleId, wikiContentModuleProviderId } f
 import { JSDOM } from 'jsdom'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { applicationStateKey } from '../packages/core/src/application/update.ts'
 import type { PreviewRequest } from '../packages/core/src/preview/compiler.ts'
 import { createPreviewEngine } from '../packages/core/src/preview/engine.ts'
 import type { PreviewWorkerRequest, PreviewWorkerResponse } from '../packages/core/src/preview/worker.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
-import { installAdoptedStyleSheetsStub } from './lib/dom-stubs.ts'
-import { defaultFirstPartyPluginRoots } from './lib/first-party-plugin-catalog.ts'
+import {
+  installAdoptedStyleSheetsStub,
+  installAttributeStyleMapStub,
+  installDialogStub,
+  installPopoverStub
+} from './lib/dom-stubs.ts'
+import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { fixtureComponent, fixtureDocument, fixtureStyle, fixtureWiki } from './lib/wiki-preview-fixtures.ts'
 
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
@@ -28,9 +33,11 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   const reactPluginId = '@lite-wiki/react'
   const uiId = '@lite-wiki/wiki-ui'
   const cssPluginId = '@lite-wiki/css-modules'
-  const pluginPackages = defaultFirstPartyPluginRoots.filter(({ manifest }) => manifest.id === uiId)
+  const alternateUIId = '@lite-wiki/minimal-ui'
+  const pluginPackages = [uiId, alternateUIId].map(resolveFirstPartyPlugin)
   const outputFile = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html', pluginPackages })
-  const dom = new JSDOM(await fs.readFile(outputFile, 'utf8'), {
+  const originalHtml = await fs.readFile(outputFile, 'utf8')
+  const dom = new JSDOM(originalHtml, {
     runScripts: 'outside-only',
     pretendToBeVisual: true,
     url: 'file:///lite-wiki.html'
@@ -41,7 +48,9 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   expect(store.getResource('$:/core/application.json')).toBeNull()
   const pluginBundles = store.listBundles().filter(isPluginResourceBundle)
   const dependencies = [cssPluginId, '@lite-wiki/mdx', reactPluginId, '@lite-wiki/wiki-domain']
-  expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual([...dependencies, uiId])
+  expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual(
+    [...dependencies, uiId, alternateUIId].sort()
+  )
   expect(
     pluginBundles.every(({ enabled }) => enabled),
     '构建会启用选中主界面的所有插件依赖'
@@ -78,8 +87,9 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       expect(manifest).not.toHaveProperty('entry')
       expect(store.getResource(`$:/plugins/${manifest.id}/index.js`)).toBeNull()
     }
-    if (manifest.id === uiId) {
-      expect(manifest.ui).toBe(`$:/plugins/${uiId}/ui/index.js`)
+    if (manifest.id === uiId || manifest.id === alternateUIId) {
+      const entry = manifest.id === uiId ? 'ui/index.js' : 'ui.js'
+      expect(manifest.ui).toBe(`$:/plugins/${manifest.id}/${entry}`)
       expect(store.getResource(manifest.ui!)?.content.mimeType).toBe('application/javascript')
       expect(manifest.contentModules).toBeUndefined()
       continue
@@ -135,7 +145,8 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
     }
   })
   try {
-    await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId])
+    await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId], uiId, alternateUIId)
+    expect(await fs.readFile(outputFile, 'utf8'), '选择和导出不能修改原 HTML').toBe(originalHtml)
     for (const record of loader.catalog.list()) {
       if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
         await loader.import(record.id)
@@ -153,24 +164,115 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   }
 }, 180_000)
 
-async function testBuiltApplication(dom: JSDOM, compilerSource: string, pluginIds: readonly string[]): Promise<void> {
+async function testBuiltApplication(
+  dom: JSDOM,
+  compilerSource: string,
+  pluginIds: readonly string[],
+  uiId: string,
+  alternateUIId: string
+): Promise<void> {
   const { document } = dom.window
-  Object.assign(dom.window, { structuredClone, TextDecoder, TextEncoder })
+  Object.assign(dom.window, { Blob, structuredClone, TextDecoder, TextEncoder })
   installAdoptedStyleSheetsStub(document)
+  installAttributeStyleMapStub(document)
+  installDialogStub(document)
+  const shownPopovers = installPopoverStub(document)
+  let savedHtml: Promise<string> | undefined
+  dom.window.URL.createObjectURL = (blob: Blob) => {
+    savedHtml = blob.text()
+    return 'blob:lite-wiki-ui-choice-test'
+  }
+  dom.window.URL.revokeObjectURL = () => {}
+  dom.window.HTMLAnchorElement.prototype.click = () => {}
   const context = dom.getInternalVMContext()
   // jsdom 不执行 module 脚本，也不能 import 编译器的 Blob URL；在同一 realm 预载产物自带的编译器。
   vm.runInContext(compilerSource, context, { filename: runtimeCompilerResourceId })
   const bootstrap = document.querySelector('script[data-lite-wiki="bootstrap"]')!.textContent
   const runtime = Reflect.get(dom.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
   const state = () => runtime.getSharedSingletons().get(applicationStateKey)
+  const choiceTag = 'lw-ui-choice'
+  const saveTag = 'lw-ui-choice-save'
+  const starting = vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context) as Promise<void>
   try {
-    await (vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context) as Promise<void>)
+    const chooser = await vi.waitFor(
+      () => {
+        const element = document.querySelector(choiceTag)
+        expect(element?.shadowRoot?.querySelector('dialog')?.open).toBe(true)
+        return element!
+      },
+      { timeout: 5000 }
+    )
+    expect(chooser).toBeInstanceOf(dom.window.customElements.get(choiceTag)!)
+    const choiceShadow = chooser.shadowRoot!
+    expect(state()?.current, '先选择，再激活插件').toBeUndefined()
+    expect(document.querySelector('[data-wiki-ui]')).toBeNull()
+    expect([...choiceShadow.querySelectorAll('button')].map(({ value }) => value)).toEqual([alternateUIId, uiId])
+    const choiceButton = choiceShadow.querySelector<HTMLButtonElement>(`button[value="${uiId}"]`)!
+    const title = choiceShadow.querySelector('h1')!
+    const choiceHint = choiceShadow.querySelector('p')!
+    expect(title.textContent).toBe('选择要启用的主界面')
+    expect(choiceHint.textContent).toContain('保存 HTML 才能保留此次选择')
+    document.documentElement.lang = 'en'
+    await vi.waitFor(() => {
+      expect(title.textContent).toBe('Choose a main interface')
+      expect(choiceHint.textContent).toContain('Save the HTML to keep your choice')
+    })
+    expect(document.querySelector(choiceTag)).toBe(chooser)
+    expect(choiceShadow.querySelector(`button[value="${uiId}"]`)).toBe(choiceButton)
+    choiceButton.click()
+    await starting
     const error = document.querySelector('[data-lite-wiki-bootstrap-error]')
     expect(error, error?.textContent ?? 'Boot 启动成功').toBe(null)
+    expect(document.querySelector(choiceTag)).toBeNull()
     expect(state()?.current?.host.listStates()).toEqual(pluginIds.map((id) => ({ id, state: 'active' })))
     expect(document.querySelector('[data-wiki-ui]')?.className).toMatch(/^lw_/)
     expect(document.adoptedStyleSheets.length, '静态导入的 CSS Modules 随主界面加载').toBeGreaterThan(1)
+    expect(savedHtml, '选择不会自动下载 HTML').toBeUndefined()
+    const saveNotice = document.querySelector(saveTag)!
+    expect(saveNotice).toBeInstanceOf(dom.window.customElements.get(saveTag)!)
+    const saveShadow = saveNotice.shadowRoot!
+    const popover = saveShadow.querySelector('aside')!
+    expect(popover.getAttribute('popover')).toBe('manual')
+    expect(shownPopovers.has(popover)).toBe(true)
+    const saveButton = saveShadow.querySelector<HTMLButtonElement>('#save')!
+    const closeButton = saveShadow.querySelector<HTMLButtonElement>('#close')!
+    const saveHint = saveShadow.querySelector('[role="status"]')!
+    expect(saveButton.textContent).toBe('Save HTML')
+    expect(closeButton.textContent).toBe('×')
+    expect(closeButton.getAttribute('aria-label')).toBe('Close')
+    expect(saveHint.textContent).toBe('Save the HTML to keep your interface choice.')
+    document.documentElement.lang = 'zh-CN'
+    await vi.waitFor(() => {
+      expect(saveButton.textContent).toBe('保存 HTML')
+      expect(closeButton.getAttribute('aria-label')).toBe('关闭')
+      expect(saveHint.textContent).toBe('保存 HTML 以保留此次主界面选择。')
+    })
+    expect(title.textContent, '选择结束后解除语言订阅').toBe('Choose a main interface')
+    expect(document.querySelector(saveTag)).toBe(saveNotice)
+    expect(saveShadow.querySelector('#save')).toBe(saveButton)
+    expect(closeButton.textContent).toBe('×')
+    saveButton.click()
+    expect(savedHtml).toBeDefined()
+    const saved = new JSDOM(await savedHtml!)
+    try {
+      const savedDocument = saved.window.document
+      const snapshot = savedDocument.querySelector('script[data-lite-wiki="store"]')!.textContent
+      const plugins = ResourceStore.fromSnapshot(JSON.parse(snapshot)).listBundles().filter(isPluginResourceBundle)
+      expect(plugins.find(({ manifest }) => manifest.id === alternateUIId)).toMatchObject({
+        enabled: false,
+        readonly: true
+      })
+      expect(
+        plugins.filter(({ enabled, manifest }) => enabled && manifest.ui).map(({ manifest }) => manifest.id)
+      ).toEqual([uiId])
+      expect(savedDocument.querySelector(`${choiceTag}, ${saveTag}`)).toBeNull()
+    } finally {
+      saved.window.close()
+    }
+    expect(document.querySelector(saveTag)).toBeNull()
   } finally {
+    state()?.hotUpdateController?.abort()
+    await starting
     await state()?.current?.stop()
   }
   expect(document.querySelector('[data-wiki-ui]')).toBe(null)

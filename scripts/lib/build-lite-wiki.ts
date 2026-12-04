@@ -115,6 +115,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     )
     const selectedPluginIds = new Set(buildPluginDefinitions.map((plugin) => plugin.id))
     const includesWikiDomain = selectedPluginIds.has('@lite-wiki/wiki-domain')
+    const localContent = includesWikiDomain ? await loadApplicationContent(rootDir) : []
     const workerRuntimeEntries = createPluginWorkerEntries(buildPluginDefinitions, rootDir)
     const roots = [
       path.join(coreSourceDir, 'index.ts'),
@@ -299,7 +300,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     )
     const sourceResourceFileSet = new Set(sourceResourceFiles)
     const compiledResourceFiles = resourceFiles.filter((absolutePath) => !sourceResourceFileSet.has(absolutePath))
-    const [resourceComponents, sourceResourceComponents, localContent] = await Promise.all([
+    const [resourceComponents, sourceResourceComponents] = await Promise.all([
       buildResourceComponents(compiledResourceFiles, sourceRootDir, resourceTypes, {
         minify: true,
         pathMapper: sourcePathMapper
@@ -308,27 +309,29 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
         minify: false,
         pathMapper: sourcePathMapper,
         preserveSource: true
-      }),
-      includesWikiDomain ? loadApplicationContent(rootDir) : []
+      })
     ])
-    const applicationEntries = mergeResourcesByPath([
-      ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
-      ...sourceModuleResources,
-      ...toResourceEntries(coreMainArtifacts),
-      ...toResourceEntries(runtimeCompilerArtifacts),
-      ...toResourceEntries(previewWorkerArtifacts),
-      ...toResourceEntries(previewCompilerArtifacts),
-      ...toResourceEntries(workerRuntimeArtifacts),
-      ...resourceComponents,
-      ...sourceResourceComponents,
-      ...localContent
-    ])
+    const generatedEntries = mergeWorkerEntries(
+      [
+        ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
+        ...sourceModuleResources,
+        ...toResourceEntries(coreMainArtifacts),
+        ...toResourceEntries(runtimeCompilerArtifacts),
+        ...toResourceEntries(previewWorkerArtifacts),
+        ...toResourceEntries(previewCompilerArtifacts),
+        ...resourceComponents,
+        ...sourceResourceComponents
+      ],
+      toResourceEntries(workerRuntimeArtifacts)
+    )
+    const applicationEntries = [...generatedEntries, ...localContent]
     // 显式 Bundle 的条目沿用输入顺序；其余资源仍按路径排序。
     const allApplicationResourceEntries = [
       ...applicationEntries.filter((entry) => !entry.bundle).toSorted((a, b) => a.path.localeCompare(b.path)),
       ...applicationEntries.filter((entry) => entry.bundle)
     ]
     const bundledEntries = [...allApplicationResourceEntries, ...dependencyEntries]
+    assertNoDuplicateVirtualPaths(bundledEntries.map(({ path }) => path))
     const resourceItems = buildResourceBundleItems(bundledEntries, {
       dependencyVersions: dependencyBuildPlan.versions,
       plugins: plugins.map(({ enabled, manifest }) => ({
@@ -342,10 +345,6 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
         new Set(bundledEntries.map((entry) => entry.path))
       )
     })
-    assertNoDuplicateVirtualPaths([
-      ...allApplicationResourceEntries.map((entry) => entry.path),
-      ...dependencyEntries.map((module) => module.path)
-    ])
     // 校验最终进入 Bundle 的资源，而不是尚未经过 Bundle 归属处理的中间条目。
     assertRuntimeResourceReferences(flattenStoreItems(resourceItems))
     await fs.mkdir(distDir, { recursive: true })
@@ -401,9 +400,12 @@ function toResourceEntries(artifacts: BuiltCodeArtifact[]): BuildResourceEntry[]
   return artifacts.map(({ fileName: _, ...component }) => component)
 }
 
-function mergeResourcesByPath(entries: BuildResourceEntry[]): BuildResourceEntry[] {
-  const resourcesByPath = new Map<string, BuildResourceEntry>()
-  for (const entry of entries) resourcesByPath.set(entry.path, entry)
+function mergeWorkerEntries(entries: BuildResourceEntry[], workerEntries: BuildResourceEntry[]): BuildResourceEntry[] {
+  assertNoDuplicateVirtualPaths(entries.map(({ path }) => path))
+  assertNoDuplicateVirtualPaths(workerEntries.map(({ path }) => path))
+  // 同一插件入口可同时出现在浏览器图和 Worker 图，使用自包含的 Worker 版本。
+  const resourcesByPath = new Map(entries.map((entry) => [entry.path, entry]))
+  for (const entry of workerEntries) resourcesByPath.set(entry.path, entry)
   return [...resourcesByPath.values()]
 }
 

@@ -19,6 +19,28 @@ const resource = (id: string, data: string, mimeType = 'application/javascript')
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
   new RuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
 
+test('无分号声明后的副作用导入和模板插值中的动态导入都保留 type', async () => {
+  const id = '$:/main.js'
+  const source = [
+    'export const marker = true',
+    'import "./info.txt" with { type: "text" }',
+    'export { ok } from "./next.js"',
+    'export default async () => `loaded:${(await import("./info.txt", { with: { type: "text" } })).default}`'
+  ].join('\n')
+  const loader = makeLoader([
+    resource(id, source),
+    resource('$:/info.txt', 'info', 'text/plain'),
+    resource('$:/next.js', 'export const ok = true')
+  ])
+  try {
+    const result = await loader.import(id)
+    expect(result.ok).toBe(true)
+    expect(await (result.default as () => Promise<string>)()).toBe('loaded:info')
+  } finally {
+    await loader.close()
+  }
+})
+
 test('宿主管理的入口在热更新时只由宿主重新求值', async () => {
   const id = '$:/entry.js'
   const entry = (version: number) =>

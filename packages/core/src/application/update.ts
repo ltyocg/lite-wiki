@@ -4,6 +4,7 @@ import {
   type RuntimeModuleUpdateEvent,
   systemMainPath
 } from '@lite-wiki/runtime'
+import { createCoreUIElement } from './core-ui-element.ts'
 import type { ApplicationRuntime } from './main.ts'
 
 export type ApplicationState = {
@@ -11,6 +12,7 @@ export type ApplicationState = {
   hotUpdateController?: AbortController
   starting?: Promise<ApplicationRuntime>
   restarting: boolean
+  unsavedUIChoice?: boolean
   uiSession?: { pluginId: string; state: Record<string, unknown>; controller: AbortController }
   errorNode?: HTMLElement
 }
@@ -42,11 +44,14 @@ export async function handleApplicationUpdate(
     })
     console.error('LiteWiki hot update failed:', event.error)
     state.errorNode?.remove()
-    const node = document.createElement('pre')
-    node.dataset.liteWiki = 'runtime-error'
-    node.textContent = `Hot update failed. It will retry after the resources are fixed.\n${message}`
-    document.body.append(node)
-    state.errorNode = node
+    const { element, shadow } = createCoreUIElement(document, 'lw-runtime-error')
+    const details = document.createElement('pre')
+    details.style.whiteSpace = 'pre-wrap'
+    details.setAttribute('role', 'alert')
+    details.textContent = `Hot update failed. It will retry after the resources are fixed.\n${message}`
+    shadow.append(details)
+    document.body.append(element)
+    state.errorNode = element
     return
   }
   if (event.phase === 'reload') {

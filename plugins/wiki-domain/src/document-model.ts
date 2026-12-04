@@ -34,7 +34,7 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
 
     visiting.add(id)
     const slug = createDocumentSlug(document.slug)
-    const parentPath = document.parentId ? resolvePath(document.parentId) : null
+    const parentPath = document.parentId === null ? null : resolvePath(document.parentId)
     const canonicalPath = createDocumentPath(parentPath ? `${parentPath}/${slug}` : slug)
     visiting.delete(id)
 

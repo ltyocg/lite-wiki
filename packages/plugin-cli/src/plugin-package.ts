@@ -13,7 +13,6 @@ export type LiteWikiPackageJson = {
     kind?: unknown
   }
   name?: unknown
-  scripts?: Record<string, unknown>
   type?: unknown
   version?: unknown
 }
@@ -35,7 +34,6 @@ export type LoadedPluginPackage = {
 export type PluginCheckResult = {
   errors: string[]
   package: LoadedPluginPackage | null
-  warnings: string[]
 }
 
 /** 只读取包声明和源码文本，绝不求值浏览器入口。 */
@@ -135,7 +133,6 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
 
 export async function inspectPluginPackage(directory: string, projectRoot = process.cwd()): Promise<PluginCheckResult> {
   const errors: string[] = []
-  const warnings: string[] = []
   let loaded: LoadedPluginPackage | null = null
   try {
     loaded = await loadPluginPackage(directory, projectRoot)
@@ -143,15 +140,11 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
       errors.push('Plugins must declare @lite-wiki/plugin-cli in devDependencies.')
     if (!loaded.packageJson.dependencies?.['@lite-wiki/core'])
       errors.push('Plugins must declare @lite-wiki/core in dependencies.')
-    if (loaded.packageJson.scripts?.check !== 'lite-wiki-plugin check .')
-      warnings.push('Set scripts.check to "lite-wiki-plugin check .".')
-    if (loaded.packageJson.scripts?.build !== 'lite-wiki-plugin build .')
-      warnings.push('Set scripts.build to "lite-wiki-plugin build .".')
     if (loaded.entryFile) await inspectActivationEntry(loaded.entryFile, errors)
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error))
   }
-  return { errors: [...new Set(errors)], package: loaded, warnings }
+  return { errors: [...new Set(errors)], package: loaded }
 }
 
 async function inspectActivationEntry(file: string, errors: string[]): Promise<void> {
@@ -219,17 +212,16 @@ export async function createPluginPackage(options: {
   await fs.mkdir(path.join(directory, 'src'), { recursive: true })
   await fs.writeFile(path.join(directory, 'package.json'), JSON.stringify(packageJson, null, 2) + '\n', 'utf8')
   if (options.ui) {
-    const ui = `import type { IApplicationUI } from '@lite-wiki/core'
+    const ui = `import { defineApplicationUI } from '@lite-wiki/core'
 
-export default {
+export default defineApplicationUI({
   mount({ application: { document }, signal }) {
-    signal.throwIfAborted()
     const element = document.createElement('main')
     element.textContent = 'LiteWiki UI'
     document.body.append(element)
     signal.addEventListener('abort', () => element.remove(), { once: true })
   }
-} satisfies IApplicationUI
+})
 `
     await fs.writeFile(path.join(directory, 'src', 'ui.ts'), ui, 'utf8')
   }

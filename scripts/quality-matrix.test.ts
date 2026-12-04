@@ -295,20 +295,27 @@ async function testPreviewMatrix() {
   expect(markdown.modules[markdown.current].source).toMatch(/react\/jsx-runtime/)
 
   const mdx = await compile(
-    fixtureDocument('mdx', 'MDX', 'import Button from \'$:/components/Button.tsx\'\n\n<Button />')
+    fixtureDocument('mdx', 'MDX', "import Button from '$:/components/Button.tsx'\n\n<Button />")
   )
   expect(mdx.modules[mdx.current].dependencies).toStrictEqual([wikiContentModuleId(button)])
+
+  const dynamic = await compile(
+    fixtureComponent('Lazy.tsx', 'export default async () => `button: ${(await import("./Button.tsx")).default.name}`')
+  )
+  expect(dynamic.modules[dynamic.current].dependencies).toEqual([wikiContentModuleId(button)])
+  expect(dynamic.modules[dynamic.current].source).toContain(wikiContentModuleId(button))
+  expect(dynamic.modules).toHaveProperty([wikiContentModuleId(button)])
 
   const runtime = await compile(
     fixtureDocument(
       'runtime',
       'Runtime',
       [
-        'import dependency from \'demo-dependency\'',
-        'import runtime from \'$:/plugins/demo/runtime.js\'',
-        'import data from \'data.json\' with { type: \'json\' }',
-        'import { createPluginResourcePath } from \'@lite-wiki/core\'',
-        'import { DocumentLink } from \'@lite-wiki/wiki-ui/link\'',
+        "import dependency from 'demo-dependency'",
+        "import runtime from '$:/plugins/demo/runtime.js'",
+        "import data from 'data.json' with { type: 'json' }",
+        "import { createPluginResourcePath } from '@lite-wiki/core'",
+        "import { DocumentLink } from '@lite-wiki/wiki-ui/link'",
         '',
         '# Runtime'
       ].join('\n')
@@ -343,25 +350,25 @@ async function testPreviewMatrix() {
     fixtureDocument(
       'document-import',
       'MDX 示例',
-      'import RuntimeNotes from \'系统首页/运行时说明\' with { resolver: \'documents\' }\n\n<RuntimeNotes />'
+      "import RuntimeNotes from '系统首页/运行时说明' with { resolver: 'documents' }\n\n<RuntimeNotes />"
     ),
     [runtimeNotes]
   )
   expect(documentImport.modules[documentImport.current].dependencies).toStrictEqual([wikiContentModuleId(runtimeNotes)])
   expect(documentImport.modules[wikiContentModuleId(runtimeNotes)].source).toMatch(/react\/jsx-runtime/)
 
-  const a = fixtureDocument('a', 'A', 'import B from \'B\' with { resolver: \'documents\' }\n\n# A')
-  const b = fixtureDocument('b', 'B', 'import A from \'A\' with { resolver: \'documents\' }\n\n# B')
+  const a = fixtureDocument('a', 'A', "import B from 'B' with { resolver: 'documents' }\n\n# A")
+  const b = fixtureDocument('b', 'B', "import A from 'A' with { resolver: 'documents' }\n\n# B")
   await expect(compile(a, [b])).rejects.toMatchObject({ translationKey: '@lite-wiki/core:contentModuleCycle' })
   await expect(
-    compile(fixtureDocument('self', 'Self', 'import Self from \'Self\' with { resolver: \'documents\' }\n\n# Self'))
+    compile(fixtureDocument('self', 'Self', "import Self from 'Self' with { resolver: 'documents' }\n\n# Self"))
   ).rejects.toThrow(/Cyclic content module imports/)
   await expect(
     compile(
       fixtureDocument(
         'missing',
         'Missing',
-        'import Missing from \'不存在的文档\' with { resolver: \'documents\' }\n\n# Missing'
+        "import Missing from '不存在的文档' with { resolver: 'documents' }\n\n# Missing"
       )
     )
   ).rejects.toThrow(/Content module not found: 不存在的文档/)
@@ -369,6 +376,6 @@ async function testPreviewMatrix() {
     translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage'
   })
   await expect(
-    compile(fixtureComponent('Draft.tsx', 'import Old from \'./Old.tsx\'; export default Old'))
+    compile(fixtureComponent('Draft.tsx', "import Old from './Old.tsx'; export default Old"))
   ).rejects.toMatchObject({ translationKey: '@lite-wiki/wiki-domain:contentModuleNotFound' })
 }

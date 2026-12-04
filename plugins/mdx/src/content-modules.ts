@@ -8,7 +8,7 @@ export default definePluginContentModules((request) =>
     : null
 )
 
-async function compileMarkdown(source: string, { contentType }: ContentModuleCompileOptions): Promise<string> {
+async function compileMarkdown(source: string, { contentType }: ContentModuleCompileOptions) {
   return String(
     await compile(source, {
       format: contentType === 'text/markdown' ? 'md' : 'mdx',

@@ -1,36 +1,32 @@
-import { planPluginActivation, type PluginManifest, requireApplicationUI } from '@lite-wiki/core'
-import path from 'node:path'
+import { planApplicationUIChoices, planPluginActivation, type PluginManifest } from '@lite-wiki/core'
 import type { LoadedPluginPackage } from '../../packages/plugin-cli/src/plugin-package.ts'
-import { availableFirstPartyPlugins, defaultFirstPartyPluginRoots } from './first-party-plugin-catalog.ts'
+import {
+  availableFirstPartyPlugins,
+  defaultFirstPartyPluginRoots,
+  resolveFirstPartyPlugin
+} from './first-party-plugin-catalog.ts'
 
 export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]): readonly PluginManifest[] {
   return resolveFirstPartyPlugins(requested).map(({ manifest }) => manifest)
 }
 
 export function resolveFirstPartyPlugins(requested?: readonly string[]): readonly LoadedPluginPackage[] {
-  const byName = new Map<string, LoadedPluginPackage>()
-  for (const pkg of availableFirstPartyPlugins) {
-    byName.set(pkg.manifest.id, pkg)
-    byName.set(path.basename(pkg.directory), pkg)
-  }
-  const roots = requested?.length
-    ? requested.map((name) => {
-        const pkg = byName.get(name.trim())
-        if (!pkg) throw new Error('未知插件：' + name)
-        return pkg
-      })
-    : defaultFirstPartyPluginRoots
+  const roots = requested?.length ? requested.map(resolveFirstPartyPlugin) : defaultFirstPartyPluginRoots
   return collectApplicationPlugins(roots)
 }
 
 export function collectApplicationPlugins(roots: readonly LoadedPluginPackage[]): readonly LoadedPluginPackage[] {
-  const available = new Map([...availableFirstPartyPlugins, ...roots].map((pkg) => [pkg.manifest.id, pkg]))
-  const packages = [...available.values()]
+  const available = new Map(availableFirstPartyPlugins.map((pkg) => [pkg.manifest.id, pkg]))
+  for (const pkg of roots) {
+    const { id } = pkg.manifest
+    const previous = available.get(id)
+    if (previous && previous.directory !== pkg.directory) throw new Error('Duplicate Plugin ID: ' + id)
+    available.set(id, pkg)
+  }
   const activation = planPluginActivation(
-    packages.map(({ manifest }) => manifest),
+    [...available.values()].map(({ manifest }) => manifest),
     roots.map(({ manifest }) => manifest.id)
   )
-  requireApplicationUI(activation)
-  const enabled = new Set(activation.map(({ id }) => id))
-  return packages.filter(({ manifest }) => enabled.has(manifest.id))
+  planApplicationUIChoices(activation)
+  return activation.map(({ id }) => available.get(id)!)
 }

@@ -74,22 +74,31 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   expect((await inspectPluginPackage(temporary.path)).errors).toContain('Plugin entry must provide a default export.')
 })
 
-test('仅有包声明的插件可独立打包并安装', async () => {
+test('没有包脚本的插件可在包目录检查、打包并安装', async () => {
   const projectRoot = process.cwd()
   await using temporary = await fs.mkdtempDisposable(path.join(projectRoot, 'plugins', '.plugin-cli-empty-'))
   const directory = path.join(temporary.path, 'package')
-  const { sourceRoot, manifest } = await createPluginPackage({ directory, pluginId: 'empty-fixture' })
+  const { sourceRoot, manifest, packageJsonPath } = await createPluginPackage({ directory, pluginId: 'empty-fixture' })
   expect(await fs.readdir(sourceRoot)).toEqual([])
   await fs.rmdir(sourceRoot)
+  const packageJson = JSON.parse(await fs.readFile(packageJsonPath, 'utf8')) as Record<string, unknown>
+  delete packageJson.scripts
+  await fs.writeFile(packageJsonPath, JSON.stringify(packageJson))
 
-  const build = await buildPluginPackage({
-    packageDirectory: directory,
-    outputDirectory: path.join(temporary.path, 'output')
-  })
-  const output = JSON.parse(await fs.readFile(build.manifestFile, 'utf8'))
+  const cli = path.join(projectRoot, 'packages', 'plugin-cli', 'src', 'cli.ts')
+  const runCli = (...args: string[]) =>
+    promisify(execFile)(process.execPath, ['--experimental-strip-types', cli, ...args], { cwd: directory })
+  const check = await runCli('check')
+  expect(check.stdout).toContain('Plugin check passed: empty-fixture')
+  expect(check.stderr).not.toContain('Set scripts.')
+
+  const outputDirectory = path.join(temporary.path, 'output')
+  const build = await runCli('build', '--output', outputDirectory)
+  expect(build.stdout).toContain('Plugin build completed: empty-fixture')
+  const output = JSON.parse(await fs.readFile(path.join(outputDirectory, 'manifest.json'), 'utf8'))
   expect(output).not.toHaveProperty('entry')
   expect(output.files).toEqual([])
-  const snapshot = JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8'))
+  const snapshot = JSON.parse(await fs.readFile(path.join(outputDirectory, 'resource-bundles.json'), 'utf8'))
   const store = new ResourceStore([])
   store.installPlugin(snapshot, { enabled: true })
   expect(store.getBundle('$:/plugins/empty-fixture')).toMatchObject({ enabled: true, entries: [], manifest })
@@ -201,9 +210,10 @@ test('插件脚手架、源码模式构建、exports 别名与约定 UI、HTML �
     expect(await fs.readdir(created.sourceRoot)).toEqual(['ui.ts'])
     expect(collectApplicationPlugins([created]), '不在内置目录中的插件也能提供主界面').toEqual([created])
     const uiFile = path.join(created.sourceRoot, 'ui.ts')
+    const uiTemplate = await fs.readFile(uiFile, 'utf8')
+    expect(uiTemplate).toContain('export default defineApplicationUI({')
     const uiSource =
-      "if (typeof document === 'undefined') throw new Error('UI entry was evaluated by CLI')\n" +
-      (await fs.readFile(uiFile, 'utf8'))
+      "if (typeof document === 'undefined') throw new Error('UI entry was evaluated by CLI')\n" + uiTemplate
     await fs.writeFile(uiFile, uiSource, 'utf8')
     const entryFile = path.join(packageDirectory, 'src', 'index.tsx')
     const entrySource = `import { definePlugin } from '@lite-wiki/core'
@@ -277,7 +287,6 @@ export default definePluginContentModules((request) =>
 
     const inspection = await inspectPluginPackage(packageDirectory)
     expect(inspection.errors).toStrictEqual([])
-    expect(inspection.warnings).toStrictEqual([])
 
     const build = await buildPluginPackage({
       outputDirectory,

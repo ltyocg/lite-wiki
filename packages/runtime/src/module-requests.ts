@@ -38,36 +38,16 @@ type ImportAttributeEntry = {
   value: string
 }
 
-export function* iterateModuleRequests(source: string): Generator<ModuleRequest> {
-  let cursor = 0
-
-  while (cursor < source.length) {
-    const nextCursor = skipNonCodeSegment(source, cursor)
-    if (nextCursor !== cursor) {
-      cursor = nextCursor
-      continue
-    }
-
+export function iterateModuleRequests(source: string): Generator<ModuleRequest> {
+  return scanModuleCode(source, (cursor, inInterpolation) => {
+    let request: ModuleRequest | null = null
     if (hasTokenBoundary(source, cursor, 'import')) {
-      const request = parseImportRequest(source, cursor)
-      if (request) {
-        yield request
-        cursor = request.statementEnd
-        continue
-      }
+      request = inInterpolation ? parseDynamicImportRequest(source, cursor) : parseImportRequest(source, cursor)
+    } else if (!inInterpolation && hasTokenBoundary(source, cursor, 'export')) {
+      request = parseExportRequest(source, cursor)
     }
-
-    if (hasTokenBoundary(source, cursor, 'export')) {
-      const request = parseExportRequest(source, cursor)
-      if (request) {
-        yield request
-        cursor = request.statementEnd
-        continue
-      }
-    }
-
-    cursor += 1
-  }
+    return request && { end: request.statementEnd, value: request }
+  })
 }
 
 export function collectModuleRequests(source: string): ModuleRequest[] {
@@ -90,28 +70,12 @@ export function collectModuleSpecifiers(source: string): string[] {
   return [...specifiers]
 }
 
-export function* iterateDynamicImportExpressions(source: string): Generator<DynamicImportExpression> {
-  let cursor = 0
-
-  while (cursor < source.length) {
-    const nextCursor = skipNonCodeSegment(source, cursor)
-    if (nextCursor !== cursor) {
-      cursor = nextCursor
-      continue
-    }
-    if (!hasTokenBoundary(source, cursor, 'import')) {
-      cursor += 1
-      continue
-    }
-
+export function iterateDynamicImportExpressions(source: string): Generator<DynamicImportExpression> {
+  return scanModuleCode(source, (cursor) => {
+    if (!hasTokenBoundary(source, cursor, 'import')) return null
     const expression = parseDynamicImportExpression(source, cursor)
-    if (!expression) {
-      cursor += 1
-      continue
-    }
-    yield expression
-    cursor = expression.callEnd
-  }
+    return expression && { end: expression.callEnd, value: expression }
+  })
 }
 
 export function collectDynamicImportDiagnostics(source: string): number[] {
@@ -126,67 +90,26 @@ export function rewriteDynamicImportExpressions(
   source: string,
   resolve: (expression: DynamicImportExpression) => string | null
 ): string {
-  const edits: Array<{ end: number; replacement: string; start: number }> = []
+  const edits: SourceEdit[] = []
   for (const expression of iterateDynamicImportExpressions(source)) {
     const replacement = resolve(expression)
     if (replacement) edits.push({ end: expression.callEnd, replacement, start: expression.callStart })
   }
 
-  if (edits.length === 0) return source
-  // 从后往前应用替换，避免前面的编辑让后面编辑的偏移量失效。
-  edits.sort((left, right) => right.start - left.start)
-  let rewrittenSource = source
-  for (const edit of edits) {
-    rewrittenSource = `${rewrittenSource.slice(0, edit.start)}${edit.replacement}${rewrittenSource.slice(edit.end)}`
-  }
-  return rewrittenSource
+  return applySourceEdits(source, edits)
 }
 
 /** 与 import 请求使用同一词法扫描，避免改写字符串和注释中的 import.meta。 */
 export function rewriteImportMetaExpressions(source: string, replacement: string): string {
-  const edits: Array<{ start: number; end: number }> = []
-  const scan = (start: number, end: number) => {
-    let cursor = start
-    while (cursor < end) {
-      if (source[cursor] === '`') {
-        cursor++
-        while (cursor < end && source[cursor] !== '`') {
-          if (source[cursor] === '\\') {
-            cursor += 2
-            continue
-          }
-          if (source[cursor] === '$' && source[cursor + 1] === '{') {
-            const expressionEnd = skipTemplateExpression(source, cursor + 2)
-            scan(cursor + 2, expressionEnd - 1)
-            cursor = expressionEnd
-          } else cursor++
-        }
-        cursor++
-        continue
-      }
-      const next = skipNonCodeSegment(source, cursor)
-      if (next !== cursor) {
-        cursor = next
-        continue
-      }
-      if (hasTokenBoundary(source, cursor, 'import')) {
-        const dot = skipStatementSpacing(source, cursor + 6)
-        const meta = skipStatementSpacing(source, dot + 1)
-        if (source[dot] === '.' && source.startsWith('meta', meta) && !isIdentifierCharacter(source[meta + 4])) {
-          edits.push({ start: cursor, end: meta + 4 })
-          cursor = meta + 4
-          continue
-        }
-      }
-      cursor++
-    }
-  }
-  scan(0, source.length)
-  let result = source
-  for (const edit of edits.sort((left, right) => right.start - left.start)) {
-    result = result.slice(0, edit.start) + replacement + result.slice(edit.end)
-  }
-  return result
+  const edits = scanModuleCode(source, (cursor) => {
+    if (!hasTokenBoundary(source, cursor, 'import')) return null
+    const dot = skipStatementSpacing(source, cursor + 'import'.length)
+    const meta = skipStatementSpacing(source, dot + 1)
+    if (source[dot] !== '.' || !source.startsWith('meta', meta) || isIdentifierCharacter(source[meta + 4])) return null
+    const end = meta + 'meta'.length
+    return { end, value: { start: cursor, end, replacement } }
+  })
+  return applySourceEdits(source, [...edits])
 }
 
 export function rewriteModuleRequests(
@@ -197,7 +120,7 @@ export function rewriteModuleRequests(
     removeAttribute?: string | ((request: ModuleRequest) => string | undefined)
   }
 ): string {
-  const edits: Array<{ end: number; replacement: string; start: number }> = []
+  const edits: SourceEdit[] = []
 
   for (const request of iterateModuleRequests(source)) {
     const replacement = resolve(request)
@@ -234,30 +157,66 @@ export function rewriteModuleRequests(
     })
   }
 
-  if (edits.length === 0) return source
-  edits.sort((left, right) => right.start - left.start)
-  let rewrittenSource = source
-  for (const edit of edits) {
-    rewrittenSource = `${rewrittenSource.slice(0, edit.start)}${edit.replacement}${rewrittenSource.slice(edit.end)}`
-  }
-  return rewrittenSource
+  return applySourceEdits(source, edits)
 }
 
 export function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
-  const edits: Array<{ end: number; replacement: string; start: number }> = []
+  const edits: SourceEdit[] = []
   for (const request of iterateModuleRequests(source)) {
     if (request.kind !== 'static') continue
     const replacement = replacements[request.specifier]
     if (replacement) edits.push({ end: request.specifierEnd, replacement, start: request.specifierStart })
   }
 
-  if (edits.length === 0) return source
-  edits.sort((left, right) => right.start - left.start)
-  let rewrittenSource = source
-  for (const edit of edits) {
-    rewrittenSource = `${rewrittenSource.slice(0, edit.start)}${edit.replacement}${rewrittenSource.slice(edit.end)}`
+  return applySourceEdits(source, edits)
+}
+
+type SourceEdit = { start: number; end: number; replacement: string }
+
+function applySourceEdits(source: string, edits: SourceEdit[]): string {
+  // 从后往前应用替换，保留未处理的偏移量。
+  for (const edit of edits.sort((left, right) => right.start - left.start)) {
+    source = source.slice(0, edit.start) + edit.replacement + source.slice(edit.end)
   }
-  return rewrittenSource
+  return source
+}
+
+/** 模板文本是字面量，只有 `${…}` 中的代码参与模块语法扫描。 */
+function* scanModuleCode<T>(
+  source: string,
+  matchAt: (cursor: number, inInterpolation: boolean) => { end: number; value: T } | null,
+  start = 0,
+  inInterpolation = false
+): Generator<T, number> {
+  let cursor = start
+  let braces = 1
+  while (cursor < source.length) {
+    if (source[cursor] === '`') {
+      cursor = nextTemplateBoundary(source, cursor + 1)
+      while (source[cursor] === '$') {
+        const end = yield* scanModuleCode(source, matchAt, cursor + 2, true)
+        cursor = nextTemplateBoundary(source, end)
+      }
+      if (cursor < source.length) cursor++
+      continue
+    }
+    const end = skipNonCodeSegment(source, cursor)
+    if (end !== cursor) {
+      cursor = end
+      continue
+    }
+    const character = source[cursor]
+    if (inInterpolation) {
+      if (character === '{') braces++
+      if (character === '}' && --braces === 0) return cursor + 1
+    }
+    const match = (character === 'i' || character === 'e') && matchAt(cursor, inInterpolation)
+    if (match) {
+      yield match.value
+      cursor = match.end
+    } else cursor++
+  }
+  return cursor
 }
 
 function parseImportRequest(source: string, statementStart: number): ModuleRequest | null {
@@ -265,47 +224,73 @@ function parseImportRequest(source: string, statementStart: number): ModuleReque
   // import 后面紧跟点号只会是 import.meta，不是模块请求。
   if (source[cursor] === '.') return null
   if (source[cursor] === '(') return parseDynamicImportRequest(source, statementStart)
-  if (source[cursor] === "'" || source[cursor] === '"') return readModuleSpecifier(source, cursor, 'static')
-  return readFromModuleSpecifier(source, cursor)
+  if (source[cursor] === "'" || source[cursor] === '"') return readModuleSpecifier(source, cursor)
+  const request = readFromModuleSpecifier(source, readImportClauseEnd(source, cursor))
+  if (request || !hasTokenBoundary(source, cursor, 'type')) return request
+  // 先尝试常规绑定，`import type from` 中的 type 也可能是默认绑定名。
+  return readFromModuleSpecifier(source, readImportClauseEnd(source, skipStatementSpacing(source, cursor + 4)))
 }
 
 function parseExportRequest(source: string, statementStart: number): ModuleRequest | null {
-  const cursor = skipStatementSpacing(source, statementStart + 'export'.length)
-  return readFromModuleSpecifier(source, cursor)
+  let cursor = skipStatementSpacing(source, statementStart + 'export'.length)
+  if (hasTokenBoundary(source, cursor, 'type')) cursor = skipStatementSpacing(source, cursor + 4)
+  if (source[cursor] === '{') return readFromModuleSpecifier(source, readNamedBindingsEnd(source, cursor))
+  if (source[cursor] === '*') return readFromModuleSpecifier(source, readStarBindingEnd(source, cursor, false))
+  // 默认导出和声明不是转发语句，不能越过它们继续搜索后续语句的 from。
+  return null
 }
 
-function readFromModuleSpecifier(
-  source: string,
-  start: number,
-  kind: 'dynamic' | 'static' = 'static'
-): ModuleRequest | null {
+function readImportClauseEnd(source: string, start: number): number | null {
   let cursor = start
+  if (source[cursor] !== '{' && source[cursor] !== '*') {
+    const bindingEnd = readIdentifierEnd(source, cursor)
+    if (bindingEnd === cursor) return null
+    const separator = skipStatementSpacing(source, bindingEnd)
+    if (source[separator] !== ',') return bindingEnd
+    cursor = skipStatementSpacing(source, separator + 1)
+  }
+  if (source[cursor] === '{') return readNamedBindingsEnd(source, cursor)
+  if (source[cursor] === '*') return readStarBindingEnd(source, cursor, true)
+  return null
+}
+
+function readNamedBindingsEnd(source: string, start: number): number | null {
+  let cursor = start + 1
   while (cursor < source.length) {
-    if (source[cursor] === ';') return null
+    if (source[cursor] === '}') return cursor + 1
+    if (source[cursor] === ';' || source[cursor] === '{') return null
     const nextCursor = skipNonCodeSegment(source, cursor)
-    if (nextCursor !== cursor) {
-      cursor = nextCursor
-      continue
-    }
-    if (hasTokenBoundary(source, cursor, 'from')) {
-      return readModuleSpecifier(source, skipStatementSpacing(source, cursor + 'from'.length), kind)
-    }
-    cursor += 1
+    cursor = nextCursor === cursor ? cursor + 1 : nextCursor
   }
   return null
 }
 
-function readModuleSpecifier(source: string, quoteIndex: number, kind: 'dynamic' | 'static'): ModuleRequest | null {
+function readStarBindingEnd(source: string, star: number, requireAlias: boolean): number | null {
+  const as = skipStatementSpacing(source, star + 1)
+  if (!hasTokenBoundary(source, as, 'as')) return requireAlias ? null : star + 1
+  const alias = skipStatementSpacing(source, as + 2)
+  const end = readQuotedStringValue(source, alias)?.end ?? readIdentifierEnd(source, alias)
+  return end === alias ? null : end
+}
+
+function readFromModuleSpecifier(source: string, bindingsEnd: number | null): ModuleRequest | null {
+  if (bindingsEnd === null) return null
+  const from = skipStatementSpacing(source, bindingsEnd)
+  if (!hasTokenBoundary(source, from, 'from')) return null
+  return readModuleSpecifier(source, skipStatementSpacing(source, from + 'from'.length))
+}
+
+function readModuleSpecifier(source: string, quoteIndex: number): ModuleRequest | null {
   const specifier = readQuotedStringValue(source, quoteIndex)
   if (!specifier) return null
   const attributes = readImportAttributes(source, specifier.end)
   return {
-    attributeSyntax: kind,
+    attributeSyntax: 'static',
     attributes: attributes?.attributes ?? {},
     attributeEntries: attributes?.entries ?? [],
     attributesEnd: attributes?.end ?? specifier.end,
     attributesStart: attributes?.start ?? null,
-    kind,
+    kind: 'static',
     specifier: specifier.value,
     specifierEnd: specifier.end - 1,
     specifierStart: quoteIndex + 1,
@@ -526,10 +511,11 @@ function readAttributeObject(
   return null
 }
 
+const identifier = /(?:[$\u200C\u200D\p{ID_Continue}]|\\u(?:[\dA-Fa-f]{4}|\{[\dA-Fa-f]+\}))+/uy
+
 function readIdentifierEnd(source: string, start: number): number {
-  let cursor = start
-  while (cursor < source.length && /[A-Za-z0-9_$]/.test(source[cursor] ?? '')) cursor += 1
-  return cursor
+  identifier.lastIndex = start
+  return identifier.test(source) ? identifier.lastIndex : start
 }
 
 function readQuotedStringValue(source: string, quoteIndex: number): { end: number; value: string } | null {
@@ -624,21 +610,23 @@ function skipQuotedString(source: string, quoteIndex: number): number {
   return source.length
 }
 
-function skipTemplateString(source: string, templateStart: number): number {
-  let cursor = templateStart + 1
+function nextTemplateBoundary(source: string, start: number): number {
+  let cursor = start
   while (cursor < source.length) {
     if (source[cursor] === '\\') {
       cursor += 2
       continue
     }
-    if (source[cursor] === '`') return cursor + 1
-    if (source[cursor] === '$' && source[cursor + 1] === '{') {
-      cursor = skipTemplateExpression(source, cursor + 2)
-      continue
-    }
+    if (source[cursor] === '`' || (source[cursor] === '$' && source[cursor + 1] === '{')) return cursor
     cursor += 1
   }
   return source.length
+}
+
+function skipTemplateString(source: string, templateStart: number): number {
+  let cursor = nextTemplateBoundary(source, templateStart + 1)
+  while (source[cursor] === '$') cursor = nextTemplateBoundary(source, skipTemplateExpression(source, cursor + 2))
+  return cursor < source.length ? cursor + 1 : cursor
 }
 
 function skipTemplateExpression(source: string, expressionStart: number): number {
@@ -686,7 +674,7 @@ function hasTokenBoundary(source: string, start: number, token: string): boolean
 }
 
 function isIdentifierCharacter(value: string | undefined): boolean {
-  return value !== undefined && /[A-Za-z0-9_$]/.test(value)
+  return value !== undefined && /[$\u200C\u200D\p{ID_Continue}]/u.test(value)
 }
 
 function isLineCommentStart(source: string, index: number): boolean {

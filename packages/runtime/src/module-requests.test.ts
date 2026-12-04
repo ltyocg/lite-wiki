@@ -4,6 +4,7 @@ import {
   collectModuleRequests,
   collectModuleSpecifiers,
   rewriteDynamicImportExpressions,
+  rewriteImportMetaExpressions,
   rewriteModuleRequests
 } from './module-requests.ts'
 
@@ -65,4 +66,39 @@ test('模块导入收集与改写', () => {
     // resolver 是运行时协议保留 key：任何值都随改写剥离，值的合法性由 Preview 校验。
     `import value from 'blob:data'`
   )
+})
+
+test('无分号的导出声明不会吃掉下一条导入，命名列表里的 from 不作分隔符', () => {
+  const source = [
+    'export const a = 1',
+    'import "./info.txt" with { type: "text" }',
+    'export { a }',
+    'import 名称, { from as f } from "./from.js"',
+    'export { from as g } from "./export.js"',
+    'export * as 模块 from "./namespace.js"',
+    'import type { Value } from "./types.js"',
+    'import type from "./type-as-name.js"'
+  ].join('\n')
+  expect(collectModuleSpecifiers(source)).toEqual([
+    './info.txt',
+    './from.js',
+    './export.js',
+    './namespace.js',
+    './types.js',
+    './type-as-name.js'
+  ])
+  expect(collectModuleRequests(source)[0].attributes).toEqual({ type: 'text' })
+})
+
+test('遍历嵌套模板插值中的模块语法，但不进入模板文本或转义的插值', () => {
+  const source = [
+    'const value = `import("fake") \\${import("escaped")} ${`inner ${import("real")}`} ${import.meta.url}`',
+    'const late = `name: ${import(specifier)}`'
+  ].join('\n')
+  expect(collectModuleRequests(source).map(({ specifier }) => specifier)).toEqual(['real'])
+  expect(collectDynamicImportDiagnostics(source)).toEqual([source.indexOf('import(specifier)')])
+  expect(rewriteDynamicImportExpressions(source, ({ argumentSource }) => `load(${argumentSource})`)).toBe(
+    source.replace('import("real")', 'load("real")').replace('import(specifier)', 'load(specifier)')
+  )
+  expect(rewriteImportMetaExpressions(source, 'meta')).toBe(source.replace('import.meta.url', 'meta.url'))
 })

@@ -3,6 +3,7 @@ import path from 'node:path'
 import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
 import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 import { documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
+import { buildDocumentCanonicalPathMap } from '../../plugins/wiki-domain/src/document-model.ts'
 import { isDocumentContentType } from '../../plugins/wiki-domain/src/wiki-content.ts'
 import { createComponentResourceId } from '../../plugins/wiki-domain/src/wiki-paths.ts'
 
@@ -19,22 +20,15 @@ const assetContentTypeByExtension = new Map<string, string>([
   ['.webp', 'image/webp']
 ])
 const localCssModuleSuffix = '.module.css'
-const componentMetadataFile = 'components.manifest.json'
 const assetsDirectoryName = 'assets'
-
-type ComponentMetadataRecord = {
-  path?: unknown
-  previewSource?: unknown
-}
 
 export async function loadApplicationContent(rootDir: string): Promise<BuildResourceEntry[]> {
   const contentDirectory = path.join(rootDir, 'content')
   const files: BuildResourceEntry[] = []
   const documentsFile = path.join(contentDirectory, 'documents.json')
-  const [documentsStats, documentsText, componentMetadata] = await Promise.all([
+  const [documentsStats, documentsText] = await Promise.all([
     fs.stat(documentsFile),
-    fs.readFile(documentsFile, 'utf8'),
-    readComponentMetadata(contentDirectory)
+    fs.readFile(documentsFile, 'utf8')
   ])
 
   files.push(
@@ -56,9 +50,15 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
       const type = componentContentTypeByExtension.get(extension)
       if (!type) return null
 
-      const [stats, text] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath, 'utf8')])
+      const previewPath = absolutePath.slice(0, -extension.length) + '.preview' + extension
+      const [stats, text, previewSource] = await Promise.all([
+        fs.stat(absolutePath),
+        fs.readFile(absolutePath, 'utf8'),
+        fs.readFile(previewPath, 'utf8').catch((error: NodeJS.ErrnoException) => {
+          if (error.code !== 'ENOENT') throw error
+        })
+      ])
       const relativePath = normalizePath(path.relative(componentsDir, absolutePath))
-      const previewSource = componentMetadata.get(relativePath)
 
       return {
         createdAt: stats.birthtime.toISOString(),
@@ -113,7 +113,8 @@ function loadDocumentEntries(
     throw new Error('content/documents.json 必须使用 lite-wiki 内容格式。')
   }
 
-  return value.documents.map((rawRecord, index) => {
+  const indicesById = new Map<string, number>()
+  const documents = value.documents.map((rawRecord, index) => {
     if (!rawRecord || typeof rawRecord !== 'object') {
       throw new Error(`content/documents.json 的 documents[${index}] 必须是对象。`)
     }
@@ -124,26 +125,43 @@ function loadDocumentEntries(
     const source = typeof record.source === 'string' ? record.source : null
     const contentType = isDocumentContentType(record.contentType) ? record.contentType : 'text/markdown'
     const parentId = record.parentId === null || typeof record.parentId === 'string' ? record.parentId : undefined
-    if (title === '' || slug === '' || source === null || parentId === undefined) {
-      throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 title、slug、parentId 或 source。`)
+    if (id === '' || /[\r\n\0]/.test(id) || title === '' || slug === '' || source === null || parentId === undefined) {
+      throw new Error(`content/documents.json 的 documents[${index}] 缺少合法的 id、title、slug、parentId 或 source。`)
     }
-    return {
-      createdAt: typeof record.createdAt === 'string' ? record.createdAt : defaultCreatedAt,
-      path: id,
-      bundle: documentsBundle,
-      fields: {
-        contentType,
-        parentId,
-        resourceType: 'document',
-        slug,
-        title
-      },
-      data: source,
-      type: contentType,
-      updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt,
-      writable: true
-    } satisfies BuildResourceEntry
+    const previousIndex = indicesById.get(id)
+    if (previousIndex !== undefined) {
+      throw new Error(`content/documents.json 的 documents[${previousIndex}] 与 documents[${index}] ID 重复：${id}`)
+    }
+    indicesById.set(id, index)
+    return { id, title, slug, source, contentType, parentId, record }
   })
+  try {
+    buildDocumentCanonicalPathMap(documents)
+  } catch (error) {
+    throw new Error(`content/documents.json: ${error instanceof Error ? error.message : String(error)}`, {
+      cause: error
+    })
+  }
+
+  return documents.map(
+    ({ id, title, slug, source, contentType, parentId, record }) =>
+      ({
+        createdAt: typeof record.createdAt === 'string' ? record.createdAt : defaultCreatedAt,
+        path: id,
+        bundle: documentsBundle,
+        fields: {
+          contentType,
+          parentId,
+          resourceType: 'document',
+          slug,
+          title
+        },
+        data: source,
+        type: contentType,
+        updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : defaultUpdatedAt,
+        writable: true
+      }) satisfies BuildResourceEntry
+  )
 }
 
 /** 收集 content/assets 下的二进制资源；字节在构建期转成 base64，与 ResourceContent 的 data 约定一致。 */
@@ -170,27 +188,6 @@ async function loadAssetEntries(contentDirectory: string): Promise<BuildResource
   )
 }
 
-async function readComponentMetadata(contentDirectory: string): Promise<Map<string, string>> {
-  const metadataFile = path.join(contentDirectory, componentMetadataFile)
-  const rawText = await fs.readFile(metadataFile, 'utf8').catch(() => null)
-  if (!rawText) return new Map()
-
-  const parsedValue = JSON.parse(rawText) as { components?: unknown }
-  const records = Array.isArray(parsedValue.components) ? parsedValue.components : []
-  const previewSourceByPath = new Map<string, string>()
-
-  for (const record of records) {
-    if (!record || typeof record !== 'object') continue
-    const candidate = record as ComponentMetadataRecord
-    const componentPath = normalizeComponentMetadataPath(candidate.path)
-    const previewSource = typeof candidate.previewSource === 'string' ? candidate.previewSource : null
-    if (!componentPath || previewSource === null) continue
-    previewSourceByPath.set(componentPath, previewSource)
-  }
-
-  return previewSourceByPath
-}
-
 async function collectOptionalSourceFiles(directory: string, allowedExtensions: Set<string>): Promise<string[]> {
   if (!(await isExistingDirectory(directory))) return []
   return (await Array.fromAsync(walkSourceFiles(directory, allowedExtensions))).toSorted((left, right) =>
@@ -213,13 +210,6 @@ async function* walkSourceFiles(directory: string, allowedExtensions: Set<string
     if (allowedExtensions.has(extension) && !/\.preview\.(jsx|tsx)$/i.test(entry.name))
       yield path.normalize(absolutePath)
   }
-}
-
-function normalizeComponentMetadataPath(value: unknown): string | null {
-  if (typeof value !== 'string') return null
-  const normalizedPath = normalizePath(value)
-  if (normalizedPath === '' || !/\.(jsx|tsx)$/i.test(normalizedPath)) return null
-  return normalizedPath
 }
 
 async function isExistingDirectory(directory: string): Promise<boolean> {

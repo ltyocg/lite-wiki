@@ -1,4 +1,4 @@
-import { adoptStyleSheet, type IApplicationUI } from '@lite-wiki/core'
+import { adoptStyleSheet, defineApplicationUI } from '@lite-wiki/core'
 import { ApplicationHostContext } from '@lite-wiki/react/hooks'
 import { createRoot } from 'react-dom/client'
 import { createPageLoader } from './preview.ts'
@@ -6,9 +6,8 @@ import variables from './variables.css' with { type: 'css' }
 import styles from './wiki-ui.module.css'
 import { WikiUI } from './wiki-ui.tsx'
 
-export default {
+export default defineApplicationUI({
   mount({ application, signal, state }) {
-    signal.throwIfAborted()
     const container = application.document.createElement('div')
     container.classList.add(styles.root)
     container.dataset.wikiUi = ''
@@ -35,4 +34,4 @@ export default {
       </ApplicationHostContext>
     )
   }
-} satisfies IApplicationUI
+})

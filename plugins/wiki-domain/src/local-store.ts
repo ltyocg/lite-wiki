@@ -1,6 +1,7 @@
-import { isTextMimeType, type Resource, type StoreReader, type StoreWriter } from '@lite-wiki/core'
+import { isTextMimeType, type Resource, type StoreChange, type StoreReader, type StoreWriter } from '@lite-wiki/core'
 import { documentsBundle } from './content-bundles.ts'
 import { createDocumentSlug, normalizeDocumentTitle } from './document-paths.ts'
+import { createWikiDomainError } from './domain-errors.ts'
 import {
   isDocumentContentType,
   type LiteWikiDocumentContentType,
@@ -9,11 +10,13 @@ import {
 } from './wiki-content.ts'
 import {
   assertUniqueContentPaths,
+  componentResourcePrefix,
   createComponentPath,
   createComponentResourceId,
   createDirectoryPath,
   createLocalStylePath
 } from './wiki-paths.ts'
+import type { WikiContent } from './wiki-storage.ts'
 
 /** 工作区实体模型；由下方 Resource 记录读写函数产出和回收。 */
 type LiteWikiBaseEntity = {
@@ -68,7 +71,7 @@ export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
       .getBundle(documentsBundle.id)
       ?.entries.filter((record) => record.fields.resourceType === 'document') ?? []
   const files = resourceStore
-    .listResources()
+    .listResources({ prefix: componentResourcePrefix })
     .filter(
       (record) =>
         typeof record.fields.resourceType === 'string' && managedFileResourceTypes.has(record.fields.resourceType)
@@ -78,35 +81,72 @@ export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
 
 export function syncWorkspaceResources(
   resourceStore: StoreReader & StoreWriter,
-  options: {
-    documents: readonly LiteWikiDocument[]
-    userComponents: readonly LiteWikiUserComponentEntity[]
-    userStyles: readonly LiteWikiUserStyleEntity[]
-    userDirectories: readonly LiteWikiDirectory[]
-  }
+  previous: WikiContent,
+  next: WikiContent
 ): void {
-  assertUniqueContentPaths([
-    ...options.userComponents.map((component) => component.path),
-    ...options.userStyles.map((style) => style.path),
-    ...options.userDirectories.map((directory) => directory.path)
-  ])
-  const bundle = resourceStore.getBundle(documentsBundle.id)
-  if (bundle || options.documents.length > 0) {
-    resourceStore.writeBundle(documentsBundle.id, {
-      ...bundle,
-      bundleType: documentsBundle.bundleType,
-      entries: options.documents.map(createDocumentResourceRecord)
-    })
+  const files = [...next.userComponents, ...next.userStyles, ...next.userDirectories]
+  assertUniqueContentPaths(files.map(({ path }) => path))
+
+  const changes: StoreChange[] = []
+  const before = previous.documents
+  const after = next.documents
+  if (before !== after) {
+    if (before.length === after.length && after.every(({ id }, index) => id === before[index].id)) {
+      for (const [index, document] of after.entries()) {
+        if (before[index] !== document) changes.push(writeChange(createDocumentResourceRecord(document)))
+      }
+    } else {
+      // 只有顺序或成员变更才替换 Bundle，保留未编辑条目的记录。
+      const bundle = resourceStore.getBundle(documentsBundle.id)
+      const entries = new Map(bundle?.entries.map((entry) => [entry.id, entry]))
+      const documents = new Map(before.map((document) => [document.id, document]))
+      changes.push({
+        type: 'write-bundle',
+        id: documentsBundle.id,
+        write: {
+          ...bundle,
+          bundleType: documentsBundle.bundleType,
+          entries: after.map(
+            (document) =>
+              (documents.get(document.id) === document && entries.get(document.id)) ||
+              createDocumentResourceRecord(document)
+          )
+        }
+      })
+    }
   }
-  syncLooseResources(
-    resourceStore,
-    ['component', 'style', 'directory'],
-    [
-      ...options.userComponents.map(createComponentResourceRecord),
-      ...options.userStyles.map(createStyleResourceRecord),
-      ...options.userDirectories.map(createDirectoryResourceRecord)
-    ]
-  )
+
+  const previousFiles = [...previous.userComponents, ...previous.userStyles, ...previous.userDirectories]
+  const previousById = new Map(previousFiles.map((file) => [file.id, file]))
+  const nextIds = new Set(files.map(({ id }) => id))
+  for (const { id, path } of previousFiles) {
+    if (nextIds.has(id)) continue
+    if (resourceStore.getResourceVersions(id).some(({ readonly }) => readonly)) {
+      throw createWikiDomainError(`Cannot remove read-only file: ${path}`, 'fileMoveReadonly', { path })
+    }
+    changes.push({ type: 'delete-resource', id })
+  }
+  for (const file of files) {
+    const original = previousById.get(file.id)
+    if (file === original) continue
+    if (!original && resourceStore.get(file.id)) {
+      throw createWikiDomainError('The destination already contains an entry with this name.', 'fileMoveConflict', {
+        title: file.path
+      })
+    }
+    const record =
+      file.kind === 'component'
+        ? createComponentResourceRecord(file)
+        : file.kind === 'style'
+          ? createStyleResourceRecord(file)
+          : createDirectoryResourceRecord(file)
+    changes.push(writeChange(record))
+  }
+  resourceStore.applyChanges(changes)
+}
+
+function writeChange({ id, ...write }: Resource): StoreChange {
+  return { type: 'write-resource', id, write }
 }
 
 function createDirectoryResourceRecord(directory: LiteWikiDirectory): Resource {
@@ -144,32 +184,6 @@ export function readDirectoryResourceRecord(record: Resource): LiteWikiDirectory
     ...(order !== undefined ? { order } : {}),
     createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
     updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
-  }
-}
-
-/** 组件和样式是 Store 顶层的松散 Resource，不归入任何 Bundle。 */
-function syncLooseResources(
-  resourceStore: StoreReader & StoreWriter,
-  resourceTypes: readonly string[],
-  nextRecords: Resource[]
-): void {
-  const nextIds = new Set(nextRecords.map((record) => record.id))
-  const currentIds = resourceStore
-    .listResources()
-    .filter(
-      (record) => typeof record.fields.resourceType === 'string' && resourceTypes.includes(record.fields.resourceType)
-    )
-    .map((record) => record.id)
-  for (const id of currentIds) {
-    if (!nextIds.has(id)) resourceStore.deleteResource(id)
-  }
-  for (const record of nextRecords) {
-    resourceStore.writeResource(record.id, {
-      content: record.content,
-      fields: record.fields,
-      ...(record.createdAt !== undefined ? { createdAt: record.createdAt } : {}),
-      ...(record.updatedAt !== undefined ? { updatedAt: record.updatedAt } : {})
-    })
   }
 }
 

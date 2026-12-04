@@ -3,16 +3,18 @@ import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersi
 import { initializeLocalization, localization } from '../platform/i18n/localization.ts'
 import { PluginHost } from '../plugins/host.ts'
 import {
+  type ApplicationUIChoice,
   assertPluginHtmlDefinition,
+  planApplicationUIChoices,
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   type PluginManifest,
-  type PluginModule,
-  requireApplicationUI
+  type PluginModule
 } from '../plugins/manifest.ts'
 import { isPluginResourceBundle } from '../resources.ts'
 import type { ApplicationHost, IApplicationUI } from './contracts.ts'
-import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
+import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
+import { chooseApplicationUI, showUIChoiceSaveNotice } from './ui-choice.ts'
 import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './update.ts'
 
 export type ApplicationRuntime = {
@@ -38,20 +40,43 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   if (state.current) await state.current.unmount(true)
   state.hotUpdateController?.abort()
   const hotUpdateController = (state.hotUpdateController = new AbortController())
-  refreshApplicationRuntimeContext(hotUpdateController.signal)
-  const { resourceStore, runtimeModuleLoader } = applicationRuntimeContext
-  runtimeModuleLoader.subscribe((event) => handleApplicationUpdate(state, runtimeModuleLoader, event), {
-    signal: hotUpdateController.signal
-  })
+  const { resourceStore, runtimeModuleLoader } = prepareApplicationRuntimeContext()
   state.errorNode?.remove()
-  const plugins = resourceStore
+  let plugins = resourceStore
     .listBundles()
     .flatMap((bundle) => (isPluginResourceBundle(bundle) && bundle.enabled ? [bundle.manifest] : []))
     .sort((a, b) => (a.id < b.id ? -1 : 1))
-  const { pluginId: uiId, entry: uiEntry } = requireApplicationUI(plugins)
   const Controller = document.defaultView?.AbortController ?? AbortController
   const localizationController = new Controller()
-  initializeLocalization(localizationController.signal)
+  let selectedUI: ApplicationUIChoice
+  try {
+    const choices = planApplicationUIChoices(plugins)
+    initializeLocalization(localizationController.signal)
+    if (choices.length === 1) {
+      selectedUI = choices[0]
+    } else {
+      selectedUI = await chooseApplicationUI(document, choices, hotUpdateController.signal)
+      const disabled = new Set(
+        choices.filter(({ pluginId }) => pluginId !== selectedUI.pluginId).map(({ pluginId }) => pluginId)
+      )
+      resourceStore.setPluginsEnabled([...disabled], false)
+      plugins = plugins.filter(({ id }) => !disabled.has(id))
+      state.unsavedUIChoice = true
+    }
+  } catch (error) {
+    localizationController.abort()
+    throw error
+  } finally {
+    // 选择只改变应用的启用标记，模块目录不变。在选定组合后连接，避免启动时触发一次递归热重启。
+    // 规划失败也要连接，以便后续资源变更修复应用。
+    if (!hotUpdateController.signal.aborted) {
+      refreshApplicationRuntimeContext(hotUpdateController.signal)
+      runtimeModuleLoader.subscribe((event) => handleApplicationUpdate(state, runtimeModuleLoader, event), {
+        signal: hotUpdateController.signal
+      })
+    }
+  }
+  const { pluginId: uiId, entry: uiEntry } = selectedUI
   let htmlPlugins: readonly PluginHtmlDefinition[]
   try {
     htmlPlugins = await loadPluginHtml(plugins, runtimeModuleLoader)
@@ -61,6 +86,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   }
   const readyListeners = new Map<() => void, () => void>()
   let ready = false
+  let removeSaveChoiceNotice: (() => void) | undefined
   const applicationHost: ApplicationHost = {
     document,
     resourceStore,
@@ -81,7 +107,12 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       readyListeners.set(listener, remove)
       signal?.addEventListener('abort', remove, { once: true })
     },
-    saveHtml: (options) => saveApplicationHtml({ resourceStore, plugins: htmlPlugins, title: options?.title })
+    saveHtml(options) {
+      saveApplicationHtml({ resourceStore, plugins: htmlPlugins, title: options?.title })
+      state.unsavedUIChoice = false
+      removeSaveChoiceNotice?.()
+      removeSaveChoiceNotice = undefined
+    }
   }
   const host = new PluginHost({
     application: applicationHost,
@@ -153,6 +184,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     }
     await host.start()
     const ui = (await runtimeModuleLoader.import(uiEntry, { reload: 'host' })).default as IApplicationUI | undefined
+    mountController.signal.throwIfAborted()
     if (typeof ui?.mount !== 'function') {
       throw new Error(`Invalid Application UI: ${uiId}. Expected a default export with mount(context): ${uiEntry}`)
     }
@@ -171,12 +203,20 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       lifetimeSignal: session.controller.signal,
       state: session.state
     })
+    mountController.signal.throwIfAborted()
     htmlPersistence.flush()
     state.restarting = false
     ready = true
     for (const [listener, remove] of readyListeners) {
       remove()
       listener()
+    }
+    if (state.unsavedUIChoice) {
+      removeSaveChoiceNotice = showUIChoiceSaveNotice(
+        document,
+        () => applicationHost.saveHtml(),
+        mountController.signal
+      )
     }
     return runtime
   } catch (error) {

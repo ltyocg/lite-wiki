@@ -1,10 +1,8 @@
-import type { ApplicationUIContext, IApplicationUI } from '@lite-wiki/core'
+import { defineApplicationUI } from '@lite-wiki/core'
 
-export default {
-  mount({ application: { document: targetDocument, localization }, host, signal }: ApplicationUIContext) {
-    signal.throwIfAborted()
-    const container = targetDocument.createElement('div')
-    targetDocument.body.append(container)
+export default defineApplicationUI({
+  mount({ application: { document: targetDocument, localization }, host, signal }) {
+    const container = targetDocument.body.appendChild(targetDocument.createElement('div'))
     signal.addEventListener('abort', () => container.remove(), { once: true })
     const main = targetDocument.createElement('main')
     main.attributeStyleMap.set('box-sizing', 'border-box')
@@ -29,4 +27,4 @@ export default {
     main.append(heading, description, pluginList)
     container.replaceChildren(main)
   }
-} satisfies IApplicationUI
+})

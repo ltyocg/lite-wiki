@@ -15,7 +15,13 @@ export interface ApplicationUIContext {
 
 /** Core 应用宿主实际消费的主界面扩展。 */
 export interface IApplicationUI {
+  /** Core 仅在本轮挂载信号未中止时调用；异步挂载仍需响应中止。 */
   mount(context: ApplicationUIContext): void | Promise<void>
+}
+
+/** 只声明主界面，由 Core 在启动时调用 mount。 */
+export function defineApplicationUI(ui: IApplicationUI): IApplicationUI {
+  return Object.freeze({ ...ui })
 }
 
 /** 固定的 Core 公开能力，不是插件自定义服务容器。 */

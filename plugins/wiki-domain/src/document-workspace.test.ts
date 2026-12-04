@@ -96,7 +96,7 @@ test('拖拽同级文档只改变 Bundle 顺序，且可从 JSON 快照恢复', 
   const documents = [document('root', '首页'), document('a', 'A', 'root'), document('b', 'B', 'root')]
   const store = new ResourceStore([])
   const files = { userStyles: [], userDirectories: [], userComponents: [] }
-  syncWorkspaceResources(store, { documents, ...files })
+  syncWorkspaceResources(store, { documents: [], ...files }, { documents, ...files })
   const listener = vi.fn()
   store.subscribe(listener)
   const move = {
@@ -105,11 +105,12 @@ test('拖拽同级文档只改变 Bundle 顺序，且可从 JSON 快照恢复', 
     updatedAt: movedAt,
     userComponents: []
   }
-  const result = moveDocumentInWorkspace({ ...move, documents: readWikiContent(store).documents })!
+  const previous = readWikiContent(store)
+  const result = moveDocumentInWorkspace({ ...move, documents: previous.documents })!
 
   expect(result.pathChanges.size).toBe(0)
   expect(result.documents.find(({ id }) => id === 'b')?.updatedAt).toBe(timestamp)
-  syncWorkspaceResources(store, { ...files, ...result })
+  syncWorkspaceResources(store, previous, { ...files, ...result })
   expect(listener).toHaveBeenCalledExactlyOnceWith({ changes: [], bundleIds: [documentsBundleId] })
   const bundle = store.getBundle(documentsBundleId)!
   expect(bundle.entries.map(({ id }) => id)).toEqual(['root', 'b', 'a'])

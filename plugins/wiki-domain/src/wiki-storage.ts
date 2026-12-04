@@ -1,5 +1,6 @@
 import type { Resource, StoreReader } from '@lite-wiki/core'
 import type { TFunction } from 'i18next'
+import { documentsBundleId } from './content-bundles.ts'
 import { buildDocumentCanonicalPathMap } from './document-model.ts'
 import {
   type LiteWikiDirectory,
@@ -59,6 +60,10 @@ function readWorkspaceDocuments(resources: readonly Resource[]): LiteWikiDocumen
     ...resource,
     canonicalPath: canonicalPathById.get(resource.id) as string
   }))
+}
+
+export function readWikiDocuments(resourceStore: StoreReader): LiteWikiDocument[] {
+  return readWorkspaceDocuments(resourceStore.getBundle(documentsBundleId)?.entries ?? [])
 }
 
 export type WikiContent = {

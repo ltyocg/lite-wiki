@@ -73,6 +73,7 @@ export { resolveDocumentReferencePath } from './document-links.ts'
 export {
   createInitialWorkspace,
   readWikiContent,
+  readWikiDocuments,
   type WikiContent,
   suggestUntitledComponentTitle,
   suggestUntitledTitle

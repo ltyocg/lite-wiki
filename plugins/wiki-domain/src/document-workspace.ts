@@ -111,9 +111,9 @@ export function commitDocumentWorkspaceMutation(options: {
   const pathChanges = new Map<string, string>()
 
   for (const previousDocument of options.previousDocuments) {
-    const nextDocument = documents.find((document) => document.id === previousDocument.id)
-    if (nextDocument && nextDocument.canonicalPath !== previousDocument.canonicalPath) {
-      pathChanges.set(previousDocument.canonicalPath, nextDocument.canonicalPath)
+    const path = canonicalPathById.get(previousDocument.id)
+    if (path && path !== previousDocument.canonicalPath) {
+      pathChanges.set(previousDocument.canonicalPath, path)
     }
   }
 

@@ -31,7 +31,6 @@
   "fileExtension": "请选择以 {{extension}} 结尾的文件路径。",
   "duplicateDocument": "这个父页面下已有同名页面。",
   "duplicateFile": "这个文件路径已存在。",
-  "fileMoveReadonly": "文件「{{path}}」是只读的。",
   "pageChanged": "页面已发生变化。请重新打开编辑器。",
   "confirmDelete": "删除「{{title}}」？",
   "delete": "删除",

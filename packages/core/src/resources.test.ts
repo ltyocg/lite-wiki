@@ -9,6 +9,7 @@ import {
   type Resource,
   type ResourceBundle,
   type ResourceBundleWrite,
+  type ResourceListener,
   ResourceStore
 } from './resources.ts'
 
@@ -59,6 +60,63 @@ test('Store 订阅由信号取消，已中止的信号不会建立订阅', () =>
   second.abort()
   store.writeResource('c', resource('c', 'C'))
   expect(calls).toStrictEqual([1, 1, 2])
+})
+
+test('批量写入在校验失败时不改变索引或快照，成功时订阅只看到完整结果', () => {
+  const bundle = {
+    id: 'workspace',
+    bundleType: 'generic',
+    entries: [resource('a', 'A', 'text/plain', false), resource('b', 'B', 'text/plain', false)]
+  }
+  const store = new ResourceStore([bundle, resource('loose', 'existing', 'text/plain', false)])
+  const before = store.exportItems()
+  const events: Parameters<ResourceListener>[0][] = []
+  store.subscribe((event) => {
+    events.push(event)
+    expect(store.getBundle(bundle.id)?.entries.map(({ content }) => content.data)).toEqual(['A2'])
+    expect(store.getResource('c')?.content.data).toBe('C')
+  })
+
+  expect(() =>
+    store.applyChanges([
+      { type: 'write-resource', id: 'a', write: resource('a', 'discarded') },
+      {
+        type: 'write-bundle',
+        id: 'other',
+        write: { bundleType: 'generic', entries: [resource('loose', 'duplicate', 'text/plain', false)] }
+      }
+    ])
+  ).toThrow(/Duplicate Resource version: loose/)
+  expect(store.exportItems()).toStrictEqual(before)
+  expect(store.getResource('a')?.content.data).toBe('A')
+  expect(store.revision).toBe(0)
+  expect(events).toHaveLength(0)
+
+  store.applyChanges([
+    { type: 'write-resource', id: 'a', write: resource('a', 'A2') },
+    { type: 'delete-resource', id: 'b' },
+    { type: 'write-resource', id: 'c', write: resource('c', 'C') }
+  ])
+  expect(store.revision).toBe(1)
+  expect(events).toHaveLength(1)
+  expect(events[0].bundleIds).toEqual([bundle.id])
+  expect(events[0].changes.map(({ id }) => id)).toEqual(['a', 'b', 'c'])
+})
+
+test('只读基础版本的物理变化也通知 Bundle，撤销覆盖后读取新版本', () => {
+  const bundle = { id: 'bundle', bundleType: 'generic', entries: [resource('a', 'A')] }
+  const store = new ResourceStore([bundle, resource('a', 'override', 'text/plain', false)])
+  const events: Parameters<ResourceListener>[0][] = []
+  store.subscribe((event) => events.push(event))
+
+  store.writeBundle(bundle.id, { ...bundle, entries: [resource('a', 'new base')] })
+  expect(events).toEqual([{ changes: [], bundleIds: [bundle.id] }])
+  expect(store.getBundle(bundle.id)?.entries[0].content.data).toBe('override')
+  expect(store.getResourceVersions('a').map(({ content }) => content.data)).toEqual(['new base', 'override'])
+
+  store.deleteResource('a')
+  expect(store.getBundle(bundle.id)?.entries[0].content.data).toBe('new base')
+  expect(events[1].bundleIds).toEqual([bundle.id])
 })
 
 test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套数据', () => {
@@ -122,6 +180,34 @@ test('仅有主界面入口的插件不需要激活资源，但声明的入口�
   )
   const store = ResourceStore.fromSnapshot([bundle])
   expect(store.getBundle(id)).toMatchObject({ manifest: { ui: ui.id }, enabled: false })
+})
+
+test('启用状态可以原子修改只读插件，但不能破坏硬依赖或修改包内容', () => {
+  const bundle = (id: string, pluginDependencies: string[]): PluginResourceBundle => ({
+    id: `$:/plugins/${id}`,
+    bundleType: 'plugin',
+    readonly: true,
+    title: id,
+    enabled: true,
+    manifest: { id, version: '1', pluginDependencies },
+    entries: [resource(`$:/plugins/${id}/fixture.txt`, id, 'text/plain', true)]
+  })
+  const shared = bundle('shared', [])
+  const one = bundle('one', ['shared'])
+  const two = bundle('two', ['shared'])
+  const store = new ResourceStore([shared, one, two])
+  const changes: unknown[] = []
+  store.subscribe((event) => changes.push(event))
+
+  expect(() => store.setPluginsEnabled(['one', 'missing'], false)).toThrow('Plugin not installed: missing')
+  expect(() => store.setPluginsEnabled(['shared'], false)).toThrow(/dependency is missing or disabled/)
+  expect(store.exportItems()).toEqual([shared, one, two])
+  expect(changes).toEqual([])
+
+  store.setPluginsEnabled(['one', 'two'], false)
+  expect(changes).toEqual([{ changes: [], bundleIds: [one.id, two.id] }])
+  expect(store.exportItems()).toEqual([shared, { ...one, enabled: false }, { ...two, enabled: false }])
+  expect(() => store.writeBundle(one.id, one)).toThrow(/Readonly ResourceBundle/)
 })
 
 test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {

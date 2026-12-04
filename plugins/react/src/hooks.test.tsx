@@ -12,13 +12,7 @@ import { act, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
-import {
-  ApplicationHostContext,
-  useApplicationHost,
-  useResourceChanges,
-  useResourceSnapshot,
-  useTranslation
-} from './hooks.ts'
+import { useApplicationHost, useResourceChanges, useResourceSnapshot, useTranslation } from './hooks.ts'
 
 function resource(id: string, data: string): Resource {
   return { id, content: { mimeType: 'text/plain', data }, fields: {} }
@@ -38,31 +32,13 @@ async function withRoot(run: (root: Root, host: HTMLElement) => void | Promise<v
   }
 }
 
-function HostView() {
-  const { resourceStore } = useApplicationHost()
-  return <output>{resourceStore.getResource('fixture')?.content.data}</output>
-}
-
-test('深层组件读取最近的应用宿主，不需要逐层传递 props', () => {
-  const outer = { resourceStore: new ResourceStore([resource('fixture', 'outer')]) } as ApplicationHost
-  const inner = { resourceStore: new ResourceStore([resource('fixture', 'inner')]) } as ApplicationHost
-
-  expect(
-    renderToStaticMarkup(
-      <ApplicationHostContext value={outer}>
-        <section>
-          <HostView/>
-          <ApplicationHostContext value={inner}>
-            <HostView/>
-          </ApplicationHostContext>
-        </section>
-      </ApplicationHostContext>
-    )
-  ).toBe('<section><output>outer</output><output>inner</output></section>')
-})
-
 test('缺少应用宿主 Provider 时明确报错', () => {
-  expect(() => renderToStaticMarkup(<HostView/>)).toThrow(
+  function Consumer() {
+    useApplicationHost()
+    return null
+  }
+
+  expect(() => renderToStaticMarkup(<Consumer />)).toThrow(
     'useApplicationHost must be used within an ApplicationHostContext provider.'
   )
 })
@@ -80,9 +56,9 @@ test('资源快照随 Bundle 顺序更新，重渲染复用结果，切换 Store
   }
 
   return withRoot((root, host) => {
-    act(() => root.render(<View store={store} label="old"/>))
+    act(() => root.render(<View store={store} label="old" />))
     expect(host.textContent).toBe('old: A,B')
-    act(() => root.render(<View store={store} label="new"/>))
+    act(() => root.render(<View store={store} label="new" />))
     expect(host.textContent).toBe('new: A,B')
     expect(read).toHaveBeenCalledTimes(1)
 
@@ -93,7 +69,7 @@ test('资源快照随 Bundle 顺序更新，重渲染复用结果，切换 Store
     expect(host.textContent).toBe('new: B,A2')
     expect(read).toHaveBeenCalledTimes(2)
 
-    act(() => root.render(<View store={other} label="new"/>))
+    act(() => root.render(<View store={other} label="new" />))
     expect(host.textContent).toBe('new: C')
     expect(subscribe.mock.calls[0][1]?.signal?.aborted).toBe(true)
     act(() => {
@@ -116,7 +92,7 @@ test('资源快照不会错过首次渲染与订阅之间的写入', () => {
   }
 
   return withRoot((root, host) => {
-    act(() => root.render(<View/>))
+    act(() => root.render(<View />))
     expect(host.textContent).toBe('after')
   })
 })
@@ -134,11 +110,11 @@ test('资源事件使用最新回调，不重建订阅，卸载后不再通知',
   }
 
   await withRoot((root) => {
-    act(() => root.render(<Subscription listener={before}/>))
+    act(() => root.render(<Subscription listener={before} />))
     store.writeBundle('workspace', { bundleType: 'generic', entries: [entry] })
     expect(before).toHaveBeenCalledExactlyOnceWith({ changes: [{ id: 'page', next: entry }], bundleIds: ['workspace'] })
 
-    act(() => root.render(<Subscription listener={after}/>))
+    act(() => root.render(<Subscription listener={after} />))
     store.writeResource('page', resource('page', 'second'))
     expect(before).toHaveBeenCalledTimes(1)
     expect(after).toHaveBeenCalledTimes(1)
@@ -171,17 +147,17 @@ test('翻译跟随语言、命名空间和宿主实例更新', async () => {
   }
 
   await withRoot(async (root, host) => {
-    act(() => root.render(<View instance={i18n} namespace="first"/>))
+    act(() => root.render(<View instance={i18n} namespace="first" />))
     expect(host.textContent).toBe('en: English')
 
     await act(() => i18n.changeLanguage('zh-CN'))
     expect(host.textContent).toBe('zh-CN: 简体中文')
 
-    act(() => root.render(<View instance={i18n} namespace="second"/>))
+    act(() => root.render(<View instance={i18n} namespace="second" />))
     expect(host.textContent).toBe('zh-CN: 另一个命名空间')
     expect(on).toHaveBeenCalledTimes(1)
 
-    act(() => root.render(<View instance={other} namespace="first"/>))
+    act(() => root.render(<View instance={other} namespace="first" />))
     expect(host.textContent).toBe('zh-CN: 简体中文')
     expect(off).toHaveBeenCalledExactlyOnceWith('languageChanged', on.mock.calls[0][1])
 

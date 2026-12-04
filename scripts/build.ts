@@ -1,7 +1,6 @@
-import path from 'node:path'
 import type { LoadedPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
-import { availableFirstPartyPlugins } from './lib/first-party-plugin-catalog.ts'
+import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'
 
 const { outputFileName, pluginNames, source, sourcePluginNames } = parseBuildOptions(process.argv.slice(2))
@@ -106,19 +105,10 @@ function resolveSourcePluginIds(
   packages: readonly LoadedPluginPackage[]
 ): string[] {
   if (!names?.length) return []
-  const byName = new Map<string, string>()
-  for (const {
-    directory,
-    manifest: { id }
-  } of availableFirstPartyPlugins) {
-    byName.set(id, id)
-    byName.set(path.basename(directory), id)
-  }
   const selected = new Set<string>()
   const enabledIds = new Set(packages.map(({ manifest }) => manifest.id))
   for (const name of names) {
-    const id = byName.get(name.trim())
-    if (!id) throw new Error('未知插件：' + name)
+    const { id } = resolveFirstPartyPlugin(name).manifest
     if (!enabledIds.has(id)) throw new Error(`源码模式指定了未选择的插件：${id}`)
     selected.add(id)
   }

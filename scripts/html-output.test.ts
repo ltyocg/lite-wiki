@@ -71,7 +71,7 @@ async function withRendererDocument(run: () => void | Promise<void>): Promise<vo
   }
 }
 
-test('DOM 文本序列化与 Store 重建', () => withRendererDocument(testDomTextSerialization))
+test('Store 快照中的特殊文本可无损导出和重新读取', () => withRendererDocument(testStoreTextSerialization))
 test('HTML 构建与重新解析', () => withRendererDocument(testBuildAndReparse))
 test('多插件节点归属与同步清理', () => withRendererDocument(testMultiplePluginNodes))
 test('HTML 换行与缩进保留', () => withRendererDocument(testHtmlLineBreaks))
@@ -81,25 +81,10 @@ test('持久化、导出与重新解析', () => withRendererDocument(testPersist
 test('loading 插件生命周期', testLoadingLifecycle)
 test('一方插件选择', testPluginSelection)
 
-function testDomTextSerialization() {
+function testStoreTextSerialization() {
   const dom = new JSDOM()
   const document = dom.window.document
   try {
-    const value = '</script><p id=injected>文本</p>'
-    const div = document.createElement('div')
-    div.textContent = value
-    expect(div.outerHTML).toMatch(/&lt;\/script&gt;/)
-    const script = ensureHtmlStoreScript(document)
-    script.textContent = JSON.stringify({ value })
-    expect(script.outerHTML.includes('</script><p')).toBeTruthy()
-    const unsafe = new JSDOM(dom.serialize())
-    try {
-      expect(() => JSON.parse(findHtmlStoreScript(unsafe.window.document)?.textContent ?? '')).toThrow()
-      expect(unsafe.window.document.getElementById('injected')).toBeTruthy()
-    } finally {
-      unsafe.window.close()
-    }
-
     syncApplicationHtmlDocument(document, items, [noscriptPlugin])
     const rawJson = JSON.stringify(items)
     expect(findHtmlStoreScript(document)?.textContent).toBe(rawJson)
@@ -600,6 +585,9 @@ async function testLoadingLifecycle() {
       error.textContent = '启动失败'
       nextDocument.body.append(error)
       expect(exported.window.getComputedStyle(nextLoading).display, '启动错误不会被 loading 遮挡').toBe('none')
+      error.remove()
+      nextDocument.body.append(nextDocument.createElement('lw-runtime-error'))
+      expect(exported.window.getComputedStyle(nextLoading).display, '热更新错误不会被 loading 遮挡').toBe('none')
     } finally {
       exported.window.close()
     }
@@ -618,10 +606,12 @@ async function testLoadingLifecycle() {
 
 function testPluginSelection() {
   expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === '@lite-wiki/wiki-ui')).toBe(true)
-  expect(() => resolveFirstPartyPluginDefinitions(['loading'])).toThrow('Expected exactly one Application UI, found: 0')
-  expect(() => resolveFirstPartyPluginDefinitions(['minimal-ui', 'tiddlywiki-ui'])).toThrow(
-    'Expected exactly one Application UI, found: 2'
-  )
+  expect(() => resolveFirstPartyPluginDefinitions(['loading'])).toThrow('Expected at least one enabled Application UI.')
+  expect(
+    resolveFirstPartyPluginDefinitions(['minimal-ui', 'tiddlywiki-ui'])
+      .filter(({ ui }) => ui !== undefined)
+      .map(({ id }) => id)
+  ).toEqual(['@lite-wiki/minimal-ui', '@lite-wiki/tiddlywiki-ui'])
   expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingPlugin.id)).toBeTruthy()
   expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id)).toBeTruthy()
   expect(resolveFirstPartyPluginDefinitions(['minimal-ui', 'loading']).map(({ id }) => id)).toStrictEqual([
@@ -632,8 +622,8 @@ function testPluginSelection() {
     '@lite-wiki/minimal-ui'
   ])
   expect(resolveFirstPartyPluginDefinitions(['minimal-ui', 'noscript']).map(({ id }) => id)).toStrictEqual([
-    '@lite-wiki/noscript',
-    '@lite-wiki/minimal-ui'
+    '@lite-wiki/minimal-ui',
+    '@lite-wiki/noscript'
   ])
 }
 

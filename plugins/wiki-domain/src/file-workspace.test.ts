@@ -28,7 +28,7 @@ test('空目录可创建，可排序，且在保存与重新载入后保留', ()
   const first = file('a.tsx')
   const second = file('sub/b.module.css')
   if (first.kind !== 'component' || second.kind !== 'style') throw new Error('Invalid fixtures')
-  syncWorkspaceResources(store, { ...emptyWiki, userComponents: [first], userStyles: [second] })
+  syncWorkspaceResources(store, emptyWiki, { ...emptyWiki, userComponents: [first], userStyles: [second] })
   expect(createFileTreeDirectory(store, '', 'empty')).toBe('empty')
   expect(() => createFileTreeDirectory(store, 'a.tsx', 'nested')).toThrow(/cannot be files|Invalid component directory/)
   expect(() => createFileTreeDirectory(store, '', 'sub')).toThrow(/already contains/)
@@ -42,7 +42,7 @@ test('空目录可创建，可排序，且在保存与重新载入后保留', ()
     updatedAt: now
   })!
   expect(result.pathChanges.size).toBe(0)
-  syncWorkspaceResources(store, result.wiki)
+  syncWorkspaceResources(store, wiki, result.wiki)
   const restored = ResourceStore.fromSnapshot(store.exportItems())
   const root = buildFileTree(entries(readWikiContent(restored))).get('')
   expect(root?.map(({ path, kind }) => [path, kind])).toStrictEqual([

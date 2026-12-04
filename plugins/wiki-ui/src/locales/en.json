@@ -31,7 +31,6 @@
   "fileExtension": "The file path must end in {{extension}}.",
   "duplicateDocument": "A page with that name already exists under this parent.",
   "duplicateFile": "That file path is already in use.",
-  "fileMoveReadonly": "The file “{{path}}” is read-only.",
   "pageChanged": "The page has changed. Open the editor again to continue.",
   "confirmDelete": "Delete “{{title}}”?",
   "delete": "Delete",

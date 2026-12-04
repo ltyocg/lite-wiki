@@ -36,6 +36,7 @@
     "directoryNameInvalid": "请输入有效的目录名称。",
     "directoryMissing": "父目录已不存在。",
     "fileMoveConflict": "目标位置已有同名条目「{{title}}」。",
+    "fileMoveReadonly": "文件「{{path}}」是只读的。",
     "documentMoveConflict": "目标位置已有与「{{title}}」路径相同的文档。"
   }
 }

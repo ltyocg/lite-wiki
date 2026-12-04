@@ -1,4 +1,9 @@
 {
+  "applicationUIChoiceTitle": "Choose a main interface",
+  "applicationUIChoiceHint": "Choosing an interface disables the others. Save the HTML to keep your choice; the original file will not change automatically.",
+  "applicationUIChoiceSaveHint": "Save the HTML to keep your interface choice.",
+  "applicationUIChoiceSave": "Save HTML",
+  "applicationUIChoiceClose": "Close",
   "componentPreviewDefaultExportRequiredTitle": "Invalid preview module format",
   "componentPreviewDefaultExportRequiredMessage": "Component preview modules must explicitly use export default to expose the preview config.",
   "componentPreviewDefaultExportRequiredHint": "Use something like: export default { props: { title: 'Preview title' } }",

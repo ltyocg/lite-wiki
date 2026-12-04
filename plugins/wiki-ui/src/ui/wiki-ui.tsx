@@ -180,7 +180,7 @@ export function WikiUI({
           locale={language}
           onDocumentMove={(id, drop) => moveDocument(store, id, drop)}
           onFileMove={(sourcePath, drop) => {
-            const moved = moveFile(store, sourcePath, drop, language, t)
+            const moved = moveFile(store, sourcePath, drop, language)
             if (!moved || moved.pathChanges.size === 0) return moved?.movedPath
 
             const idChanges = new Map(

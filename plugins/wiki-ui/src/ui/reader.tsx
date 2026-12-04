@@ -35,13 +35,13 @@ const ImageSourceContext = createContext<(src: string) => string>((src) => src)
 const mdxComponents = { a: ArticleLink, img: ArticleImage }
 
 export function Reader({
-                         page,
-                         wiki,
-                         load,
-                         section,
-                         retainPreview = false,
-                         t
-                       }: {
+  page,
+  wiki,
+  load,
+  section,
+  retainPreview = false,
+  t
+}: {
   page: LiteWikiEntity
   wiki: WikiContent
   load: LoadPage
@@ -102,7 +102,7 @@ export function Reader({
         {t('loading')}
       </p>
     )
-  if ('error' in current) return <PreviewError error={current.error} t={t}/>
+  if ('error' in current) return <PreviewError error={current.error} t={t} />
 
   const { page: renderedPage, wiki: renderedWiki } = current
   return (
@@ -137,12 +137,12 @@ export function Reader({
 function ArticleLink({ href, target, ...props }: ComponentPropsWithoutRef<'a'>) {
   const resolveHref = use(DocumentHrefContext)
   const external = href && /^(?:https?:)?\/\//i.test(href)
-  return <a {...props} href={href ? resolveHref(href) : href} target={target ?? (external ? '_blank' : undefined)}/>
+  return <a {...props} href={href ? resolveHref(href) : href} target={target ?? (external ? '_blank' : undefined)} />
 }
 
 function ArticleImage({ src, ...props }: ComponentPropsWithoutRef<'img'>) {
   const resolveSource = use(ImageSourceContext)
-  return <img {...props} src={src ? resolveSource(src) : src}/>
+  return <img {...props} src={src ? resolveSource(src) : src} />
 }
 
 function decode(value: string): string {
@@ -170,6 +170,6 @@ class RenderBoundary extends Component<{ children: ReactNode; t: Translate }, { 
   }
 
   render() {
-    return this.state.error ? <PreviewError error={this.state.error.value} t={this.props.t}/> : this.props.children
+    return this.state.error ? <PreviewError error={this.state.error.value} t={this.props.t} /> : this.props.children
   }
 }
