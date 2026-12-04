@@ -23,13 +23,13 @@ import {
   type PreviewCompileRequest,
   type PreviewCompilerOptions
 } from '../packages/core/src/preview/compiler.ts'
-import { buildResourceBundleItems } from '../packages/plugin-cli/src/build/resource-bundles.ts'
-import { buildResourceComponents } from '../packages/plugin-cli/src/build/resources.ts'
 import cssContentModules from '../plugins/css-modules/src/content-modules.ts'
 import mdxContentModules from '../plugins/mdx/src/content-modules.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
 import reactContentModules from '../plugins/react/src/content-modules.ts'
 import wikiContentModules from '../plugins/wiki-domain/src/content-modules.ts'
+import { buildResourceBundleItems } from '../tools/plugin-cli/src/build/resource-bundles.ts'
+import { buildResourceComponents } from '../tools/plugin-cli/src/build/resources.ts'
 import { assertRuntimeResourceReferences } from './lib/checks.ts'
 import { buildHtml } from './lib/html.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'

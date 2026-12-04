@@ -3,11 +3,11 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
-import { loadPluginPackageSync } from '../packages/plugin-cli/src/plugin-package.ts'
+import { loadPluginPackageSync } from '../tools/plugin-cli/src/plugin-package.ts'
 
 const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = path.resolve(scriptsDirectory, '..')
-const sourceRoots = [path.join(repositoryRoot, 'packages'), path.join(repositoryRoot, 'plugins')]
+const sourceRoots = ['packages', 'plugins', 'apps/server/src', 'tools'].map((root) => path.join(repositoryRoot, root))
 
 const bootSnapshotNames = new Set([
   'RuntimeResource',
@@ -33,6 +33,12 @@ type BoundaryRule = {
 }
 
 const boundaryRules: readonly BoundaryRule[] = [
+  {
+    name: '服务端宿主不得进入平台包和浏览器插件',
+    sourcePrefixes: ['packages/', 'plugins/'],
+    forbiddenTargets: ['apps/server/'],
+    forbiddenExternal: (specifier) => specifier === '@lite-wiki/server' || specifier.startsWith('@lite-wiki/server/')
+  },
   {
     name: 'DOM 模拟库只用于 Build Host 和测试，不得进入浏览器运行时',
     sourcePrefixes: ['packages/', 'plugins/'],

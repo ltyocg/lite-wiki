@@ -7,7 +7,7 @@
 - 插件是独立 workspace package，`package.json` 声明 `liteWiki.kind: "plugin"`。`name` 与 `version` 是身份和版本的唯一手写来源。
 - ID 是全局唯一的 npm 包名形式，见 [`isPluginId`](../../packages/core/src/plugins/manifest.ts) 的字符及 214 字符限制；构建与运行时均拒绝非法或重复身份。插件按 ID 得到 `$:/plugins/<plugin-id>/` 资源前缀，不另设资源命名空间；不能按 npm scope 判定插件或 Core。
 - 包按需用明确的 `exports` 公开模块，不使用 wildcard，也不要求根导出 `exports["."]`。构建器将公开入口投影为 Bundle 的 `moduleAliases`；公开导入名不必等于源文件名。
-- [`PluginManifest`](../../packages/core/src/plugins/manifest.ts) 由 [Build Host](../../packages/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 声明的激活、静态 HTML、主界面和内容模块入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
+- [`PluginManifest`](../../packages/core/src/plugins/manifest.ts) 由 [Build Host](../../tools/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 声明的激活、静态 HTML、主界面和内容模块入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
 - `pluginDependencies` 是直接插件 ID 数组。Build Host 从 `package.json.dependencies` 中选取声明 `liteWiki.kind: "plugin"` 的包，不依赖其公开入口；Core、Runtime、普通库及开发依赖不进激活图。写入 `dependencies` 的 LiteWiki 插件是启用时的硬依赖。
 
 样式使用[模块导入](module-runtime.md#寻址与导入)，不通过清单注册。
@@ -26,13 +26,13 @@
 - `index`：`./src/index.ts` → `./src/index.tsx`。
 - 其他入口（`<name>` 为下表的入口名）：`./src/<name>.ts` → `./src/<name>/index.ts` → `./src/<name>/index.tsx`。
 
-| 入口              | 职责                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index`           | 默认导出 `definePlugin` 描述，构建器写入 `manifest.entry`，供浏览器按插件依赖顺序激活。                                                                                   |
-| `build`           | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../packages/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。 |
-| `html`            | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                       |
-| `ui`              | 使用 `defineApplicationUI` 定义并默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                            |
-| `content-modules` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](preview.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供 Worker 加载。                       |
+| 入口              | 职责                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index`           | 默认导出 `definePlugin` 描述，构建器写入 `manifest.entry`，供浏览器按插件依赖顺序激活。                                                                                |
+| `build`           | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../tools/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。 |
+| `html`            | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                    |
+| `ui`              | 使用 `defineApplicationUI` 定义并默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                         |
+| `content-modules` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](preview.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供 Worker 加载。                    |
 
 ### 应用插件发现
 

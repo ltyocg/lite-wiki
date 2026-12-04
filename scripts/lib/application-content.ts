@@ -1,11 +1,11 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
-import type { BuildResourceEntry } from '../../packages/plugin-cli/src/build/resources.ts'
 import { documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
 import { buildDocumentCanonicalPathMap } from '../../plugins/wiki-domain/src/document-model.ts'
 import { isDocumentContentType } from '../../plugins/wiki-domain/src/wiki-content.ts'
 import { createComponentResourceId } from '../../plugins/wiki-domain/src/wiki-paths.ts'
+import { normalizePath } from '../../tools/plugin-cli/src/build/paths.ts'
+import type { BuildResourceEntry } from '../../tools/plugin-cli/src/build/resources.ts'
 
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],

@@ -1,13 +1,25 @@
-import { adoptStyleSheet, defineApplicationUI } from '@lite-wiki/core'
+import { adoptStyleSheet, defineApplicationUI, serverConnectionMetaName } from '@lite-wiki/core'
 import { ApplicationHostContext } from '@lite-wiki/react/hooks'
 import { createRoot } from 'react-dom/client'
 import { createPageLoader } from './preview.ts'
+import { type ServerSave, startServerSave } from './server-save.ts'
 import variables from './variables.css' with { type: 'css' }
 import styles from './wiki-ui.module.css'
 import { WikiUI } from './wiki-ui.tsx'
 
 export default defineApplicationUI({
-  mount({ application, signal, state }) {
+  mount({ application, signal, state, lifetimeSignal }) {
+    const { document, resourceStore } = application
+    const etag = document.querySelector<HTMLMetaElement>(`head > meta[name="${serverConnectionMetaName}"]`)?.content
+    const serverSave =
+      etag && /^https?:$/.test(document.location.protocol)
+        ? ((state.serverSave ??= startServerSave({
+            store: resourceStore,
+            url: new URL('/api/v1/wiki', document.URL),
+            etag,
+            signal: lifetimeSignal
+          })) as ServerSave)
+        : undefined
     const container = application.document.createElement('div')
     container.classList.add(styles.root)
     container.dataset.wikiUi = ''
@@ -26,6 +38,7 @@ export default defineApplicationUI({
       <ApplicationHostContext value={application}>
         <WikiUI
           load={createPageLoader(application, signal)}
+          serverSave={serverSave}
           initialPending={state.exportPending === true}
           onPendingChange={(pending) => {
             state.exportPending = pending

@@ -18,6 +18,13 @@
   "edit": "Edit",
   "download": "Download HTML",
   "pending": "Changes are applied to this page. Download the HTML to keep them.",
+  "serverSave": {
+    "saving": "Saving…",
+    "saved": "Saved to server",
+    "failed": "Save failed. Your changes are still on this page.",
+    "conflict": "A newer version exists on the server. Download this copy before reloading.",
+    "retry": "Retry save"
+  },
   "title": "Title",
   "titleRequired": "Enter a title or file path.",
   "format": "Format",

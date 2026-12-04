@@ -1,5 +1,5 @@
 import { planApplicationUIChoices, planPluginActivation, type PluginManifest } from '@lite-wiki/core'
-import type { LoadedPluginPackage } from '../../packages/plugin-cli/src/plugin-package.ts'
+import type { LoadedPluginPackage } from '../../tools/plugin-cli/src/plugin-package.ts'
 import {
   availableFirstPartyPlugins,
   defaultFirstPartyPluginRoots,

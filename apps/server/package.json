@@ -1,0 +1,14 @@
+{
+  "name": "@lite-wiki/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/wiki-domain": "workspace:*",
+    "jsdom": "^31.0.1"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

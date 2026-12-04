@@ -1,6 +1,6 @@
 # AGENTS.md — lite-wiki
 
-lite-wiki 将平台、插件和内容组装为一个可在浏览器中编辑、导出的 HTML 文件。修改 `packages/`、`plugins/` 或应用构建前，先读[架构总览](docs/architecture.md)。从仓库根到目标文件，逐层阅读适用的 `AGENTS.md`；子目录补充本地约定，跨包契约查阅架构总览指向的专题文档。
+lite-wiki 将平台、插件和内容组装为一个可在浏览器中编辑、导出的 HTML 文件。修改 `packages/`、`plugins/`、`tools/` 或应用构建前，先读[架构总览](docs/architecture.md)。从仓库根到目标文件，逐层阅读适用的 `AGENTS.md`；子目录补充本地约定，跨包契约查阅架构总览指向的专题文档。
 
 ## 全局规则
 
@@ -11,13 +11,15 @@ lite-wiki 将平台、插件和内容组装为一个可在浏览器中编辑、�
 
 ## 仓库索引
 
-| 目录                              | 职责                                 |
-|-----------------------------------|--------------------------------------|
-| [`packages/`](packages/AGENTS.md) | Boot、Runtime、Core 和插件构建工具   |
-| [`plugins/`](plugins/AGENTS.md)   | 内容领域、编译扩展、主界面和启动插件 |
-| [`scripts/`](scripts/AGENTS.md)   | 应用组装、内容收集和跨包集成测试     |
-| [`content/`](content/AGENTS.md)   | 随应用发布的内容                     |
-| [`docs/`](docs/AGENTS.md)         | 架构、专题契约、验证与文档维护约定   |
+| 目录                                    | 职责                                 |
+| --------------------------------------- | ------------------------------------ |
+| [`apps/server/`](apps/server/AGENTS.md) | 自托管 Wiki 的 Node 应用宿主         |
+| [`packages/`](packages/AGENTS.md)       | Boot、Runtime 和 Core 平台包         |
+| [`plugins/`](plugins/AGENTS.md)         | 内容领域、编译扩展、主界面和启动插件 |
+| [`tools/`](tools/AGENTS.md)             | Build Host 上的可复用构建工具        |
+| [`scripts/`](scripts/AGENTS.md)         | 应用组装、内容收集和跨包集成测试     |
+| [`content/`](content/AGENTS.md)         | 随应用发布的内容                     |
+| [`docs/`](docs/AGENTS.md)               | 架构、专题契约、验证与文档维护约定   |
 
 ## 命令与验证
 

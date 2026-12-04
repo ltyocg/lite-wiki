@@ -6,40 +6,40 @@ import {
   buildDependencyArtifacts,
   type BuiltCodeArtifact,
   hasRuntimeCode
-} from '../../packages/plugin-cli/src/build/code-artifacts.ts'
-import { collectModuleGraph, collectSourceFiles } from '../../packages/plugin-cli/src/build/collect.ts'
+} from '../../tools/plugin-cli/src/build/code-artifacts.ts'
+import { collectModuleGraph, collectSourceFiles } from '../../tools/plugin-cli/src/build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
   createDependencyDeclarations
-} from '../../packages/plugin-cli/src/build/dependencies.ts'
+} from '../../tools/plugin-cli/src/build/dependencies.ts'
 import {
   collectImplicitDependencyPlan,
   collectModuleBuildPlugins,
   loadPluginBuildHooks,
   validatePluginContentModules
-} from '../../packages/plugin-cli/src/build/hooks.ts'
+} from '../../tools/plugin-cli/src/build/hooks.ts'
 import {
   createPluginSourcePathMapper,
   createPluginWorkerEntries,
   normalizePath,
   toBootPath
-} from '../../packages/plugin-cli/src/build/paths.ts'
+} from '../../tools/plugin-cli/src/build/paths.ts'
 import {
   buildResourceBundleItems,
   collectPackageModuleAliases
-} from '../../packages/plugin-cli/src/build/resource-bundles.ts'
+} from '../../tools/plugin-cli/src/build/resource-bundles.ts'
 import {
   buildResourceComponents,
   type BuildResourceEntry,
   buildSourceModuleResources
-} from '../../packages/plugin-cli/src/build/resources.ts'
-import { createLiteWikiBuildPlugin } from '../../packages/plugin-cli/src/build/rolldown-plugin.ts'
+} from '../../tools/plugin-cli/src/build/resources.ts'
+import { createLiteWikiBuildPlugin } from '../../tools/plugin-cli/src/build/rolldown-plugin.ts'
 import {
   type LiteWikiPackageJson,
   type LoadedPluginPackage,
   projectPluginManifest
-} from '../../packages/plugin-cli/src/plugin-package.ts'
+} from '../../tools/plugin-cli/src/plugin-package.ts'
 import { loadApplicationContent } from './application-content.ts'
 import { assertNoDuplicateVirtualPaths, assertRuntimeResourceReferences } from './checks.ts'
 import { defaultFirstPartyPluginRoots } from './first-party-plugin-catalog.ts'

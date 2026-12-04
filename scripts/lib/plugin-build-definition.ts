@@ -1,10 +1,10 @@
 import { assertPluginHtmlDefinition, type PluginHtmlDefinition } from '@lite-wiki/core'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { getThirdPartyDependencies } from '../../packages/plugin-cli/src/build/dependencies.ts'
-import { importPluginHostModule } from '../../packages/plugin-cli/src/build/hooks.ts'
-import { type BuildPluginDefinition, normalizePath } from '../../packages/plugin-cli/src/build/paths.ts'
-import type { LoadedPluginPackage } from '../../packages/plugin-cli/src/plugin-package.ts'
+import { getThirdPartyDependencies } from '../../tools/plugin-cli/src/build/dependencies.ts'
+import { importPluginHostModule } from '../../tools/plugin-cli/src/build/hooks.ts'
+import { type BuildPluginDefinition, normalizePath } from '../../tools/plugin-cli/src/build/paths.ts'
+import type { LoadedPluginPackage } from '../../tools/plugin-cli/src/plugin-package.ts'
 
 export function resolveBuildPluginDefinitions(
   packages: readonly LoadedPluginPackage[],

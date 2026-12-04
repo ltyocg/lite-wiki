@@ -10,7 +10,7 @@ import {
   readWikiContent,
   rewriteResourceImports
 } from '@lite-wiki/wiki-domain/helpers'
-import { Fragment, useEffect, useId, useLayoutEffect, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { CatalogPane } from './catalog-pane.tsx'
 import { ancestorsOf, Brand, Catalog } from './catalog.tsx'
 import {
@@ -31,6 +31,7 @@ import type { LoadPage } from './preview.ts'
 import readerStyles from './reader.module.css'
 import { Reader } from './reader.tsx'
 import { Search, searchCommand } from './search.tsx'
+import type { ServerSave } from './server-save.ts'
 import styles from './wiki-ui.module.css'
 
 type EditorSession = {
@@ -41,12 +42,17 @@ type EditorSession = {
   revision?: number
 }
 
+const noServerSubscription = () => () => {}
+const noServerStatus = () => undefined
+
 export function WikiUI({
   load,
+  serverSave,
   initialPending,
   onPendingChange
 }: {
   load: LoadPage
+  serverSave?: ServerSave
   initialPending: boolean
   onPendingChange(pending: boolean): void
 }) {
@@ -58,6 +64,10 @@ export function WikiUI({
   const [editors, setEditors] = useState(() => new Map<string, EditorSession>())
   const [pending, setPending] = useState(initialPending)
   const [exportError, setExportError] = useState('')
+  const saveStatus = useSyncExternalStore(
+    serverSave?.subscribe ?? noServerSubscription,
+    serverSave?.getStatus ?? noServerStatus
+  )
   const catalogId = useId()
 
   const { documents } = wiki
@@ -101,6 +111,7 @@ export function WikiUI({
   )
 
   useResourceChanges(store, ({ changes, bundleIds }) => {
+    if (serverSave) return
     if (
       bundleIds.includes(documentsBundleId) ||
       changes.some(({ previous, next }) =>
@@ -124,12 +135,13 @@ export function WikiUI({
     return () => controller.abort()
   }, [])
 
+  const shouldWarnOnLeave = hasUnappliedDrafts || (saveStatus === undefined ? pending : saveStatus !== 'saved')
   useEffect(() => {
-    if (!pending && !hasUnappliedDrafts) return
+    if (!shouldWarnOnLeave) return
     const abortController = new AbortController()
     window.addEventListener('beforeunload', (event) => event.preventDefault(), { signal: abortController.signal })
     return () => abortController.abort()
-  }, [hasUnappliedDrafts, pending])
+  }, [shouldWarnOnLeave])
 
   useLayoutEffect(() => {
     // 资源变化可能先于 hashchange 到达，不要覆盖已发起的新导航。
@@ -243,6 +255,16 @@ export function WikiUI({
             >
               {t('catalog')}
             </button>
+            {saveStatus && (
+              <span className={styles.serverSave} data-server-save={saveStatus} role="status">
+                {t(`serverSave.${saveStatus}`)}
+              </span>
+            )}
+            {saveStatus === 'failed' && (
+              <button type="button" className={styles.quiet} onClick={serverSave?.retry}>
+                {t('serverSave.retry')}
+              </button>
+            )}
             {editing ? (
               <Fragment key="editor">
                 <button type="button" className={styles.quiet} onClick={() => setEditor()}>
@@ -262,32 +284,36 @@ export function WikiUI({
                     {t('edit')}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={styles.download}
-                  data-pending={pending || undefined}
-                  title={pending ? t('pending') : undefined}
-                  aria-description={pending ? t('pending') : undefined}
-                  onClick={() => {
-                    try {
-                      application.saveHtml()
+              </Fragment>
+            )}
+            {(!editing || serverSave) && (
+              <button
+                type="button"
+                className={styles.download}
+                data-pending={(!serverSave && pending) || undefined}
+                title={!serverSave && pending ? t('pending') : undefined}
+                aria-description={!serverSave && pending ? t('pending') : undefined}
+                onClick={() => {
+                  try {
+                    application.saveHtml()
+                    if (!serverSave) {
                       onPendingChange(false)
                       setPending(false)
-                      setExportError('')
-                    } catch (error) {
-                      setExportError(formatError(error, t))
                     }
-                  }}
-                >
-                  {t('download')}
-                </button>
-              </Fragment>
+                    setExportError('')
+                  } catch (error) {
+                    setExportError(formatError(error, t))
+                  }
+                }}
+              >
+                {t('download')}
+              </button>
             )}
           </div>
         </header>
 
         <main id="wiki-content" className={editing ? editorStyles.editing : readerStyles.reading}>
-          {!editing && exportError && (
+          {(!editing || serverSave) && exportError && (
             <p className={styles.error} role="alert">
               {exportError}
             </p>

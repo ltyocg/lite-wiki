@@ -14,16 +14,16 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
-import { collectDependencyBuildPlan } from '../packages/plugin-cli/src/build/dependencies.ts'
-import { validatePluginContentModules } from '../packages/plugin-cli/src/build/hooks.ts'
-import { buildSourceModuleResources } from '../packages/plugin-cli/src/build/resources.ts'
-import { buildPluginPackage } from '../packages/plugin-cli/src/plugin-build.ts'
+import { collectDependencyBuildPlan } from '../tools/plugin-cli/src/build/dependencies.ts'
+import { validatePluginContentModules } from '../tools/plugin-cli/src/build/hooks.ts'
+import { buildSourceModuleResources } from '../tools/plugin-cli/src/build/resources.ts'
+import { buildPluginPackage } from '../tools/plugin-cli/src/plugin-build.ts'
 import {
   createPluginPackage,
   getPluginName,
   inspectPluginPackage,
   loadPluginPackageSync
-} from '../packages/plugin-cli/src/plugin-package.ts'
+} from '../tools/plugin-cli/src/plugin-package.ts'
 import { collectApplicationPlugins } from './lib/plugin-selection.ts'
 
 test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 index.tsx', async () => {
@@ -85,7 +85,7 @@ test('没有包脚本的插件可在包目录检查、打包并安装', async ()
   delete packageJson.scripts
   await fs.writeFile(packageJsonPath, JSON.stringify(packageJson))
 
-  const cli = path.join(projectRoot, 'packages', 'plugin-cli', 'src', 'cli.ts')
+  const cli = path.join(projectRoot, 'tools', 'plugin-cli', 'src', 'cli.ts')
   const runCli = (...args: string[]) =>
     promisify(execFile)(process.execPath, ['--experimental-strip-types', cli, ...args], { cwd: directory })
   const check = await runCli('check')
@@ -125,7 +125,7 @@ test('Node 构建宿主能执行 TSX 构建钩子并渲染 TSX 静态 HTML', asy
     path.join(sourceRoot, 'build', 'index.tsx'),
     `/** @jsxRuntime classic */
 /** @jsx tagName */
-import { definePluginBuild } from '../../../../packages/plugin-cli/src/index.ts'
+import { definePluginBuild } from '../../../../tools/plugin-cli/src/index.ts'
 import { label } from './label.ts'
 function tagName(tag: string) { return tag + ':' + label }
 export default definePluginBuild({
@@ -157,7 +157,7 @@ export default definePluginHtml(() => [<noscript>TSX renderer</noscript>])
       '--eval',
       String.raw`
 import assert from 'node:assert/strict'
-import { loadPluginBuildHooks, loadPluginPackageSync } from './packages/plugin-cli/src/index.ts'
+import { loadPluginBuildHooks, loadPluginPackageSync } from './tools/plugin-cli/src/index.ts'
 import { buildHtml } from './scripts/lib/html.ts'
 import { loadBuildHtmlDefinitions } from './scripts/lib/plugin-build-definition.ts'
 
@@ -193,7 +193,7 @@ test('插件脚手架、源码模式构建、exports 别名与约定 UI、HTML �
       process.execPath,
       [
         '--experimental-strip-types',
-        './packages/plugin-cli/src/cli.ts',
+        './tools/plugin-cli/src/cli.ts',
         'create',
         '@acme/plugin-cli-fixture',
         '--directory',

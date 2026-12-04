@@ -9,6 +9,7 @@ export {
   rewriteModuleSpecifiers
 } from './component-imports.ts'
 export { documentsBundle, documentsBundleId } from './content-bundles.ts'
+export { selectEditableWikiItems, validateEditableWikiItems } from './editable-snapshot.ts'
 export { createWikiEntityId } from './entity-id.ts'
 export { renameComponentResourceReferences, rewriteResourceImports } from './resource-rename.ts'
 export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'

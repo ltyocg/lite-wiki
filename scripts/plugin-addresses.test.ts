@@ -1,8 +1,8 @@
 import { createPluginResourcePath, isPluginId } from '@lite-wiki/core'
 import { systemMainPath } from '@lite-wiki/runtime'
 import { expect, test } from 'vitest'
-import { classifyPackage } from '../packages/plugin-cli/src/build/dependencies.ts'
-import { createPluginSourcePathMapper, toBootPath } from '../packages/plugin-cli/src/build/paths.ts'
+import { classifyPackage } from '../tools/plugin-cli/src/build/dependencies.ts'
+import { createPluginSourcePathMapper, toBootPath } from '../tools/plugin-cli/src/build/paths.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'
 

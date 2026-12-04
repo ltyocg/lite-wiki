@@ -1,6 +1,6 @@
 # HTML 产物与持久化
 
-单文件 HTML 同时交付启动代码和可恢复的 [Store 快照](resource-store.md#物理快照与资源地址)。应用如何组装、启动与挂载见[架构总览](../architecture.md)；实际构建命令见[构建单文件 HTML](../cookbook/building-an-html.md)。
+单文件 HTML 同时交付启动代码和可恢复的 [Store 快照](resource-store.md#物理快照与资源地址)。应用如何组装、启动与挂载见[架构总览](../architecture.md)；实际构建命令见[构建单文件 HTML](../cookbook/building-an-html.md)。可在线保存的宿主和不随导出持久化的连接标记见[自托管服务](self-hosted.md)。
 
 ## DOM 标记
 

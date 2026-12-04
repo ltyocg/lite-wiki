@@ -40,7 +40,7 @@ interface RuntimeResourceBundle {
 }
 
 async function startLiteWiki(): Promise<void> {
-  const store = readHtmlJsonStore()
+  const store = await readInitialStore()
   const catalog = prepareRuntimeCatalog(store)
   if (!catalog.read(systemMainPath)) throw new Error('Entry module not found: ' + systemMainPath)
   const runtimeModuleLoader = new RuntimeModuleLoader(catalog)
@@ -50,6 +50,26 @@ async function startLiteWiki(): Promise<void> {
   if (typeof start !== 'function')
     throw new Error('Core entry must default-export a startup function: ' + systemMainPath)
   await start()
+}
+
+async function readInitialStore(): Promise<unknown> {
+  const embedded = readHtmlJsonStore()
+  const connection = document.querySelector<HTMLMetaElement>('head > meta[name="lite-wiki-server"]')
+  if (!connection || !/^https?:$/.test(document.location.protocol)) return embedded
+  if (!Array.isArray(embedded)) throw new Error('Invalid LiteWiki Store content.')
+
+  const response = await fetch(new URL('/api/v1/wiki', document.URL), {
+    credentials: 'same-origin',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(30_000)
+  })
+  if (!response.ok) throw new Error(`Failed to load the server Wiki (${response.status}). Reload to retry.`)
+  const etag = response.headers.get('ETag')
+  const editable: unknown = await response.json()
+  if (!etag || etag.startsWith('W/') || !Array.isArray(editable)) throw new Error('Invalid server Wiki snapshot.')
+  connection.content = etag
+  return [...embedded, ...editable]
 }
 
 /** 展开启动快照并交给 Runtime 完成生效资源选择、别名合并与目录构建。 */

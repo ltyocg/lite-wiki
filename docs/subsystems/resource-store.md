@@ -15,7 +15,7 @@
 | `dependency` | `$:/dependencies/<package-name>`；私有共享块使用 `$:/dependencies` | `$:/dependencies/`        |
 
 `moduleAliases` 把公开模块说明符映射到同一 Bundle 内的条目 ID。依赖 Bundle 必须带别名表；共享块 Bundle 的表为空，只通过 `$:/dependencies/_chunks/` 下的资源 ID 被依赖入口引用。插件别名的来源见[插件系统](plugin-system.md#包与资源交付)。构建资源的分组由 [
-`resource-bundles.ts`](../../packages/plugin-cli/src/build/resource-bundles.ts) 负责。
+`resource-bundles.ts`](../../tools/plugin-cli/src/build/resource-bundles.ts) 负责。
 
 ## 生效版本与写入
 

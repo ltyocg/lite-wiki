@@ -5,7 +5,7 @@ import {
   type LiteWikiPackageJson,
   type LoadedPluginPackage,
   loadPluginPackageSync
-} from '../../packages/plugin-cli/src/plugin-package.ts'
+} from '../../tools/plugin-cli/src/plugin-package.ts'
 
 export function discoverFirstPartyPlugins(projectRoot: string) {
   const pluginsDirectory = path.resolve(projectRoot, 'plugins')

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from 'vitest'
-import { createPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
+import { createPluginPackage } from '../tools/plugin-cli/src/plugin-package.ts'
 import { discoverFirstPartyPlugins } from './lib/first-party-plugin-catalog.ts'
 
 test('从 plugins 的直接子目录发现带插件标记的包，不求值入口', async () => {

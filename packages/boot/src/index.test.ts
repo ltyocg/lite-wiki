@@ -2,6 +2,7 @@
 
 import '../../core/src/platform/compiler.ts'
 import { type ModuleResource, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
+import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test, vi } from 'vitest'
 import { installAttributeStyleMapStub } from '../../../scripts/lib/dom-stubs.ts'
 import { applicationRuntimeContext } from '../../core/src/application/runtime.ts'
@@ -61,6 +62,54 @@ test('非数组快照渲染启动错误而不是静默失败', async () => {
     })
   } finally {
     errorSpy.mockRestore()
+  }
+})
+
+test('只有带服务端标记的页面才在初始化 Runtime 前追加远端物理快照', async () => {
+  const text = { id: 'remote-text', content: { mimeType: 'text/plain', data: 'server contents' } }
+  const fetchWiki = vi
+    .fn()
+    .mockResolvedValue(new Response(JSON.stringify([text]), { headers: { ETag: '"version-a"' } }))
+  const init = vi.spyOn(runtimeInitializationApi, 'set').mockImplementation(() => {})
+  vi.stubGlobal('fetch', fetchWiki)
+  const marker = document.createElement('meta')
+  marker.name = 'lite-wiki-server'
+  try {
+    await withStoreSnapshot([createModuleRecord(systemMainPath, 'export default function start() {}')], async () => {
+      const staticBoot = './index.ts?static-http'
+      await import(staticBoot)
+      expect(fetchWiki).not.toHaveBeenCalled()
+      document.head.append(marker)
+      const serverBoot = './index.ts?server-http'
+      await import(serverBoot)
+      expect(fetchWiki).toHaveBeenCalledExactlyOnceWith(new URL('/api/v1/wiki', document.URL), expect.any(Object))
+      expect(marker.content).toBe('"version-a"')
+      expect(init.mock.calls[1]?.[0]).toContainEqual(text)
+    })
+  } finally {
+    marker.remove()
+    init.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
+test('远端快照无法读取时显示启动错误，不把嵌入的内容作为回退', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 503 })))
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const marker = document.createElement('meta')
+  marker.name = 'lite-wiki-server'
+  document.head.append(marker)
+  try {
+    await withStoreSnapshot([], async () => {
+      const serverBoot = './index.ts?server-http-error'
+      await import(serverBoot)
+      expect(marker.content).toBe('')
+      expect(document.querySelector('[data-lite-wiki-bootstrap-error]')?.textContent).toContain('503')
+    })
+  } finally {
+    marker.remove()
+    errorSpy.mockRestore()
+    vi.unstubAllGlobals()
   }
 })
 

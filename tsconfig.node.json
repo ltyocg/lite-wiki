@@ -19,5 +19,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["types", "scripts", "packages", "plugins", "vitest.config.ts"]
+  "include": ["types", "apps", "scripts", "packages", "plugins", "tools", "vitest.config.ts"]
 }

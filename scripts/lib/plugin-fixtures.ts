@@ -1,5 +1,5 @@
 import type { PluginManifest } from '@lite-wiki/core'
-import { loadPluginPackageSync, projectPluginManifest } from '../../packages/plugin-cli/src/plugin-package.ts'
+import { loadPluginPackageSync, projectPluginManifest } from '../../tools/plugin-cli/src/plugin-package.ts'
 
 export function createPluginManifest(
   id: string,

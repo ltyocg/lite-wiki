@@ -10,6 +10,9 @@ const resourceSnapshotStoreName = 'store'
 /** HTML bootstrap 节点的标记值。 */
 export const bootstrapMarkerName = 'bootstrap'
 
+/** 仅存在于服务端提供的页面，不能随 HTML 下载。 */
+export const serverConnectionMetaName = 'lite-wiki-server'
+
 /** 插件生成的持久化 HTML 节点及其归属标记。 */
 const pluginHtmlMarkerName = 'plugin-html'
 const pluginHtmlOwnerAttribute = 'data-lite-wiki-plugin'
@@ -61,6 +64,7 @@ export function createApplicationHtmlDocument(
 ): string {
   const nextDocumentElement = sourceDocument.documentElement.cloneNode(true) as HTMLHtmlElement
   pruneHtmlRuntimeNodes(nextDocumentElement)
+  nextDocumentElement.querySelector(`head > meta[name="${serverConnectionMetaName}"]`)?.remove()
 
   const titleElement = nextDocumentElement.querySelector('head > title')
   if (titleElement) titleElement.textContent = title

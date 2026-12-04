@@ -1,4 +1,4 @@
-import type { LoadedPluginPackage } from '../packages/plugin-cli/src/plugin-package.ts'
+import type { LoadedPluginPackage } from '../tools/plugin-cli/src/plugin-package.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'

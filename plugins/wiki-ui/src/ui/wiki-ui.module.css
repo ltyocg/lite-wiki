@@ -5,9 +5,10 @@
   color: light-dark(#232b27, #edf1eb);
   background: var(--paper);
   accent-color: var(--accent);
-  font: 1rem / 1.6 Inter,
-  system-ui,
-  sans-serif;
+  font:
+    1rem / 1.6 Inter,
+    system-ui,
+    sans-serif;
 }
 
 :where(.root) :where(button, input, select, textarea) {
@@ -103,6 +104,17 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.3rem;
+}
+
+.serverSave {
+  max-inline-size: 23rem;
+  color: var(--muted);
+  line-height: 1.4;
+
+  &[data-server-save='failed'],
+  &[data-server-save='conflict'] {
+    color: light-dark(#963d37, #ffb4ac);
+  }
 }
 
 .download {

@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "tsc -b",
     "build": "pnpm typecheck && node ./scripts/build.ts",
-    "plugin": "node --experimental-strip-types ./packages/plugin-cli/src/cli.ts",
+    "serve": "node ./apps/server/src/cli.ts",
+    "plugin": "node --experimental-strip-types ./tools/plugin-cli/src/cli.ts",
     "lint": "oxlint",
     "test": "vitest run",
     "test:watch": "vitest",
