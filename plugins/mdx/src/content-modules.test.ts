@@ -35,3 +35,13 @@ test('MDX 编译产物引用的组件提供模块导出 useMDXComponents', async
   assert(specifier, 'MDX 编译产物应导入 useMDXComponents')
   expect(await import(specifier)).toHaveProperty('useMDXComponents', expect.any(Function))
 })
+
+test('Markdown 与 MDX 标题生成稳定且去重的 id 供段落锚点跳转', async () => {
+  const compiled = await getCompiler('text/markdown')('# 标题\n\n## 子标题\n\n## 子标题', {
+    ...options,
+    contentType: 'text/markdown'
+  })
+  expect(compiled).toContain('id: "标题"')
+  expect(compiled).toContain('id: "子标题"')
+  expect(compiled).toContain('id: "子标题-1"')
+})

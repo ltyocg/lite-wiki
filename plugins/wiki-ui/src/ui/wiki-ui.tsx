@@ -5,12 +5,14 @@ import {
   type DocumentDropTarget,
   documentsBundleId,
   getContentTypeLabel,
+  type LiteWikiDocument,
   type LiteWikiEntity,
   parseComponentReference,
   readWikiContent,
+  readWikiDocuments,
   rewriteResourceImports
 } from '@lite-wiki/wiki-domain/helpers'
-import { Fragment, useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CatalogPane } from './catalog-pane.tsx'
 import { ancestorsOf, Brand, Catalog } from './catalog.tsx'
 import {
@@ -45,6 +47,9 @@ type EditorSession = {
 const noServerSubscription = () => () => {}
 const noServerStatus = () => undefined
 
+const newDocumentKey = 'new:document'
+const newFileKey = 'new:file'
+
 export function WikiUI({
   load,
   serverSave,
@@ -62,6 +67,8 @@ export function WikiUI({
   const { language, t } = useTranslation(localization, '@lite-wiki/wiki-ui')
   const [hash, setHash] = useState(() => window.location.hash)
   const [editors, setEditors] = useState(() => new Map<string, EditorSession>())
+  const [activeCreationKey, setActiveCreationKey] = useState<typeof newDocumentKey | typeof newFileKey | null>(null)
+  const latestDrafts = useRef(new Map<string, PageDraft>())
   const [pending, setPending] = useState(initialPending)
   const [exportError, setExportError] = useState('')
   const saveStatus = useSyncExternalStore(
@@ -70,31 +77,57 @@ export function WikiUI({
   )
   const catalogId = useId()
 
-  const { documents } = wiki
-  const files = [...wiki.userComponents, ...wiki.userStyles].sort((a, b) => a.path.localeCompare(b.path, language))
-  const entries = [...documents, ...files]
+  const { documents, userComponents, userStyles } = wiki
+  // 快照与语言不变时复用排序与合并结果，保持下游组件的 props 身份稳定。
+  const files = useMemo(
+    () => [...userComponents, ...userStyles].sort((a, b) => a.path.localeCompare(b.path, language)),
+    [userComponents, userStyles, language]
+  )
+  const entries = useMemo(() => [...documents, ...files], [documents, files])
+  const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries])
   const home = documents.find((entry) => entry.parentId === null) ?? files[0]
   const homeHref = home ? pageHref(home.id) : '#'
   const params = new URLSearchParams(hash.slice(1))
   const id = params.get('page')
-  const requestedPage = id === null ? undefined : entries.find((item) => item.id === id)
+  const requestedPage = id === null ? undefined : entriesById.get(id)
   const invalidPage = id !== null && !requestedPage
   const page = requestedPage ?? home
   const section = invalidPage ? null : params.get('section')
-  const editorKey = page?.id ?? ''
-  const editor = editors.get(editorKey)
+  const editorKey = activeCreationKey ?? (page?.id && editors.has(page.id) ? page.id : null)
+  const rawEditor = editorKey !== null ? editors.get(editorKey) : undefined
+  const editor = rawEditor && (rawEditor.page === null || entriesById.has(rawEditor.page.id)) ? rawEditor : undefined
   const editing = Boolean(editor)
   const creating = editor?.page === null
   const documentDraft: DocumentDraft | undefined =
-    creating && entityKind(editor.draft.contentType) === 'document'
+    creating && editorKey !== null && entityKind(editor.draft.contentType) === 'document'
       ? {
           title: editor.draft.title,
           parentId: editor.draft.parentId,
           drop: editor.drop,
-          move: (parentId, drop) => setEditor({ ...editor, draft: { ...editor.draft, parentId }, dirty: true, drop })
+          move: (parentId, drop) => {
+            const latest = latestDrafts.current.get(editorKey) ?? editor.draft
+            const nextDraft = { ...latest, parentId }
+            latestDrafts.current.set(editorKey, nextDraft)
+            setEditors((current) => {
+              const currentSession = current.get(editorKey)
+              if (!currentSession) return current
+              const next = new Map(current)
+              next.set(editorKey, { ...currentSession, draft: nextDraft, dirty: true, drop })
+              return next
+            })
+          }
         }
       : undefined
-  const hasUnappliedDrafts = [...editors.values()].some((session) => session.dirty)
+  const dirtyIds = useMemo(
+    () =>
+      new Set(
+        Array.from(editors.entries()).flatMap(([key, session]) =>
+          session.dirty && (session.page === null || entriesById.has(session.page.id)) ? [key] : []
+        )
+      ),
+    [editors, entriesById]
+  )
+  const hasUnappliedDrafts = dirtyIds.size > 0
   const ancestors = ancestorsOf(page, documents)
   const creationParent = creating ? documents.find(({ id }) => id === editor.draft.parentId) : undefined
   const breadcrumbs = creating ? ancestorsOf(creationParent, documents) : ancestors
@@ -131,7 +164,14 @@ export function WikiUI({
 
   useEffect(() => {
     const controller = new AbortController()
-    window.addEventListener('hashchange', () => setHash(window.location.hash), { signal: controller.signal })
+    window.addEventListener(
+      'hashchange',
+      () => {
+        setHash(window.location.hash)
+        setActiveCreationKey(null)
+      },
+      { signal: controller.signal }
+    )
     return () => controller.abort()
   }, [])
 
@@ -154,26 +194,29 @@ export function WikiUI({
     if (editing || !section) window.scrollTo(0, 0)
   }, [editing, hash, section])
 
-  const setEditor = (session?: EditorSession) => {
+  const clearEditor = (key: string) => {
+    latestDrafts.current.delete(key)
+    if (key === activeCreationKey) setActiveCreationKey(null)
     setEditors((current) => {
+      if (!current.has(key)) return current
       const next = new Map(current)
-      if (session) next.set(editorKey, session)
-      else next.delete(editorKey)
+      next.delete(key)
       return next
     })
   }
 
   const startEditor = (original: LiteWikiEntity | null, parentId: string | null = null) => {
-    setEditor({
-      page: original,
-      draft: {
-        contentType: original?.contentType ?? 'text/markdown',
-        title: original?.title ?? '',
-        parentId: original?.kind === 'document' ? original.parentId : parentId,
-        source: original?.source ?? '',
-        previewSource: original?.kind === 'component' ? original.previewSource : ''
-      }
-    })
+    const key = original ? original.id : newDocumentKey
+    const draft: PageDraft = {
+      contentType: original?.contentType ?? 'text/markdown',
+      title: original?.title ?? '',
+      parentId: original?.kind === 'document' ? original.parentId : parentId,
+      source: original?.source ?? '',
+      previewSource: original?.kind === 'component' ? original.previewSource : ''
+    }
+    latestDrafts.current.set(key, draft)
+    setActiveCreationKey(original ? null : newDocumentKey)
+    setEditors((current) => new Map(current).set(key, { page: original, draft }))
   }
 
   const create = (parentId: string | null) => startEditor(null, parentId)
@@ -188,9 +231,17 @@ export function WikiUI({
           directories={wiki.userDirectories}
           page={page}
           ancestors={documentDraft ? breadcrumbs : ancestors}
+          dirtyIds={dirtyIds}
           draft={documentDraft}
           locale={language}
-          onDocumentMove={(id, drop) => moveDocument(store, id, drop)}
+          onDocumentMove={(id, drop) => {
+            const moved = moveDocument(store, id, drop)
+            if (moved) {
+              const nextDocuments = readWikiDocuments(store)
+              setEditors((current) => rebaseDocumentEditors(current, documents, nextDocuments))
+            }
+            return moved
+          }}
           onFileMove={(sourcePath, drop) => {
             const moved = moveFile(store, sourcePath, drop, language)
             if (!moved || moved.pathChanges.size === 0) return moved?.movedPath
@@ -201,7 +252,7 @@ export function WikiUI({
                 createComponentResourceId(to)
               ])
             )
-            setEditors((current) => rebaseEditors(current, moved, idChanges))
+            setEditors((current) => rebaseEditors(current, moved, idChanges, latestDrafts.current))
             const nextId = page && idChanges.get(page.id)
             if (nextId) {
               history.replaceState(history.state, '', pageHref(nextId, section))
@@ -213,17 +264,18 @@ export function WikiUI({
           onCreateFile={
             editing
               ? undefined
-              : (parent) =>
-                  setEditor({
-                    page: null,
-                    draft: {
-                      contentType: 'text/tsx',
-                      title: parent ? parent + '/' : '',
-                      parentId: null,
-                      source: '',
-                      previewSource: ''
-                    }
-                  })
+              : (parent) => {
+                  const draft: PageDraft = {
+                    contentType: 'text/tsx',
+                    title: parent ? parent + '/' : '',
+                    parentId: null,
+                    source: '',
+                    previewSource: ''
+                  }
+                  latestDrafts.current.set(newFileKey, draft)
+                  setActiveCreationKey(newFileKey)
+                  setEditors((current) => new Map(current).set(newFileKey, { page: null, draft }))
+                }
           }
           onCreateDirectory={(parent, name) => createFileTreeDirectory(store, parent, name)}
           homeHref={homeHref}
@@ -265,9 +317,14 @@ export function WikiUI({
                 {t('serverSave.retry')}
               </button>
             )}
+            {saveStatus === 'conflict' && (
+              <button type="button" className={styles.quiet} onClick={() => window.location.reload()}>
+                {t('serverSave.reload')}
+              </button>
+            )}
             {editing ? (
               <Fragment key="editor">
-                <button type="button" className={styles.quiet} onClick={() => setEditor()}>
+                <button type="button" className={styles.quiet} onClick={() => editorKey && clearEditor(editorKey)}>
                   {t('cancel')}
                 </button>
                 <button type="submit" form="wiki-edit-form" className={styles.primary}>
@@ -318,24 +375,45 @@ export function WikiUI({
               {exportError}
             </p>
           )}
-          {editor ? (
+          {editor && editorKey ? (
             <Editor
               key={editorKey + ':' + (editor.revision ?? 0)}
               page={editor.page}
-              draft={editor.draft}
+              draft={latestDrafts.current.get(editorKey) ?? editor.draft}
               wiki={wiki}
               load={load}
               t={t}
-              onDraftChange={(draft) => setEditor({ ...editor, draft, dirty: true })}
+              onDraftChange={(nextDraft) => {
+                latestDrafts.current.set(editorKey, nextDraft)
+                const shouldSyncState =
+                  !editor.dirty ||
+                  (creating &&
+                    (nextDraft.title !== editor.draft.title ||
+                      entityKind(nextDraft.contentType) !== entityKind(editor.draft.contentType)))
+                if (!shouldSyncState) return
+                setEditors((current) => {
+                  const session = current.get(editorKey)
+                  if (!session) return current
+                  const next = new Map(current)
+                  next.set(editorKey, {
+                    ...session,
+                    dirty: true,
+                    ...(creating ? { draft: nextDraft } : {})
+                  })
+                  return next
+                })
+              }}
               save={(draft) => {
                 const savedId = savePage(store, editor.page, draft, t, editor.drop)
-                setEditor()
+                clearEditor(editorKey)
+                const nextDocuments = readWikiDocuments(store)
+                setEditors((current) => rebaseDocumentEditors(current, documents, nextDocuments))
                 window.location.hash = pageHref(savedId)
               }}
               remove={() => {
                 if (!editor.page) return
                 deletePage(store, editor.page)
-                setEditor()
+                clearEditor(editorKey)
                 window.location.hash =
                   editor.page.kind === 'document' && editor.page.parentId ? pageHref(editor.page.parentId) : ''
               }}
@@ -364,10 +442,44 @@ export function WikiUI({
   )
 }
 
+function rebaseDocumentEditors(
+  editors: Map<string, EditorSession>,
+  previousDocuments: readonly LiteWikiDocument[],
+  nextDocuments: readonly LiteWikiDocument[]
+): Map<string, EditorSession> {
+  if (editors.size === 0) return editors
+  const before = new Map(previousDocuments.map((document) => [document.id, document]))
+  const after = new Map(nextDocuments.map((document) => [document.id, document]))
+  const next = new Map<string, EditorSession>()
+  let changed = false
+
+  for (const [key, session] of editors) {
+    const { page } = session
+    if (page?.kind !== 'document') {
+      next.set(key, session)
+      continue
+    }
+    const updatedPage = after.get(page.id)
+    if (!updatedPage) {
+      changed = true
+      continue
+    }
+    const saved = before.get(page.id)
+    if (saved && sameEditablePage(saved, page) && updatedPage !== page) {
+      changed = true
+      next.set(key, { ...session, page: updatedPage })
+      continue
+    }
+    next.set(key, session)
+  }
+  return changed ? next : editors
+}
+
 function rebaseEditors(
   editors: Map<string, EditorSession>,
   { previous, wiki, pathChanges }: NonNullable<ReturnType<typeof moveFile>>,
-  idChanges: ReadonlyMap<string, string>
+  idChanges: ReadonlyMap<string, string>,
+  latestDrafts: Map<string, PageDraft>
 ): Map<string, EditorSession> {
   if (editors.size === 0) return editors
   const before = new Map(
@@ -377,7 +489,8 @@ function rebaseEditors(
   const next = new Map<string, EditorSession>()
 
   for (const [key, session] of editors) {
-    const { draft, page } = session
+    const draft = latestDrafts.get(key) ?? session.draft
+    const { page } = session
     const path = page && page.kind !== 'document' ? page.path : undefined
     const movedPath = path ? pathChanges.get(path) : undefined
     const title = movedPath && draft.title === path ? movedPath : draft.title
@@ -387,16 +500,23 @@ function rebaseEditors(
     const source =
       draft.contentType === 'text/css' || draft.contentType === 'text/plain'
         ? draft.source
-        : rewriteResourceImports(draft.source, pathChanges, origin, nextOrigin)
+        : rewriteResourceImports(draft.source, pathChanges, origin, nextOrigin, {
+            mdx: draft.contentType === 'text/mdx'
+          })
     const previewSource = rewriteResourceImports(draft.previewSource, pathChanges, origin, nextOrigin)
     const updated = title !== draft.title || source !== draft.source || previewSource !== draft.previewSource
     const saved = page && before.get(page.id)
     const nextPage =
       page && saved && sameEditablePage(saved, page) ? (after.get(idChanges.get(page.id) ?? page.id) ?? page) : page
-    next.set(idChanges.get(key) ?? key, {
+    const nextKey = idChanges.get(key) ?? key
+    const nextDraft = updated ? { ...draft, title, source, previewSource } : draft
+    if (nextKey !== key) latestDrafts.delete(key)
+    latestDrafts.set(nextKey, nextDraft)
+    next.set(nextKey, {
       ...session,
       page: nextPage,
-      ...(updated ? { draft: { ...draft, title, source, previewSource }, revision: (session.revision ?? 0) + 1 } : {})
+      draft: nextDraft,
+      ...(updated ? { revision: (session.revision ?? 0) + 1 } : {})
     })
   }
   return next

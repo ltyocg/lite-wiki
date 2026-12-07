@@ -1,5 +1,5 @@
 import { type ContentModuleCompileOptions, definePluginContentModules } from '@lite-wiki/core/content-modules'
-import { runtimeApi } from '@lite-wiki/runtime'
+import { analyzeTopLevelModuleExports, runtimeApi } from '@lite-wiki/runtime'
 
 export default definePluginContentModules((request) =>
   request.kind === 'compiler' && (request.contentType === 'text/jsx' || request.contentType === 'text/tsx')
@@ -23,13 +23,14 @@ function compile(source: string, options: ContentModuleCompileOptions): string {
 }
 
 function validateJsxModuleSource(source: string) {
-  if (!/(^|[\n\r;])\s*export\s+default\b/.test(source))
+  const { hasDefaultExport, hasNamedExport } = analyzeTopLevelModuleExports(source)
+  if (!hasDefaultExport)
     throw createJsxModuleError('JSX document must explicitly export a default component.', {
       translationHintKey: '@lite-wiki/react:jsxDefaultExportRequiredHint',
       translationKey: '@lite-wiki/react:jsxDefaultExportRequiredMessage',
       translationTitleKey: '@lite-wiki/react:jsxDefaultExportRequiredTitle'
     })
-  if (/(^|[\n\r;])\s*export\s+(?!default\b)/.test(source))
+  if (hasNamedExport)
     throw createJsxModuleError('JSX document only supports import and export default.', {
       translationHintKey: '@lite-wiki/react:jsxDefaultExportRequiredHint',
       translationKey: '@lite-wiki/react:jsxNamedExportUnsupportedMessage',

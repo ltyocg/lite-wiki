@@ -1,6 +1,7 @@
 import { rewriteModuleRequests } from '@lite-wiki/runtime'
 import { updateEntities, updateEntity } from './entity-updates.ts'
 import type { LiteWikiDocument, LiteWikiUserComponentEntity } from './local-store.ts'
+import { rewriteMdxModuleStatements } from './mdx-imports.ts'
 import { documentsImportResolverName } from './wiki-paths.ts'
 
 const fencedCode = /^ {0,3}(`{3,}|~{3,})[^\r\n]*\r?\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*\r?$|(?![\s\S]))/gm
@@ -91,7 +92,12 @@ function rewriteDocumentReferences(
   }
 
   const rewriteMarkup = (text: string) => {
-    const markup = contentType === 'text/markdown' ? text : rewriteImports(text)
+    const markup =
+      contentType === 'text/markdown'
+        ? text
+        : contentType === 'text/mdx'
+          ? rewriteMdxModuleStatements(text, rewriteImports)
+          : rewriteImports(text)
     return markup.replace(markdownMarkup, (match, _code, prefix?: string, destination?: string, tag?: string) => {
       if (tag && contentType !== 'text/markdown') return rewriteJsxAttributes(tag)
       if (!prefix || !destination) return match

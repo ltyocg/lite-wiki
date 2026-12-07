@@ -97,10 +97,11 @@
   margin: 0 0 1.6rem;
   padding-block-end: 1.15rem;
   border-block-end: 1px solid var(--line);
-  font: 620 clamp(2.1rem, 4vw, 3.15rem) / 1.18 'Instrument Serif',
-  Georgia,
-  'Songti SC',
-  'Noto Serif CJK SC',
-  serif;
+  font:
+    620 clamp(2.1rem, 4vw, 3.15rem) / 1.18 'Instrument Serif',
+    Georgia,
+    'Songti SC',
+    'Noto Serif CJK SC',
+    serif;
   letter-spacing: -0.038em;
 }

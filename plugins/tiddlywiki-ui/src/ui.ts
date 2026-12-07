@@ -1,14 +1,20 @@
-import { adoptStyleSheet, type ApplicationUIContext, defineApplicationUI, type StoreReader } from '@lite-wiki/core'
-import { documentsBundleId, readWikiDocuments } from '@lite-wiki/wiki-domain/helpers'
-import type { i18n as I18nInstance } from 'i18next'
+import {
+  adoptStyleSheet,
+  type ApplicationHost,
+  type ApplicationUIContext,
+  defineApplicationUI,
+  type StoreReader
+} from '@lite-wiki/core'
+import { documentsBundleId, parseDocumentReference, readWikiDocuments } from '@lite-wiki/wiki-domain/helpers'
 import sheet from './main.css' with { type: 'css' }
 
-type Localization = Pick<I18nInstance, 'on' | 't'>
+type Localization = Pick<ApplicationHost['localization'], 'on' | 't'>
 
 type Tiddler = {
   id: string
   contentType: string
   path: string
+  searchText: string
   source: string
   title: string
   updatedAt: string
@@ -19,7 +25,6 @@ type UILabels = {
   collapseAll: string
   emptySearch: string
   emptyStory: string
-  externalLink: string
   recentTiddlers: string
   searchPlaceholder: string
   uiDescription: string
@@ -64,6 +69,9 @@ function mount({ application: { resourceStore, localization }, signal, state: se
   const footer = document.createElement('footer')
   footer.className = 'lw-tiddly-footer'
   let sidebarView: SidebarView | null = null
+  let collapsedAll = false
+  let languageVersion = 0
+  let lastStoryKey: string | null = null
   root.append(header, content)
   container.replaceChildren(root)
 
@@ -73,6 +81,7 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     const left = document.createElement('div')
     left.className = 'lw-tiddly-topbar-left'
     const homeButton = createActionButton('⌂', labels.allTiddlers, () => {
+      collapsedAll = false
       resetFilter()
       state.openIds = []
       renderContent()
@@ -85,6 +94,7 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     const right = document.createElement('div')
     right.className = 'lw-tiddly-topbar-right'
     const collapseButton = createActionButton('×', labels.collapseAll, () => {
+      collapsedAll = true
       state.openIds = []
       renderContent()
     })
@@ -97,29 +107,40 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     const visibleTiddlers = filterTiddlers(tiddlers, state.filter)
     state.openIds = state.openIds.filter((id) => byId.has(id))
 
-    if (state.openIds.length === 0 && visibleTiddlers.length > 0) {
+    if (!collapsedAll && state.openIds.length === 0 && visibleTiddlers.length > 0) {
       state.openIds = [visibleTiddlers[0].id]
     }
 
     sidebarView?.update(visibleTiddlers, tiddlers)
-    const nextStory = createStoryRiver(
-      state.openIds.map((id) => byId.get(id)!),
-      byPath,
-      state,
-      labels,
-      openTiddler,
-      () => {
-        state.openIds = []
-        renderContent()
-      }
-    )
-    story.replaceChildren(...nextStory.childNodes)
+    const openTiddlers = state.openIds.map((id) => byId.get(id)!)
+    const storyKey = `${languageVersion}:${openTiddlers.map((t) => `${t.id}@${t.updatedAt}:${t.title}:${t.source.length}`).join('|')}`
+    if (storyKey !== lastStoryKey || story.childElementCount === 0) {
+      lastStoryKey = storyKey
+      const nextStory = createStoryRiver(
+        openTiddlers,
+        byPath,
+        labels,
+        openTiddler,
+        (closedId) => {
+          state.openIds = state.openIds.filter((id) => id !== closedId)
+          if (state.openIds.length === 0) collapsedAll = true
+          renderContent()
+        },
+        () => {
+          collapsedAll = true
+          state.openIds = []
+          renderContent()
+        }
+      )
+      story.replaceChildren(...nextStory.childNodes)
+    }
     footer.textContent = labels.tiddlerCount(tiddlers.length)
   }
 
   const openTiddler = (path: string) => {
     const tiddler = catalog.byPath.get(path)
     if (!tiddler) return
+    collapsedAll = false
     if (!state.openIds.includes(tiddler.id)) state.openIds = [...state.openIds, tiddler.id]
     renderContent()
     for (const element of content.querySelectorAll<HTMLElement>('[data-tiddler-path]')) {
@@ -147,11 +168,14 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     ({ bundleIds }) => {
       if (!bundleIds.includes(documentsBundleId)) return
       catalog = readTiddlers(resourceStore)
+      collapsedAll = false
+      lastStoryKey = null
       renderContent()
     },
     { signal }
   )
   const languageChanged = () => {
+    languageVersion += 1
     Object.assign(labels, createLabels(localization))
     renderHeader()
     renderContent()
@@ -248,9 +272,9 @@ function createSidebarView(
 function createStoryRiver(
   tiddlers: readonly Tiddler[],
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
-  state: UIState,
   labels: UILabels,
   openTiddler: (path: string) => void,
+  closeTiddler: (id: string) => void,
   collapseAll: () => void
 ): HTMLElement {
   const story = document.createElement('main')
@@ -273,7 +297,7 @@ function createStoryRiver(
   }
 
   for (const tiddler of tiddlers) {
-    story.append(createTiddlerCard(tiddler, tiddlersByPath, state, labels, openTiddler))
+    story.append(createTiddlerCard(tiddler, tiddlersByPath, labels, openTiddler, closeTiddler))
   }
   return story
 }
@@ -281,9 +305,9 @@ function createStoryRiver(
 function createTiddlerCard(
   tiddler: Tiddler,
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
-  state: UIState,
   labels: UILabels,
-  openTiddler: (path: string) => void
+  openTiddler: (path: string) => void,
+  closeTiddler: (id: string) => void
 ): HTMLElement {
   const card = document.createElement('article')
   card.className = 'lw-tiddly-tiddler'
@@ -301,8 +325,7 @@ function createTiddlerCard(
   titleGroup.append(title, path)
 
   const closeButton = createActionButton('×', `${labels.collapseAll}: ${tiddler.title}`, () => {
-    state.openIds = state.openIds.filter((id) => id !== tiddler.id)
-    card.remove()
+    closeTiddler(tiddler.id)
   })
   closeButton.classList.add('lw-tiddly-icon-button', 'lw-tiddly-tiddler-close')
   cardHeader.append(titleGroup, closeButton)
@@ -345,6 +368,7 @@ function renderMarkdown(
   let list: HTMLUListElement | null = null
   let quote: HTMLQuoteElement | null = null
   let code: HTMLPreElement | null = null
+  let codeLines: string[] = []
 
   const flushParagraph = () => {
     if (paragraph.length === 0) return
@@ -366,14 +390,16 @@ function renderMarkdown(
   }
   const flushCode = () => {
     if (!code) return
+    code.textContent = codeLines.length ? `${codeLines.join('\n')}\n` : ''
     container.append(code)
     code = null
+    codeLines = []
   }
 
   for (const line of lines) {
     if (code) {
       if (line.trim().startsWith('```')) flushCode()
-      else code.textContent += `${line}\n`
+      else codeLines.push(line)
       continue
     }
     if (line.trim().startsWith('```')) {
@@ -453,22 +479,30 @@ function appendInlineMarkdown(
     appendText(container, source.slice(lastIndex, match.index))
     if (match[1] !== undefined) {
       const target = match[2].trim().replace(/^<|>$/g, '')
-      const link = document.createElement('a')
-      link.className = 'lw-tiddly-markdown-link'
-      link.href = target
-      link.textContent = match[1]
       const documentPath = resolveDocumentPath(target, currentPath, tiddlersByPath)
       if (documentPath) {
+        const link = document.createElement('a')
+        link.className = 'lw-tiddly-markdown-link'
         link.href = `#${encodeURIComponent(documentPath)}`
+        link.textContent = match[1]
         link.addEventListener('click', (event) => {
           event.preventDefault()
           openTiddler(documentPath)
         })
-      } else if (/^(https?:|mailto:)/i.test(target)) {
-        link.target = '_blank'
-        link.rel = 'noreferrer noopener'
+        container.append(link)
+      } else if (/^(https?:|mailto:)/i.test(target) || target.startsWith('#')) {
+        const link = document.createElement('a')
+        link.className = 'lw-tiddly-markdown-link'
+        link.href = target
+        link.textContent = match[1]
+        if (!target.startsWith('#')) {
+          link.target = '_blank'
+          link.rel = 'noreferrer noopener'
+        }
+        container.append(link)
+      } else {
+        appendText(container, match[1])
       }
-      container.append(link)
     } else if (match[3] !== undefined) {
       const code = document.createElement('code')
       code.className = 'lw-tiddly-inline-code'
@@ -494,6 +528,7 @@ function readTiddlers(resourceStore: StoreReader) {
       id,
       path: canonicalPath,
       contentType,
+      searchText: `${title} ${canonicalPath} ${source}`.toLocaleLowerCase(),
       source,
       title,
       updatedAt
@@ -512,23 +547,19 @@ function resolveDocumentPath(
   tiddlersByPath: ReadonlyMap<string, Tiddler>
 ): string | null {
   if (reference.startsWith('#')) return tiddlersByPath.has(currentPath) ? currentPath : null
-  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(reference)) return null
-  if (tiddlersByPath.has(reference)) return reference
-  if (/^(?:[a-z]+:|\/)/i.test(reference)) return null
-  const directPath = reference.split('#', 1)[0].trim()
-  if (tiddlersByPath.has(directPath)) return directPath
+  const parsed = parseDocumentReference(reference)
+  if (!parsed || reference.startsWith('/')) return null
+  if (tiddlersByPath.has(parsed.path)) return parsed.path
   const parentPath = currentPath.split('/')
   parentPath.pop()
-  const relativePath = `${parentPath.join('/')}/${directPath}`.replace(/^\/+/, '')
+  const relativePath = `${parentPath.join('/')}/${parsed.path}`.replace(/^\/+/, '')
   return tiddlersByPath.has(relativePath) ? relativePath : null
 }
 
 function filterTiddlers(tiddlers: readonly Tiddler[], filter: string): Tiddler[] {
   const normalized = filter.trim().toLocaleLowerCase()
   if (!normalized) return [...tiddlers]
-  return tiddlers.filter((tiddler) =>
-    `${tiddler.title} ${tiddler.path} ${tiddler.source}`.toLocaleLowerCase().includes(normalized)
-  )
+  return tiddlers.filter((tiddler) => tiddler.searchText.includes(normalized))
 }
 
 function createLabels(localization: Localization): UILabels {
@@ -538,7 +569,6 @@ function createLabels(localization: Localization): UILabels {
     collapseAll: translate('collapseAll'),
     emptySearch: translate('emptySearch'),
     emptyStory: translate('emptyStory'),
-    externalLink: translate('externalLink'),
     recentTiddlers: translate('recentTiddlers'),
     searchPlaceholder: translate('searchPlaceholder'),
     uiDescription: translate('uiDescription'),

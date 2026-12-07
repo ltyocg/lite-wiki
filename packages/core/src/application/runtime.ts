@@ -7,6 +7,7 @@ import {
   systemMainPath
 } from '@lite-wiki/runtime'
 import { ResourceStore, type StoreReader } from '../resources.ts'
+import { listStoreBundlesRaw, listStoreResourcesRaw } from '../store-internal.ts'
 
 /** 浏览器启动时使用的应用运行时上下文。 */
 interface ApplicationRuntimeContext {
@@ -62,15 +63,17 @@ class RuntimeResourceConnection {
     const invalidate = nextMetadata !== this.#pluginBundleMetadata ? [systemMainPath] : []
     this.#pluginBundleMetadata = nextMetadata
     // Core 收集生效资源和公开模块别名，Runtime 不解释 Store 或 Bundle。
-    await this.#loader.update(createRecordCatalogFrom(this.#store.listResources(), this.#store.listBundles()), {
-      invalidate
-    })
+    await this.#loader.update(
+      createRecordCatalogFrom(listStoreResourcesRaw(this.#store), listStoreBundlesRaw(this.#store)),
+      {
+        invalidate
+      }
+    )
   }
 
   #readPluginBundleMetadata(): string {
     return JSON.stringify(
-      this.#store
-        .listBundles()
+      listStoreBundlesRaw(this.#store)
         .filter((bundle) => bundle.bundleType === 'plugin')
         .map((bundle) => ({ ...bundle, entries: bundle.entries.map((entry) => entry.id) }))
     )

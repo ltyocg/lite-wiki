@@ -73,7 +73,7 @@ function assertValidDocumentName(value: string) {
       value
     })
   }
-  if (invalidDocumentCharacterPattern.test(value)) {
+  if (invalidDocumentCharacterPattern.test(value) || value.split('/').some((seg) => seg === '.' || seg === '..')) {
     throw createWikiDomainError(
       `Document name cannot contain # or line breaks: ${value}`,
       'documentNameInvalidCharacters',

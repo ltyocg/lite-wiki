@@ -15,9 +15,11 @@ import { searchCommand } from './search.tsx'
 
 export function ancestorsOf(page: LiteWikiEntity | undefined, documents: LiteWikiDocument[]): LiteWikiDocument[] {
   const ancestors: LiteWikiDocument[] = []
-  let parentId = page?.kind === 'document' ? page.parentId : null
+  if (page?.kind !== 'document') return ancestors
+  const documentsById = new Map(documents.map((document) => [document.id, document]))
+  let parentId = page.parentId
   while (parentId) {
-    const parent = documents.find((entry) => entry.id === parentId)
+    const parent = documentsById.get(parentId)
     if (!parent) break
     ancestors.unshift(parent)
     parentId = parent.parentId
@@ -32,6 +34,7 @@ export function Catalog({
   directories,
   page,
   ancestors,
+  dirtyIds,
   draft,
   locale,
   onDocumentMove,
@@ -49,6 +52,7 @@ export function Catalog({
   directories: LiteWikiDirectory[]
   page: LiteWikiEntity | undefined
   ancestors: LiteWikiDocument[]
+  dirtyIds?: ReadonlySet<string>
   draft?: DocumentDraft
   locale: string
   onDocumentMove(sourceId: string, drop: DocumentDropTarget): LiteWikiDocument | undefined
@@ -82,6 +86,7 @@ export function Catalog({
             documents={documents}
             current={page?.kind === 'document' ? page.id : undefined}
             ancestors={ancestors}
+            dirtyIds={dirtyIds}
             draft={draft}
             onMove={onDocumentMove}
             onCreate={onCreate}
@@ -93,6 +98,7 @@ export function Catalog({
             files={files}
             directories={directories}
             current={page?.kind !== 'document' ? page?.path : undefined}
+            dirtyIds={dirtyIds}
             locale={locale}
             onMove={onFileMove}
             onCreateFile={onCreateFile}

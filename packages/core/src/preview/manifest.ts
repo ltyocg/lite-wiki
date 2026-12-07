@@ -1,15 +1,14 @@
 import { isPluginResourceBundle, type StoreReader } from '../resources.ts'
+import { listStoreBundlesRaw } from '../store-internal.ts'
 
 /** 插件 ID -> 内容模块提供者入口；不要求插件已经激活。 */
 export function collectContentModuleProviders(resourceStore: StoreReader): Record<string, string> {
   return Object.fromEntries(
-    resourceStore
-      .listBundles()
-      .flatMap((bundle) =>
-        isPluginResourceBundle(bundle) && bundle.manifest.contentModules
-          ? [[bundle.manifest.id, bundle.manifest.contentModules]]
-          : []
-      )
+    listStoreBundlesRaw(resourceStore).flatMap((bundle) =>
+      isPluginResourceBundle(bundle) && bundle.manifest.contentModules
+        ? [[bundle.manifest.id, bundle.manifest.contentModules]]
+        : []
+    )
   )
 }
 

@@ -52,7 +52,7 @@ async function mountEditor(load: LoadPage) {
     await act(async () => {
       root.render(
         <ApplicationHostContext value={application}>
-          <DraftEditor/>
+          <DraftEditor />
         </ApplicationHostContext>
       )
     })
@@ -123,7 +123,7 @@ test('编辑后可以从同一篇草稿的渲染错误恢复', async () => {
   const fixed = Promise.withResolvers<ReactNode>()
   const load = vi
     .fn<LoadPage>()
-    .mockResolvedValueOnce(<Broken/>)
+    .mockResolvedValueOnce(<Broken />)
     .mockReturnValueOnce(fixed.promise)
   const { preview, editSource, unmount } = await mountEditor(load)
   try {

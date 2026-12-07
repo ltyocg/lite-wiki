@@ -79,3 +79,17 @@ test('移动 CSS Module 时同时改写资源 ID 和组件相对路径', () => {
   expect(result.documents[0].source).toBe("import style from '$:/components/widgets/Card.module.css'")
   expect(result.userComponents[0].source).toBe("import style from './Card.module.css'")
 })
+
+test('MDX 正文中的英文撇号不会阻断前后的组件导入改写，Markdown 正文不会被 JS 词法器改写', () => {
+  const mdx = document(
+    ["It's fine here.", '', "import Button from '$:/components/Button.tsx'", '', "Don't break imports."].join('\n')
+  )
+  const md = { ...mdx, id: 'md', contentType: 'text/markdown' as const }
+  const result = renameComponentResourceReferences({
+    documents: [mdx, md],
+    userComponents: [],
+    pathChanges: new Map([['Button.tsx', 'ui/Button.tsx']])
+  })
+  expect(result.documents[0].source).toContain("import Button from '$:/components/ui/Button.tsx'")
+  expect(result.documents[1].source).toBe(md.source)
+})

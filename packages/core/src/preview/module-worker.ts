@@ -1,5 +1,5 @@
 /** 模块 Worker 协议：主线程创建与原子初始化、Worker 侧就绪状态管理。 */
-import { createRecordCatalog, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { createBlobUrl, createRecordCatalog, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
 
 export type RuntimeWorkerBootstrapScript = {
   mimeType?: string
@@ -57,10 +57,6 @@ function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker
     revokeUrls()
     throw error
   }
-}
-
-function createBlobUrl(source: string, mimeType: string): string {
-  return URL.createObjectURL(new Blob([source], { type: mimeType }))
 }
 
 /** 主线程随 Worker 启动下发的模块目录；Worker 据此构建资源目录和模块加载器。 */

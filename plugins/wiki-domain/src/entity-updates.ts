@@ -7,7 +7,7 @@ export function updateEntity<T extends LiteWikiEntity>(entity: T, patch: Partial
 }
 
 /** 更新后所有实体仍是原引用时，集合也保持原引用。 */
-export function updateEntities<T extends LiteWikiEntity>(entities: T[], update: (entity: T) => T): T[] {
+export function updateEntities<T>(entities: T[], update: (entity: T) => T): T[] {
   const next = entities.map(update)
   return next.every((entity, index) => entity === entities[index]) ? entities : next
 }

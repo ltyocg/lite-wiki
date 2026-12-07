@@ -1,13 +1,15 @@
 import {
-  isJavaScriptMimeType,
+  isJavaScriptModule,
   isTextMimeType,
   iterateModuleRequests,
+  mergeModuleAliasRecords,
   type ModuleResource,
   resolveModuleResourceId,
   runtimeCompilerResourceId,
   runtimeResolverAttributeKey
 } from '@lite-wiki/runtime'
 import type { StoreReader } from '../resources.ts'
+import { getStoreResourceRaw, listStoreBundlesRaw, listStoreResourcesRaw } from '../store-internal.ts'
 import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic, PreviewRequest } from './compiler.ts'
 import { collectContentModuleProviders, collectPreviewWorkerModuleIds } from './manifest.ts'
 import { createRuntimeModuleWorker } from './module-worker.ts'
@@ -64,6 +66,8 @@ export function createPreviewEngine(resourceStore: StoreReader, { signal }: { si
     worker.addEventListener(
       'error',
       (event: ErrorEvent) => {
+        needsRestart = true
+        workerController.abort()
         const error = event.error ?? createPreviewWorkerUnknownError(event.message)
         rejectPending(error)
       },
@@ -83,6 +87,7 @@ export function createPreviewEngine(resourceStore: StoreReader, { signal }: { si
         (bundleIds.length > 0 && workerGraph.identity !== collectPreviewWorkerRecords(resourceStore).identity)
       ) {
         needsRestart = true
+        workerController.abort()
         rejectPending(new PreviewCompileCancelledError())
       }
     },
@@ -145,11 +150,12 @@ export function createPreviewEngine(resourceStore: StoreReader, { signal }: { si
           const compileRequest: PreviewCompileRequest = {
             ...request,
             contentModules: collectContentModuleProviders(resourceStore),
-            runtimeModules: resourceStore
-              .listResources()
+            runtimeModules: listStoreResourcesRaw(resourceStore)
               .filter(({ content }) => isTextMimeType(content.mimeType))
               .map(({ id }) => id),
-            runtimeAliases: resourceStore.listBundles().flatMap(({ moduleAliases }) => Object.keys(moduleAliases ?? {}))
+            runtimeAliases: listStoreBundlesRaw(resourceStore).flatMap(({ moduleAliases }) =>
+              Object.keys(moduleAliases ?? {})
+            )
           }
           worker.postMessage({ request: compileRequest, requestId, type: 'compile' } satisfies PreviewWorkerRequest)
         } catch (error) {
@@ -183,22 +189,18 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): PreviewWorkerG
   const roots = [previewCompilerPath, ...collectPreviewWorkerModuleIds(resourceStore)].sort()
   const reachable = new Set(bootstrapPaths)
   const records: ModuleResource[] = []
-  const aliases = new Map<string, string>()
-  for (const { moduleAliases } of resourceStore.listBundles()) {
-    for (const [alias, id] of Object.entries(moduleAliases ?? {})) {
-      if (aliases.has(alias) && aliases.get(alias) !== id) throw new Error('Module alias conflict: ' + alias)
-      aliases.set(alias, id)
-    }
-  }
+  const aliases = new Map(
+    Object.entries(mergeModuleAliasRecords(listStoreBundlesRaw(resourceStore).map((bundle) => bundle.moduleAliases)))
+  )
 
   const usedAliases = new Map<string, string>()
   const catalog = {
-    read: (id: string) => resourceStore.getResource(id),
+    read: (id: string) => getStoreResourceRaw(resourceStore, id),
     resolve: (specifier: string) => {
       const id = aliases.get(specifier)
       if (!id) return null
       usedAliases.set(specifier, id)
-      return resourceStore.getResource(id)
+      return getStoreResourceRaw(resourceStore, id)
     }
   }
   const visit = (id: string) => {
@@ -208,8 +210,7 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): PreviewWorkerG
     if (!record || !isTextMimeType(record.content.mimeType)) return
     records.push({ id, content: record.content })
     const { data, mimeType } = record.content
-    if (!isJavaScriptMimeType(mimeType) && !['text/typescript', 'text/ts', 'text/tsx', 'text/jsx'].includes(mimeType))
-      return
+    if (!isJavaScriptModule(mimeType)) return
     for (const { attributes, specifier } of iterateModuleRequests(data)) {
       const target =
         attributes[runtimeResolverAttributeKey] === undefined
@@ -230,7 +231,7 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): PreviewWorkerG
 }
 
 function requireTextResource(resourceStore: StoreReader, id: string): string {
-  const resource = resourceStore.getResource(id)
+  const resource = getStoreResourceRaw(resourceStore, id)
   if (!resource || !isTextMimeType(resource.content.mimeType)) {
     throw new Error(`Preview Worker resource not found: ${id}`)
   }

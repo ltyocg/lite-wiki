@@ -1,4 +1,5 @@
 import {
+  analyzeTopLevelModuleExports,
   collectDynamicImportDiagnostics,
   isJavaScriptMimeType,
   rewriteModuleRequests,
@@ -70,7 +71,7 @@ export type PreviewCompileRequest = PreviewRequest & {
 
 export type PreviewCompilerCache = {
   /** 只缓存转译，不能缓存解析结果；寻址可能随快照变化而变化。 */
-  sources: Map<string, { key: string; compiler: ContentModuleCompiler | null; source: string }>
+  sources: Map<string, { key: string; rawSource: string; compiler: ContentModuleCompiler | null; source: string }>
   maxEntries: number
 }
 
@@ -180,10 +181,12 @@ export async function compilePreviewRequest(
     const plainText = purpose === 'entity' && contentType === 'text/plain'
     const compiler = plainText || isJavaScriptMimeType(contentType) ? null : getCompiler(contentType, path)
     const slot = JSON.stringify([id, purpose])
-    const key = JSON.stringify([path, title, contentType, hashString(source)])
+    const key = JSON.stringify([path, title, contentType])
     const cached = cache.sources.get(slot)
-    if (cached?.key === key && cached.compiler === compiler) {
+    if (cached?.key === key && cached.rawSource === source && cached.compiler === compiler) {
       stats.hits++
+      cache.sources.delete(slot)
+      cache.sources.set(slot, cached)
       return cached.source
     }
     stats.misses++
@@ -207,7 +210,7 @@ export async function compilePreviewRequest(
     }
     assertNotCancelled()
     cache.sources.delete(slot)
-    cache.sources.set(slot, { key, compiler, source: compiled })
+    cache.sources.set(slot, { key, rawSource: source, compiler, source: compiled })
     while (cache.sources.size > cache.maxEntries) {
       const oldest = cache.sources.keys().next().value
       if (oldest === undefined) break
@@ -363,7 +366,8 @@ export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
 }
 
 function validatePreviewModuleSource(source: string) {
-  if (!/(^|[\n\r;])\s*export\s+default\b/.test(source)) {
+  const { hasDefaultExport, hasNamedExport } = analyzeTopLevelModuleExports(source)
+  if (!hasDefaultExport) {
     throw createPreviewCompileError(
       'Component preview module must explicitly use export default.',
       'lite-wiki:component-preview',
@@ -375,7 +379,7 @@ function validatePreviewModuleSource(source: string) {
     )
   }
 
-  if (/(^|[\n\r;])\s*export\s+(?!default\b)/.test(source)) {
+  if (hasNamedExport) {
     throw createPreviewCompileError(
       'Component preview module only supports import and export default.',
       'lite-wiki:component-preview',
@@ -399,15 +403,6 @@ function createPreviewCompileError(
   error.reason = message
   if (translation) Object.assign(error, translation)
   return error
-}
-
-function hashString(value: string): string {
-  let hash = 2166136261
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return (hash >>> 0).toString(36)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

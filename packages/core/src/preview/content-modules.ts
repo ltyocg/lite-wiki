@@ -48,5 +48,6 @@ export function definePluginContentModules<Snapshot>(
 }
 
 export function assertPluginContentModules(value: unknown, provider?: string): asserts value is PluginContentModules {
-  if (typeof value !== 'function') throw new Error(`Content module provider must default export a function${provider ? ` (${provider})` : ''}`)
+  if (typeof value !== 'function')
+    throw new Error(`Content module provider must default export a function${provider ? ` (${provider})` : ''}`)
 }

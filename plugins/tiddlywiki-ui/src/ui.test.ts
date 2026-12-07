@@ -93,6 +93,19 @@ test('文档列表随 Bundle 更新，改名保留打开状态，搜索和无关
     expect(links()).toEqual(['New'])
     expect(openTitles()).toEqual(['New'])
     expect(search.value).toBe('marker')
+
+    // 全部折叠应真正清空 Story River，而不是自动重开第一条；危险链接协议不得保留 href。
+    search.value = ''
+    search.dispatchEvent(new Event('input'))
+    resources.writeBundle(documentsBundle.id, {
+      ...documentsBundle,
+      entries: [tiddler('xss', 'XSS', '[danger](javascript:alert(1))', 'text/markdown')]
+    })
+    expect(document.querySelector('.lw-tiddly-tiddler-body a')).toBeNull()
+    expect(document.querySelector('.lw-tiddly-tiddler-body')?.textContent).toContain('danger')
+    document.querySelector<HTMLButtonElement>('.lw-tiddly-story-header .lw-tiddly-action-button')!.click()
+    expect(openTitles()).toEqual([])
+    expect(document.querySelector('.lw-tiddly-tiddler-link')?.getAttribute('data-active')).toBe('false')
   } finally {
     readBundle.mockRestore()
     controller.abort()

@@ -76,6 +76,17 @@
   font-weight: 620;
 }
 
+.row[data-dirty='true'] .entry::after {
+  display: inline-block;
+  inline-size: 0.36rem;
+  block-size: 0.36rem;
+  margin-inline-start: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 0.14em;
+  content: '';
+}
+
 :is(.row, .draft)[data-drag-source] {
   opacity: 0.55;
 }

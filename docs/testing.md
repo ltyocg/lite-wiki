@@ -14,7 +14,7 @@
 
 ## 测试组织
 
-- [Vitest 配置](../vitest.config.ts)使用 `forks` 池，测试文件串行执行；不要假设测试可并行执行。
+- [Vitest 配置](../vitest.config.ts)使用 `forks` 池按项目拆分：包内单元测试并行隔离运行，读写 `dist/` 的 `scripts/*.test.ts` 集成测试全局串行执行；跨包集成测试不要假设可并行执行。
 - 包内测试与被测源码同名共置，例如 `foo.ts` 与 `foo.test.ts`。同包被测文件用 `./foo.ts` 直接导入，跨包协作者用包名或公开子路径。包入口的组合行为用 `index.test.ts`；横跨多个包的集成测试放 `scripts/*.test.ts`。
 - [服务端 HTTP 测试](../apps/server/src/http.test.ts)使用回环端口和临时 SQLite 文件，覆盖导入、导出、写入条件和重开数据库。浏览器保存状态另见 [Wiki UI 测试](../plugins/wiki-ui/src/ui/server-save.test.ts)。
 - 通过调用入口的返回值、错误或状态变化覆盖私有实现；可以直接测试独立的包内模块，不为测试扩大包公开 API。

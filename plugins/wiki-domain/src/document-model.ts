@@ -1,4 +1,5 @@
 import { createDocumentPath, createDocumentSlug } from './document-paths.ts'
+import { createWikiDomainError } from './domain-errors.ts'
 
 export type DocumentPathNode = {
   id: string
@@ -29,7 +30,7 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
 
     const document = documentById.get(id)
     if (!document) {
-      throw new Error(`Document ${id} references a missing parentId.`)
+      throw createWikiDomainError(`Document ${id} references a missing parentId.`, 'documentMissingParent', { id })
     }
 
     visiting.add(id)
@@ -56,15 +57,25 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
 }
 
 export function getDocumentDescendantIds(documents: readonly DocumentPathNode[], documentId: string): Set<string> {
+  const childrenByParentId = new Map<string, string[]>()
+  for (const document of documents) {
+    if (document.parentId === null) continue
+    let children = childrenByParentId.get(document.parentId)
+    if (!children) {
+      children = []
+      childrenByParentId.set(document.parentId, children)
+    }
+    children.push(document.id)
+  }
+
   const descendantIds = new Set<string>()
   const pendingIds = [documentId]
-
   while (pendingIds.length > 0) {
     const parentId = pendingIds.pop() as string
-    for (const document of documents) {
-      if (document.parentId !== parentId || descendantIds.has(document.id)) continue
-      descendantIds.add(document.id)
-      pendingIds.push(document.id)
+    for (const childId of childrenByParentId.get(parentId) ?? []) {
+      if (descendantIds.has(childId)) continue
+      descendantIds.add(childId)
+      pendingIds.push(childId)
     }
   }
 

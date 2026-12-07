@@ -18,6 +18,9 @@ import {
 } from './wiki-paths.ts'
 import type { WikiContent } from './wiki-storage.ts'
 
+/** Store 记录缺省时间戳的统一兜底值。 */
+const fallbackTimestamp = '2026-05-19T00:00:00.000Z'
+
 /** 工作区实体模型；由下方 Resource 记录读写函数产出和回收。 */
 type LiteWikiBaseEntity = {
   createdAt: string
@@ -65,18 +68,30 @@ export type LiteWikiDirectory = Pick<LiteWikiFileEntity, 'id' | 'order' | 'creat
 
 const managedFileResourceTypes = new Set(['component', 'style', 'directory'])
 
-export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
-  const documents =
+export function readWorkspaceResourceGroups(resourceStore: StoreReader): {
+  documentResources: Resource[]
+  fileResources: Resource[]
+} {
+  const documentResources =
     resourceStore
       .getBundle(documentsBundle.id)
-      ?.entries.filter((record) => record.fields.resourceType === 'document') ?? []
-  const files = resourceStore
+      ?.entries.filter(
+        (record) => record.fields.resourceType === 'document' && isTextMimeType(record.content.mimeType)
+      ) ?? []
+  const fileResources = resourceStore
     .listResources({ prefix: componentResourcePrefix })
     .filter(
       (record) =>
-        typeof record.fields.resourceType === 'string' && managedFileResourceTypes.has(record.fields.resourceType)
+        isTextMimeType(record.content.mimeType) &&
+        typeof record.fields.resourceType === 'string' &&
+        managedFileResourceTypes.has(record.fields.resourceType)
     )
-  return [...documents, ...files].filter((record) => isTextMimeType(record.content.mimeType))
+  return { documentResources, fileResources }
+}
+
+export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
+  const { documentResources, fileResources } = readWorkspaceResourceGroups(resourceStore)
+  return [...documentResources, ...fileResources]
 }
 
 export function syncWorkspaceResources(
@@ -182,8 +197,8 @@ export function readDirectoryResourceRecord(record: Resource): LiteWikiDirectory
     kind: 'directory',
     path,
     ...(order !== undefined ? { order } : {}),
-    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
-    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
+    createdAt: record.createdAt ?? fallbackTimestamp,
+    updatedAt: record.updatedAt ?? fallbackTimestamp
   }
 }
 
@@ -246,13 +261,13 @@ export function readDocumentResourceRecord(
   }
   return {
     contentType: isDocumentContentType(record.content.mimeType) ? record.content.mimeType : 'text/markdown',
-    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
+    createdAt: record.createdAt ?? fallbackTimestamp,
     id: record.id,
     kind: 'document',
     parentId,
     source: record.content.data,
     title,
-    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z',
+    updatedAt: record.updatedAt ?? fallbackTimestamp,
     slug
   }
 }
@@ -267,7 +282,7 @@ export function readComponentResourceRecord(record: Resource): LiteWikiUserCompo
       record.content.mimeType === 'text/jsx' || record.content.mimeType === 'text/tsx'
         ? record.content.mimeType
         : 'text/tsx',
-    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
+    createdAt: record.createdAt ?? fallbackTimestamp,
     id: record.id,
     kind: 'component',
     ...(order !== undefined ? { order } : {}),
@@ -275,7 +290,7 @@ export function readComponentResourceRecord(record: Resource): LiteWikiUserCompo
     previewSource: typeof record.fields.previewSource === 'string' ? record.fields.previewSource : '',
     source: record.content.data,
     title: path,
-    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
+    updatedAt: record.updatedAt ?? fallbackTimestamp
   }
 }
 
@@ -292,14 +307,14 @@ export function readStyleResourceRecord(record: Resource): LiteWikiUserStyleEnti
   const order = normalizeOrder(record.fields.order)
   return {
     contentType: 'text/css' as const,
-    createdAt: record.createdAt ?? '2026-05-19T00:00:00.000Z',
+    createdAt: record.createdAt ?? fallbackTimestamp,
     id: record.id,
     kind: 'style',
     ...(order !== undefined ? { order } : {}),
     path,
     source: record.content.data,
     title: path,
-    updatedAt: record.updatedAt ?? '2026-05-19T00:00:00.000Z'
+    updatedAt: record.updatedAt ?? fallbackTimestamp
   }
 }
 

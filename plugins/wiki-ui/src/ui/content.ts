@@ -176,17 +176,29 @@ export function savePage(
   return page.id
 }
 
-function editSnapshot(page: LiteWikiEntity): string {
-  return JSON.stringify(
-    page,
-    Object.keys(page)
-      .filter((key) => key !== 'order')
-      .sort()
-  )
-}
-
 export function sameEditablePage(left: LiteWikiEntity, right: LiteWikiEntity): boolean {
-  return editSnapshot(left) === editSnapshot(right)
+  if (left === right) return true
+  if (
+    left.id !== right.id ||
+    left.kind !== right.kind ||
+    left.contentType !== right.contentType ||
+    left.title !== right.title ||
+    left.source !== right.source ||
+    left.createdAt !== right.createdAt ||
+    left.updatedAt !== right.updatedAt
+  ) {
+    return false
+  }
+  if (left.kind === 'document' && right.kind === 'document') {
+    return left.parentId === right.parentId && left.slug === right.slug && left.canonicalPath === right.canonicalPath
+  }
+  if (left.kind === 'component' && right.kind === 'component') {
+    return left.path === right.path && left.previewSource === right.previewSource
+  }
+  if (left.kind === 'style' && right.kind === 'style') {
+    return left.path === right.path
+  }
+  return false
 }
 
 export function moveFile(store: ResourceStore, sourcePath: string, drop: FileDropTarget, locale: string) {

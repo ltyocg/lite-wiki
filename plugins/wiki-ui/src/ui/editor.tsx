@@ -7,15 +7,15 @@ import type { LoadPage } from './preview.ts'
 import uiStyles from './wiki-ui.module.css'
 
 export function Editor({
-                         page,
-                         draft,
-                         wiki,
-                         load,
-                         onDraftChange,
-                         save,
-                         remove,
-                         t
-                       }: {
+  page,
+  draft,
+  wiki,
+  load,
+  onDraftChange,
+  save,
+  remove,
+  t
+}: {
   page: LiteWikiEntity | null
   draft: PageDraft
   wiki: WikiContent
@@ -27,8 +27,9 @@ export function Editor({
 }) {
   const form = useRef<HTMLFormElement>(null)
   const sourceEditor = useRef<HTMLTextAreaElement>(null)
+  const [localDraft, setLocalDraft] = useState(draft)
   const [error, setError] = useState('')
-  const type = draft.contentType
+  const type = localDraft.contentType
   const kind = entityKind(type)
   const availableTypes = contentTypes.filter((item) => {
     const itemKind = entityKind(item)
@@ -36,12 +37,19 @@ export function Editor({
   })
 
   useLayoutEffect(() => {
+    setLocalDraft(draft)
+  }, [draft])
+
+  useLayoutEffect(() => {
     if (page) sourceEditor.current?.focus({ preventScroll: true })
-  }, [page])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page?.id])
 
   const updateDraft = () => {
     if (!form.current) return
-    onDraftChange(readPageDraft(new FormData(form.current), draft))
+    const nextDraft = readPageDraft(new FormData(form.current), localDraft)
+    setLocalDraft(nextDraft)
+    onDraftChange(nextDraft)
   }
 
   return (
@@ -53,7 +61,7 @@ export function Editor({
         onSubmit={(event) => {
           event.preventDefault()
           try {
-            save(readPageDraft(new FormData(event.currentTarget), draft))
+            save(readPageDraft(new FormData(event.currentTarget), localDraft))
           } catch (failure) {
             setError(formatError(failure, t))
           }
@@ -118,7 +126,7 @@ export function Editor({
             </details>
           )}
         </div>
-        {type !== 'text/plain' && <EditorPreview draft={draft} original={page} wiki={wiki} load={load} t={t}/>}
+        {type !== 'text/plain' && <EditorPreview draft={localDraft} original={page} wiki={wiki} load={load} t={t} />}
       </div>
 
       {(page || error) && (

@@ -8,8 +8,7 @@
   },
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
-    "@lite-wiki/wiki-domain": "workspace:*",
-    "i18next": "^27.2.10"
+    "@lite-wiki/wiki-domain": "workspace:*"
   },
   "devDependencies": {
     "@lite-wiki/plugin-cli": "workspace:*"

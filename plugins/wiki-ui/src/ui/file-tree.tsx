@@ -7,7 +7,7 @@ import {
   type LiteWikiDirectory,
   type LiteWikiFile
 } from '@lite-wiki/wiki-domain/helpers'
-import { type ReactNode, type Ref, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CatalogHeading } from './catalog-heading.tsx'
 import { formatError, type Translate } from './content.ts'
 import styles from './file-tree.module.css'
@@ -25,18 +25,20 @@ import {
 import uiStyles from './wiki-ui.module.css'
 
 export function FileTree({
-                           files,
-                           directories,
-                           current,
-                           locale,
-                           onMove,
-                           onCreateFile,
-                           onCreateDirectory,
-                           t
-                         }: {
+  files,
+  directories,
+  current,
+  dirtyIds,
+  locale,
+  onMove,
+  onCreateFile,
+  onCreateDirectory,
+  t
+}: {
   files: LiteWikiFile[]
   directories: LiteWikiDirectory[]
   current: string | undefined
+  dirtyIds?: ReadonlySet<string>
   locale: string
   onMove(sourcePath: string, drop: FileDropTarget): string | undefined
   onCreateFile?: (parent: string) => void
@@ -49,7 +51,7 @@ export function FileTree({
   const [directoryDraft, setDirectoryDraft] = useState<{ parent: string; name: string }>()
   const [error, setError] = useState('')
   const container = useRef<HTMLDivElement>(null)
-  const tree = buildFileTree([...files, ...directories], locale)
+  const tree = useMemo(() => buildFileTree([...files, ...directories], locale), [files, directories, locale])
   const open = expanded.has('')
 
   const setOpen = useCallback((path: string, open: boolean) => {
@@ -112,6 +114,7 @@ export function FileTree({
             key={node.path}
             node={node}
             current={node.path === current}
+            dirty={node.kind === 'file' && dirtyIds?.has(node.entry.id) === true}
             open={expanded.has(node.path)}
             dropDisabled={
               node.path === draggedPath || (draggedPath !== undefined && node.path.startsWith(draggedPath + '/'))
@@ -195,7 +198,7 @@ export function FileTree({
       }}
     >
       <div ref={container} data-file-tree="">
-        <FileTreeRoot open={open} setOpen={setOpen} title={t('files')} actions={createMenu('')}/>
+        <FileTreeRoot open={open} setOpen={setOpen} title={t('files')} actions={createMenu('')} />
         {open && branch('')}
         {error && (
           <p role="alert" className={uiStyles.error}>
@@ -203,17 +206,17 @@ export function FileTree({
           </p>
         )}
       </div>
-      <TreeDragOverlay/>
+      <TreeDragOverlay />
     </DragDropProvider>
   )
 }
 
 function FileTreeRoot({
-                        open,
-                        setOpen,
-                        title,
-                        actions
-                      }: {
+  open,
+  setOpen,
+  title,
+  actions
+}: {
   open: boolean
   setOpen(path: string, open: boolean): void
   title: string
@@ -233,16 +236,18 @@ function FileTreeRoot({
 }
 
 function FileRow({
-                   node,
-                   current,
-                   open,
-                   dropDisabled,
-                   setOpen,
-                   actions,
-                   children
-                 }: {
+  node,
+  current,
+  dirty,
+  open,
+  dropDisabled,
+  setOpen,
+  actions,
+  children
+}: {
   node: FileTreeNode
   current: boolean
+  dirty: boolean
   open: boolean
   dropDisabled: boolean
   setOpen(path: string, open: boolean): void
@@ -260,6 +265,7 @@ function FileRow({
       <div
         className={current ? `${treeStyles.row} ${treeStyles.currentRow}` : treeStyles.row}
         data-file-path={path}
+        data-dirty={dirty || undefined}
         data-drag-source={draggable.isDragSource || undefined}
         data-drop-position={targets.position}
       >
@@ -286,7 +292,7 @@ function FileRow({
           />
         )}
         {actions}
-        <TreeDropZones targets={targets} allowInside={directory}/>
+        <TreeDropZones targets={targets} allowInside={directory} />
       </div>
       {children}
     </li>
@@ -294,12 +300,12 @@ function FileRow({
 }
 
 function CreateMenu({
-                      className,
-                      disabled,
-                      file,
-                      directory,
-                      t
-                    }: {
+  className,
+  disabled,
+  file,
+  directory,
+  t
+}: {
   className: string
   disabled: boolean
   file(): void
@@ -344,13 +350,13 @@ function CreateMenu({
 }
 
 function FolderButton({
-                        name,
-                        title,
-                        open,
-                        hasAction,
-                        toggle,
-                        ref
-                      }: {
+  name,
+  title,
+  open,
+  hasAction,
+  toggle,
+  ref
+}: {
   name: string
   title?: string
   open: boolean
@@ -367,6 +373,15 @@ function FolderButton({
       aria-expanded={open}
       aria-keyshortcuts={ref ? 'Space' : undefined}
       onClick={toggle}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowRight' && !open) {
+          event.preventDefault()
+          toggle()
+        } else if (event.key === 'ArrowLeft' && open) {
+          event.preventDefault()
+          toggle()
+        }
+      }}
     >
       <span className={styles.folderToggle} aria-hidden="true">
         {open ? '▾' : '▸'}

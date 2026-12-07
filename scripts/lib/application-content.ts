@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { documentsBundle } from '../../plugins/wiki-domain/src/content-bundles.ts'
 import { buildDocumentCanonicalPathMap } from '../../plugins/wiki-domain/src/document-model.ts'
+import { wikiAssetContentTypeByExtension } from '../../plugins/wiki-domain/src/wiki-assets.ts'
 import { isDocumentContentType } from '../../plugins/wiki-domain/src/wiki-content.ts'
 import { createComponentResourceId } from '../../plugins/wiki-domain/src/wiki-paths.ts'
 import { normalizePath } from '../../tools/plugin-cli/src/build/paths.ts'
@@ -10,14 +11,6 @@ import type { BuildResourceEntry } from '../../tools/plugin-cli/src/build/resour
 const componentContentTypeByExtension = new Map<string, string>([
   ['.jsx', 'text/jsx'],
   ['.tsx', 'text/tsx']
-])
-const assetContentTypeByExtension = new Map<string, string>([
-  ['.gif', 'image/gif'],
-  ['.ico', 'image/x-icon'],
-  ['.jpeg', 'image/jpeg'],
-  ['.jpg', 'image/jpeg'],
-  ['.png', 'image/png'],
-  ['.webp', 'image/webp']
 ])
 const localCssModuleSuffix = '.module.css'
 const assetsDirectoryName = 'assets'
@@ -36,13 +29,16 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
   )
 
   const componentsDir = path.join(contentDirectory, 'components')
-  const componentFiles = await collectOptionalSourceFiles(
+  const discoveredComponentFiles = await collectOptionalSourceFiles(
     componentsDir,
-    new Set(componentContentTypeByExtension.keys())
+    new Set([...componentContentTypeByExtension.keys(), '.css'])
   )
-  const cssModuleFiles = (await collectOptionalSourceFiles(componentsDir, new Set(['.css']))).filter((absolutePath) =>
-    absolutePath.endsWith(localCssModuleSuffix)
-  )
+  const componentFiles: string[] = []
+  const cssModuleFiles: string[] = []
+  for (const absolutePath of discoveredComponentFiles) {
+    if (absolutePath.endsWith(localCssModuleSuffix)) cssModuleFiles.push(absolutePath)
+    else if (componentContentTypeByExtension.has(path.extname(absolutePath))) componentFiles.push(absolutePath)
+  }
 
   const componentEntries = await Promise.all(
     componentFiles.map(async (absolutePath): Promise<BuildResourceEntry | null> => {
@@ -167,13 +163,13 @@ function loadDocumentEntries(
 /** 收集 content/assets 下的二进制资源；字节在构建期转成 base64，与 ResourceContent 的 data 约定一致。 */
 async function loadAssetEntries(contentDirectory: string): Promise<BuildResourceEntry[]> {
   const assetsDirectory = path.join(contentDirectory, assetsDirectoryName)
-  const assetFiles = await collectOptionalSourceFiles(assetsDirectory, new Set(assetContentTypeByExtension.keys()))
+  const assetFiles = await collectOptionalSourceFiles(assetsDirectory, new Set(wikiAssetContentTypeByExtension.keys()))
 
   return Promise.all(
     assetFiles.map(async (absolutePath): Promise<BuildResourceEntry> => {
       const [stats, bytes] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath)])
       const extension = path.extname(absolutePath).toLowerCase()
-      const type = assetContentTypeByExtension.get(extension)
+      const type = wikiAssetContentTypeByExtension.get(extension)
       if (!type) throw new Error(`Unsupported asset type: ${absolutePath}`)
 
       return {
@@ -215,7 +211,9 @@ async function* walkSourceFiles(directory: string, allowedExtensions: Set<string
 async function isExistingDirectory(directory: string): Promise<boolean> {
   try {
     return (await fs.stat(directory)).isDirectory()
-  } catch {
-    return false
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    throw error
   }
 }

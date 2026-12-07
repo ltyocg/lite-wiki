@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { classifyPackage } from './build/dependencies.ts'
+import { normalizePath } from './build/paths.ts'
 
 export type LiteWikiPackageJson = {
   dependencies?: Record<string, string>
@@ -250,8 +251,4 @@ export async function resolvePluginProjectRoot(
 export function getPluginName(id: string): string {
   const separator = id.indexOf('/')
   return separator < 0 ? id : id.slice(separator + 1)
-}
-
-function normalizePath(file: string): string {
-  return file.split(path.sep).join('/')
 }

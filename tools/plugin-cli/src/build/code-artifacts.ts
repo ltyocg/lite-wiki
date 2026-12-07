@@ -1,4 +1,5 @@
 // 插件 CLI 与应用构建共用的代码产物构建器。
+import os from 'node:os'
 import { build, type MinifyOptions, type Plugin, type RolldownLog } from 'rolldown'
 import type { ModuleEntry } from './collect.ts'
 import type { DependencyBuildPlan } from './dependencies.ts'
@@ -71,9 +72,8 @@ export async function buildCodeArtifacts(options: {
     shareDependencyChunks = false
   } = options
   const outputMinify = format === 'es' && minify === true ? esmMinifyOptions : minify
-  const artifacts: BuiltCodeArtifact[] = []
   const batches = shareDependencyChunks && entries.length ? [entries] : entries.map((entry) => [entry])
-  for (const batch of batches) {
+  const buildBatch = async (batch: ModuleEntry[]): Promise<BuiltCodeArtifact[]> => {
     const result = await build({
       input: Object.fromEntries(batch.map(({ name, absolutePath }) => [name, absolutePath])),
       cwd: rootDir,
@@ -115,17 +115,31 @@ export async function buildCodeArtifacts(options: {
       }
     })
 
+    const batchArtifacts: BuiltCodeArtifact[] = []
     for (const output of result.output ?? []) {
       if (output.type !== 'chunk') continue
-      artifacts.push({
+      batchArtifacts.push({
         fileName: output.fileName,
         path: pathMapper(output.fileName),
         type: 'application/javascript',
         data: output.code
       })
     }
+    return batchArtifacts
   }
-  return artifacts
+
+  const concurrency = Math.max(1, Math.min(4, os.availableParallelism?.() ?? 4, batches.length))
+  const results: BuiltCodeArtifact[][] = Array.from({ length: batches.length })
+  let nextIndex = 0
+  const runWorker = async () => {
+    while (nextIndex < batches.length) {
+      const currentIndex = nextIndex
+      nextIndex += 1
+      results[currentIndex] = await buildBatch(batches[currentIndex]!)
+    }
+  }
+  await Promise.all(Array.from({ length: concurrency }, runWorker))
+  return results.flat()
 }
 
 function isExternalModuleDirectiveWarning(log: RolldownLog): boolean {

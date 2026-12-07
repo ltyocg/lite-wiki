@@ -12,6 +12,7 @@ import {
   type PluginModule
 } from '../plugins/manifest.ts'
 import { isPluginResourceBundle } from '../resources.ts'
+import { listStoreBundlesRaw } from '../store-internal.ts'
 import type { ApplicationHost, IApplicationUI } from './contracts.ts'
 import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
 import { chooseApplicationUI, showUIChoiceSaveNotice } from './ui-choice.ts'
@@ -42,12 +43,11 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   const hotUpdateController = (state.hotUpdateController = new AbortController())
   const { resourceStore, runtimeModuleLoader } = prepareApplicationRuntimeContext()
   state.errorNode?.remove()
-  let plugins = resourceStore
-    .listBundles()
+  state.errorNode = undefined
+  let plugins = listStoreBundlesRaw(resourceStore)
     .flatMap((bundle) => (isPluginResourceBundle(bundle) && bundle.enabled ? [bundle.manifest] : []))
-    .sort((a, b) => (a.id < b.id ? -1 : 1))
-  const Controller = document.defaultView?.AbortController ?? AbortController
-  const localizationController = new Controller()
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const localizationController = new AbortController()
   let selectedUI: ApplicationUIChoice
   try {
     const choices = planApplicationUIChoices(plugins)
@@ -115,10 +115,9 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     }
   }
   const host = new PluginHost({
-    application: applicationHost,
-    createAbortController: () => new Controller()
+    application: applicationHost
   })
-  const mountController = new Controller()
+  const mountController = new AbortController()
   let htmlPersistence: ReturnType<typeof startHtmlResourceStorePersistence> | undefined
   let unmounting: Promise<void> | undefined
   let stopping: Promise<void> | undefined
@@ -191,7 +190,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     let session = state.uiSession
     if (session?.pluginId !== uiId) {
       endUISession(state)
-      session = { pluginId: uiId, state: {}, controller: new Controller() }
+      session = { pluginId: uiId, state: {}, controller: new AbortController() }
       state.uiSession = session
       createdUISession = true
     }

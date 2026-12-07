@@ -131,7 +131,7 @@ export function moveFileInWorkspace({
 
   const userStyles = updateEntities(wiki.userStyles, relocate)
   const userComponents = updateEntities(wiki.userComponents, relocate)
-  const userDirectories = wiki.userDirectories.map(relocate)
+  const userDirectories = updateEntities(wiki.userDirectories, relocate)
   const references = renameComponentResourceReferences({ documents: wiki.documents, userComponents, pathChanges })
   return { wiki: { ...references, userStyles, userDirectories }, movedPath, pathChanges }
 }

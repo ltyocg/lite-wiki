@@ -5,7 +5,7 @@ import {
   getDocumentInsertionIndex,
   type LiteWikiDocument
 } from '@lite-wiki/wiki-domain/helpers'
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CatalogHeading } from './catalog-heading.tsx'
 import { formatError, type PageDraft, type Translate } from './content.ts'
 import { pageHref } from './navigation.ts'
@@ -28,17 +28,19 @@ export type DocumentDraft = Pick<PageDraft, 'parentId' | 'title'> & {
 const draftDragId = -1
 
 export function DocumentTree({
-                               documents,
-                               current,
-                               ancestors,
-                               draft,
-                               onMove,
-                               onCreate,
-                               t
-                             }: {
+  documents,
+  current,
+  ancestors,
+  dirtyIds,
+  draft,
+  onMove,
+  onCreate,
+  t
+}: {
   documents: LiteWikiDocument[]
   current: string | undefined
   ancestors: LiteWikiDocument[]
+  dirtyIds?: ReadonlySet<string>
   draft?: DocumentDraft
   onMove(sourceId: string, drop: DocumentDropTarget): LiteWikiDocument | undefined
   onCreate?: (parentId: string | null) => void
@@ -54,8 +56,11 @@ export function DocumentTree({
   const tree = useRef<HTMLDivElement>(null)
   const selection = draft ? null : current
   const lastSelection = useRef(selection)
-  const children = Map.groupBy(documents, (entry) => entry.parentId)
-  const descendants = typeof draggedId === 'string' ? getDocumentDescendantIds(documents, draggedId) : undefined
+  const children = useMemo(() => Map.groupBy(documents, (entry) => entry.parentId), [documents])
+  const descendants = useMemo(
+    () => (typeof draggedId === 'string' ? getDocumentDescendantIds(documents, draggedId) : undefined),
+    [documents, draggedId]
+  )
 
   const setOpen = useCallback((id: string, open: boolean) => {
     setOpenNodes((previous) => (previous.get(id) === open ? previous : new Map(previous).set(id, open)))
@@ -102,6 +107,7 @@ export function DocumentTree({
           key={`document:${id}`}
           entry={entry}
           current={selection === id}
+          dirty={dirtyIds?.has(id) === true}
           hasChildren={children.has(id) || draft?.parentId === id}
           open={open}
           dropDisabled={id === draggedId || descendants?.has(id) === true}
@@ -115,7 +121,7 @@ export function DocumentTree({
     })
     if (pendingDocument) {
       const index = getDocumentInsertionIndex(siblings, pendingDocument.drop)
-      rows.splice(index, 0, <DraftRow key="draft" title={pendingDocument.title} t={t}/>)
+      rows.splice(index, 0, <DraftRow key="draft" title={pendingDocument.title} t={t} />)
     }
     return <ul className={parentId === null ? styles.branch : `${styles.branch} ${styles.nestedBranch}`}>{rows}</ul>
   }
@@ -173,7 +179,7 @@ export function DocumentTree({
           </p>
         )}
       </div>
-      <TreeDragOverlay/>
+      <TreeDragOverlay />
     </DragDropProvider>
   )
 }
@@ -206,18 +212,20 @@ function DraftRow({ title, t }: { title: string; t: Translate }) {
 }
 
 function DocumentRow({
-                       entry,
-                       current,
-                       hasChildren,
-                       open,
-                       dropDisabled,
-                       setOpen,
-                       onCreate,
-                       t,
-                       children
-                     }: {
+  entry,
+  current,
+  dirty,
+  hasChildren,
+  open,
+  dropDisabled,
+  setOpen,
+  onCreate,
+  t,
+  children
+}: {
   entry: LiteWikiDocument
   current: boolean
+  dirty: boolean
   hasChildren: boolean
   open: boolean
   dropDisabled: boolean
@@ -238,6 +246,7 @@ function DocumentRow({
       <div
         className={current ? `${styles.row} ${styles.currentRow}` : styles.row}
         data-document-id={id}
+        data-dirty={dirty || undefined}
         data-drag-source={draggable.isDragSource || undefined}
         data-drop-position={targets.position}
       >
@@ -266,9 +275,9 @@ function DocumentRow({
           onDoubleClick={
             hasChildren
               ? (event) => {
-                if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-                setOpen(id, !open)
-              }
+                  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+                  setOpen(id, !open)
+                }
               : undefined
           }
         >
@@ -285,7 +294,7 @@ function DocumentRow({
             <span aria-hidden="true">＋</span>
           </button>
         )}
-        <TreeDropZones targets={targets}/>
+        <TreeDropZones targets={targets} />
       </div>
       {children}
     </li>

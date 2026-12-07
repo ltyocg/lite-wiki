@@ -9,6 +9,11 @@ import path from 'node:path'
 import { type ResolveResult, ResolverFactory } from 'rolldown/experimental'
 import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toDependencyPath } from './paths.ts'
+import {
+  collectBareModuleSpecifiers as parseBareModuleSpecifiers,
+  getBarePackageName,
+  type SourceTextCache
+} from './source-cache.ts'
 
 export const virtualDependencyPrefix = 'virtual:dependency:'
 
@@ -24,6 +29,7 @@ export type DependencyBuildPlan = {
 }
 
 export type DependencyDeclarations = {
+  orderedSourceDirectories: readonly string[]
   pluginIdsBySourceDirectory: Readonly<Record<string, string>>
   plugins: Readonly<Record<string, Readonly<Record<string, string>>>>
   pluginDependencies: Readonly<Record<string, readonly string[]>>
@@ -80,20 +86,34 @@ export type DependencyBuildOptions = {
   compilerRuntimeByPlugin?: Readonly<Record<string, string>>
   dependencyDeclarations?: DependencyDeclarations
   jsxImportSourceByPlugin?: Readonly<Record<string, string>>
+  resolver?: DependencyResolver
+  sourceCache?: SourceTextCache
 }
 
 export function createDependencyDeclarations(
   pluginDefinitions: readonly DependencyPluginDefinition[],
   systemDependencies: Readonly<Record<string, string>>
 ): DependencyDeclarations {
+  const pluginIdsBySourceDirectory = Object.fromEntries(
+    pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id])
+  )
   return {
-    pluginIdsBySourceDirectory: Object.fromEntries(
-      pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id])
+    // 最长前缀优先，防止外层目录抢先匹配嵌套插件。
+    orderedSourceDirectories: Object.keys(pluginIdsBySourceDirectory).toSorted(
+      (left, right) => right.length - left.length
     ),
+    pluginIdsBySourceDirectory,
     plugins: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.dependencies ?? {}])),
     pluginDependencies: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.pluginDependencies])),
     system: systemDependencies
   }
+}
+
+/** 无缓存时直接读盘解析；有缓存时复用会话内已解析的结果。 */
+async function readBareModuleSpecifiers(file: string, cache?: SourceTextCache): Promise<Set<string>> {
+  return cache
+    ? cache.collectBareModuleSpecifiers(file)
+    : parseBareModuleSpecifiers(await fs.readFile(file, 'utf8'), file)
 }
 
 type VirtualDependencyRequest = {
@@ -106,7 +126,7 @@ export async function collectDependencyBuildPlan(
   rootDir: string,
   options?: DependencyBuildOptions
 ): Promise<DependencyBuildPlan> {
-  const resolve = createDependencyResolver()
+  const resolve = options?.resolver ?? createDependencyResolver()
   const resolved = new Map<string, ResolvedDependency>()
   const requirements = new Map<string, Set<string>>()
   const versions: Record<string, string> = Object.create(null)
@@ -136,8 +156,7 @@ export async function collectDependencyBuildPlan(
   }
 
   for (const entry of new Map(moduleEntries.map((entry) => [entry.absolutePath, entry])).values()) {
-    const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
-    const specifiers = collectBareModuleSpecifiers(sourceText, entry.absolutePath)
+    const specifiers = await readBareModuleSpecifiers(entry.absolutePath, options?.sourceCache)
     const ownerId = resolveDependencyOwner(entry, options?.dependencyDeclarations)
     // 构建钩子生成的 JSX 和 Compiler Runtime 导入在源码中不可见。
     if (ownerId && /\.[jt]sx$/.test(entry.absolutePath)) {
@@ -190,14 +209,15 @@ export async function collectDependencyBuildPlan(
 export async function assertDependencyDeclarations(
   entries: readonly ModuleEntry[],
   rootDir: string,
-  declarations: DependencyDeclarations
+  declarations: DependencyDeclarations,
+  sourceCache?: SourceTextCache,
+  resolver?: DependencyResolver
 ): Promise<void> {
-  const resolve = createDependencyResolver()
+  const resolve = resolver ?? createDependencyResolver()
   for (const entry of entries) {
-    const sourceText = await fs.readFile(entry.absolutePath, 'utf8')
     const ownerId = resolveDependencyOwner(entry, declarations)
     const ownerDependencies = getOwnerDependencies(ownerId, declarations)
-    const specifiers = collectBareModuleSpecifiers(sourceText, entry.absolutePath)
+    const specifiers = await readBareModuleSpecifiers(entry.absolutePath, sourceCache)
 
     if (/\.[jt]sx$/.test(entry.absolutePath) && ownerId && ownerId !== 'system' && !ownerDependencies.react) {
       throw new Error(`Plugin ${ownerId} contains TSX but does not declare the JSX runtime dependency: react`)
@@ -231,47 +251,6 @@ export function parseVirtualDependencyId(id: string): VirtualDependencyRequest |
   return JSON.parse(decodeURIComponent(id.slice(virtualDependencyPrefix.length))) as VirtualDependencyRequest
 }
 
-function collectBareModuleSpecifiers(sourceText: string, fileName: string): Set<string> {
-  const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true)
-  const specifiers = new Set<string>()
-  const add = (specifier: string) => {
-    if (!specifier.startsWith('#') && getBarePackageName(specifier)) specifiers.add(specifier)
-  }
-  const visit = (node: ts.Node) => {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-      const clause = node.importClause
-      const bindings = clause?.namedBindings
-      if (
-        clause?.phaseModifier !== ts.SyntaxKind.TypeKeyword &&
-        (!clause ||
-          clause.name ||
-          !bindings ||
-          !ts.isNamedImports(bindings) ||
-          bindings.elements.length === 0 ||
-          bindings.elements.some((element) => !element.isTypeOnly))
-      )
-        add(node.moduleSpecifier.text)
-    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-      const clause = node.exportClause
-      if (
-        !node.isTypeOnly &&
-        (!clause ||
-          !ts.isNamedExports(clause) ||
-          clause.elements.length === 0 ||
-          clause.elements.some((element) => !element.isTypeOnly))
-      )
-        add(node.moduleSpecifier.text)
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      const specifier = node.arguments[0]
-      if (specifier && (ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier)))
-        add(specifier.text)
-    }
-    ts.forEachChild(node, visit)
-  }
-  ts.forEachChild(sourceFile, visit)
-  return specifiers
-}
-
 function isApplicationPackageSpecifier(
   specifier: string,
   rootDir: string,
@@ -292,15 +271,15 @@ function isApplicationPackageSpecifier(
 }
 
 function readPackageKind(packageJsonPath: string): LiteWikiPackageKind {
+  let packageJson: { liteWiki?: { kind?: unknown } }
   try {
-    const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
-      liteWiki?: { kind?: unknown }
-    }
-    if (packageJson.liteWiki?.kind === 'plugin') return 'plugin'
-  } catch {
-    // 无法读取包元数据时按普通外部依赖处理，后续解析阶段会给出具体错误。
+    packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { liteWiki?: { kind?: unknown } }
+  } catch (error) {
+    // 包不存在说明不是内部依赖；能读到但解析失败则是损坏的元数据，必须在构建期暴露。
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'external'
+    throw new Error(`Cannot read package metadata for dependency classification: ${packageJsonPath}`)
   }
-  return 'external'
+  return packageJson.liteWiki?.kind === 'plugin' ? 'plugin' : 'external'
 }
 
 type ResolvedDependency = {
@@ -326,7 +305,9 @@ export function resolveWorkerSafeDependency(
   return { ...result, path: normalizePath(realpathSync(result.path)) }
 }
 
-function createDependencyResolver(): (specifier: string, importer: string) => ResolvedDependency {
+export type DependencyResolver = (specifier: string, importer: string) => ResolvedDependency
+
+export function createDependencyResolver(): DependencyResolver {
   const resolver = new ResolverFactory({
     aliasFields: ['browser'],
     conditionNames: ['import', 'browser', 'module', 'production', 'default'],
@@ -373,10 +354,9 @@ function createDependencyResolver(): (specifier: string, importer: string) => Re
 function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDeclarations): string | null {
   if (!declarations) return null
   const normalizedEntryName = normalizePath(entry.name)
-  const sourceDirectory = Object.keys(declarations.pluginIdsBySourceDirectory)
-    // 最长前缀优先，防止外层目录抢先匹配嵌套插件。
-    .toSorted((left, right) => right.length - left.length)
-    .find((candidate) => normalizedEntryName === candidate || normalizedEntryName.startsWith(`${candidate}/`))
+  const sourceDirectory = declarations.orderedSourceDirectories.find(
+    (candidate) => normalizedEntryName === candidate || normalizedEntryName.startsWith(`${candidate}/`)
+  )
   if (!sourceDirectory) return 'system'
   return declarations.pluginIdsBySourceDirectory[sourceDirectory] ?? 'system'
 }
@@ -389,18 +369,6 @@ function getOwnerDependencies(
   return declarations.plugins[ownerId] ?? {}
 }
 
-export function getBarePackageName(specifier: string): string | null {
-  if (/^(?:[./#]|\$:\/|[\w+.-]+:)/.test(specifier) || path.isAbsolute(specifier)) return null
-
-  if (specifier.startsWith('@')) {
-    const [scope, name] = specifier.split('/', 3)
-    return scope && name ? `${scope}/${name}` : null
-  }
-
-  const [name] = specifier.split('/', 2)
-  return name || null
-}
-
 function satisfiesVersion(actualVersion: string, versionRange: string): boolean {
   // 只实现 npm 最常用的三种范围写法；其余（||、>= 等）按不满足处理并报错——宁可误报也不放过声明漂移。
   const actual = parseVersion(actualVersion)
@@ -410,10 +378,16 @@ function satisfiesVersion(actualVersion: string, versionRange: string): boolean 
   if (!actual) return false
   // 普通 workspace 包也可作为 vendor 依赖；* / ^ / ~ 简写以已安装的本地版本为准。
   if (workspace && ['*', '^', '~'].includes(range)) return true
-  if (range === '' || range === '*') return true
+  if (range === '' || range === '*') return actual.prerelease === undefined
   if (range.startsWith('^')) {
     const expected = parseVersion(range.slice(1))
-    return expected !== null && compareVersions(actual, expected) >= 0 && actual.major === expected.major
+    if (!expected || compareVersions(actual, expected) < 0) return false
+    if (actual.major !== expected.major) return false
+    if (expected.major === 0) {
+      if (actual.minor !== expected.minor) return false
+      if (expected.minor === 0 && actual.patch !== expected.patch) return false
+    }
+    return true
   }
   if (range.startsWith('~')) {
     const expected = parseVersion(range.slice(1))
@@ -425,16 +399,17 @@ function satisfiesVersion(actualVersion: string, versionRange: string): boolean 
     )
   }
   const expected = parseVersion(range)
-  return expected !== null && compareVersions(actual, expected) === 0
+  return expected !== null && compareVersions(actual, expected) === 0 && actual.prerelease === expected.prerelease
 }
 
-function parseVersion(value: string): { major: number; minor: number; patch: number } | null {
-  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value.trim())
+function parseVersion(value: string): { major: number; minor: number; patch: number; prerelease?: string } | null {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(value.trim())
   if (!match) return null
   return {
     major: Number(match[1]),
     minor: Number(match[2]),
-    patch: Number(match[3])
+    patch: Number(match[3]),
+    ...(match[4] ? { prerelease: match[4] } : {})
   }
 }
 

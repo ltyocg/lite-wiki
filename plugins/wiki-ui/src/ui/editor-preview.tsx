@@ -16,12 +16,12 @@ import { Reader } from './reader.tsx'
 import uiStyles from './wiki-ui.module.css'
 
 export function EditorPreview({
-                                draft,
-                                original,
-                                wiki,
-                                load,
-                                t
-                              }: {
+  draft,
+  original,
+  wiki,
+  load,
+  t
+}: {
   draft: PageDraft
   original: LiteWikiEntity | null
   wiki: WikiContent
@@ -67,7 +67,7 @@ export function EditorPreview({
         ) : view.page ? (
           <div className={readerStyles.prose}>
             <Reader
-              key={view.page.id}
+              key={original?.id ?? identity.documentId}
               page={view.page}
               wiki={view.wiki}
               load={load}

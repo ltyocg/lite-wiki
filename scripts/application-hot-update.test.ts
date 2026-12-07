@@ -13,12 +13,18 @@ import { expect, test, vi } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
 import startApplication, { type ApplicationRuntime } from '../packages/core/src/application/main.ts'
 import { applicationRuntimeContext } from '../packages/core/src/application/runtime.ts'
-import { installAdoptedStyleSheetsStub, installDialogStub, installPopoverStub } from './lib/dom-stubs.ts'
+import {
+  installAdoptedStyleSheetsStub,
+  installAttributeStyleMapStub,
+  installDialogStub,
+  installPopoverStub
+} from './lib/dom-stubs.ts'
 import { createPluginManifest } from './lib/plugin-fixtures.ts'
 
 test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷新、失败修复和订阅回收', async () => {
   document.documentElement.lang = 'en'
   installAdoptedStyleSheetsStub(document)
+  installAttributeStyleMapStub(document)
   installDialogStub(document)
   installPopoverStub(document)
   const events: string[] = []

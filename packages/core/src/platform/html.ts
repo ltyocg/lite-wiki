@@ -1,5 +1,6 @@
 import { assertPluginHtmlDefinition, assertPluginId, type PluginHtmlDefinition } from '../plugins/manifest.ts'
 import type { StoreItem, StorePersistence, StoreReader } from '../resources.ts'
+import { readStoreItemsRaw } from '../store-internal.ts'
 
 /** HTML 运行时节点使用的统一标记属性。 */
 export const liteWikiDataAttribute = 'data-lite-wiki'
@@ -26,9 +27,18 @@ export function startHtmlResourceStorePersistence(
 ): { flush(): void } {
   signal.throwIfAborted()
   let scheduled = false
+  let lastFlushedRevision: number | undefined
+  const readRevision = () =>
+    'revision' in resourceStore && typeof resourceStore.revision === 'number' ? resourceStore.revision : undefined
   const flush = () => {
     scheduled = false
-    syncApplicationHtmlDocument(targetDocument, resourceStore.exportItems(), plugins)
+    syncApplicationHtmlDocument(targetDocument, readStoreItemsRaw(resourceStore), plugins)
+    lastFlushedRevision = readRevision()
+  }
+  const flushIfChanged = () => {
+    const revision = readRevision()
+    if (revision !== undefined && revision === lastFlushedRevision) return
+    flush()
   }
   flush()
 
@@ -43,11 +53,11 @@ export function startHtmlResourceStorePersistence(
   }, options)
 
   // 移动浏览器可能不触发 unload；pagehide 和 visibilitychange(hidden) 是最后两个可靠的写回点。
-  targetDocument.defaultView?.addEventListener('pagehide', flush, options)
+  targetDocument.defaultView?.addEventListener('pagehide', flushIfChanged, options)
   targetDocument.addEventListener(
     'visibilitychange',
     () => {
-      if (targetDocument.visibilityState === 'hidden') flush()
+      if (targetDocument.visibilityState === 'hidden') flushIfChanged()
     },
     options
   )
@@ -69,9 +79,9 @@ export function createApplicationHtmlDocument(
   const titleElement = nextDocumentElement.querySelector('head > title')
   if (titleElement) titleElement.textContent = title
 
-  const items = resourceStore.exportItems()
+  const items = readStoreItemsRaw(resourceStore)
   syncApplicationHtmlDocument(nextDocumentElement, items, plugins)
-  return serializeApplicationHtmlDocument(nextDocumentElement)
+  return serializeDocumentRoot(nextDocumentElement)
 }
 
 /** 构建和运行时共用的 DOM 同步；当前文档中的 Store 文本始终保留原始 JSON。 */
@@ -87,7 +97,10 @@ export function syncApplicationHtmlDocument(
 /** 序列化为可重新打开的 HTML；script 的原始文本需要在此边界单独处理。 */
 export function serializeApplicationHtmlDocument(root: Document | HTMLHtmlElement): string {
   const documentElement = root.nodeType === 9 ? (root as Document).documentElement : (root as HTMLHtmlElement)
-  const serializedRoot = documentElement.cloneNode(true) as HTMLHtmlElement
+  return serializeDocumentRoot(documentElement.cloneNode(true) as HTMLHtmlElement)
+}
+
+function serializeDocumentRoot(serializedRoot: HTMLHtmlElement): string {
   const store = findHtmlStoreScript(serializedRoot)
   // HTML 序列化不会转义 script.textContent；JSON 中的 < 会影响 script tokenizer。
   // 只修改序列化副本，保持当前 DOM 中的 JSON 原文和插件渲染输入不变。
@@ -122,13 +135,9 @@ function getPluginHtmlRenderers(plugins: readonly PluginHtmlDefinition[]) {
 }
 
 export function findHtmlStoreScript(root: ParentNode): HTMLScriptElement | null {
-  for (const candidate of root.querySelectorAll<HTMLScriptElement>('script'))
-    if (
-      candidate.type === 'application/json' &&
-      candidate.getAttribute(liteWikiDataAttribute) === resourceSnapshotStoreName
-    )
-      return candidate
-  return null
+  return root.querySelector<HTMLScriptElement>(
+    `script[${liteWikiDataAttribute}="${resourceSnapshotStoreName}"][type="application/json"]`
+  )
 }
 
 /** 确保 HTML Resource Store 节点存在；插件可以重建 body 内容而不破坏持久化入口。 */

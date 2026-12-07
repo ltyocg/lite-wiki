@@ -49,7 +49,8 @@
   overflow-wrap: anywhere;
 
   &:hover,
-  &[aria-current] {
+  &[aria-current],
+  &[data-selected='true'] {
     background: var(--tint);
     color: var(--accent);
   }

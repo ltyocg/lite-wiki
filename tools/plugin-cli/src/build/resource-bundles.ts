@@ -12,9 +12,9 @@ import {
 } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { getBarePackageName } from './dependencies.ts'
 import { normalizePath } from './paths.ts'
 import type { BuildResourceEntry } from './resources.ts'
+import { getBarePackageName } from './source-cache.ts'
 
 export type ResourceBundleBuildOptions = {
   dependencyVersions: Readonly<Record<string, string>>

@@ -1,4 +1,4 @@
-import { iterateModuleRequests, rewriteModuleRequests } from '@lite-wiki/runtime'
+import { applySourceEdits, iterateModuleRequests, rewriteModuleRequests, type SourceEdit } from '@lite-wiki/runtime'
 
 /**
  * 标准导入属性的编译器通行证：MDX/JSX 编译器尚不支持 import attributes 语法，
@@ -25,7 +25,7 @@ export function normalizeModuleAttributesForCompiler(source: string): string {
 
 /** 恢复编译器阶段暂存的标准 import attributes；LiteWiki 专用 attribute 不会在这里重新出现。 */
 export function restoreModuleAttributesAfterCompiler(source: string): string {
-  const edits: Array<{ end: number; replacement: string; start: number }> = []
+  const edits: SourceEdit[] = []
   for (const request of iterateModuleRequests(source)) {
     if (!request.specifier.startsWith(compilerAttributeSpecifierPrefix)) continue
     let decoded: { entries: Array<{ key: string; value: string }>; specifier: string }
@@ -37,9 +37,16 @@ export function restoreModuleAttributesAfterCompiler(source: string): string {
       continue
     }
     const attributeText = decoded.entries.map(({ key, value }) => `${key}: ${JSON.stringify(value)}`).join(', ')
+    const quote = source[request.specifierStart - 1]
+    const escapedSpecifier =
+      quote === '`'
+        ? decoded.specifier.replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${')
+        : quote === "'" || quote === '"'
+          ? decoded.specifier.replaceAll('\\', '\\\\').replaceAll(quote, `\\${quote}`)
+          : decoded.specifier
     edits.push({
       end: request.specifierEnd,
-      replacement: decoded.specifier,
+      replacement: escapedSpecifier,
       start: request.specifierStart
     })
     edits.push({
@@ -49,10 +56,5 @@ export function restoreModuleAttributesAfterCompiler(source: string): string {
       start: request.specifierEnd + 1
     })
   }
-  edits.sort((left, right) => right.start - left.start)
-  let restoredSource = source
-  for (const edit of edits) {
-    restoredSource = `${restoredSource.slice(0, edit.start)}${edit.replacement}${restoredSource.slice(edit.end)}`
-  }
-  return restoredSource
+  return applySourceEdits(source, edits)
 }

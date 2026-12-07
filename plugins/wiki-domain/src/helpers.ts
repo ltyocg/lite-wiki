@@ -1,15 +1,7 @@
-export {
-  type ModuleRequest,
-  collectDynamicImportDiagnostics,
-  collectModuleRequests,
-  collectModuleSpecifiers,
-  resolveWikiResourceImport,
-  rewriteLocalStyleImportSpecifier,
-  rewriteModuleRequests,
-  rewriteModuleSpecifiers
-} from './component-imports.ts'
+export { collectModuleRequests, resolveWikiResourceImport } from './component-imports.ts'
 export { documentsBundle, documentsBundleId } from './content-bundles.ts'
 export { selectEditableWikiItems, validateEditableWikiItems } from './editable-snapshot.ts'
+export { isWikiAssetContentType, wikiAssetContentTypeByExtension } from './wiki-assets.ts'
 export { createWikiEntityId } from './entity-id.ts'
 export { renameComponentResourceReferences, rewriteResourceImports } from './resource-rename.ts'
 export { type WikiDomainError, type WikiDomainErrorValues } from './domain-errors.ts'
@@ -21,8 +13,6 @@ export {
   createComponentResourceId,
   createDirectoryPath,
   createLocalStylePath,
-  createUniqueComponentPath,
-  getComponentFileName,
   getComponentRelativePath,
   parseComponentReference,
   parseComponentResourceId,
@@ -31,24 +21,15 @@ export {
   wikiContentModuleProviderId
 } from './wiki-paths.ts'
 export {
-  countCharacters,
-  createInitialDraftBody,
   DOCUMENT_CONTENT_TYPE_OPTIONS,
-  getComponentContentTypeExtension,
   getContentTypeLabel,
-  getEditorPlaceholder,
-  getLoadingLabel,
   isDocumentContentType,
   type LiteWikiDocumentContentType,
   type LiteWikiEntityContentType,
   type LiteWikiUserComponentContentType,
   type LiteWikiUserStyleContentType,
-  normalizeComponentContentType,
-  normalizeDocumentContentType,
-  normalizeStyleContentType,
   normalizeTitle
 } from './wiki-content.ts'
-export { type WikiDomainServices } from './services.ts'
 export { createInitialComponentSource } from './component-template.ts'
 export { buildDocumentCanonicalPathMap, getDocumentDescendantIds } from './document-model.ts'
 export {
@@ -65,20 +46,10 @@ export {
   type LiteWikiFile,
   type LiteWikiUserComponentEntity,
   type LiteWikiUserStyleEntity,
-  readComponentResourceRecord,
-  readStyleResourceRecord,
-  readWorkspaceResources,
   syncWorkspaceResources
 } from './local-store.ts'
 export { resolveDocumentReferencePath } from './document-links.ts'
-export {
-  createInitialWorkspace,
-  readWikiContent,
-  readWikiDocuments,
-  type WikiContent,
-  suggestUntitledComponentTitle,
-  suggestUntitledTitle
-} from './wiki-storage.ts'
+export { createInitialWorkspace, readWikiContent, readWikiDocuments, type WikiContent } from './wiki-storage.ts'
 export {
   commitDocumentWorkspaceMutation,
   deleteDocumentFromWorkspace,

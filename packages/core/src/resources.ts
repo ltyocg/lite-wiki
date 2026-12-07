@@ -7,8 +7,9 @@
  * - 同一个 ResourceId 的 readonly: false 记录覆盖 readonly: true 记录；
  * - ResourceBundle 不存在 shadow。
  */
-import { isJavaScriptMimeType, iterateModuleRequests } from '@lite-wiki/runtime'
+import { isJavaScriptMimeType, iterateModuleRequests, mergeModuleAliasRecords } from '@lite-wiki/runtime'
 import { assertPluginId, assertPluginManifest, planPluginActivation, type PluginManifest } from './plugins/manifest.ts'
+import { registerInternalStore } from './store-internal.ts'
 
 export interface ResourceBase {
   id: string
@@ -178,22 +179,49 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   /** 按 Core 资源契约解析原始快照，省略的 fields 视为空元数据。 */
   static fromSnapshot(snapshot: unknown): ResourceStore {
     assertStoreItemsArray(snapshot)
-    return new ResourceStore(
-      snapshot.map((item: unknown): StoreItem => {
-        if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid Store item.')
-        if ('bundleType' in item) {
-          const bundle = item as ResourceBundle
-          if (!Array.isArray(bundle.entries)) throw createInvalidResourceBundleError(bundle.id)
-          return { ...bundle, entries: bundle.entries.map(parseSnapshotResource) }
-        }
-        return parseSnapshotResource(item)
-      })
-    )
+    const parsed = snapshot.map((item: unknown): StoreItem => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid Store item.')
+      if ('bundleType' in item) {
+        const bundle = item as ResourceBundle
+        if (!Array.isArray(bundle.entries)) throw createInvalidResourceBundleError(bundle.id)
+        const cloned = structuredClone(bundle)
+        cloned.entries = cloned.entries.map((entry) => parseSnapshotResource(entry))
+        return cloned
+      }
+      return parseSnapshotResource(structuredClone(item))
+    })
+    const store = new ResourceStore([])
+    store.#replaceInitialItems(parsed)
+    return store
   }
 
   constructor(items: readonly StoreItem[]) {
     this.#items = cloneStoreItems(items)
     this.#index = indexStoreItems(this.#items)
+    registerInternalStore(this, {
+      get items() {
+        return storeItems()
+      },
+      getResourceRaw: (id) => {
+        assertResourceId(id)
+        return effectiveResource(this.#index.resources.get(id)) ?? null
+      },
+      listBundlesRaw: () => Array.from(this.#index.bundles.values(), ({ bundle }) => this.#resolveBundle(bundle)),
+      listResourcesRaw: (query) => {
+        const resources: Resource[] = []
+        for (const versions of this.#index.resources.values()) {
+          const resource = effectiveResource(versions)
+          if (resource && matchesResourceQuery(resource, query)) resources.push(resource)
+        }
+        return resources
+      }
+    })
+    const storeItems = () => this.#items
+  }
+
+  #replaceInitialItems(items: StoreItem[]): void {
+    this.#items = items
+    this.#index = indexStoreItems(items)
   }
 
   /** 生效资源或 Bundle 变化时，在通知订阅者前递增。 */
@@ -223,7 +251,9 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       const resource = effectiveResource(versions)
       if (resource && matchesResourceQuery(resource, query)) resources.push(resource)
     }
-    return resources.sort((left, right) => left.id.localeCompare(right.id)).map((resource) => structuredClone(resource))
+    return resources
+      .sort((left, right) => compareResourceIds(left.id, right.id))
+      .map((resource) => structuredClone(resource))
   }
 
   listBundles(): readonly ResourceBundle[] {
@@ -505,7 +535,9 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     }
     for (const [id, versions] of next.resources)
       if (!previous.resources.has(id)) changes.push({ id, next: structuredClone(effectiveResource(versions)!) })
-    changes.sort((left, right) => Number(!left.previous) - Number(!right.previous) || left.id.localeCompare(right.id))
+    changes.sort(
+      (left, right) => Number(!left.previous) - Number(!right.previous) || compareResourceIds(left.id, right.id)
+    )
     const changedIds = new Set(changes.map(({ id }) => id))
     const bundleIds: string[] = []
     for (const [id, { bundle }] of previous.bundles) {
@@ -538,35 +570,26 @@ export function createResourceBundleSnapshot(
 
   for (const resource of resources) {
     assertResource(resource)
+    const clonedResource = structuredClone(resource)
     const selection = resolveBundle(resource)
     if (!selection) {
-      looseResources.push(structuredClone(resource))
+      looseResources.push(clonedResource)
       continue
     }
 
     const existing = bundles.get(selection.id)
     if (existing) {
-      if (bundleMetadataKey(existing) !== bundleMetadataKey(selection))
+      if (!sameBundleMetadata(existing, selection, false))
         throw new Error(`ResourceBundle metadata conflict: ${selection.id}`)
       if (selection.moduleAliases) {
-        for (const [moduleAlias, resourceId] of Object.entries(selection.moduleAliases)) {
-          if (
-            Object.hasOwn(existing.moduleAliases ?? {}, moduleAlias) &&
-            existing.moduleAliases?.[moduleAlias] !== resourceId
-          )
-            throw createModuleAliasConflictError(moduleAlias)
-        }
-        existing.moduleAliases = {
-          ...existing.moduleAliases,
-          ...selection.moduleAliases
-        }
+        existing.moduleAliases = mergeModuleAliasRecords([existing.moduleAliases, selection.moduleAliases])
       }
-      existing.entries = [...existing.entries, structuredClone(resource)]
+      ;(existing.entries as Resource[]).push(clonedResource)
       continue
     }
-    bundles.set(selection.id, { ...structuredClone(selection), entries: [structuredClone(resource)] })
+    bundles.set(selection.id, { ...structuredClone(selection), entries: [clonedResource] })
   }
-  return [...looseResources, ...bundles.values()].map((item) => structuredClone(item))
+  return [...looseResources, ...bundles.values()]
 }
 
 export function flattenStoreItems(items: readonly StoreItem[]): Resource[] {
@@ -638,13 +661,7 @@ function mergeDependencyBundles(
 }
 
 function assertModuleAliases(items: readonly StoreItem[]): void {
-  const aliases = new Map<string, string>()
-  for (const { moduleAliases } of items.filter(isResourceBundle)) {
-    for (const [alias, id] of Object.entries(moduleAliases ?? {})) {
-      if (aliases.has(alias) && aliases.get(alias) !== id) throw createModuleAliasConflictError(alias)
-      aliases.set(alias, id)
-    }
-  }
+  mergeModuleAliasRecords(items.filter(isResourceBundle).map((bundle) => bundle.moduleAliases))
 }
 
 function assertPluginDependencyRequirements(
@@ -710,10 +727,6 @@ function createInvalidResourceBundleError(id: unknown): Error {
 
 function createResourceIdBundleConflictError(id: string): Error {
   return new Error(`Resource id is occupied by a ResourceBundle: ${id}`)
-}
-
-function createModuleAliasConflictError(alias: string): Error {
-  return new Error(`Module alias conflict: ${alias}`)
 }
 
 /** 同时校验物理地址，形成只在 Store 内引用原始记录的索引。 */
@@ -886,12 +899,31 @@ function createWrittenResource(id: string, write: ResourceWrite, previous: Resou
 
 function sameBundle(left: ResourceBundle, right: ResourceBundle): boolean {
   if (left === right) return true
-  const { entries: before, ...beforeMetadata } = left
-  const { entries: after, ...afterMetadata } = right
   return (
-    before.length === after.length &&
-    JSON.stringify(beforeMetadata) === JSON.stringify(afterMetadata) &&
-    before.every((entry, index) => sameResource(entry, after[index]))
+    left.entries.length === right.entries.length &&
+    sameBundleMetadata(left, right, true) &&
+    left.entries.every((entry, index) => sameResource(entry, right.entries[index]))
+  )
+}
+
+function sameBundleMetadata(left: ResourceBundle, right: ResourceBundle, compareAliases: boolean): boolean {
+  const leftKeys = Object.keys(left).filter(
+    (key) =>
+      key !== 'entries' &&
+      (compareAliases || key !== 'moduleAliases') &&
+      (left as unknown as Record<string, unknown>)[key] !== undefined
+  )
+  const rightKeys = Object.keys(right).filter(
+    (key) =>
+      key !== 'entries' &&
+      (compareAliases || key !== 'moduleAliases') &&
+      (right as unknown as Record<string, unknown>)[key] !== undefined
+  )
+  if (leftKeys.length !== rightKeys.length) return false
+  return leftKeys.every(
+    (key) =>
+      Object.hasOwn(right, key) &&
+      deepEqual((left as unknown as Record<string, unknown>)[key], (right as unknown as Record<string, unknown>)[key])
   )
 }
 
@@ -904,8 +936,27 @@ function sameResource(left: Resource, right: Resource): boolean {
     left.content.data === right.content.data &&
     left.createdAt === right.createdAt &&
     left.updatedAt === right.updatedAt &&
-    (left.fields === right.fields || JSON.stringify(left.fields) === JSON.stringify(right.fields))
+    deepEqual(left.fields, right.fields)
   )
+}
+
+function deepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (typeof left !== 'object' || left === null || typeof right !== 'object' || right === null) return false
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+    return left.every((item, index) => deepEqual(item, right[index]))
+  }
+  const leftRecord = left as Record<string, unknown>
+  const rightRecord = right as Record<string, unknown>
+  const leftKeys = Object.keys(leftRecord).filter((key) => leftRecord[key] !== undefined)
+  const rightKeys = Object.keys(rightRecord).filter((key) => rightRecord[key] !== undefined)
+  if (leftKeys.length !== rightKeys.length) return false
+  return leftKeys.every((key) => Object.hasOwn(rightRecord, key) && deepEqual(leftRecord[key], rightRecord[key]))
+}
+
+function compareResourceIds(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
 }
 
 function matchesResourceQuery(resource: Resource, query?: ResourceQuery): boolean {
@@ -917,15 +968,4 @@ function matchesResourceQuery(resource: Resource, query?: ResourceQuery): boolea
 
 function cloneStoreItems(items: readonly StoreItem[]): StoreItem[] {
   return items.map((item) => structuredClone(item))
-}
-
-function bundleMetadataKey(bundle: ResourceBundle): string {
-  const {
-    entries: _entries,
-    moduleAliases: _moduleAliases,
-    ...metadata
-  } = bundle as ResourceBundle & {
-    moduleAliases?: Readonly<Record<string, string>>
-  }
-  return JSON.stringify(metadata)
 }

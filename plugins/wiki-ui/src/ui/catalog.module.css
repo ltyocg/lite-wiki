@@ -73,9 +73,10 @@
 .searchShortcut {
   margin-inline-start: auto;
   white-space: nowrap;
-  font: 0.75em Inter,
-  system-ui,
-  sans-serif;
+  font:
+    0.75em Inter,
+    system-ui,
+    sans-serif;
 }
 
 .searchIcon {

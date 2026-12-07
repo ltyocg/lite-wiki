@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import styles from './catalog-pane.module.css'
 
 const minWidth = 12
@@ -15,9 +15,14 @@ type Drag = {
 export function CatalogPane({ catalogId, label, children }: { catalogId: string; label: string; children: ReactNode }) {
   const [width, setWidth] = useState(defaultWidth)
   const [drag, setDrag] = useState<Drag>()
+  const pane = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    pane.current?.attributeStyleMap.set('inline-size', `${width}rem`)
+  }, [width])
 
   return (
-    <div className={styles.pane} style={{ inlineSize: width + 'rem' }}>
+    <div ref={pane} className={styles.pane}>
       {children}
       <div
         className={styles.divider}
@@ -56,7 +61,7 @@ export function CatalogPane({ catalogId, label, children }: { catalogId: string;
           event.preventDefault()
           control.setPointerCapture(event.pointerId)
           control.focus({ preventScroll: true })
-          const pixelsPerRem = parseFloat(getComputedStyle(control.ownerDocument.documentElement).fontSize)
+          const pixelsPerRem = parseFloat(getComputedStyle(control.ownerDocument.documentElement).fontSize) || 16
           setDrag({
             pointerId: event.pointerId,
             startX: event.clientX,
@@ -66,7 +71,9 @@ export function CatalogPane({ catalogId, label, children }: { catalogId: string;
         }}
         onPointerMove={({ pointerId, clientX }) => {
           if (drag?.pointerId === pointerId) {
-            setWidth(clampWidth(drag.startWidth + (clientX - drag.startX) * drag.remPerPixel))
+            const nextWidth = clampWidth(drag.startWidth + (clientX - drag.startX) * drag.remPerPixel)
+            pane.current?.attributeStyleMap.set('inline-size', `${nextWidth}rem`)
+            setWidth(nextWidth)
           }
         }}
         onLostPointerCapture={({ pointerId }) => {

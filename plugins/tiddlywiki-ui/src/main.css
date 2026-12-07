@@ -16,8 +16,9 @@
   --lw-tag-foreground: #fff;
   background: var(--lw-page-background);
   color: var(--lw-foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif, Helvetica, Arial, 'Apple Color Emoji',
-  'Segoe UI Emoji';
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', sans-serif, Helvetica, Arial, 'Apple Color Emoji',
+    'Segoe UI Emoji';
   font-size: 14px;
   line-height: 20px;
   min-height: 100vh;

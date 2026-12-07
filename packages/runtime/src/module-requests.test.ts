@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import {
+  analyzeTopLevelModuleExports,
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
@@ -101,4 +102,32 @@ test('遍历嵌套模板插值中的模块语法，但不进入模板文本或�
     source.replace('import("real")', 'load("real")').replace('import(specifier)', 'load(specifier)')
   )
   expect(rewriteImportMetaExpressions(source, 'meta')).toBe(source.replace('import.meta.url', 'meta.url'))
+})
+
+test('块注释后的正则字面量不会误触后续引号或导入，顶层导出分析跳过注释与字符串', () => {
+  const regexAfterComment = 'const fn = () => { return /* c */ /"import \\x"/g }\nimport Real from "./real.js"'
+  expect(collectModuleSpecifiers(regexAfterComment)).toEqual(['./real.js'])
+
+  expect(analyzeTopLevelModuleExports('/* export default 1 */\nexport default function A() {}')).toEqual({
+    hasDefaultExport: true,
+    hasNamedExport: false
+  })
+  expect(analyzeTopLevelModuleExports('const s = `\nexport const x = 1\n`; function A() {} export default A')).toEqual({
+    hasDefaultExport: true,
+    hasNamedExport: false
+  })
+  expect(analyzeTopLevelModuleExports('export type Props = { x: number }; export default function A() {}')).toEqual({
+    hasDefaultExport: true,
+    hasNamedExport: false
+  })
+  expect(analyzeTopLevelModuleExports('export const x = 1; export default function A() {}')).toEqual({
+    hasDefaultExport: true,
+    hasNamedExport: true
+  })
+  expect(
+    analyzeTopLevelModuleExports("import styles from './Panel.module.css'\nexport default function A() {}")
+  ).toEqual({
+    hasDefaultExport: true,
+    hasNamedExport: false
+  })
 })

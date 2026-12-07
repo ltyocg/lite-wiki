@@ -57,7 +57,7 @@ export default sheet`
 
     const textReader = await cssLoader.import('$:/core/style-text-reader.js')
     expect(textReader.default, '同一资源用 type: text 仍能读取 CSS 原文').toBe('body { color: red }')
-    const scope = cssLoader.createScope(createRecordCatalog([resource('$:/core/scope.js', 'import \'./main.css\'')]))
+    const scope = cssLoader.createScope(createRecordCatalog([resource('$:/core/scope.js', "import './main.css'")]))
     try {
       await expect(scope.import('$:/core/scope.js')).rejects.toThrow(/missing a supported import attribute/)
     } finally {

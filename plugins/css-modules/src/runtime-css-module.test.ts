@@ -32,12 +32,28 @@ test('原生嵌套选择器局部化时保留前后的 CSS 声明', () => {
 
 test('关键帧和动画声明使用同一个局部名称', () => {
   const source = `
+@keyframes fade { to { opacity: 1; } }
 @keyframes fade-in { to { opacity: 1; } }
-.root { animation: fade-in 1s; animation-name: fade-in; }`
+.root { animation: fade-in 1s, fade 2s; animation-name: fade-in; }`
   const { cssText } = compileLocalCssModule(source, 'Panel.module.css')
-  const scopedName = cssText.match(/@keyframes (lw_fade-in_[a-z0-9]+)/)?.[1]
-  expect(scopedName).toBeDefined()
-  expect(cssText).toContain(`animation: ${scopedName} 1s; animation-name: ${scopedName};`)
+  const fadeName = cssText.match(/@keyframes (lw_fade_[a-z0-9]+)/)?.[1]
+  const fadeInName = cssText.match(/@keyframes (lw_fade-in_[a-z0-9]+)/)?.[1]
+  expect(fadeName).toBeDefined()
+  expect(fadeInName).toBeDefined()
+  expect(cssText).toContain(`animation: ${fadeInName} 1s, ${fadeName} 2s; animation-name: ${fadeInName};`)
+})
+
+test('支持带 // 的单行 URL、忽略 :global 类名，并展开链式 composes', () => {
+  const source = `
+.base { color: red; }
+.mid { composes: base; padding: 4px; }
+:global(.page) .btn { composes: mid; background: url(https://example.com/a.png); }
+.other { color: blue; }`
+  const { classes, cssText } = compileLocalCssModule(source, 'Panel.module.css')
+  expect(Object.keys(classes).sort()).toStrictEqual(['base', 'btn', 'mid', 'other'])
+  expect(classes.btn).toBe(`${classes.btn.split(' ')[0]} ${classes.mid.split(' ')[0]} ${classes.base}`)
+  expect(cssText).toContain('url(https://example.com/a.png)')
+  expect(cssText).toContain(`.${classes.other}`)
 })
 
 test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复和资源回收', async () => {

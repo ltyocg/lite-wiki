@@ -47,9 +47,10 @@
 .codeField {
   display: block;
   field-sizing: content;
-  font: 0.9rem / 1.55 'IBM Plex Mono',
-  ui-monospace,
-  monospace;
+  font:
+    0.9rem / 1.55 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
 }
 
 .mainSource {

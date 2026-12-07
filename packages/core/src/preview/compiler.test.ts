@@ -92,7 +92,7 @@ test('同一函数处理入口或导入；命名导入和快照由各提供者�
   expect(second.modules[root].dependencies).toEqual([secondId])
   expect(second.modules[root].source).toContain(`import('${secondId}')`)
   expect(second.modules[root].source).not.toContain('resolver')
-  expect(second.modules[root].source).toContain('import css from \'./theme.css\' with { type: \'css\' }')
+  expect(second.modules[root].source).toContain("import css from './theme.css' with { type: 'css' }")
   expect(second.cache.hits).toBeGreaterThan(0)
 })
 

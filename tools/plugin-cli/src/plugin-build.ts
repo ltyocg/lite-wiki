@@ -14,6 +14,7 @@ import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
   createDependencyDeclarations,
+  createDependencyResolver,
   findDependencyPackageJson,
   getThirdPartyDependencies
 } from './build/dependencies.ts'
@@ -32,6 +33,7 @@ import {
 import { buildResourceBundleItems, collectPackageModuleAliases } from './build/resource-bundles.ts'
 import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
+import { createSourceTextCache } from './build/source-cache.ts'
 import {
   inspectPluginPackage,
   type LoadedPluginPackage,
@@ -41,7 +43,8 @@ import {
   resolvePluginProjectRoot
 } from './plugin-package.ts'
 
-const resourceTypes = new Map<string, string>([
+/** 插件源码资源的扩展名到 MIME 唯一权威清单；scripts 组装与插件构建共用。 */
+export const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
   ['.css', 'text/css'],
   ['.txt', 'text/plain']
@@ -98,10 +101,13 @@ export async function buildPluginPackage(options: {
   const buildHooks = await loadPluginBuildHooks(packages)
   const workerRuntimeEntries = createPluginWorkerEntries([buildDefinition], projectRoot)
   const sourceRootDirectory = projectRoot
+  // 模块闭包收集、依赖声明校验和构建计划分析共用一次读盘与解析。
+  const sourceCache = createSourceTextCache()
   const graphOptions = {
     rootDirectory: projectRoot,
     packageIds: new Set([pluginPackage.manifest.id]),
-    excludedFiles: new Set(pluginPackage.buildEntry ? [pluginPackage.buildEntry] : [])
+    excludedFiles: new Set(pluginPackage.buildEntry ? [pluginPackage.buildEntry] : []),
+    sourceCache
   }
   const [moduleEntries, workerGraph] = await Promise.all([
     collectModuleGraph(pluginPackage.browserEntries, graphOptions),
@@ -112,12 +118,21 @@ export async function buildPluginPackage(options: {
   ])
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
   const implicitPlan = collectImplicitDependencyPlan(buildHooks, [buildDefinition])
-  await assertDependencyDeclarations([...moduleEntries, ...workerGraph], projectRoot, dependencyDeclarations)
+  const dependencyResolver = createDependencyResolver()
+  await assertDependencyDeclarations(
+    [...moduleEntries, ...workerGraph],
+    projectRoot,
+    dependencyDeclarations,
+    sourceCache,
+    dependencyResolver
+  )
   // 只有 Build Hook 标记的插件才注入 JSX/Compiler 运行时，避免给无 React 插件塞进无关依赖。
   const dependencyBuildPlan = await collectDependencyBuildPlan([...moduleEntries, ...workerGraph], projectRoot, {
     compilerRuntimeByPlugin: implicitPlan.compilerRuntimeByPlugin,
     dependencyDeclarations,
-    jsxImportSourceByPlugin: implicitPlan.jsxImportSourceByPlugin
+    jsxImportSourceByPlugin: implicitPlan.jsxImportSourceByPlugin,
+    resolver: dependencyResolver,
+    sourceCache
   })
   manifest.dependencyRequirements = dependencyBuildPlan.requirementsByPlugin[manifest.id]
   const externalOptions = {
@@ -212,7 +227,7 @@ export async function buildPluginPackage(options: {
   }
 }
 
-function createBuildDefinition(pluginPackage: LoadedPluginPackage): BuildPluginDefinition {
+export function createBuildDefinition(pluginPackage: LoadedPluginPackage): BuildPluginDefinition {
   const plugin = pluginPackage.manifest
   return {
     ...plugin,
@@ -266,13 +281,16 @@ async function writePluginArtifacts(
   manifest: PluginBuildManifest,
   pluginId: string
 ): Promise<void> {
+  await fs.rm(outputDirectory, { recursive: true, force: true })
   await fs.mkdir(outputDirectory, { recursive: true })
-  for (const artifact of artifacts) {
-    const relativePath = toOutputPath(artifact.path, pluginId)
-    const outputPath = path.join(outputDirectory, ...relativePath.split('/'))
-    await fs.mkdir(path.dirname(outputPath), { recursive: true })
-    await fs.writeFile(outputPath, artifact.data, 'utf8')
-  }
+  await Promise.all(
+    artifacts.map(async (artifact) => {
+      const relativePath = toOutputPath(artifact.path, pluginId)
+      const outputPath = path.join(outputDirectory, ...relativePath.split('/'))
+      await fs.mkdir(path.dirname(outputPath), { recursive: true })
+      await fs.writeFile(outputPath, artifact.data, 'utf8')
+    })
+  )
   await fs.writeFile(path.join(outputDirectory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 }
 

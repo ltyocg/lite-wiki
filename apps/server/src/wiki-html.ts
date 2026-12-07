@@ -11,12 +11,15 @@ import {
   serverConnectionMetaName,
   type StoreItem
 } from '@lite-wiki/core'
-import { selectEditableWikiItems, validateEditableWikiItems } from '@lite-wiki/wiki-domain/helpers'
+import {
+  isWikiAssetContentType,
+  selectEditableWikiItems,
+  validateEditableWikiItems
+} from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs'
 
 const maxHtmlBytes = 64 * 1024 * 1024
-const assetMimeTypes = new Set(['image/gif', 'image/x-icon', 'image/jpeg', 'image/png', 'image/webp'])
 
 export type WikiSeed = { items: StoreItem[]; assets: Resource[] }
 
@@ -34,10 +37,14 @@ export function readHtmlFile(path: string | URL): string {
 }
 
 export function readWikiSeed(html: string): WikiSeed {
-  return withWikiHtml(html, (_document, _script, items) => ({
+  return withWikiHtml(html, (_document, _script, items) => extractWikiSeed(items))
+}
+
+export function extractWikiSeed(items: StoreItem[]): WikiSeed {
+  return {
     items: validateEditableWikiItems(selectEditableWikiItems(items)),
     assets: validateWikiAssets(items.filter(isAssetItem))
-  }))
+  }
 }
 
 export function validateWikiAssets(snapshot: unknown): Resource[] {
@@ -46,11 +53,11 @@ export function validateWikiAssets(snapshot: unknown): Resource[] {
     .map((item) => {
       if (
         isResourceBundle(item) ||
-        !isAssetItem(item) ||
+        !isValidAssetId(item.id) ||
         !item.readonly ||
         item.fields.resourceType !== 'asset' ||
-        !assetMimeTypes.has(item.content.mimeType) ||
-        Buffer.from(item.content.data, 'base64').toString('base64') !== item.content.data
+        !isWikiAssetContentType(item.content.mimeType) ||
+        !isCanonicalBase64(item.content.data)
       )
         throw new Error(`Invalid Wiki image: ${item.id}`)
       return item
@@ -63,29 +70,54 @@ export function createServerPage(
   assets: readonly Resource[],
   editableItems: readonly StoreItem[]
 ): string {
-  return withWikiHtml(html, (document, script, items) => {
-    const editable = new Set(selectEditableWikiItems(items))
-    const locked = [...items.filter((item) => !editable.has(item) && !isAssetItem(item)), ...assets]
-    ResourceStore.fromSnapshot([...locked, ...editableItems])
-    const choices = planApplicationUIChoices(
-      locked
-        .filter(isResourceBundle)
-        .filter(isPluginResourceBundle)
-        .filter(({ enabled }) => enabled)
-        .map(({ manifest }) => manifest)
-    )
-    if (choices.length !== 1 || choices[0].pluginId !== '@lite-wiki/wiki-ui')
-      throw new Error('The server needs a build with Wiki UI as its only enabled UI. Run pnpm build.')
+  return withWikiHtml(html, (document, script, items) =>
+    buildServerPage(document, script, items, assets, editableItems)
+  )
+}
 
-    script.textContent = JSON.stringify(locked)
-    const meta = document.createElement('meta')
-    meta.name = serverConnectionMetaName
-    document.head.appendChild(meta)
-    // 构建产物的 noscript 清单描述的是种子，不是当前服务中的文档。
-    const noscript = document.querySelector('noscript[data-lite-wiki-plugin="@lite-wiki/noscript"]')
-    if (noscript) noscript.textContent = 'LiteWiki requires JavaScript.'
-    return serializeApplicationHtmlDocument(document)
-  })
+export function withTrustedServerHtml<T>(
+  html: string,
+  run: (builder: {
+    seed(): WikiSeed
+    buildPage(assets: readonly Resource[], editableItems: readonly StoreItem[]): string
+  }) => T
+): T {
+  return withWikiHtml(html, (document, script, items) =>
+    run({
+      seed: () => extractWikiSeed(items),
+      buildPage: (assets, editableItems) => buildServerPage(document, script, items, assets, editableItems)
+    })
+  )
+}
+
+function buildServerPage(
+  document: Document,
+  script: HTMLScriptElement,
+  items: StoreItem[],
+  assets: readonly Resource[],
+  editableItems: readonly StoreItem[]
+): string {
+  const editableIds = new Set(selectEditableWikiItems(items).map((item) => item.id))
+  const locked = [...items.filter((item) => !editableIds.has(item.id) && !isAssetItem(item)), ...assets]
+  ResourceStore.fromSnapshot([...locked, ...editableItems])
+  const choices = planApplicationUIChoices(
+    locked
+      .filter(isResourceBundle)
+      .filter(isPluginResourceBundle)
+      .filter(({ enabled }) => enabled)
+      .map(({ manifest }) => manifest)
+  )
+  if (choices.length !== 1 || choices[0].pluginId !== '@lite-wiki/wiki-ui')
+    throw new Error('The server needs a build with Wiki UI as its only enabled UI. Run pnpm build.')
+
+  script.textContent = JSON.stringify(locked)
+  const meta = document.createElement('meta')
+  meta.name = serverConnectionMetaName
+  document.head.appendChild(meta)
+  // 构建产物的 noscript 清单描述的是种子，不是当前服务中的文档。
+  const noscript = document.querySelector('noscript[data-lite-wiki-plugin="@lite-wiki/noscript"]')
+  if (noscript) noscript.textContent = 'LiteWiki requires JavaScript.'
+  return serializeApplicationHtmlDocument(document)
 }
 
 function withWikiHtml<T>(
@@ -113,4 +145,17 @@ function withWikiHtml<T>(
 
 function isAssetItem(item: StoreItem): boolean {
   return item.id.startsWith('assets/')
+}
+
+function isValidAssetId(id: string): boolean {
+  if (!id.startsWith('assets/') || /[\\?#\r\n\0]/.test(id)) return false
+  const relativePath = id.slice('assets/'.length)
+  if (relativePath === '') return false
+  return relativePath.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..')
+}
+
+const canonicalBase64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=|[A-Za-z0-9+/][AQgw]==)?$/
+
+function isCanonicalBase64(value: string): boolean {
+  return value.length % 4 === 0 && canonicalBase64Pattern.test(value)
 }

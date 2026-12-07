@@ -81,26 +81,6 @@ export function parseStyleReference(value: string): { path: string; relativePath
   }
 }
 
-export function getComponentFileName(path: string): string {
-  return getComponentRelativePath(path).split('/').at(-1) ?? 'Component.tsx'
-}
-
-export function createUniqueComponentPath(
-  knownPaths: Iterable<string>,
-  preferredTitle: string,
-  extension: '.jsx' | '.tsx' = '.tsx'
-): string {
-  const existingPaths = new Set(knownPaths)
-  const baseName = sanitizeComponentFileStem(preferredTitle) || 'Component'
-  let candidate = `${baseName}${extension}`
-  let index = 2
-  while (existingPaths.has(createComponentPath(candidate))) {
-    candidate = `${baseName}-${index}${extension}`
-    index += 1
-  }
-  return createComponentPath(candidate)
-}
-
 export function getComponentRelativePath(path: string): string {
   assertComponentResourceId(path)
   return path
@@ -169,29 +149,21 @@ function assertParentSegmentsAreDirectories(value: string): void {
   }
 }
 
-function isComponentFilePath(path: string): boolean {
-  try {
-    createComponentPath(path)
-    return true
-  } catch {
-    return false
+function hasValidParentSegments(value: string): boolean {
+  const segments = value.split('/')
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) return false
+  for (let index = 0; index < segments.length - 1; index += 1) {
+    if (fileLikeSegmentPattern.test(segments[index]!)) return false
   }
+  return true
+}
+
+function isComponentFilePath(path: string): boolean {
+  const value = path.trim()
+  return value !== '' && !/[\r\n]/.test(value) && /\.(jsx|tsx)$/i.test(value) && hasValidParentSegments(value)
 }
 
 function isValidStylePath(path: string): boolean {
-  try {
-    createLocalStylePath(path)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function sanitizeComponentFileStem(value: string): string {
-  const compactValue = value.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  if (compactValue === '') return ''
-  const words = compactValue.split(/\s+/)
-  const asciiWords = words.map((word) => word.replace(/[^A-Za-z0-9]/g, '')).filter((word) => word !== '')
-  if (asciiWords.length === 0) return ''
-  return asciiWords.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join('')
+  const value = path.trim()
+  return value !== '' && !/[\r\n]/.test(value) && value.endsWith(localStyleSuffix) && hasValidParentSegments(value)
 }

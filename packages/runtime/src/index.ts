@@ -60,12 +60,16 @@ type DecodedModuleRequest = {
 type RecordedModuleRequest = { request: DecodedModuleRequest; target: string | null }
 
 // type 决定模块解释方式；resolver 和别名只参与寻址，不进入求值缓存的键。
+// 键用 NUL 分隔符拼接：资源 ID 和 MIME 类型都不含 NUL，纯字符串拆分比 JSON 编解码廉价。
+const moduleKeySeparator = '\0'
+
 function moduleKey(id: string, type?: string): string {
-  return JSON.stringify(type === undefined ? [id] : [id, type])
+  return type === undefined ? id : id + moduleKeySeparator + type
 }
 
 function readModuleKey(key: string): [id: string, type?: string] {
-  return JSON.parse(key) as [id: string, type?: string]
+  const separatorIndex = key.indexOf(moduleKeySeparator)
+  return separatorIndex < 0 ? [key] : [key.slice(0, separatorIndex), key.slice(separatorIndex + 1)]
 }
 
 function moduleResourceIds(keys: readonly string[]): string[] {
@@ -90,6 +94,7 @@ export class RuntimeModuleLoader {
   readonly #listeners = new Set<(event: RuntimeModuleUpdateEvent) => void | Promise<void>>()
   readonly #failedCleanups: Promise<void>[] = []
   #updateQueue: Promise<unknown> = Promise.resolve()
+  #notifyDepth = 0
   #closing: Promise<void> | undefined
   #runtimeCompiler: RuntimeCompiler | undefined
   #runtimeCompilerPromise: Promise<void> | undefined
@@ -129,6 +134,7 @@ export class RuntimeModuleLoader {
   }
 
   async #close(): Promise<void> {
+    if (this.#notifyDepth === 0) await this.#updateQueue.catch(() => {})
     for (const url of this.#resourceUrls.values()) URL.revokeObjectURL(url)
     this.#resourceUrls.clear()
     const errors: unknown[] = []
@@ -199,7 +205,12 @@ export class RuntimeModuleLoader {
   }
 
   async #notify(event: RuntimeModuleUpdateEvent): Promise<void> {
-    for (const listener of this.#listeners) await listener(event)
+    this.#notifyDepth += 1
+    try {
+      for (const listener of Array.from(this.#listeners)) await listener(event)
+    } finally {
+      this.#notifyDepth -= 1
+    }
   }
 
   async #finishFailedCleanups(): Promise<void> {
@@ -336,14 +347,18 @@ export class RuntimeModuleLoader {
 
     try {
       await this.#notify({ ...update, phase: 'before' })
+      if (this.#closing) return update
       await this.#cleanupModuleInstances([...plan.invalidated].reverse())
+      if (this.#closing) return update
       if (compilerChanged) {
         runtimeInitializationApi.clear()
         this.#runtimeCompiler = undefined
         this.#runtimeCompilerPromise = undefined
       }
       if (plan.invalidated.some((key) => activeKeys.has(key))) await this.#ensureRuntimeCompiler()
+      if (this.#closing) return update
       await this.#notify({ ...update, phase: 'reload' })
+      if (this.#closing) return update
       // 从入口重新求值依赖图，未使用的资源只更新目录，不执行源码。
       for (const key of plan.invalidated) {
         if (this.#roots.has(key) || hotStates.get(key)?.selfAccepted) this.#reloadModule(key)
@@ -359,10 +374,12 @@ export class RuntimeModuleLoader {
         }
       }
       await this.#finishFailedCleanups()
+      if (this.#closing) return update
       await this.#notify({ ...update, phase: 'after' })
       this.#failedHotStates.clear()
       return update
     } catch (error) {
+      if (this.#closing) return update
       for (const key of plan.invalidated) {
         const previous = previousStates.get(key)
         if (previous) this.#failedHotStates.set(key, previous)
@@ -398,24 +415,29 @@ export class RuntimeModuleLoader {
     // 并发 import 共享同一次加载，避免重复执行编译器模块。
     if (this.#runtimeCompilerPromise) return this.#runtimeCompilerPromise
     this.#runtimeCompilerPromise = (async () => {
-      const record = this.#catalog.read(runtimeCompilerResourceId)
-      if (!record || !isTextMimeType(record.content.mimeType)) {
-        throw new Error(`LiteWiki Runtime Compiler not found: ${runtimeCompilerResourceId}`)
-      }
-
-      const url = createBlobUrl(record.content.data, record.content.mimeType)
       try {
-        await import(url)
-      } catch (error) {
-        throw new Error(`Failed to load LiteWiki Runtime Compiler: ${runtimeCompilerResourceId}`, { cause: error })
-      } finally {
-        URL.revokeObjectURL(url)
-      }
+        const record = this.#catalog.read(runtimeCompilerResourceId)
+        if (!record || !isTextMimeType(record.content.mimeType)) {
+          throw new Error(`LiteWiki Runtime Compiler not found: ${runtimeCompilerResourceId}`)
+        }
 
-      try {
-        this.#runtimeCompiler = runtimeApi.readRuntimeCompiler()
+        const url = createBlobUrl(record.content.data, record.content.mimeType)
+        try {
+          await import(url)
+        } catch (error) {
+          throw new Error(`Failed to load LiteWiki Runtime Compiler: ${runtimeCompilerResourceId}`, { cause: error })
+        } finally {
+          URL.revokeObjectURL(url)
+        }
+
+        try {
+          this.#runtimeCompiler = runtimeApi.readRuntimeCompiler()
+        } catch (error) {
+          throw new Error(`LiteWiki Runtime Compiler is not registered: ${runtimeCompilerResourceId}`, { cause: error })
+        }
       } catch (error) {
-        throw new Error(`LiteWiki Runtime Compiler is not registered: ${runtimeCompilerResourceId}`, { cause: error })
+        this.#runtimeCompilerPromise = undefined
+        throw error
       }
     })()
     return this.#runtimeCompilerPromise
@@ -525,7 +547,8 @@ export class RuntimeModuleLoader {
 
   #requireModule(request: DecodedModuleRequest, originId: string, originKey: string): Record<string, unknown> {
     const targetId = this.#resolverResourceRequest(request, originId)
-    this.#requests.get(originKey)?.set(JSON.stringify(request), { request, target: targetId })
+    const requestKey = `${request.directResourceId ?? ''}${moduleKeySeparator}${request.specifier}${moduleKeySeparator}${request.type ?? ''}`
+    this.#requests.get(originKey)?.set(requestKey, { request, target: targetId })
     if (targetId !== null) return this.#executeModule(targetId, request.type)
     throw new Error(`Unable to resolve runtime module "${request.specifier}" (from "${originId}").`)
   }
@@ -607,6 +630,20 @@ export function createRecordCatalog(
 /** 目录候选资源：最小资源形状上携带可选 readonly 标记，按“可写覆盖只读”选择生效版本。 */
 export type RecordCatalogCandidate = ModuleResource & { readonly?: boolean }
 
+/** 合并多份模块别名声明；同一别名指向不同资源时抛出冲突错误。 */
+export function mergeModuleAliasRecords(
+  sources: Iterable<Readonly<Record<string, string>> | undefined>
+): Record<string, string> {
+  const moduleAliases: Record<string, string> = {}
+  for (const source of sources)
+    for (const [alias, id] of Object.entries(source ?? {})) {
+      if (Object.hasOwn(moduleAliases, alias) && moduleAliases[alias] !== id)
+        throw new Error('Module alias conflict: ' + alias)
+      moduleAliases[alias] = id
+    }
+  return moduleAliases
+}
+
 /** 模块别名来源：携带可选 moduleAliases 的条目，通常是已展开的 Bundle。 */
 export type ModuleAliasSource = { moduleAliases?: Readonly<Record<string, string>> }
 
@@ -618,13 +655,7 @@ export function createRecordCatalogFrom(
   resources: readonly RecordCatalogCandidate[],
   aliasSources: readonly ModuleAliasSource[] = []
 ): RuntimeResourceCatalog {
-  const moduleAliases: Record<string, string> = {}
-  for (const source of aliasSources)
-    for (const [alias, id] of Object.entries(source.moduleAliases ?? {})) {
-      if (Object.hasOwn(moduleAliases, alias) && moduleAliases[alias] !== id)
-        throw new Error('Module alias conflict: ' + alias)
-      moduleAliases[alias] = id
-    }
+  const moduleAliases = mergeModuleAliasRecords(aliasSources.map((source) => source.moduleAliases))
 
   const effective = new Map<string, RecordCatalogCandidate>()
   for (const resource of resources) {
@@ -793,7 +824,8 @@ function isNativeModuleUrl(specifier: string): boolean {
   return /^(?:blob|data|file|http|https):/i.test(specifier)
 }
 
-function isJavaScriptModule(mimeType: string): boolean {
+/** JS 模块 MIME 判定（含 TypeScript/TSX/JSX 方言）；runtime 与 core 预览引擎共用。 */
+export function isJavaScriptModule(mimeType: string): boolean {
   return (
     isJavaScriptMimeType(mimeType) ||
     mimeType === 'text/typescript' ||
@@ -802,6 +834,6 @@ function isJavaScriptModule(mimeType: string): boolean {
   )
 }
 
-function createBlobUrl(source: string, mimeType: string): string {
+export function createBlobUrl(source: string, mimeType: string): string {
   return URL.createObjectURL(new Blob([source], { type: mimeType }))
 }

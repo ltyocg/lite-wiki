@@ -4,7 +4,6 @@
     "collapseAll": "Collapse all",
     "emptySearch": "No matching tiddlers.",
     "emptyStory": "Select a tiddler from the sidebar to start reading.",
-    "externalLink": "External link",
     "recentTiddlers": "Recently updated",
     "searchPlaceholder": "Search tiddlers, paths, or text…",
     "uiDescription": "A read-only UI built on LiteWiki kernel services",

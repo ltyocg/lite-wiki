@@ -7,8 +7,7 @@
     "build": "lite-wiki-plugin build ."
   },
   "dependencies": {
-    "@lite-wiki/core": "workspace:*",
-    "i18next": "^27.2.10"
+    "@lite-wiki/core": "workspace:*"
   },
   "devDependencies": {
     "@lite-wiki/plugin-cli": "workspace:*"

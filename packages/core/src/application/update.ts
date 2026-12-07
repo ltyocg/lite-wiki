@@ -19,7 +19,7 @@ export type ApplicationState = {
 
 export const applicationStateKey = defineSharedKey<ApplicationState>('lite-wiki.application-lifecycle')
 
-/** 模块热更新驱动应用重启的状态机：不可接受的热更新先卸载，reload/after 阶段重新拉起应用入口。 */
+/** 模块热更新驱动应用重启的状态机：不可接受的热更新先卸载，reload 阶段重新拉起应用入口。 */
 export async function handleApplicationUpdate(
   state: ApplicationState,
   loader: RuntimeModuleLoader,
@@ -46,7 +46,7 @@ export async function handleApplicationUpdate(
     state.errorNode?.remove()
     const { element, shadow } = createCoreUIElement(document, 'lw-runtime-error')
     const details = document.createElement('pre')
-    details.style.whiteSpace = 'pre-wrap'
+    details.attributeStyleMap.set('white-space', 'pre-wrap')
     details.setAttribute('role', 'alert')
     details.textContent = `Hot update failed. It will retry after the resources are fixed.\n${message}`
     shadow.append(details)
@@ -63,10 +63,7 @@ export async function handleApplicationUpdate(
     return
   }
   if (event.phase === 'after') {
-    if (state.restarting) {
-      const entry = await loader.import(systemMainPath)
-      await (entry.default as () => Promise<ApplicationRuntime>)()
-    }
     state.errorNode?.remove()
+    state.errorNode = undefined
   }
 }

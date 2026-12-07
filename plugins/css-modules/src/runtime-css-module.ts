@@ -49,16 +49,32 @@ export function compileLocalCssModule(source: string, modulePath: string): Compi
     classes: Object.fromEntries(
       [...scopedClassNames].map(([localName, scopedName]) => [
         localName,
-        [
-          scopedName,
-          ...(composedClassNames.get(localName) ?? []).map((name) =>
-            getScopedClassName(name, modulePath, scopedClassNames)
-          )
-        ].join(' ')
+        resolveComposedClassNames(localName, scopedName, modulePath, scopedClassNames, composedClassNames).join(' ')
       ])
     ),
     cssText: transformedCssText
   }
+}
+
+function resolveComposedClassNames(
+  localName: string,
+  scopedName: string,
+  modulePath: string,
+  scopedClassNames: Map<string, string>,
+  composedClassNames: Map<string, string[]>
+): string[] {
+  const result = [scopedName]
+  const seen = new Set<string>([localName])
+  const queue = [...(composedClassNames.get(localName) ?? [])]
+  while (queue.length > 0) {
+    const target = queue.shift()!
+    if (seen.has(target)) continue
+    seen.add(target)
+    result.push(getScopedClassName(target, modulePath, scopedClassNames))
+    const transitive = composedClassNames.get(target)
+    if (transitive) queue.push(...transitive)
+  }
+  return result
 }
 
 function transformCssBlocks(
@@ -81,10 +97,6 @@ function transformCssBlocks(
     }
     if (character === "'" || character === '"') {
       cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (parenthesisDepth === 0 && isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
       continue
     }
     if (isBlockCommentStart(source, cursor)) {
@@ -116,16 +128,22 @@ function transformCssBlocks(
       scopedAnimationNames
     )
 
-    if (compositionNames.length > 0) {
-      for (const className of readLocalClassNames(prelude)) {
-        const existingNames = composedClassNames.get(className) ?? []
-        composedClassNames.set(className, [...existingNames, ...compositionNames])
+    if (isAtRulePrelude(prelude)) {
+      result += `${transformAtRulePrelude(prelude, modulePath, scopedAnimationNames)}{${nextBody}}`
+    } else {
+      const { prelude: transformedPrelude, localNames } = transformSelectorPrelude(
+        prelude,
+        modulePath,
+        scopedClassNames
+      )
+      if (compositionNames.length > 0) {
+        for (const className of localNames) {
+          const existingNames = composedClassNames.get(className) ?? []
+          composedClassNames.set(className, [...existingNames, ...compositionNames])
+        }
       }
+      result += `${transformedPrelude}{${nextBody}}`
     }
-
-    result += isAtRulePrelude(prelude)
-      ? `${transformAtRulePrelude(prelude, modulePath, scopedAnimationNames)}{${nextBody}}`
-      : `${transformSelectorPrelude(prelude, modulePath, scopedClassNames)}{${nextBody}}`
 
     cursor = blockEnd + 1
     segmentStart = cursor
@@ -150,30 +168,19 @@ function extractComposes(body: string): { body: string; names: string[] } {
   return { body: nextBody, names }
 }
 
-function readLocalClassNames(prelude: string): string[] {
-  return [...prelude.matchAll(/\.([A-Za-z0-9_-]+)/g)]
-    .map((match) => match[1])
-    .filter((name): name is string => Boolean(name))
-}
-
 function transformSelectorPrelude(
   selectorText: string,
   modulePath: string,
   scopedClassNames: Map<string, string>
-): string {
+): { prelude: string; localNames: string[] } {
   let cursor = 0
   let result = ''
   let attributeDepth = 0
+  const localNames: string[] = []
 
   while (cursor < selectorText.length) {
     if (selectorText[cursor] === "'" || selectorText[cursor] === '"') {
       const nextCursor = skipQuotedString(selectorText, cursor)
-      result += selectorText.slice(cursor, nextCursor)
-      cursor = nextCursor
-      continue
-    }
-    if (isLineCommentStart(selectorText, cursor)) {
-      const nextCursor = skipLineComment(selectorText, cursor)
       result += selectorText.slice(cursor, nextCursor)
       cursor = nextCursor
       continue
@@ -209,6 +216,7 @@ function transformSelectorPrelude(
     if (attributeDepth === 0 && selectorText[cursor] === '.') {
       const className = readCssIdentifier(selectorText, cursor + 1)
       if (className) {
+        localNames.push(className)
         const scopedClassName = getScopedClassName(className, modulePath, scopedClassNames)
         result += `.${scopedClassName}`
         cursor += className.length + 1
@@ -220,7 +228,7 @@ function transformSelectorPrelude(
     cursor += 1
   }
 
-  return result
+  return { prelude: result, localNames }
 }
 
 function isAtRulePrelude(prelude: string): boolean {
@@ -251,14 +259,20 @@ function collectAnimationNames(source: string, modulePath: string): Map<string, 
   return names
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
 function replaceAnimationNames(source: string, scopedAnimationNames: Map<string, string>): string {
   if (scopedAnimationNames.size === 0) return source
   return source.replace(
     /(^\s*|[;{]\s*|[\r\n]\s*)(animation(?:-name)?\s*:\s*)([^;{}]+)/gi,
     (_match, prefix, property, value) => {
       let nextValue = value
-      for (const [name, scopedName] of scopedAnimationNames)
-        nextValue = nextValue.replace(new RegExp(`\\b${RegExp.escape(name)}\\b`, 'g'), scopedName)
+      for (const [name, scopedName] of scopedAnimationNames) {
+        const pattern = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(name)}(?![A-Za-z0-9_-])`, 'g')
+        nextValue = nextValue.replace(pattern, scopedName)
+      }
       return `${prefix}${property}${nextValue}`
     }
   )
@@ -288,10 +302,6 @@ function findMatchingBrace(source: string, braceStart: number): number {
       cursor = skipQuotedString(source, cursor)
       continue
     }
-    if (isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
-      continue
-    }
     if (isBlockCommentStart(source, cursor)) {
       cursor = skipBlockComment(source, cursor)
       continue
@@ -315,10 +325,6 @@ function findMatchingParenthesis(source: string, parenthesisStart: number): numb
   while (cursor < source.length) {
     if (source[cursor] === "'" || source[cursor] === '"') {
       cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (isLineCommentStart(source, cursor)) {
-      cursor = skipLineComment(source, cursor)
       continue
     }
     if (isBlockCommentStart(source, cursor)) {
@@ -357,17 +363,8 @@ function skipQuotedString(source: string, quoteIndex: number): number {
   return source.length
 }
 
-function isLineCommentStart(source: string, index: number): boolean {
-  return source[index] === '/' && source[index + 1] === '/'
-}
-
 function isBlockCommentStart(source: string, index: number): boolean {
   return source[index] === '/' && source[index + 1] === '*'
-}
-
-function skipLineComment(source: string, commentStart: number): number {
-  const lineBreakIndex = source.indexOf('\n', commentStart + 2)
-  return lineBreakIndex === -1 ? source.length : lineBreakIndex + 1
 }
 
 function skipBlockComment(source: string, commentStart: number): number {

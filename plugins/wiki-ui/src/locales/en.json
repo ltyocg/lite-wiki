@@ -23,7 +23,8 @@
     "saved": "Saved to server",
     "failed": "Save failed. Your changes are still on this page.",
     "conflict": "A newer version exists on the server. Download this copy before reloading.",
-    "retry": "Retry save"
+    "retry": "Retry save",
+    "reload": "Reload page"
   },
   "title": "Title",
   "titleRequired": "Enter a title or file path.",

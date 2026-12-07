@@ -1,11 +1,26 @@
 /** Locale 消息树；Core 不限制具体消息结构。 */
 export type LocaleMessages = Readonly<Record<string, unknown>>
 
+const normalizedLocaleCache = new Map<string, string>()
+const baseLanguageCache = new Map<string, string>()
+
 /** 使用浏览器 Intl 实现 BCP 47 的解析和规范化。 */
 export function normalizeLocale(locale: string): string {
   const value = locale.trim()
   if (!value) throw new RangeError('Locale cannot be empty.')
-  return new Intl.Locale(value).toString()
+  const cached = normalizedLocaleCache.get(value)
+  if (cached !== undefined) return cached
+  const normalized = new Intl.Locale(value).toString()
+  if (normalizedLocaleCache.size < 256) normalizedLocaleCache.set(value, normalized)
+  return normalized
+}
+
+function localeBaseLanguage(locale: string): string {
+  const cached = baseLanguageCache.get(locale)
+  if (cached !== undefined) return cached
+  const language = new Intl.Locale(locale).language
+  if (baseLanguageCache.size < 256) baseLanguageCache.set(locale, language)
+  return language
 }
 
 /** 规范化并去重 Locale 列表，同时保留首次出现的顺序。 */
@@ -114,9 +129,9 @@ export function resolveSupportedLocale(
   )
   if (exactMatch) return exactMatch
 
-  const baseLanguage = new Intl.Locale(normalizedLanguage).language
+  const baseLanguage = localeBaseLanguage(normalizedLanguage)
   const orderedLocales = orderLocales(preferredLocales, normalizedSupportedLocales)
-  return orderedLocales.find((candidate) => new Intl.Locale(candidate).language === baseLanguage) ?? null
+  return orderedLocales.find((candidate) => localeBaseLanguage(candidate) === baseLanguage) ?? null
 }
 
 /** 根据 document.lang、navigator.language 和应用 Locale 顺序选择初始语言。 */

@@ -1,4 +1,5 @@
 import { createPluginResourcePath, type PluginManifest } from '@lite-wiki/core'
+import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 export type BuildPluginDefinition = PluginManifest & {
@@ -52,21 +53,21 @@ export function createPluginSourcePathMapper(
     }))
     .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
 
+  const systemMappings = (options?.systemMappings ?? [])
+    .map((candidate) => ({
+      outputDirectory: normalizePath(candidate.outputDirectory).replace(/\/+$/, ''),
+      sourceDirectory: normalizePath(candidate.sourceDirectory).replace(/\/+$/, '')
+    }))
+    .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
+
   return (relativePath) => {
     const normalizedPath = normalizePath(relativePath)
     const mapping = mappings.find(
       ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`)
     )
-    const systemMapping = options?.systemMappings
-      ?.map((candidate) => ({
-        ...candidate,
-        sourceDirectory: normalizePath(candidate.sourceDirectory).replace(/\/+$/, ''),
-        outputDirectory: normalizePath(candidate.outputDirectory).replace(/\/+$/, '')
-      }))
-      .toSorted((left, right) => right.sourceDirectory.length - left.sourceDirectory.length)
-      .find(
-        ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`)
-      )
+    const systemMapping = systemMappings.find(
+      ({ sourceDirectory }) => normalizedPath === sourceDirectory || normalizedPath.startsWith(`${sourceDirectory}/`)
+    )
     if (systemMapping) {
       const systemRelativePath = normalizedPath.slice(systemMapping.sourceDirectory.length).replace(/^\/+/, '')
       if (!systemRelativePath) throw new Error(`System resource path cannot be empty: ${relativePath}`)
@@ -100,4 +101,22 @@ export function toDependencyPath(relativePath: string): string {
 export function toCssModuleRuntimePath(resourcePath: string): string {
   if (!resourcePath.endsWith('.module.css')) throw new Error(`Not a CSS Module resource path: ${resourcePath}`)
   return `${resourcePath}.js`
+}
+
+export function resolveRelativeModuleFilePath(basePath: string): string | null {
+  const candidates = [
+    basePath,
+    `${basePath}.js`,
+    `${basePath}.jsx`,
+    `${basePath}.mjs`,
+    `${basePath}.ts`,
+    `${basePath}.tsx`,
+    `${basePath}.json`,
+    `${basePath}.css`,
+    `${basePath}.txt`,
+    path.join(basePath, 'index.js'),
+    path.join(basePath, 'index.ts'),
+    path.join(basePath, 'index.tsx')
+  ]
+  return candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile()) ?? null
 }

@@ -41,11 +41,12 @@ export type RuntimeInitializationApi = {
   /** 原始 Store 数据、已整理的资源目录和 loader 一起发布；Runtime 不解释 Store 数据结构。 */
   set(storeItems: unknown, catalog: RuntimeResourceCatalog, loader: RuntimeModuleLoader): void
   clear(): void
+  releaseStoreItems?(): void
 }
 
 type RuntimeGlobalState = {
   storeItems?: unknown
-  records?: readonly ModuleResource[]
+  initialized?: boolean
   compiler?: RuntimeCompiler
   loader?: RuntimeModuleLoader
   sharedSingletons?: SharedSingletons
@@ -102,7 +103,7 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
   return {
     readStoreItems() {
       const storeItems = state.storeItems
-      if (state.records === undefined) throw new Error('LiteWiki Runtime is not initialized yet.')
+      if (!state.initialized) throw new Error('LiteWiki Runtime is not initialized yet.')
       return storeItems
     },
     readRuntimeRecords() {
@@ -162,11 +163,13 @@ function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeIniti
     clear() {
       state.compiler = undefined
     },
-    set(storeItems, catalog, loader) {
-      if (state.records !== undefined) throw new Error('LiteWiki Runtime is already initialized.')
-      const records = catalog.list()
+    releaseStoreItems() {
+      state.storeItems = undefined
+    },
+    set(storeItems, _catalog, loader) {
+      if (state.initialized) throw new Error('LiteWiki Runtime is already initialized.')
       state.storeItems = storeItems
-      state.records = records
+      state.initialized = true
       state.loader = loader
     }
   }

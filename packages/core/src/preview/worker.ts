@@ -32,6 +32,7 @@ const workerScope = globalThis as unknown as {
 }
 const previewCompilerPath = '$:/core/preview/compiler.js'
 
+const activeRequests = new Set<number>()
 const cancelledRequests = new Set<number>()
 type PreviewCompilerModule = typeof import('./compiler.ts')
 let compilerModule: Pick<
@@ -65,11 +66,12 @@ workerScope.addEventListener('message', (event) => {
   }
 
   if (message.type === 'cancel') {
-    cancelledRequests.add(message.requestId)
+    if (activeRequests.has(message.requestId)) cancelledRequests.add(message.requestId)
     return
   }
 
   cancelledRequests.delete(message.requestId)
+  activeRequests.add(message.requestId)
   void compileRequest(message)
 })
 
@@ -96,16 +98,10 @@ async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'co
       isCancelled: () => cancelledRequests.has(message.requestId),
       loadContentModules
     })
-    if (cancelledRequests.has(message.requestId)) {
-      cancelledRequests.delete(message.requestId)
-      return
-    }
+    if (cancelledRequests.has(message.requestId)) return
     workerScope.postMessage({ requestId: message.requestId, result, type: 'compiled' })
   } catch (error: unknown) {
-    if (cancelledRequests.has(message.requestId)) {
-      cancelledRequests.delete(message.requestId)
-      return
-    }
+    if (cancelledRequests.has(message.requestId)) return
     workerScope.postMessage({
       diagnostic: compilerModule?.serializePreviewDiagnostic(error) ?? {
         message: error instanceof Error ? error.message : String(error)
@@ -113,5 +109,8 @@ async function compileRequest(message: Extract<PreviewWorkerRequest, { type: 'co
       requestId: message.requestId,
       type: 'failed'
     })
+  } finally {
+    activeRequests.delete(message.requestId)
+    cancelledRequests.delete(message.requestId)
   }
 }

@@ -5,6 +5,7 @@ import { JSDOM } from 'jsdom'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
+import { installAttributeStyleMapStub } from '../../../../scripts/lib/dom-stubs.ts'
 import { moveDocument, savePage } from './content.ts'
 import type { LoadPage } from './preview.ts'
 import { WikiUI } from './wiki-ui.tsx'
@@ -33,6 +34,7 @@ async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage
   const i18n = localization.createInstance()
   await i18n.init({ lng: 'en' })
   const { window } = new JSDOM('', { url: 'file:///lite-wiki.html' + hash })
+  installAttributeStyleMapStub(window.document)
   vi.stubGlobal('window', window)
   vi.stubGlobal('document', window.document)
   vi.stubGlobal('Document', window.Document)
@@ -56,7 +58,7 @@ async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage
     await act(async () => {
       root.render(
         <ApplicationHostContext value={application}>
-          <WikiUI load={load} initialPending={false} onPendingChange={onPendingChange}/>
+          <WikiUI load={load} initialPending={false} onPendingChange={onPendingChange} />
         </ApplicationHostContext>
       )
     })
@@ -203,6 +205,61 @@ test('a TXT document is edited without a preview and saved and read as literal t
     expect(load).not.toHaveBeenCalled()
   } finally {
     vi.useRealTimers()
+    unmount()
+  }
+})
+
+test('新建草稿与当前页面编辑会话互不覆盖，且保留各自未保存标记', async () => {
+  const { window, host, unmount } = await mountWikiUI([home, article], '#page=home')
+  try {
+    const editButton = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'edit')!
+    await act(async () => editButton.click())
+    const sourceField = host.querySelector<HTMLTextAreaElement>('textarea[name="source"]')!
+    const formatField = host.querySelector<HTMLSelectElement>('select[name="format"]')!
+    sourceField.value = '# Edited Home'
+    formatField.value = 'text/mdx'
+    await act(async () => {
+      formatField.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+    expect(host.querySelector('[data-document-id="home"]')?.getAttribute('data-dirty')).toBe('true')
+
+    const cancelButton = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'cancel')!
+    await act(async () => cancelButton.click())
+    expect(host.querySelector('[data-document-id="home"]')?.getAttribute('data-dirty')).toBeNull()
+
+    // 重新打开编辑并修改，再新建页面不应覆盖 home 的草稿
+    await act(async () =>
+      Array.from(host.querySelectorAll('button'))
+        .find((b) => b.textContent === 'edit')!
+        .click()
+    )
+    const homeSource = host.querySelector<HTMLTextAreaElement>('textarea[name="source"]')!
+    const homeFormat = host.querySelector<HTMLSelectElement>('select[name="format"]')!
+    homeSource.value = '# Kept Home Draft'
+    homeFormat.value = 'text/mdx'
+    await act(async () => {
+      homeFormat.dispatchEvent(new window.Event('change', { bubbles: true }))
+    })
+    await act(async () => {
+      const changed = new Promise<void>((resolve) =>
+        window.addEventListener('hashchange', () => resolve(), { once: true })
+      )
+      window.location.hash = '#page=another-page'
+      await changed
+    })
+    const newRootButton = host.querySelector<HTMLButtonElement>('button[aria-label="newRootPage"]')!
+    await act(async () => newRootButton.click())
+    expect(host.querySelector<HTMLInputElement>('input[name="title"]')?.value).toBe('')
+
+    await act(async () => {
+      const changed = new Promise<void>((resolve) =>
+        window.addEventListener('hashchange', () => resolve(), { once: true })
+      )
+      window.location.hash = '#page=home'
+      await changed
+    })
+    expect(host.querySelector<HTMLTextAreaElement>('textarea[name="source"]')?.value).toBe('# Kept Home Draft')
+  } finally {
     unmount()
   }
 })

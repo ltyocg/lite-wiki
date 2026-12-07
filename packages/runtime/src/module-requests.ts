@@ -171,14 +171,63 @@ export function rewriteModuleSpecifiers(source: string, replacements: Record<str
   return applySourceEdits(source, edits)
 }
 
-type SourceEdit = { start: number; end: number; replacement: string }
+export type SourceEdit = { start: number; end: number; replacement: string }
 
-function applySourceEdits(source: string, edits: SourceEdit[]): string {
-  // 从后往前应用替换，保留未处理的偏移量。
-  for (const edit of edits.sort((left, right) => right.start - left.start)) {
-    source = source.slice(0, edit.start) + edit.replacement + source.slice(edit.end)
+export function applySourceEdits(source: string, edits: SourceEdit[]): string {
+  if (edits.length === 0) return source
+  const ordered = edits.toSorted((left, right) => left.start - right.start || left.end - right.end)
+  const parts: string[] = []
+  let cursor = 0
+  for (const edit of ordered) {
+    parts.push(source.slice(cursor, edit.start), edit.replacement)
+    cursor = edit.end
   }
-  return source
+  parts.push(source.slice(cursor))
+  return parts.join('')
+}
+
+/** 跳过注释、字符串和模板字面量，统计顶层是否具有默认导出或具名导出。 */
+export function analyzeTopLevelModuleExports(source: string): {
+  hasDefaultExport: boolean
+  hasNamedExport: boolean
+} {
+  let hasDefaultExport = false
+  let hasNamedExport = false
+  let cursor = 0
+  let depth = 0
+  let lastCodePosition = -1
+
+  while (cursor < source.length) {
+    const end = skipNonCodeSegment(source, cursor, lastCodePosition)
+    if (end !== cursor) {
+      if (!isCommentSegment(source, cursor)) lastCodePosition = -2
+      cursor = end
+      continue
+    }
+    const character = source[cursor]
+    if (character === '{') depth += 1
+    else if (character === '}') depth = Math.max(0, depth - 1)
+    else if (
+      depth === 0 &&
+      character === 'e' &&
+      source[lastCodePosition] !== '.' &&
+      hasTokenBoundary(source, cursor, 'export')
+    ) {
+      const afterExport = skipStatementSpacing(source, cursor + 'export'.length)
+      if (hasTokenBoundary(source, afterExport, 'default')) {
+        hasDefaultExport = true
+      } else if (
+        !hasTokenBoundary(source, afterExport, 'type') &&
+        !hasTokenBoundary(source, afterExport, 'interface')
+      ) {
+        hasNamedExport = true
+      }
+    }
+    if (!/\s/.test(character)) lastCodePosition = cursor
+    cursor += 1
+  }
+
+  return { hasDefaultExport, hasNamedExport }
 }
 
 /** 模板文本是字面量，只有 `${…}` 中的代码参与模块语法扫描。 */
@@ -190,6 +239,7 @@ function* scanModuleCode<T>(
 ): Generator<T, number> {
   let cursor = start
   let braces = 1
+  let lastCodePosition = -1
   while (cursor < source.length) {
     if (source[cursor] === '`') {
       cursor = nextTemplateBoundary(source, cursor + 1)
@@ -198,10 +248,12 @@ function* scanModuleCode<T>(
         cursor = nextTemplateBoundary(source, end)
       }
       if (cursor < source.length) cursor++
+      lastCodePosition = -2
       continue
     }
-    const end = skipNonCodeSegment(source, cursor)
+    const end = skipNonCodeSegment(source, cursor, lastCodePosition)
     if (end !== cursor) {
+      if (!isCommentSegment(source, cursor)) lastCodePosition = -2
       cursor = end
       continue
     }
@@ -213,8 +265,12 @@ function* scanModuleCode<T>(
     const match = (character === 'i' || character === 'e') && matchAt(cursor, inInterpolation)
     if (match) {
       yield match.value
+      lastCodePosition = match.end - 1
       cursor = match.end
-    } else cursor++
+    } else {
+      if (!/\s/.test(character)) lastCodePosition = cursor
+      cursor++
+    }
   }
   return cursor
 }
@@ -556,18 +612,29 @@ function readDynamicModuleSpecifier(source: string, quoteIndex: number): { end: 
   return null
 }
 
-function skipNonCodeSegment(source: string, index: number): number {
+function skipNonCodeSegment(source: string, index: number, lastCodePosition?: number): number {
   if (source[index] === "'" || source[index] === '"') return skipQuotedString(source, index)
   if (source[index] === '`') return skipTemplateString(source, index)
   if (isLineCommentStart(source, index)) return skipLineComment(source, index)
   if (isBlockCommentStart(source, index)) return skipBlockComment(source, index)
-  if (source[index] === '/' && isRegexLiteralStart(source, index)) return skipRegexLiteral(source, index)
+  if (source[index] === '/' && isRegexLiteralStart(source, index, lastCodePosition))
+    return skipRegexLiteral(source, index)
   return index
 }
 
-function isRegexLiteralStart(source: string, index: number): boolean {
-  let previous = index - 1
-  while (previous >= 0 && /\s/.test(source[previous]!)) previous--
+function isCommentSegment(source: string, index: number): boolean {
+  return isLineCommentStart(source, index) || isBlockCommentStart(source, index)
+}
+
+function isRegexLiteralStart(source: string, index: number, lastCodePosition?: number): boolean {
+  let previous: number
+  if (lastCodePosition !== undefined) {
+    if (lastCodePosition === -2) return false
+    previous = lastCodePosition
+  } else {
+    previous = index - 1
+    while (previous >= 0 && /\s/.test(source[previous]!)) previous--
+  }
   if (previous < 0 || /[([{,:;=!?&|+*%^~<>-]/.test(source[previous]!)) return true
   const end = previous + 1
   while (previous >= 0 && isIdentifierCharacter(source[previous])) previous--
@@ -632,14 +699,17 @@ function skipTemplateString(source: string, templateStart: number): number {
 function skipTemplateExpression(source: string, expressionStart: number): number {
   let cursor = expressionStart
   let depth = 1
+  let lastCodePosition = -1
   while (cursor < source.length && depth > 0) {
-    const nextCursor = skipNonCodeSegment(source, cursor)
+    const nextCursor = skipNonCodeSegment(source, cursor, lastCodePosition)
     if (nextCursor !== cursor) {
+      if (!isCommentSegment(source, cursor)) lastCodePosition = -2
       cursor = nextCursor
       continue
     }
     if (source[cursor] === '{') depth += 1
     if (source[cursor] === '}') depth -= 1
+    if (!/\s/.test(source[cursor])) lastCodePosition = cursor
     cursor += 1
   }
   return cursor

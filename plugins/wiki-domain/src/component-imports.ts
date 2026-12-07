@@ -1,14 +1,4 @@
-import {
-  collectDynamicImportDiagnostics,
-  collectModuleRequests,
-  collectModuleSpecifiers,
-  collectStaticImportStatements,
-  type ModuleRequest,
-  type ModuleRequestAttributes,
-  rewriteModuleRequests,
-  rewriteModuleSpecifiers,
-  type StaticImportStatement
-} from '@lite-wiki/runtime'
+import { collectModuleRequests, rewriteModuleRequests } from '@lite-wiki/runtime'
 import {
   createComponentPath,
   createComponentResourceId,
@@ -21,15 +11,7 @@ import {
 
 const localCssModuleSuffix = '.module.css'
 
-export {
-  collectDynamicImportDiagnostics,
-  collectModuleRequests,
-  collectModuleSpecifiers,
-  collectStaticImportStatements,
-  rewriteModuleRequests,
-  rewriteModuleSpecifiers
-}
-export type { ModuleRequest, ModuleRequestAttributes, StaticImportStatement }
+export { collectModuleRequests, rewriteModuleRequests }
 
 export function resolveComponentDependencyPath(specifier: string, originPath?: string): string | null {
   const resource = parseComponentResourceId(specifier)
@@ -82,21 +64,6 @@ export function rewriteComponentImportSpecifier(options: {
     if (!options.originPath) return options.specifier
     return createRelativeImportSpecifier(getComponentRelativePath(options.originPath), options.nextPath)
   }
-  return options.nextPath
-}
-
-export function rewriteLocalStyleImportSpecifier(options: {
-  nextPath: string
-  originPath: string | undefined
-  specifier: string
-}): string {
-  if (parseComponentResourceId(options.specifier) !== null) return createComponentResourceId(options.nextPath)
-  if (isRelativeImportSpecifier(options.specifier)) {
-    if (!options.originPath) return options.specifier
-
-    return createRelativeImportSpecifier(getComponentRelativePath(options.originPath), options.nextPath)
-  }
-
   return options.nextPath
 }
 

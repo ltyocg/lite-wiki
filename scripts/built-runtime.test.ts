@@ -36,131 +36,136 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   const alternateUIId = '@lite-wiki/minimal-ui'
   const pluginPackages = [uiId, alternateUIId].map(resolveFirstPartyPlugin)
   const outputFile = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html', pluginPackages })
-  const originalHtml = await fs.readFile(outputFile, 'utf8')
-  const dom = new JSDOM(originalHtml, {
-    runScripts: 'outside-only',
-    pretendToBeVisual: true,
-    url: 'file:///lite-wiki.html'
-  })
-  const snapshot = dom.window.document.querySelector('script[data-lite-wiki="store"]')?.textContent
-  expect(snapshot).toBeTruthy()
-  const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
-  expect(store.getResource('$:/core/application.json')).toBeNull()
-  const pluginBundles = store.listBundles().filter(isPluginResourceBundle)
-  const dependencies = [cssPluginId, '@lite-wiki/mdx', reactPluginId, '@lite-wiki/wiki-domain']
-  expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual(
-    [...dependencies, uiId, alternateUIId].sort()
-  )
-  expect(
-    pluginBundles.every(({ enabled }) => enabled),
-    '构建会启用选中主界面的所有插件依赖'
-  ).toBe(true)
-  expect(pluginBundles.find(({ manifest }) => manifest.id === uiId)?.manifest.pluginDependencies).toStrictEqual(
-    dependencies
-  )
-  const { documents } = JSON.parse(
-    await fs.readFile(new URL('../content/documents.json', import.meta.url), 'utf8')
-  ) as {
-    documents: { id: string }[]
-  }
-  const documentEntries = store.getBundle(documentsBundleId)!.entries
-  expect(documentEntries.map(({ id }) => id)).toStrictEqual(documents.map(({ id }) => id))
-  expect(documentEntries.every(({ fields }) => !Object.hasOwn(fields, 'order'))).toBe(true)
-  expect(
-    store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
-    'Build Host 入口不进入应用资源目录'
-  ).toBe(false)
-  const compilerRecord = store.getResource(runtimeCompilerResourceId)
-  expect(compilerRecord).toBeTruthy()
-  runtimeInitializationApi.clear()
-  vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
-  const compiler = runtimeApi.readRuntimeCompiler()
-  const catalog = createRecordCatalogFrom(store.listResources(), store.listBundles())
-  expect(catalog.resolve(`${uiId}/link`)?.id).toBe(`$:/plugins/${uiId}/ui/link.js`)
-  const reactBundle = pluginBundles.find(({ manifest }) => manifest.id === reactPluginId)
-  expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
-  expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
-  for (const { manifest } of pluginBundles) {
-    if (manifest.id === cssPluginId) {
-      expect(manifest.entry).toBe(`$:/plugins/${cssPluginId}/index.js`)
-    } else {
-      expect(manifest).not.toHaveProperty('entry')
-      expect(store.getResource(`$:/plugins/${manifest.id}/index.js`)).toBeNull()
-    }
-    if (manifest.id === uiId || manifest.id === alternateUIId) {
-      const entry = manifest.id === uiId ? 'ui/index.js' : 'ui.js'
-      expect(manifest.ui).toBe(`$:/plugins/${manifest.id}/${entry}`)
-      expect(store.getResource(manifest.ui!)?.content.mimeType).toBe('application/javascript')
-      expect(manifest.contentModules).toBeUndefined()
-      continue
-    }
-    expect(manifest.ui).toBeUndefined()
-    const path = `$:/plugins/${manifest.id}/content-modules.js`
-    expect(manifest.contentModules).toBe(path)
-    const content = store.getResource(path)?.content
-    expect(content?.mimeType).toBe('application/javascript')
-    expect(content?.data, `${path} 不应复制宿主本地化依赖`).not.toContain('i18next')
-  }
-  expect(
-    store
-      .listBundles()
-      .some(
-        ({ bundleType, moduleAliases }) => bundleType === 'dependency' && Object.hasOwn(moduleAliases ?? {}, 'i18next')
-      ),
-    '主线程仍保留本地化依赖'
-  ).toBe(true)
-  expect(store.listResources().some(({ id }) => /\/(?:mdx|jsx|css)-handler\.js$/.test(id))).toBe(false)
-  const vendorChunks = (specifier: string) => {
-    const dependency = catalog.resolve(specifier)
-    expect(dependency?.id).toMatch(/^\$:\/dependencies\//)
-    return new Set(
-      [...iterateModuleRequests(dependency!.content.data)]
-        .map(({ specifier }) => specifier)
-        .filter((id) => id.startsWith(dependencyChunkPrefix))
-    )
-  }
-  expect(
-    [...vendorChunks('@mdx-js/mdx')].some((id) => vendorChunks('remark-gfm').has(id)),
-    '两个 Worker 依赖共享公共实现，块只在依赖目录中发布一次'
-  ).toBe(true)
-  const checked: string[] = []
-  const loader = new RuntimeModuleLoader(catalog, {
-    runtimeCompiler: {
-      transform(source, options) {
-        const compiled = compiler.transform(source, options)
-        // 校验 Loader 真正使用的函数包装语法，不执行模块的 DOM 和全局副作用。
-        new Function(
-          'module',
-          'exports',
-          'require',
-          '__filename',
-          '__dirname',
-          '__liteWikiImport',
-          '__liteWikiMeta',
-          compiled
-        )
-        checked.push(options.filePath)
-        return ''
-      }
-    }
-  })
   try {
-    await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId], uiId, alternateUIId)
-    expect(await fs.readFile(outputFile, 'utf8'), '选择和导出不能修改原 HTML').toBe(originalHtml)
-    for (const record of loader.catalog.list()) {
-      if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
-        await loader.import(record.id)
-      }
+    const originalHtml = await fs.readFile(outputFile, 'utf8')
+    const dom = new JSDOM(originalHtml, {
+      runScripts: 'outside-only',
+      pretendToBeVisual: true,
+      url: 'file:///lite-wiki.html'
+    })
+    const snapshot = dom.window.document.querySelector('script[data-lite-wiki="store"]')?.textContent
+    expect(snapshot).toBeTruthy()
+    const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
+    expect(store.getResource('$:/core/application.json')).toBeNull()
+    const pluginBundles = store.listBundles().filter(isPluginResourceBundle)
+    const dependencies = [cssPluginId, '@lite-wiki/mdx', reactPluginId, '@lite-wiki/wiki-domain']
+    expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual(
+      [...dependencies, uiId, alternateUIId].sort()
+    )
+    expect(
+      pluginBundles.every(({ enabled }) => enabled),
+      '构建会启用选中主界面的所有插件依赖'
+    ).toBe(true)
+    expect(pluginBundles.find(({ manifest }) => manifest.id === uiId)?.manifest.pluginDependencies).toStrictEqual(
+      dependencies
+    )
+    const { documents } = JSON.parse(
+      await fs.readFile(new URL('../content/documents.json', import.meta.url), 'utf8')
+    ) as {
+      documents: { id: string }[]
     }
-    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/catalog.js')
-    expect(checked).toContain(`$:/plugins/${cssPluginId}/index.js`)
-    expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/wiki-ui.js')
-    expect(checked.length > 50).toBeTruthy()
-    await testBuiltPreviewWorker(store, 'http:')
-    await testBuiltPreviewWorker(store, 'file:')
+    const documentEntries = store.getBundle(documentsBundleId)!.entries
+    expect(documentEntries.map(({ id }) => id)).toStrictEqual(documents.map(({ id }) => id))
+    expect(documentEntries.every(({ fields }) => !Object.hasOwn(fields, 'order'))).toBe(true)
+    expect(
+      store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
+      'Build Host 入口不进入应用资源目录'
+    ).toBe(false)
+    const compilerRecord = store.getResource(runtimeCompilerResourceId)
+    expect(compilerRecord).toBeTruthy()
+    runtimeInitializationApi.clear()
+    vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
+    const compiler = runtimeApi.readRuntimeCompiler()
+    const catalog = createRecordCatalogFrom(store.listResources(), store.listBundles())
+    expect(catalog.resolve(`${uiId}/link`)?.id).toBe(`$:/plugins/${uiId}/ui/link.js`)
+    const reactBundle = pluginBundles.find(({ manifest }) => manifest.id === reactPluginId)
+    expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
+    expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
+    for (const { manifest } of pluginBundles) {
+      if (manifest.id === cssPluginId) {
+        expect(manifest.entry).toBe(`$:/plugins/${cssPluginId}/index.js`)
+      } else {
+        expect(manifest).not.toHaveProperty('entry')
+        expect(store.getResource(`$:/plugins/${manifest.id}/index.js`)).toBeNull()
+      }
+      if (manifest.id === uiId || manifest.id === alternateUIId) {
+        const entry = manifest.id === uiId ? 'ui/index.js' : 'ui.js'
+        expect(manifest.ui).toBe(`$:/plugins/${manifest.id}/${entry}`)
+        expect(store.getResource(manifest.ui!)?.content.mimeType).toBe('application/javascript')
+        expect(manifest.contentModules).toBeUndefined()
+        continue
+      }
+      expect(manifest.ui).toBeUndefined()
+      const path = `$:/plugins/${manifest.id}/content-modules.js`
+      expect(manifest.contentModules).toBe(path)
+      const content = store.getResource(path)?.content
+      expect(content?.mimeType).toBe('application/javascript')
+      expect(content?.data, `${path} 不应复制宿主本地化依赖`).not.toContain('i18next')
+    }
+    expect(
+      store
+        .listBundles()
+        .some(
+          ({ bundleType, moduleAliases }) =>
+            bundleType === 'dependency' && Object.hasOwn(moduleAliases ?? {}, 'i18next')
+        ),
+      '主线程仍保留本地化依赖'
+    ).toBe(true)
+    expect(store.listResources().some(({ id }) => /\/(?:mdx|jsx|css)-handler\.js$/.test(id))).toBe(false)
+    const vendorChunks = (specifier: string) => {
+      const dependency = catalog.resolve(specifier)
+      expect(dependency?.id).toMatch(/^\$:\/dependencies\//)
+      return new Set(
+        [...iterateModuleRequests(dependency!.content.data)]
+          .map(({ specifier }) => specifier)
+          .filter((id) => id.startsWith(dependencyChunkPrefix))
+      )
+    }
+    expect(
+      [...vendorChunks('@mdx-js/mdx')].some((id) => vendorChunks('remark-gfm').has(id)),
+      '两个 Worker 依赖共享公共实现，块只在依赖目录中发布一次'
+    ).toBe(true)
+    const checked: string[] = []
+    const loader = new RuntimeModuleLoader(catalog, {
+      runtimeCompiler: {
+        transform(source, options) {
+          const compiled = compiler.transform(source, options)
+          // 校验 Loader 真正使用的函数包装语法，不执行模块的 DOM 和全局副作用。
+          new Function(
+            'module',
+            'exports',
+            'require',
+            '__filename',
+            '__dirname',
+            '__liteWikiImport',
+            '__liteWikiMeta',
+            compiled
+          )
+          checked.push(options.filePath)
+          return ''
+        }
+      }
+    })
+    try {
+      await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId], uiId, alternateUIId)
+      expect(await fs.readFile(outputFile, 'utf8'), '选择和导出不能修改原 HTML').toBe(originalHtml)
+      for (const record of loader.catalog.list()) {
+        if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
+          await loader.import(record.id)
+        }
+      }
+      expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/catalog.js')
+      expect(checked).toContain(`$:/plugins/${cssPluginId}/index.js`)
+      expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/wiki-ui.js')
+      expect(checked.length > 50).toBeTruthy()
+      await testBuiltPreviewWorker(store, 'http:')
+      await testBuiltPreviewWorker(store, 'file:')
+    } finally {
+      await loader.close()
+      dom.window.close()
+    }
   } finally {
-    await loader.close()
-    dom.window.close()
+    await fs.rm(outputFile, { force: true })
   }
 }, 180_000)
 

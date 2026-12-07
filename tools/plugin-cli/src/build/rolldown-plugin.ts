@@ -8,12 +8,12 @@ import { type Plugin } from 'rolldown'
 import {
   classifyPackage,
   type DependencyBuildPlan,
-  getBarePackageName,
   parseVirtualDependencyId,
   resolveWorkerSafeDependency,
   virtualDependencyPrefix
 } from './dependencies.ts'
-import { normalizePath, toCssModuleRuntimePath, toSourcePath } from './paths.ts'
+import { normalizePath, resolveRelativeModuleFilePath, toCssModuleRuntimePath, toSourcePath } from './paths.ts'
+import { getBarePackageName } from './source-cache.ts'
 
 const require = createRequire(import.meta.url)
 const corePublicEntry = path.normalize(require.resolve('@lite-wiki/core'))
@@ -147,33 +147,16 @@ function resolveInternalResourceId(
 
 function resolveModulePath(specifier: string, importer: string): string | null {
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
-    return resolveRelativeModulePath(path.resolve(path.dirname(importer), specifier))
+    return resolveRelativeModuleFilePath(path.resolve(path.dirname(importer), specifier))
   }
 
   try {
     return require.resolve(specifier, { paths: [path.dirname(importer)] })
-  } catch {
-    // 解析失败返回 null 交给 rolldown 默认解析（例如真正的 npm 包），而不是在这里报错。
+  } catch (error) {
+    // 未找到模块时返回 null 交给 rolldown 默认解析（例如真正的 npm 包）；其他错误如实抛出。
+    if ((error as { code?: string }).code !== 'MODULE_NOT_FOUND') throw error
     return null
   }
-}
-
-function resolveRelativeModulePath(basePath: string): string | null {
-  const candidates = [
-    basePath,
-    `${basePath}.js`,
-    `${basePath}.jsx`,
-    `${basePath}.mjs`,
-    `${basePath}.ts`,
-    `${basePath}.tsx`,
-    `${basePath}.json`,
-    `${basePath}.css`,
-    `${basePath}.txt`,
-    path.join(basePath, 'index.js'),
-    path.join(basePath, 'index.ts'),
-    path.join(basePath, 'index.tsx')
-  ]
-  return candidates.find((candidate) => fs.existsSync(candidate)) ?? null
 }
 
 function isInternalSourcePath(filePath: string, srcDir: string): boolean {
@@ -201,9 +184,24 @@ function rewriteChunkImportSpecifiers(
   outputPathMapper: (relativePath: string) => string,
   protectLinkedBindings: boolean
 ): string {
-  // rolldown 输出的相对路径是产物文件名，运行时需要 ResourceId；压缩后的代码无法用正则可靠定位 import，所以走 AST 改写。
+  if (!protectLinkedBindings) {
+    return rewriteModuleRequests(sourceText, ({ attributes, specifier, specifierStart }) => {
+      const resolved = resolveOutputSpecifier(specifier, importerFileName, srcDir, outputPathMapper)
+      const nextSpecifier =
+        attributes.type === undefined && resolved.startsWith(systemResourcePrefix) && resolved.endsWith('.module.css')
+          ? toCssModuleRuntimePath(resolved)
+          : resolved
+      if (nextSpecifier === specifier) return null
+      const quote = sourceText[specifierStart - 1]
+      return quote === "'" || quote === '"'
+        ? nextSpecifier.replaceAll('\\', '\\\\').replaceAll(quote, `\\${quote}`)
+        : nextSpecifier
+    })
+  }
+
+  // 共享依赖 chunk 需要改写跨块绑定名以保留实时绑定语义，走完整 AST。
   const sourceFile = ts.createSourceFile(importerFileName, sourceText, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS)
-  const rewriteBinding = protectLinkedBindings ? createLinkedBindingRewriter(sourceFile) : undefined
+  const rewriteBinding = createLinkedBindingRewriter(sourceFile)
   const result = ts.transform(sourceFile, [
     (context: ts.TransformationContext) => {
       const { factory } = context
@@ -389,7 +387,7 @@ function createKnownCommonJsResourceModule(
       ...[...source.matchAll(/exports\.([A-Za-z_$][A-Za-z0-9_$]*)/g)].map((match) => match[1]),
       ...[...source.matchAll(/module\.exports\.([A-Za-z_$][A-Za-z0-9_$]*)/g)].map((match) => match[1])
     ])
-  ]
+  ].filter(isSafeExportName)
   const exports = exportNames
     .map((name, index) => {
       const binding = `__liteWikiExport${index}`

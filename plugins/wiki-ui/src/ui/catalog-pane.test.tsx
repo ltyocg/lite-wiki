@@ -3,11 +3,13 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
+import { installAttributeStyleMapStub } from '../../../../scripts/lib/dom-stubs.ts'
 import { CatalogPane } from './catalog-pane.tsx'
 
 test('the catalog separator resizes by pointer or keyboard within its bounds', () => {
   const host = document.body
   const root = createRoot(host)
+  installAttributeStyleMapStub(document)
   const { style } = document.documentElement
   const originalFontSize = style.fontSize
   style.fontSize = '16px'
@@ -17,7 +19,7 @@ test('the catalog separator resizes by pointer or keyboard within its bounds', (
     act(() =>
       root.render(
         <CatalogPane catalogId="catalog" label="Catalog">
-          <aside id="catalog"/>
+          <aside id="catalog" />
         </CatalogPane>
       )
     )

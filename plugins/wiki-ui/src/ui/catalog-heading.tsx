@@ -2,12 +2,12 @@ import type { ReactNode, Ref } from 'react'
 import styles from './catalog-heading.module.css'
 
 export function CatalogHeading({
-                                 title,
-                                 disclosure,
-                                 children,
-                                 ref,
-                                 dropActive
-                               }: {
+  title,
+  disclosure,
+  children,
+  ref,
+  dropActive
+}: {
   title: string
   disclosure: { open: boolean; toggle(): void }
   children: ReactNode

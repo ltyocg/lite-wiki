@@ -1,5 +1,5 @@
 import type { LiteWikiEntity } from '@lite-wiki/wiki-domain/helpers'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { entityPath, type Translate } from './content.ts'
 import { pageHref } from './navigation.ts'
 import styles from './search.module.css'
@@ -8,32 +8,45 @@ import uiStyles from './wiki-ui.module.css'
 export const searchCommand = { commandfor: 'wiki-search', command: 'show-modal' }
 
 export function Search({
-                         items,
-                         current,
-                         languageControl,
-                         t
-                       }: {
+  items,
+  current,
+  languageControl,
+  t
+}: {
   items: LiteWikiEntity[]
   current: string | undefined
   languageControl: ReactNode
   t: Translate
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const queryInput = useRef<HTMLInputElement>(null)
+  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
   const needle = query.trim().toLocaleLowerCase()
-  const matches = needle
-    ? items.filter((item) => (item.title + '\n' + entityPath(item)).toLocaleLowerCase().includes(needle))
-    : items
+  const matches = useMemo(
+    () =>
+      !open
+        ? []
+        : needle
+          ? items.filter((item) => (item.title + '\n' + entityPath(item)).toLocaleLowerCase().includes(needle))
+          : items,
+    [items, needle, open]
+  )
+  const selectedIndex = matches.length ? Math.min(activeIndex, matches.length - 1) : 0
 
   useEffect(() => {
     const controller = new AbortController()
     window.addEventListener(
       'keydown',
       (event) => {
-        if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey) return
+        if (event.shiftKey || event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey)
+          return
         if (document.querySelector('dialog[open]')) return
         event.preventDefault()
+        setOpen(true)
         dialog.current?.showModal()
+        queryInput.current?.focus()
       },
       { signal: controller.signal }
     )
@@ -47,17 +60,26 @@ export function Search({
       className={styles.dialog}
       closedby="any"
       aria-labelledby="wiki-search-title"
-      onClose={() => setQuery('')}
+      onToggle={(event) => {
+        const isOpen = event.currentTarget.open
+        setOpen(isOpen)
+        if (isOpen) queryInput.current?.focus()
+      }}
+      onClose={() => {
+        setOpen(false)
+        setQuery('')
+        setActiveIndex(0)
+      }}
     >
       <form
         className={styles.form}
         role="search"
         onSubmit={(event) => {
           event.preventDefault()
-          const first = matches[0]
-          if (first) {
+          const target = matches[selectedIndex] ?? matches[0]
+          if (target) {
             dialog.current?.close()
-            window.location.hash = pageHref(first.id)
+            window.location.hash = pageHref(target.id)
           }
         }}
       >
@@ -65,13 +87,27 @@ export function Search({
           {t('find')}
         </label>
         <input
+          ref={queryInput}
           type="search"
           id="wiki-query"
           className={`${uiStyles.field} ${styles.query}`}
           placeholder={t('searchPlaceholder')}
           autoFocus
           value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value)
+            setActiveIndex(0)
+          }}
+          onKeyDown={(event) => {
+            if (!matches.length) return
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              setActiveIndex((currentIndex) => Math.min(matches.length - 1, currentIndex + 1))
+            } else if (event.key === 'ArrowUp') {
+              event.preventDefault()
+              setActiveIndex((currentIndex) => Math.max(0, currentIndex - 1))
+            }
+          }}
         />
         <button
           type="button"
@@ -82,27 +118,29 @@ export function Search({
           ×
         </button>
       </form>
-      {matches.length ? (
-        <ul className={styles.results}>
-          {matches.map((item) => (
-            <li key={item.id}>
-              <a
-                className={styles.result}
-                href={pageHref(item.id)}
-                aria-current={item.id === current ? 'page' : undefined}
-                onClick={() => dialog.current?.close()}
-              >
-                {item.title}
-                {entityPath(item) !== item.title && <small className={styles.resultPath}>{entityPath(item)}</small>}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className={uiStyles.muted} role="status">
-          {t('noResults')}
-        </p>
-      )}
+      {open &&
+        (matches.length ? (
+          <ul className={styles.results}>
+            {matches.map((item, index) => (
+              <li key={item.id}>
+                <a
+                  className={styles.result}
+                  href={pageHref(item.id)}
+                  aria-current={item.id === current ? 'page' : undefined}
+                  data-selected={index === selectedIndex || undefined}
+                  onClick={() => dialog.current?.close()}
+                >
+                  {item.title}
+                  {entityPath(item) !== item.title && <small className={styles.resultPath}>{entityPath(item)}</small>}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={uiStyles.muted} role="status">
+            {t('noResults')}
+          </p>
+        ))}
       <div className={styles.footer}>{languageControl}</div>
     </dialog>
   )

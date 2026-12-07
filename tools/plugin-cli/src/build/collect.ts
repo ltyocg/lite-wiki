@@ -1,10 +1,10 @@
 // 插件 CLI 与应用构建共用的源码收集器。
 import ts from '@typescript/typescript6'
-import { existsSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { normalizePath } from './paths.ts'
+import { normalizePath, resolveRelativeModuleFilePath } from './paths.ts'
+import type { SourceTextCache } from './source-cache.ts'
 
 export type ModuleEntry = {
   absolutePath: string
@@ -78,7 +78,12 @@ async function* walkSourceFiles(
 /** 从明确的入口形成模块闭包；构建入口不进入浏览器或 Worker 目录。 */
 export async function collectModuleGraph(
   roots: readonly string[],
-  options: { rootDirectory: string; packageIds: ReadonlySet<string>; excludedFiles?: ReadonlySet<string> }
+  options: {
+    rootDirectory: string
+    packageIds: ReadonlySet<string>
+    excludedFiles?: ReadonlySet<string>
+    sourceCache?: SourceTextCache
+  }
 ): Promise<ModuleEntry[]> {
   const files = new Set<string>()
   const visit = async (input: string): Promise<void> => {
@@ -87,7 +92,7 @@ export async function collectModuleGraph(
     if (options.excludedFiles?.has(file)) throw new Error('Build Host source leaked into runtime graph: ' + file)
     if (!sourceModuleExtensions.has(path.extname(file)) || file.endsWith('.d.ts')) return
     files.add(file)
-    const source = await fs.readFile(file, 'utf8')
+    const source = options.sourceCache ? await options.sourceCache.read(file) : await fs.readFile(file, 'utf8')
     const ast = ts.createSourceFile(
       file,
       source,
@@ -97,32 +102,38 @@ export async function collectModuleGraph(
     )
     const requests = new Set<string>()
     const collect = (node: ts.Node) => {
-      if (
-        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-        node.moduleSpecifier &&
-        ts.isStringLiteral(node.moduleSpecifier)
-      ) {
-        if (
-          node.moduleSpecifier.text.startsWith('node:') &&
-          !(ts.isImportDeclaration(node) && node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword)
-        ) {
-          throw new Error('Node dependency leaked into runtime target: ' + file)
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+        const clause = node.importClause
+        const isTypeOnlyImport =
+          clause?.phaseModifier === ts.SyntaxKind.TypeKeyword ||
+          Boolean(
+            clause &&
+            !clause.name &&
+            clause.namedBindings &&
+            ts.isNamedImports(clause.namedBindings) &&
+            clause.namedBindings.elements.length > 0 &&
+            clause.namedBindings.elements.every((element) => element.isTypeOnly)
+          )
+        if (!isTypeOnlyImport) {
+          if (node.moduleSpecifier.text.startsWith('node:')) {
+            throw new Error('Node dependency leaked into runtime target: ' + file)
+          }
+          requests.add(node.moduleSpecifier.text)
         }
-        requests.add(node.moduleSpecifier.text)
-      }
-      if (
+      } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+        if (!node.isTypeOnly) {
+          if (node.moduleSpecifier.text.startsWith('node:')) {
+            throw new Error('Node dependency leaked into runtime target: ' + file)
+          }
+          requests.add(node.moduleSpecifier.text)
+        }
+      } else if (
         ts.isCallExpression(node) &&
         node.expression.kind === ts.SyntaxKind.ImportKeyword &&
         node.arguments[0] &&
         ts.isStringLiteral(node.arguments[0])
-      )
-        requests.add(node.arguments[0].text)
-      if (
-        ts.isImportTypeNode(node) &&
-        ts.isLiteralTypeNode(node.argument) &&
-        ts.isStringLiteral(node.argument.literal)
       ) {
-        requests.add(node.argument.literal.text)
+        requests.add(node.arguments[0].text)
       }
       ts.forEachChild(node, collect)
     }
@@ -130,14 +141,9 @@ export async function collectModuleGraph(
     for (const request of requests) {
       let target: string | undefined
       if (request.startsWith('.')) {
-        const candidate = path.resolve(path.dirname(file), request)
-        for (const value of [candidate, candidate + '.ts', candidate + '.tsx', candidate + '/index.ts']) {
-          if (existsSync(value) && statSync(value).isFile()) {
-            target = value
-            break
-          }
-        }
-        if (!target) throw new Error('Runtime source import cannot be resolved: ' + file + ' -> ' + request)
+        const resolved = resolveRelativeModuleFilePath(path.resolve(path.dirname(file), request))
+        if (!resolved) throw new Error('Runtime source import cannot be resolved: ' + file + ' -> ' + request)
+        target = resolved
       } else {
         const packageName = request.startsWith('@') ? request.split('/').slice(0, 2).join('/') : request.split('/')[0]
         if (options.packageIds.has(packageName)) target = createRequire(file).resolve(request)

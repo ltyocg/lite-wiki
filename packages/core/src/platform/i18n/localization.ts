@@ -2,6 +2,7 @@ import { isTextMimeType } from '@lite-wiki/runtime'
 import i18n, { type Resource, type ResourceLanguage } from 'i18next'
 import { applicationRuntimeContext } from '../../application/runtime.ts'
 import type { StoreReader } from '../../resources.ts'
+import { listStoreResourcesRaw } from '../../store-internal.ts'
 import {
   type LocaleBundle,
   type LocaleMessages,
@@ -36,17 +37,21 @@ export function initializeLocalization(signal: AbortSignal): typeof localization
     selectInitialLocale(document.documentElement.lang, navigator.language, activeLocaleOrder) ?? fallbackLocale
 
   // 同步初始化：插件在 register 阶段就可能调用 t()，不能等异步加载。
-  void localization.init({
-    fallbackLng: activeLocaleOrder.length > 0 ? [...activeLocaleOrder] : fallbackLocale,
-    initAsync: false,
-    interpolation: {
-      escapeValue: false
-    },
-    lng: initialLocale,
-    ns: [...new Set(localeRegistry.listBundles().map((bundle) => bundle.namespace))],
-    resources,
-    supportedLngs: [...supportedLocales]
-  })
+  void localization
+    .init({
+      fallbackLng: activeLocaleOrder.length > 0 ? [...activeLocaleOrder] : fallbackLocale,
+      initAsync: false,
+      interpolation: {
+        escapeValue: false
+      },
+      lng: initialLocale,
+      ns: [...new Set(localeRegistry.listBundles().map((bundle) => bundle.namespace))],
+      resources,
+      supportedLngs: [...supportedLocales]
+    })
+    .catch((error: unknown) => {
+      console.warn('LiteWiki localization failed to initialize:', error)
+    })
 
   const documentLanguageListener = (language: string) => {
     // 回写 <html lang> 让 DOM 与 i18next 状态一致；observeDocumentLanguage 也以它为输入。
@@ -99,8 +104,8 @@ function readLocaleResources(resourceStore: StoreReader, localeRegistry: LocaleR
   const bundles: LocaleBundle[] = []
   const bundleKeys = new Set<string>()
   const records = [
-    ...resourceStore.listResources({ prefix: '$:/core/locales/' }),
-    ...resourceStore.listResources({ prefix: '$:/plugins/' })
+    ...listStoreResourcesRaw(resourceStore, { prefix: '$:/core/locales/' }),
+    ...listStoreResourcesRaw(resourceStore, { prefix: '$:/plugins/' })
   ]
   for (const record of records) {
     const localeResource = parseLocaleResourceId(record.id)

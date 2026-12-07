@@ -1,5 +1,5 @@
-import type { StorePersistence, StoreReader } from '@lite-wiki/core'
-import { selectEditableWikiItems } from '@lite-wiki/wiki-domain/helpers'
+import type { StoreItem, StorePersistence, StoreReader } from '@lite-wiki/core'
+import { componentResourcePrefix, documentsBundleId, selectEditableWikiItems } from '@lite-wiki/wiki-domain/helpers'
 
 export type ServerSaveStatus = 'saving' | 'saved' | 'failed' | 'conflict'
 
@@ -14,7 +14,15 @@ export function startServerSave(options: {
 }) {
   const { store, url, signal } = options
   signal.throwIfAborted()
-  const serialize = () => JSON.stringify(selectEditableWikiItems(store.exportItems()))
+  const serialize = () => {
+    const editable: StoreItem[] = []
+    const documents = store.getBundle(documentsBundleId)
+    if (documents && !documents.readonly) editable.push(documents)
+    for (const record of store.listResources({ prefix: componentResourcePrefix })) {
+      if (!record.readonly) editable.push(record)
+    }
+    return JSON.stringify(selectEditableWikiItems(editable))
+  }
   let acknowledged = serialize()
   let latest = acknowledged
   let etag = options.etag
@@ -24,13 +32,13 @@ export function startServerSave(options: {
   let scheduled = false
   const listeners = new Set<() => void>()
 
-  function setStatus(next: ServerSaveStatus) {
+  const setStatus = (next: ServerSaveStatus) => {
     if (status === next || signal.aborted) return
     status = next
     for (const listener of listeners) listener()
   }
 
-  function schedule() {
+  const schedule = () => {
     if (scheduled || inFlight || signal.aborted || status === 'conflict') return
     scheduled = true
     setStatus('saving')
@@ -40,17 +48,16 @@ export function startServerSave(options: {
     })
   }
 
-  function request(init: RequestInit = {}): Promise<Response> {
-    return fetch(url, {
+  const request = (init: RequestInit = {}): Promise<Response> =>
+    fetch(url, {
       credentials: 'same-origin',
       redirect: 'error',
       cache: 'no-store',
       ...init,
       signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
     })
-  }
 
-  async function flush(): Promise<void> {
+  const flush = async (): Promise<void> => {
     inFlight = true
     try {
       if (unconfirmed !== undefined) {
@@ -98,7 +105,11 @@ export function startServerSave(options: {
   }
 
   store.subscribe(
-    () => {
+    ({ changes, bundleIds }) => {
+      const relevant =
+        bundleIds.includes(documentsBundleId) ||
+        changes.some(({ id }) => id === documentsBundleId || id.startsWith(componentResourcePrefix))
+      if (!relevant) return
       const changed = serialize()
       if (changed === latest) return
       latest = changed

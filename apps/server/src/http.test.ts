@@ -9,7 +9,7 @@ import {
 } from '@lite-wiki/core'
 import { JSDOM } from 'jsdom'
 import { once } from 'node:events'
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, rmdir } from 'node:fs/promises'
 import { request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -153,6 +153,12 @@ test('invalid HTML or content cannot initialize a database', async () => {
   await withDataFile(async (file) => {
     expect(() => openWikiDatabase(file, () => readWikiSeed('<h1>Not a Wiki</h1>'), true)).toThrow(/standalone/)
     expect(() => openWikiDatabase(file, () => readWikiSeed(wikiHtml([documents([child])])), true)).toThrow(/parentId/)
+    const badAssetPath: Resource = { ...image, id: 'assets/../escape.png' }
+    expect(() => openWikiDatabase(file, () => ({ items: [], assets: [badAssetPath] }))).toThrow(/Invalid Wiki image/)
+    const nonCanonicalBase64: Resource = { ...image, content: { ...image.content, data: 'AB==' } }
+    expect(() => openWikiDatabase(file, () => ({ items: [], assets: [nonCanonicalBase64] }))).toThrow(
+      /Invalid Wiki image/
+    )
     const database = openWikiDatabase(file, () => readWikiSeed(defaultHtml))
     try {
       expect(database.startingItems).toEqual([documents([documentResource('4', 'Seed', null)])])
@@ -171,6 +177,19 @@ test('initialization does not replace a file created while the seed is being rea
       })
     ).toThrow(/EEXIST/)
     expect(await readFile(file, 'utf8')).toBe('already here')
+  })
+})
+
+test('a failed initialization removes the placeholder database file', async () => {
+  await withDataFile(async (file) => {
+    const corruptAsset: Resource = {
+      id: 'assets/broken.png',
+      readonly: true,
+      content: { mimeType: 'image/png', data: 'not base64' },
+      fields: { resourceType: 'asset' }
+    }
+    expect(() => openWikiDatabase(file, () => ({ items: [], assets: [corruptAsset] }))).toThrow(/Invalid Wiki image/)
+    expect(existsSync(file)).toBe(false)
   })
 })
 

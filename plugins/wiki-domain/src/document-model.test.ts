@@ -10,9 +10,9 @@ import {
   type LiteWikiDocument,
   type LiteWikiUserComponentEntity,
   type LiteWikiUserStyleEntity,
-  readWorkspaceResources,
   syncWorkspaceResources
 } from './helpers.ts'
+import { readWorkspaceResources } from './local-store.ts'
 
 const rootId = '55VqPoJH29YOgBbKhNNufG'
 const childId = '0SIiyZQZkcsR1Sl5xf21Vd'
