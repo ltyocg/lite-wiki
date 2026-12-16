@@ -48,6 +48,7 @@ export interface ApplicationModuleScope {
 }
 
 export interface PluginHostAccess {
+  /** 本轮启用的插件。可选依赖未启用时，不应导入，即便对应模块仍安装在 Store 中。 */
   listPlugins(): readonly PluginManifest[]
 }
 
@@ -71,6 +72,7 @@ export interface PluginContext {
   readonly pluginId: string
   readonly signal: AbortSignal
   readonly application: ApplicationHost
+  readonly host: PluginHostAccess
   /** 启动门禁的返回值；插件没有声明门禁时为 undefined。 */
   readonly gateResult: unknown
 

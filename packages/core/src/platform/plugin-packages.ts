@@ -1,5 +1,10 @@
 import { isJavaScriptMimeType, iterateModuleRequests, mergeModuleAliasRecords } from '@lite-wiki/runtime'
-import { assertPluginId, planPluginActivation, type PluginManifest } from '../kernel/plugin-manifest.ts'
+import {
+  assertPluginId,
+  collectRequiredPlugins,
+  planPluginActivation,
+  type PluginManifest
+} from '../kernel/plugin-manifest.ts'
 import {
   dependencyChunkPrefix,
   dependencyChunksBundleId,
@@ -18,8 +23,8 @@ import { editStorePackages } from '../kernel/store-internal.ts'
 export function createPluginPackageManager(store: ResourceStore) {
   return {
     /** 安装独立构建输出的 resource-bundles.json。 */
-    install(snapshot: unknown, { enabled }: { enabled?: boolean } = {}): PluginResourceBundle {
-      return editStorePackages(store, (items) => planInstall(items, snapshot, enabled))
+    install(snapshot: unknown, options: { enabled?: boolean; expectedId?: string } = {}): PluginResourceBundle {
+      return editStorePackages(store, (items) => planInstall(items, snapshot, options))
     },
     /** 移除包及其覆盖项；不回收其他插件可能使用的共享依赖。 */
     remove(pluginId: string): void {
@@ -51,7 +56,11 @@ function planEnabled(items: readonly StoreItem[], pluginIds: readonly string[], 
   return nextItems
 }
 
-function planInstall(current: readonly StoreItem[], snapshot: unknown, enabled?: boolean) {
+function planInstall(
+  current: readonly StoreItem[],
+  snapshot: unknown,
+  { enabled, expectedId }: { enabled?: boolean; expectedId?: string }
+) {
   const incoming = parseStoreSnapshot(snapshot)
   const plugins = incoming.filter((item) => isResourceBundle(item) && isPluginResourceBundle(item))
   if (
@@ -66,12 +75,14 @@ function planInstall(current: readonly StoreItem[], snapshot: unknown, enabled?:
     }
   }
   const plugin = plugins[0]
+  if (expectedId !== undefined && plugin.manifest.id !== expectedId)
+    throw new Error(`Expected plugin ${expectedId}, found ${plugin.manifest.id}.`)
   plugin.enabled = enabled ?? plugin.enabled
   if (current.some(({ id }) => id === plugin.id)) throw new Error(`Plugin is already installed: ${plugin.manifest.id}`)
 
   const installed = current.filter((item) => isResourceBundle(item) && isPluginResourceBundle(item))
   const candidatePlugins = [...installed, plugin]
-  planPluginActivation(
+  collectRequiredPlugins(
     candidatePlugins.map(({ manifest }) => manifest),
     [plugin.manifest.id]
   )

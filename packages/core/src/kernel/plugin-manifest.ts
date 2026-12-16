@@ -2,6 +2,8 @@ export interface PluginIdentity {
   id: string
   /** 从 package.json dependencies 投影的直接插件依赖；不包含普通库。 */
   pluginDependencies: readonly string[]
+  /** 不扩大组合；只有双方同时启用时才建立激活顺序。 */
+  optionalPluginDependencies?: readonly string[]
 }
 
 /** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
@@ -18,7 +20,7 @@ export interface PluginManifest extends PluginIdentity {
   html?: string
   /** 约定的应用主界面入口在浏览器中的资源地址。 */
   ui?: string
-  /** 约定的内容模块提供者入口在 Worker 中的资源地址。 */
+  /** 内容模块提供者的入口资源地址；主线程与 Worker 共用。 */
   contentModules?: string
 }
 
@@ -53,6 +55,17 @@ export function assertPluginIdentity(identity: PluginIdentity): void {
     assertPluginId(id)
     if (pluginDependencies.has(id)) throw new Error(`Duplicate Plugin dependency: ${identity.id} -> ${id}`)
     pluginDependencies.add(id)
+  }
+  if (identity.optionalPluginDependencies !== undefined) {
+    if (!Array.isArray(identity.optionalPluginDependencies))
+      throw new Error('Plugin Manifest optionalPluginDependencies must be an array: ' + identity.id)
+    for (const id of identity.optionalPluginDependencies) {
+      assertPluginId(id)
+      if (id === identity.id || id === '@lite-wiki/core' || id === '@lite-wiki/runtime')
+        throw new Error(`Invalid optional Plugin dependency: ${identity.id} -> ${id}`)
+      if (pluginDependencies.has(id)) throw new Error(`Duplicate Plugin dependency: ${identity.id} -> ${id}`)
+      pluginDependencies.add(id)
+    }
   }
 }
 
@@ -120,10 +133,28 @@ function isMapping(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-/** 仅用声明规划启动：每个插件只出现一次，且排在它的所有依赖之后。 */
-export function planPluginActivation<T extends PluginIdentity>(
+/** 构建选包及安装完整性只沿硬依赖遍历，即使可选包在候选目录里也不选入。 */
+export function collectRequiredPlugins<T extends PluginIdentity>(
+  available: readonly T[],
+  roots: readonly string[]
+): readonly T[] {
+  return orderPlugins(available, roots, (plugin) => plugin.pluginDependencies)
+}
+
+/** 输入是最终启用集合，不自动补包。已启用的可选提供方与硬依赖一样先激活、后停止。 */
+export function planPluginActivation<T extends PluginIdentity>(enabled: readonly T[]): readonly T[] {
+  const ids = enabled.map(({ id }) => id)
+  const active = new Set(ids)
+  return orderPlugins(enabled, ids, (plugin) => [
+    ...plugin.pluginDependencies,
+    ...(plugin.optionalPluginDependencies ?? []).filter((id) => active.has(id))
+  ])
+}
+
+function orderPlugins<T extends PluginIdentity>(
   manifests: readonly T[],
-  roots: readonly string[] = manifests.map(({ id }) => id)
+  roots: readonly string[],
+  dependencies: (plugin: T) => readonly string[]
 ): readonly T[] {
   const byId = new Map<string, T>()
   for (const manifest of manifests) {
@@ -142,7 +173,7 @@ export function planPluginActivation<T extends PluginIdentity>(
     const manifest = byId.get(id)
     if (!manifest) throw new Error('Plugin dependency is missing or disabled: ' + [...visiting, id].join(' -> '))
     visiting.add(id)
-    for (const dependency of manifest.pluginDependencies.toSorted()) visit(dependency)
+    for (const dependency of dependencies(manifest).toSorted()) visit(dependency)
     visiting.delete(id)
     completed.add(id)
     ordered.push(manifest)

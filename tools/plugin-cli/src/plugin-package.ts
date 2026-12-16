@@ -3,11 +3,12 @@ import ts from '@typescript/typescript6'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { classifyPackage } from './build/dependencies.ts'
+import { classifyPackage, findDependencyPackageJson } from './build/dependencies.ts'
 import { normalizePath } from './build/paths.ts'
 
 export type LiteWikiPackageJson = {
   dependencies?: Record<string, string>
+  optionalDependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   exports?: Record<string, unknown>
   liteWiki?: {
@@ -89,6 +90,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     }
   }
   const workerId = (source: string) => toResource(source).replace(/\.[jt]s$/, '.js')
+  const optionalPluginDependencies = readOptionalPluginDependencies(packageJson, packageDirectory)
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
@@ -96,6 +98,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     pluginDependencies: Object.keys(packageJson.dependencies ?? {})
       .filter((id) => classifyPackage(id, packageDirectory) === 'plugin')
       .sort(),
+    ...(optionalPluginDependencies.length ? { optionalPluginDependencies } : {}),
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
     ...(gateEntry ? { gate: toResource(gateEntry) } : {}),
     ...(uiEntry ? { ui: toResource(uiEntry) } : {}),
@@ -140,6 +143,30 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     ...(workerSources ? { workerSources } : {}),
     ...(gateEntry ? { gateEntry } : {})
   }
+}
+
+/** 插件包用 optionalDependencies 声明可后装的插件。缺包时保留声明，不解析其源码或按 scope 猜身份。 */
+function readOptionalPluginDependencies(pkg: LiteWikiPackageJson, directory: string): string[] {
+  if (pkg.optionalDependencies === undefined) return []
+  if (
+    !pkg.optionalDependencies ||
+    typeof pkg.optionalDependencies !== 'object' ||
+    Array.isArray(pkg.optionalDependencies)
+  )
+    throw new Error(`Invalid optionalDependencies: ${pkg.name}`)
+  for (const [id, range] of Object.entries(pkg.optionalDependencies)) {
+    assertPluginId(id)
+    if (typeof range !== 'string' || !range.trim()) throw new Error(`Invalid optional dependency: ${pkg.name} -> ${id}`)
+    if (Object.hasOwn(pkg.dependencies ?? {}, id))
+      throw new Error(`Dependency cannot also be optional: ${pkg.name} -> ${id}`)
+    const metadata = findDependencyPackageJson(id, directory)
+    if (metadata) {
+      const target = JSON.parse(readFileSync(metadata, 'utf8')) as LiteWikiPackageJson
+      if (target.name !== id || target.liteWiki?.kind !== 'plugin')
+        throw new Error(`Expected a LiteWiki plugin in optionalDependencies: ${pkg.name} -> ${id}`)
+    }
+  }
+  return Object.keys(pkg.optionalDependencies).sort()
 }
 
 function findConventionalEntry(

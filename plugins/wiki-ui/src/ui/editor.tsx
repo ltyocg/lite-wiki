@@ -1,9 +1,11 @@
 import { getContentTypeLabel, type LiteWikiEntity, type WikiContent } from '@lite-wiki/wiki-domain/helpers'
+import type { PageDraft } from '@lite-wiki/wiki-domain/page-edit'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { contentTypes, entityKind, formatError, type PageDraft, readPageDraft, type Translate } from './content.ts'
+import { contentTypes, entityKind, formatError, readPageDraft, type Translate } from './content.ts'
 import { EditorPreview } from './editor-preview.tsx'
 import styles from './editor.module.css'
-import type { LoadPage } from './preview.ts'
+import type { LoadPage } from './page-loader.ts'
+import { RenderBoundary } from './reader.tsx'
 import uiStyles from './wiki-ui.module.css'
 
 export function Editor({
@@ -29,6 +31,7 @@ export function Editor({
   const sourceEditor = useRef<HTMLTextAreaElement>(null)
   const [localDraft, setLocalDraft] = useState(draft)
   const [error, setError] = useState('')
+  const [showPreview, setShowPreview] = useState(true)
   const type = localDraft.contentType
   const kind = entityKind(type)
   const availableTypes = contentTypes.filter((item) => {
@@ -97,6 +100,19 @@ export function Editor({
             ))}
           </select>
         </label>
+        {type !== 'text/plain' && (
+          <label>
+            <input
+              type="checkbox"
+              checked={showPreview}
+              onChange={(event) => {
+                event.stopPropagation()
+                setShowPreview(event.currentTarget.checked)
+              }}
+            />{' '}
+            {t('livePreview')}
+          </label>
+        )}
       </form>
 
       <div className={styles.panes}>
@@ -126,7 +142,11 @@ export function Editor({
             </details>
           )}
         </div>
-        {type !== 'text/plain' && <EditorPreview draft={localDraft} original={page} wiki={wiki} load={load} t={t} />}
+        {showPreview && type !== 'text/plain' && (
+          <RenderBoundary t={t}>
+            <EditorPreview draft={localDraft} original={page} wiki={wiki} t={t} load={load} />
+          </RenderBoundary>
+        )}
       </div>
 
       {(page || error) && (

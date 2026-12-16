@@ -7,7 +7,7 @@ export default definePluginContentModules((request) =>
     : null
 )
 
-/** 实体（组件本体）必须显式 default export；组件 previewSource 的格式校验由 Preview 底座执行。 */
+/** 实体（组件本体）必须显式 default export；组件 previewSource 的格式校验由内容编译器执行。 */
 function compile(source: string, options: ContentModuleCompileOptions): string {
   if (options.purpose === 'entity') validateJsxModuleSource(source)
   try {

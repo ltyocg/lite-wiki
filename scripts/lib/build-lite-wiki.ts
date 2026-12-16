@@ -151,7 +151,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     }
   )
   const externalOptions = {
-    externalSpecifiers: new Set(dependencyBuildPlan.specifiers),
+    externalSpecifiers: new Set(dependencyBuildPlan.externalSpecifiers),
     externalApplicationPackages: graphOptions.packageIds,
     pluginSourceDirectories: buildPluginDefinitions.map(({ sourceDirectory }) => path.resolve(rootDir, sourceDirectory))
   }
@@ -196,7 +196,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     buildCodeArtifacts({
       distDir,
       entries: compiledModuleEntries,
-      external: dependencyBuildPlan.specifiers,
+      external: dependencyBuildPlan.externalSpecifiers,
       pathMapper: sourcePathMapper,
       plugins: [...moduleBuildPlugins, createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, externalOptions)],
       rootDir
@@ -205,7 +205,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
       rootDir,
       distDir,
       pathMapper: workerPathMapper,
-      specifiers: dependencyBuildPlan.specifiers,
+      specifiers: dependencyBuildPlan.externalSpecifiers,
       externalOptions
     })
   ])

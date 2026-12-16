@@ -1,30 +1,21 @@
 import { type DependencyResourceBundle, type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
 import { expect, test } from 'vitest'
-import type { PreviewCompileResult, PreviewRequest } from './compiler.ts'
-import { createPreviewEngine } from './engine.ts'
-import type { PreviewWorkerRequest } from './worker-protocol.ts'
+import { createWorkerExecutor } from './executor.ts'
+import type { TaskRequest } from './protocol.ts'
 
-const request: PreviewRequest = {
-  entry: { id: '$:/content/test.js', provider: 'test-provider' },
-  snapshots: { 'test-provider': { data: 'draft' } },
-  hostModules: []
-}
-const firstResult: PreviewCompileResult = {
-  cache: { hits: 0, misses: 1 },
-  current: request.entry.id,
-  modules: { [request.entry.id]: { id: request.entry.id, source: 'export default 1', dependencies: [] } },
-  previewSource: null
-}
+const entry = '$:/example/task.js'
+const request = { text: 'draft' }
+const firstResult = { text: 'DRAFT' }
 
 test('Worker 资源目录初始化', testWorkerResourceCatalog)
 test('Worker 热更新、元数据变更与取消', testWorkerHotUpdate)
 
 async function testWorkerResourceCatalog(): Promise<void> {
-  const messages: PreviewWorkerRequest[] = []
+  const messages: TaskRequest[] = []
   let terminated = false
 
   class TestWorker extends EventTarget {
-    postMessage(message: PreviewWorkerRequest): void {
+    postMessage(message: TaskRequest): void {
       messages.push(message)
     }
 
@@ -93,8 +84,8 @@ async function testWorkerResourceCatalog(): Promise<void> {
     entries: [module('$:/plugins/@lite-wiki/wiki-domain/index.js', ''), module(resolverModuleId, 'resolver')]
   }
   const store = new ResourceStore([
-    module('$:/plugins/@lite-wiki/preview/worker.js', ''),
-    module('$:/plugins/@lite-wiki/preview/compiler.js', ''),
+    module('$:/plugins/@lite-wiki/worker-executor/worker.js', ''),
+    module(entry, ''),
     module('$:/core/platform/compiler.js', ''),
     module('$:/core/browser.js', 'export default "browser"'),
     dependency,
@@ -106,9 +97,13 @@ async function testWorkerResourceCatalog(): Promise<void> {
   ])
   const controller = new AbortController()
   try {
-    const engine = createPreviewEngine(store, { signal: controller.signal })
+    const engine = createWorkerExecutor(
+      store,
+      () => ({ entry, modules: [compilerProviderId, resolverModuleId], aliases: dependency.moduleAliases! }),
+      controller.signal
+    )
     expect(messages, '仅创建 Engine 不启动 Worker').toEqual([])
-    const cancelled = expect(engine.compile(request)).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    const cancelled = expect(engine.run(request, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
     const initialization = messages[0]
     expect(initialization?.type).toBe('initialize')
     if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
@@ -119,7 +114,7 @@ async function testWorkerResourceCatalog(): Promise<void> {
       content: { mimeType: 'application/javascript', data: dependencySource }
     })
     expect(initialization.records).toContainEqual({
-      id: '$:/plugins/@lite-wiki/preview/compiler.js',
+      id: entry,
       content: { mimeType: 'application/javascript', data: '' }
     })
     expect(initialization.records).toContainEqual({
@@ -131,13 +126,7 @@ async function testWorkerResourceCatalog(): Promise<void> {
       content: { mimeType: 'application/javascript', data: 'resolver' }
     })
     expect(initialization.records.map((record) => record.id).sort()).toStrictEqual(
-      [
-        '$:/dependencies/dep.js',
-        sharedChunkId,
-        compilerProviderId,
-        '$:/plugins/@lite-wiki/preview/compiler.js',
-        resolverModuleId
-      ].sort()
+      ['$:/dependencies/dep.js', sharedChunkId, compilerProviderId, entry, resolverModuleId].sort()
     )
     controller.abort()
     await cancelled
@@ -154,7 +143,7 @@ async function testWorkerResourceCatalog(): Promise<void> {
 async function testWorkerHotUpdate(): Promise<void> {
   class TestWorker extends EventTarget {
     static instances: TestWorker[] = []
-    messages: PreviewWorkerRequest[] = []
+    messages: TaskRequest[] = []
     terminated = false
 
     constructor() {
@@ -162,7 +151,7 @@ async function testWorkerHotUpdate(): Promise<void> {
       TestWorker.instances.push(this)
     }
 
-    postMessage(message: PreviewWorkerRequest) {
+    postMessage(message: TaskRequest) {
       this.messages.push(message)
     }
 
@@ -181,36 +170,48 @@ async function testWorkerHotUpdate(): Promise<void> {
     fields: {}
   })
   const depId = '$:/dependencies/dep.js'
-  const provider = request.entry.provider
+  const provider = 'example'
   const initialProviderId = `$:/plugins/${provider}/content-modules.js`
   const nextProviderId = `$:/plugins/${provider}/next-content-modules.js`
-  const entry = `$:/plugins/${provider}/index.js`
+  const providerEntry = `$:/plugins/${provider}/index.js`
   const bundle: PluginResourceBundle = {
     id: `$:/plugins/${provider}`,
     bundleType: 'plugin',
     enabled: false,
     title: provider,
-    manifest: { id: provider, version: 'test', entry, pluginDependencies: [], contentModules: initialProviderId },
-    entries: [resource(entry), resource(initialProviderId, `import '${depId}'`), resource(nextProviderId)]
+    manifest: {
+      id: provider,
+      version: 'test',
+      entry: providerEntry,
+      pluginDependencies: [],
+      contentModules: initialProviderId
+    },
+    entries: [resource(providerEntry), resource(initialProviderId, `import '${depId}'`), resource(nextProviderId)]
   }
   const store = new ResourceStore([
-    resource('$:/plugins/@lite-wiki/preview/worker.js'),
-    resource('$:/plugins/@lite-wiki/preview/compiler.js'),
+    resource('$:/plugins/@lite-wiki/worker-executor/worker.js'),
+    resource(entry),
     resource('$:/core/platform/compiler.js'),
     resource(depId, 'original'),
     bundle
   ])
   const controller = new AbortController()
-  const engine = createPreviewEngine(store, {
-    signal: controller.signal
-  })
+  const engine = createWorkerExecutor(
+    store,
+    () => ({
+      entry,
+      modules: [(store.getBundle(bundle.id) as PluginResourceBundle).manifest.contentModules!],
+      aliases: {}
+    }),
+    controller.signal
+  )
   try {
-    const pending = engine.compile(request)
+    const pending = engine.run(request, controller.signal)
     const oldWorker = TestWorker.instances[0]!
-    const rejected = expect(pending).rejects.toThrow(/Preview compile cancelled/)
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
     store.writeResource(depId, { content: { mimeType: 'application/javascript', data: 'updated' }, fields: {} })
     await rejected
-    const next = engine.compile(request)
+    const next = engine.run(request, controller.signal)
     const worker = TestWorker.instances[1]!
     expect(oldWorker.terminated).toBe(true)
     const initialize = worker.messages[0]
@@ -218,10 +219,10 @@ async function testWorkerHotUpdate(): Promise<void> {
     if (initialize.type === 'initialize')
       expect(initialize.records.find(({ id }) => id === depId)?.content.data).toBe('updated')
     const compile = worker.messages[1]
-    if (compile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
-    expect(compile.request).toMatchObject({ ...request, contentModules: { [provider]: initialProviderId } })
+    if (compile.type !== 'run') throw new Error('Worker 缺少编译请求。')
+    expect(compile.input).toEqual(request)
     worker.dispatchEvent(
-      new MessageEvent('message', { data: { type: 'compiled', requestId: compile.requestId, result: firstResult } })
+      new MessageEvent('message', { data: { type: 'result', requestId: compile.requestId, result: firstResult } })
     )
     expect(await next).toBe(firstResult)
     store.writeResource(depId, {
@@ -232,30 +233,30 @@ async function testWorkerHotUpdate(): Promise<void> {
       content: { mimeType: 'application/javascript', data: 'export default 0' },
       fields: {}
     })
-    const metadataRequest = engine.compile(request)
+    const metadataRequest = engine.run(request, controller.signal)
     expect(TestWorker.instances.length, '元数据和不可达资源变更不会重新创建 Worker').toBe(2)
     const metadataCompile = worker.messages.at(-1)!
-    if (metadataCompile.type !== 'compile') throw new Error('Worker 缺少编译请求。')
+    if (metadataCompile.type !== 'run') throw new Error('Worker 缺少编译请求。')
     worker.dispatchEvent(
       new MessageEvent('message', {
-        data: { type: 'compiled', requestId: metadataCompile.requestId, result: firstResult }
+        data: { type: 'result', requestId: metadataCompile.requestId, result: firstResult }
       })
     )
     await metadataRequest
 
     const requestController = new AbortController()
-    const cancelledRequest = engine.compile(request, { signal: requestController.signal })
-    const cancelled = expect(cancelledRequest).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    const cancelledRequest = engine.run(request, requestController.signal)
+    const cancelled = expect(cancelledRequest).rejects.toMatchObject({ name: 'AbortError' })
     requestController.abort()
     expect(worker.messages.at(-1)).toMatchObject({ type: 'cancel' })
     expect(worker.terminated).toBe(false)
     await cancelled
 
-    const previous = engine.compile(request)
-    const replaced = expect(previous).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    const previous = engine.run(request, controller.signal)
+    const replaced = expect(previous).rejects.toMatchObject({ name: 'AbortError' })
     store.writeBundle(bundle.id, { ...bundle, manifest: { ...bundle.manifest, contentModules: nextProviderId } })
     await replaced
-    const pendingAtStop = engine.compile(request)
+    const pendingAtStop = engine.run(request, controller.signal)
     const replacementWorker = TestWorker.instances[2]!
     expect(worker.terminated).toBe(true)
     expect(replacementWorker.messages[0]).toMatchObject({
@@ -263,14 +264,14 @@ async function testWorkerHotUpdate(): Promise<void> {
       records: expect.arrayContaining([expect.objectContaining({ id: nextProviderId })])
     })
     expect(replacementWorker.messages[1]).toMatchObject({
-      type: 'compile',
-      request: { contentModules: { [provider]: nextProviderId } }
+      type: 'run',
+      input: request
     })
-    const cancelledAtStop = expect(pendingAtStop).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    const cancelledAtStop = expect(pendingAtStop).rejects.toMatchObject({ name: 'AbortError' })
     controller.abort()
     expect(replacementWorker.terminated).toBe(true)
     await cancelledAtStop
-    await expect(engine.compile(request)).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
+    await expect(engine.run(request, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
   } finally {
     controller.abort()
     if (originalWorker) Object.defineProperty(globalThis, 'Worker', originalWorker)

@@ -38,7 +38,7 @@ test('Module Worker 按顺序加载启动脚本、兼容 file: 并在取消时�
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
   const createdBlobs: TestBlob[] = []
   const revokedUrls: string[] = []
-  const initialization = { records: [] }
+  const initialization = { entry: 'task', records: [] }
 
   Object.defineProperty(globalThis, 'Blob', {
     configurable: true,
@@ -182,6 +182,7 @@ test('Module Worker 协议与生命周期', async () => {
     })
 
     const initialization: RuntimeModuleWorkerInitialization = {
+      entry: 'task',
       moduleAliases: { dep: '$:/dep.js' },
       records: [
         {
@@ -248,7 +249,7 @@ test('Module Worker 协议与生命周期', async () => {
 
     // Worker 侧：setup 失败记为初始化错误，requireInitialized 重复抛出同一错误。
     const failingReadiness = new ModuleReadiness()
-    failingReadiness.startInitialization({ records: [] }, () => {
+    failingReadiness.startInitialization({ entry: 'task', records: [] }, () => {
       throw new Error('module worker setup failed')
     })
     await expect(() => failingReadiness.requireInitialized()).rejects.toThrow(/module worker setup failed/)

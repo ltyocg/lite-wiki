@@ -21,6 +21,7 @@ export { planApplicationUIChoices, type ApplicationUIChoice } from './applicatio
 export {
   assertPluginId,
   assertPluginManifest,
+  collectRequiredPlugins,
   isPluginId,
   planPluginActivation,
   type PluginDependencyRequirements,

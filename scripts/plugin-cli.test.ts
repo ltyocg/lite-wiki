@@ -29,6 +29,68 @@ import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { collectApplicationPlugins } from './lib/plugin-selection.ts'
 
+test('可选插件导入保留为公开别名：无本地包也能独立打包，类型引用不要求运行时模块', async () => {
+  const root = process.cwd()
+  await using temp = await fs.mkdtempDisposable(path.join(root, 'plugins', '.optional-import-'))
+  const pkg = await createPluginPackage({ directory: temp.path, pluginId: '@example/optional-consumer' })
+  const absent = '@example/not-on-build-host'
+  const config = {
+    ...pkg.packageJson,
+    optionalDependencies: { [absent]: '^1.0.0', '@lite-wiki/worker-executor': 'workspace:*' }
+  }
+  await fs.writeFile(pkg.packageJsonPath, JSON.stringify(config))
+  const entry = path.join(pkg.sourceRoot, 'index.ts')
+  const source = `import type { WorkerTaskDirectory } from '@lite-wiki/worker-executor'; export { type T } from '${absent}/types';
+    export const load = () => import(\`${absent}/api\`); export default {}`
+  await fs.writeFile(entry, source)
+  const build = (source = false) =>
+    buildPluginPackage({ packageDirectory: temp.path, outputDirectory: path.join(temp.path, 'out'), source })
+  for (const sourceMode of [false, true]) {
+    const built = await build(sourceMode)
+    const store = ResourceStore.fromSnapshot(JSON.parse(await fs.readFile(built.resourceBundleFile, 'utf8')))
+    const [bundle] = store.listBundles().filter(isPluginResourceBundle)
+    expect(store.listBundles()).toHaveLength(1)
+    expect(bundle.manifest.pluginDependencies).toEqual([])
+    expect(bundle.manifest.optionalPluginDependencies).toEqual([absent, '@lite-wiki/worker-executor'])
+    expect(store.getResource(bundle.manifest.entry!)?.content.data).toContain(`${absent}/api`)
+    const loader = new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()), {
+      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+    })
+    try {
+      expect((await loader.import(bundle.manifest.entry!)).load).toBeTypeOf('function')
+    } finally {
+      await loader.close()
+    }
+  }
+  const packaged = loadPluginPackageSync(temp.path, root)
+  await withBuiltArtifact(
+    'optional-not-installed',
+    { pluginPackages: [resolveFirstPartyPlugin('minimal-ui'), packaged] },
+    (html) => {
+      const { plugins, aliases } = inspectBuiltArtifact(html)
+      expect(plugins.map(({ id }) => id).sort()).toEqual([pkg.manifest.id, '@lite-wiki/minimal-ui'])
+      expect(aliases.has(`${absent}/api`)).toBe(false)
+    }
+  )
+  for (const spec of [
+    `import '${absent}';`,
+    `export * from '${absent}/api';`,
+    `import { type T, value } from '${absent}';`,
+    `export { value } from '@lite-wiki/worker-executor';`,
+    `const provider = require('${absent}');`
+  ]) {
+    await fs.writeFile(entry, `${spec}\nexport default {}`)
+    await expect(build()).rejects.toThrow(/Optional plugin requires a literal dynamic import/)
+  }
+  await fs.writeFile(entry, `export const bad = () => import('@lite-wiki/worker-executor/private'); export default {}`)
+  await expect(build(true)).rejects.toThrow(/Optional plugin export is not public/)
+  await fs.writeFile(
+    pkg.packageJsonPath,
+    JSON.stringify({ ...config, dependencies: { ...config.dependencies, [absent]: '1' } })
+  )
+  expect(() => loadPluginPackageSync(temp.path, root)).toThrow(/cannot also be optional/)
+}, 120_000)
+
 test('任意插件可交付私有 Worker，应用和独立包使用相同的地址与编译格式', async () => {
   const root = process.cwd()
   await using temp = await fs.mkdtempDisposable(path.join(root, 'plugins', '.worker-fixture-'))

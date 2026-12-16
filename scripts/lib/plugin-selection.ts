@@ -1,4 +1,9 @@
-import { planApplicationUIChoices, planPluginActivation, type PluginManifest } from '@lite-wiki/core'
+import {
+  collectRequiredPlugins,
+  planApplicationUIChoices,
+  planPluginActivation,
+  type PluginManifest
+} from '@lite-wiki/core'
 import type { LoadedPluginPackage } from '../../tools/plugin-cli/src/plugin-package.ts'
 import {
   availableFirstPartyPlugins,
@@ -23,10 +28,11 @@ export function collectApplicationPlugins(roots: readonly LoadedPluginPackage[])
     if (previous && previous.directory !== pkg.directory) throw new Error('Duplicate Plugin ID: ' + id)
     available.set(id, pkg)
   }
-  const activation = planPluginActivation(
+  const selected = collectRequiredPlugins(
     [...available.values()].map(({ manifest }) => manifest),
     roots.map(({ manifest }) => manifest.id)
   )
+  const activation = planPluginActivation(selected)
   planApplicationUIChoices(activation)
   return activation.map(({ id }) => available.get(id)!)
 }

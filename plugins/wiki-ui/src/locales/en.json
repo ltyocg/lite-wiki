@@ -1,4 +1,17 @@
 {
+  "plugins": {
+    "title": "Optional plugins",
+    "hint": "The worker executor moves compilation off the main thread. Reading and live preview also work without it. Install only trusted bundles and download the HTML to keep changes.",
+    "finishEditing": "Apply or cancel your drafts before changing plugins.",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "missing": "Not installed",
+    "install": "Install and enable a local bundle:",
+    "enable": "Enable",
+    "disable": "Disable",
+    "remove": "Uninstall",
+    "confirmRemove": "Uninstall {{id}} and remove its local overrides?"
+  },
   "find": "Find a page",
   "searchPlaceholder": "Search by title or path",
   "noResults": "No matching pages.",
@@ -27,18 +40,12 @@
     "reload": "Reload page"
   },
   "title": "Title",
-  "titleRequired": "Enter a title or file path.",
   "format": "Format",
   "source": "Source",
-  "preview": "Preview",
   "untitled": "Untitled",
   "draft": "Draft",
-  "noStylePreview": "No content uses this CSS Module yet.",
   "previewConfig": "Preview props",
   "filePath": "File path",
-  "fileExtension": "The file path must end in {{extension}}.",
-  "duplicateDocument": "A page with that name already exists under this parent.",
-  "duplicateFile": "That file path is already in use.",
   "pageChanged": "The page has changed. Open the editor again to continue.",
   "confirmDelete": "Delete “{{title}}”?",
   "delete": "Delete",
@@ -47,5 +54,8 @@
   "emptyPage": "This page is empty.",
   "emptyWiki": "Start with a new document.",
   "loading": "Loading page…",
-  "renderError": "Unable to display this page"
+  "renderError": "Unable to display this page",
+  "preview": "Preview",
+  "noStylePreview": "No content uses this CSS Module yet.",
+  "livePreview": "Live preview"
 }

@@ -1,33 +1,31 @@
+import type { Translate } from '@lite-wiki/core'
 import {
   collectModuleRequests,
   createComponentResourceId,
   createUniqueDocumentPath,
   createWikiEntityId,
+  isDocumentContentType,
   type LiteWikiEntity,
   resolveWikiResourceImport,
   type WikiContent
 } from '@lite-wiki/wiki-domain/helpers'
+import { type PageDraft, planPageEdit } from '@lite-wiki/wiki-domain/page-edit'
 import { useEffect, useMemo, useState } from 'react'
-import { entityKind, formatError, type PageDraft, planPageEdit, type Translate } from './content.ts'
 import styles from './editor-preview.module.css'
-import type { LoadPage } from './preview.ts'
+import type { LoadPage } from './page-loader.ts'
 import readerStyles from './reader.module.css'
-import { Reader } from './reader.tsx'
-import uiStyles from './wiki-ui.module.css'
+import { ContentError, Reader } from './reader.tsx'
 
-export function EditorPreview({
-  draft,
-  original,
-  wiki,
-  load,
-  t
-}: {
+interface EditorPreviewProps {
   draft: PageDraft
   original: LiteWikiEntity | null
   wiki: WikiContent
-  load: LoadPage
   t: Translate
-}) {
+  load: LoadPage
+}
+
+/** 只投影未应用的草稿；显示使用宿主的正文渲染器，不创建第二套编译器或写入 Store。 */
+export function EditorPreview({ draft, original, wiki, load, t }: EditorPreviewProps) {
   const [snapshot, setSnapshot] = useState(draft)
   const [identity] = useState(() => ({
     documentId: original?.id ?? createWikiEntityId(),
@@ -43,11 +41,11 @@ export function EditorPreview({
     if (!snapshot.source.trim()) return null
     try {
       const title = snapshot.title || original?.title || previewName(snapshot, wiki, identity.documentId, t)
-      const plan = planPageEdit(wiki, original, { ...snapshot, title }, identity, t)
+      const plan = planPageEdit(wiki, original, { ...snapshot, title }, identity)
       const page = plan.page.kind === 'style' ? findStyleConsumer(plan.wiki, plan.page.path) : plan.page
       return { wiki: plan.wiki, page }
     } catch (error) {
-      return { error: formatError(error, t) }
+      return { error }
     }
   }, [identity, original, snapshot, t, wiki])
 
@@ -61,23 +59,13 @@ export function EditorPreview({
     >
       {view &&
         ('error' in view ? (
-          <p role="alert" className={uiStyles.error}>
-            {view.error}
-          </p>
+          <ContentError error={view.error} t={t} />
         ) : view.page ? (
           <div className={readerStyles.prose}>
-            <Reader
-              key={original?.id ?? identity.documentId}
-              page={view.page}
-              wiki={view.wiki}
-              load={load}
-              section={null}
-              retainPreview
-              t={t}
-            />
+            <Reader page={view.page} wiki={view.wiki} load={load} section={null} retainPreview t={t} />
           </div>
         ) : (
-          <p className={uiStyles.muted}>{t('noStylePreview')}</p>
+          <p>{t('noStylePreview')}</p>
         ))}
     </section>
   )
@@ -85,7 +73,7 @@ export function EditorPreview({
 
 function previewName(draft: PageDraft, wiki: WikiContent, id: string, t: Translate): string {
   const type = draft.contentType
-  if (entityKind(type) === 'document')
+  if (isDocumentContentType(type))
     return createUniqueDocumentPath(
       wiki.documents.filter(({ parentId }) => parentId === draft.parentId).map(({ slug }) => slug),
       t('untitled')

@@ -1,9 +1,9 @@
 {
-  "name": "@lite-wiki/preview",
+  "name": "@lite-wiki/worker-executor",
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/preview.ts"
+    ".": "./src/executor.ts"
   },
   "scripts": {
     "check": "lw-plugin check .",
@@ -19,10 +19,7 @@
   "liteWiki": {
     "kind": "plugin",
     "worker": {
-      "entry": "./src/worker.ts",
-      "modules": [
-        "./src/compiler.ts"
-      ]
+      "entry": "./src/worker.ts"
     }
   }
 }

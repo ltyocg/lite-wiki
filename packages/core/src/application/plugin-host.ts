@@ -39,6 +39,7 @@ export class ApplicationPluginHost {
                 signal,
                 onDispose,
                 application: this.#application,
+                host: this.access,
                 gateResult,
                 transformSavedHtml(transform) {
                   signal.throwIfAborted()

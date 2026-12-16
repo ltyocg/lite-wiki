@@ -1,5 +1,5 @@
+import { type ContentRequest, createContentCompiler } from '@lite-wiki/content-compiler'
 import { dependencyChunkPrefix, isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { createPreviewEngine, type PreviewRequest } from '@lite-wiki/preview'
 import {
   createRecordCatalogFrom,
   iterateModuleRequests,
@@ -19,6 +19,7 @@ import { expect, test, vi } from 'vitest'
 import { applicationStateKey } from '../packages/core/src/application/update.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
 import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts'
+import { createContentWorkerHarness } from './lib/content-worker-harness.ts'
 import {
   installAdoptedStyleSheetsStub,
   installAttributeStyleMapStub,
@@ -26,14 +27,14 @@ import {
   installPopoverStub
 } from './lib/dom-stubs.ts'
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
-import { createPreviewWorkerHarness } from './lib/preview-worker-harness.ts'
 import { fixtureComponent, fixtureDocument, fixtureStyle, fixtureWiki } from './lib/wiki-preview-fixtures.ts'
 
-test.each(['minimal-ui', 'tiddlywiki-ui'])('实际 %s 可用、不交付 Preview 或创建 Worker', async (name) => {
+test.each(['minimal-ui', 'tiddlywiki-ui'])('实际 %s 可用、不交付编译器或 Worker', async (name) => {
   await withBuiltArtifact(`runtime-${name}`, { pluginPackages: [resolveFirstPartyPlugin(name)] }, async (html) => {
     const { aliases, bootstrap, bytes, plugins, store } = inspectBuiltArtifact(html)
-    expect(aliases.has('@lite-wiki/preview')).toBe(false)
-    expect(bytes.preview).toBe(0)
+    expect(aliases.has('@lite-wiki/worker-executor')).toBe(false)
+    expect(bytes.workerExecutor).toBe(0)
+    expect(bytes.contentCompiler).toBe(0)
     if (name === 'tiddlywiki-ui') {
       const provider = plugins.find(({ id }) => id === '@lite-wiki/wiki-domain')?.contentModules
       expect(provider).toBeDefined()
@@ -76,7 +77,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   const uiId = '@lite-wiki/wiki-ui'
   const cssPluginId = '@lite-wiki/css-modules'
   const alternateUIId = '@lite-wiki/minimal-ui'
-  const pluginPackages = [uiId, alternateUIId].map(resolveFirstPartyPlugin)
+  const pluginPackages = [uiId, alternateUIId, '@lite-wiki/worker-executor'].map(resolveFirstPartyPlugin)
   const outputFile = await buildLiteWiki({ outputFileName: `runtime-wiki-${randomUUID()}.html`, pluginPackages })
   try {
     const originalHtml = await fs.readFile(outputFile, 'utf8')
@@ -90,7 +91,14 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
     const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
     expect(store.getResource('$:/core/application.json')).toBeNull()
     const pluginBundles = store.listBundles().filter(isPluginResourceBundle)
-    const dependencies = [cssPluginId, '@lite-wiki/mdx', '@lite-wiki/preview', reactPluginId, '@lite-wiki/wiki-domain']
+    const dependencies = [
+      '@lite-wiki/content-compiler',
+      cssPluginId,
+      '@lite-wiki/mdx',
+      '@lite-wiki/worker-executor',
+      reactPluginId,
+      '@lite-wiki/wiki-domain'
+    ]
     expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual(
       [...dependencies, uiId, alternateUIId].sort()
     )
@@ -98,9 +106,9 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       pluginBundles.every(({ enabled }) => enabled),
       '构建会启用选中主界面的所有插件依赖'
     ).toBe(true)
-    expect(pluginBundles.find(({ manifest }) => manifest.id === uiId)?.manifest.pluginDependencies).toStrictEqual(
-      dependencies
-    )
+    expect(pluginBundles.find(({ manifest }) => manifest.id === uiId)?.manifest).toMatchObject({
+      pluginDependencies: dependencies.filter((id) => id !== '@lite-wiki/worker-executor')
+    })
     const { documents } = JSON.parse(
       await fs.readFile(new URL('../content/documents.json', import.meta.url), 'utf8')
     ) as {
@@ -138,11 +146,17 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
         continue
       }
       expect(manifest.ui).toBeUndefined()
-      if (manifest.id === '@lite-wiki/preview') {
+      if (manifest.id === '@lite-wiki/content-compiler') {
+        expect(manifest.optionalPluginDependencies).toEqual(['@lite-wiki/worker-executor'])
+        expect(manifest.worker).toBeUndefined()
+        expect(manifest.contentModules).toBeUndefined()
+        continue
+      }
+      if (manifest.id === '@lite-wiki/worker-executor') {
         expect(manifest).toMatchObject({
           worker: {
-            entry: '$:/plugins/@lite-wiki/preview/worker.js',
-            modules: ['$:/plugins/@lite-wiki/preview/compiler.js']
+            entry: '$:/plugins/@lite-wiki/worker-executor/worker.js',
+            modules: []
           }
         })
         expect(manifest.contentModules).toBeUndefined()
@@ -199,7 +213,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       }
     })
     try {
-      await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId], uiId, alternateUIId)
+      await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId].sort(), uiId, alternateUIId)
       expect(await fs.readFile(outputFile, 'utf8'), '选择和导出不能修改原 HTML').toBe(originalHtml)
       for (const record of loader.catalog.list()) {
         if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
@@ -210,8 +224,8 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       expect(checked).toContain(`$:/plugins/${cssPluginId}/index.js`)
       expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/wiki-ui.js')
       expect(checked.length > 50).toBeTruthy()
-      await testBuiltPreviewWorker(store, 'http:')
-      await testBuiltPreviewWorker(store, 'file:')
+      await testBuiltContentWorker(store, 'http:')
+      await testBuiltContentWorker(store, 'file:')
     } finally {
       await loader.close()
       dom.window.close()
@@ -338,13 +352,13 @@ async function testBuiltApplication(
 }
 
 /** 在独立 realm 中执行真实 Worker 和 bootstrap，避免主进程的编译器掩盖初始化问题。 */
-async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
+async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
   const originalDescriptors = new Map(
     ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   )
   const originalCreateObjectUrl = URL.createObjectURL
   const originalRevokeObjectUrl = URL.revokeObjectURL
-  const harness = createPreviewWorkerHarness(globalThis, (message) => {
+  const harness = createContentWorkerHarness(globalThis, (message) => {
     if (message.type === 'initialize') {
       const aliases = message.moduleAliases ?? {}
       expect(Object.keys(aliases)).toEqual(
@@ -364,7 +378,13 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
   const controller = new AbortController()
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
-    const engine = createPreviewEngine(store, { signal: controller.signal })
+    const engine = createContentCompiler(
+      {
+        resourceStore: store,
+        moduleLoader: new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()))
+      },
+      { signal: controller.signal }
+    )
     const plainText = " # 文本\r\n  <b>不解析</b>\nimport Missing from 'not-a-dependency'\n"
     const entry = fixtureDocument(
       'worker-entry',
@@ -397,7 +417,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     )
     const style = fixtureStyle('ui/Button.module.css', '.root { color: red; }')
     const wiki = fixtureWiki({ documents: [entry, notes, plain], userComponents: [button], userStyles: [style] })
-    const request: PreviewRequest = {
+    const request: ContentRequest = {
       entry: { id: wikiContentModuleId(entry), provider: wikiContentModuleProviderId },
       snapshots: { [wikiContentModuleProviderId]: wiki },
       hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/mdx/components']
@@ -405,7 +425,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     const result = await Promise.race([
       engine.compile(request),
       new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error(`${protocol} Preview Worker 编译超时。`)), 5000)
+        timeout = setTimeout(() => reject(new Error(`${protocol} Content Worker 编译超时。`)), 5000)
       })
     ])
     const current = result.modules[result.current]

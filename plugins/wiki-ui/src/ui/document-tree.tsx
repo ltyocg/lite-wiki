@@ -5,9 +5,10 @@ import {
   getDocumentInsertionIndex,
   type LiteWikiDocument
 } from '@lite-wiki/wiki-domain/helpers'
+import type { PageDraft } from '@lite-wiki/wiki-domain/page-edit'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CatalogHeading } from './catalog-heading.tsx'
-import { formatError, type PageDraft, type Translate } from './content.ts'
+import { formatError, type Translate } from './content.ts'
 import { pageHref } from './navigation.ts'
 import styles from './tree.module.css'
 import {

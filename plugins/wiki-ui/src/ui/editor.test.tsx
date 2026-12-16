@@ -3,12 +3,12 @@
 import { type ApplicationHost, ResourceStore } from '@lite-wiki/core'
 import { ApplicationHostContext } from '@lite-wiki/react/hooks'
 import { readWikiContent } from '@lite-wiki/wiki-domain/helpers'
+import type { PageDraft } from '@lite-wiki/wiki-domain/page-edit'
 import { act, type ReactNode, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
-import type { PageDraft } from './content.ts'
 import { Editor } from './editor.tsx'
-import type { LoadPage } from './preview.ts'
+import type { LoadPage } from './page-loader.ts'
 
 async function mountEditor(load: LoadPage) {
   const resourceStore = new ResourceStore([])

@@ -824,7 +824,7 @@ function isNativeModuleUrl(specifier: string): boolean {
   return /^(?:blob|data|file|http|https):/i.test(specifier)
 }
 
-/** JS 模块 MIME 判定（含 TypeScript/TSX/JSX 方言）；runtime 与 core 预览引擎共用。 */
+/** JS 模块 MIME 判定（含 TypeScript/TSX/JSX 方言）；Runtime 与内容编译器共用。 */
 export function isJavaScriptModule(mimeType: string): boolean {
   return (
     isJavaScriptMimeType(mimeType) ||

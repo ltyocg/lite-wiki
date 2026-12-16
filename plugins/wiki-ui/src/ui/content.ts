@@ -1,16 +1,10 @@
 import type { ResourceStore, Translate } from '@lite-wiki/core'
 import {
-  commitDocumentWorkspaceMutation,
-  createComponentPath,
-  createComponentResourceId,
-  createDocumentSlug,
-  createLocalStylePath,
   createWikiEntityId,
   deleteDocumentFromWorkspace,
   DOCUMENT_CONTENT_TYPE_OPTIONS,
   type DocumentDropTarget,
   type FileDropTarget,
-  insertDocumentInOrder,
   isDocumentContentType,
   type LiteWikiDocument,
   type LiteWikiEntity,
@@ -18,10 +12,9 @@ import {
   moveDocumentInWorkspace,
   moveFileInWorkspace,
   readWikiContent,
-  renameComponentResourceReferences,
-  syncWorkspaceResources,
-  type WikiContent
+  syncWorkspaceResources
 } from '@lite-wiki/wiki-domain/helpers'
+import { type PageDraft, planPageEdit } from '@lite-wiki/wiki-domain/page-edit'
 
 export type { Translate } from '@lite-wiki/core'
 
@@ -31,14 +24,6 @@ export const contentTypes: readonly LiteWikiEntityContentType[] = [
   'text/jsx',
   'text/css'
 ]
-
-export type PageDraft = {
-  contentType: LiteWikiEntityContentType
-  title: string
-  parentId: string | null
-  source: string
-  previewSource: string
-}
 
 export function readPageDraft(form: FormData, draft: PageDraft): PageDraft {
   return {
@@ -69,84 +54,6 @@ export function formatError(error: unknown, t: Translate): string {
   return String(error)
 }
 
-export function planPageEdit(
-  wiki: WikiContent,
-  original: LiteWikiEntity | null,
-  { contentType, title, parentId: draftParentId, source, previewSource }: PageDraft,
-  { documentId, updatedAt, drop }: { documentId: string; updatedAt: string; drop?: DocumentDropTarget },
-  t: Translate
-): { wiki: WikiContent; page: LiteWikiEntity } {
-  if (!title) throw new Error(t('titleRequired'))
-  const fields = {
-    title,
-    source,
-    updatedAt,
-    createdAt: original?.createdAt ?? updatedAt
-  }
-
-  if (isDocumentContentType(contentType)) {
-    const old = original?.kind === 'document' ? original : null
-    const parentId = old ? old.parentId : draftParentId
-    if (old?.title === title && old.contentType === contentType && old.source === source) return { wiki, page: old }
-    const slug = old?.title === title ? old.slug : createDocumentSlug(title)
-    if (wiki.documents.some((doc) => doc.id !== old?.id && doc.parentId === parentId && doc.slug === slug)) {
-      throw new Error(t('duplicateDocument'))
-    }
-    const document: LiteWikiDocument = {
-      ...fields,
-      id: old?.id ?? documentId,
-      kind: 'document',
-      contentType,
-      parentId,
-      slug,
-      canonicalPath: ''
-    }
-    const nextDocuments = old
-      ? wiki.documents.map((doc) => (doc.id === old.id ? document : doc))
-      : insertDocumentInOrder(wiki.documents, document, drop)
-    const { documents, userComponents } = commitDocumentWorkspaceMutation({
-      nextDocuments,
-      previousDocuments: wiki.documents,
-      updatedAt,
-      userComponents: wiki.userComponents
-    })
-    return { wiki: { ...wiki, documents, userComponents }, page: documents.find(({ id }) => id === document.id)! }
-  }
-
-  const path = contentType === 'text/css' ? createLocalStylePath(title) : createComponentPath(title)
-  if (contentType !== 'text/css' && !path.toLowerCase().endsWith(contentType === 'text/jsx' ? '.jsx' : '.tsx')) {
-    throw new Error(t('fileExtension', { extension: contentType === 'text/jsx' ? '.jsx' : '.tsx' }))
-  }
-  const id = createComponentResourceId(path)
-  if (id !== original?.id && [...wiki.userComponents, ...wiki.userStyles].some((item) => item.id === id))
-    throw new Error(t('duplicateFile'))
-  if (
-    id === original?.id &&
-    original.contentType === contentType &&
-    original.source === source &&
-    (original.kind !== 'component' || original.previewSource === previewSource)
-  )
-    return { wiki, page: original }
-  const order = original && original.kind !== 'document' ? original.order : undefined
-  const fieldsWithPath = { ...fields, id, path, ...(order !== undefined ? { order } : {}) }
-  const file =
-    contentType === 'text/css'
-      ? { ...fieldsWithPath, contentType, kind: 'style' as const }
-      : { ...fieldsWithPath, contentType, previewSource, kind: 'component' as const }
-  const next = { ...wiki }
-  if (file.kind === 'style') next.userStyles = [...wiki.userStyles.filter((style) => style.id !== original?.id), file]
-  else next.userComponents = [...wiki.userComponents.filter((component) => component.id !== original?.id), file]
-  const renamed =
-    original && original.kind !== 'document' && original.path !== path
-      ? renameComponentResourceReferences({
-          documents: next.documents,
-          userComponents: next.userComponents,
-          pathChanges: new Map([[original.path, path]])
-        })
-      : null
-  return { wiki: { ...next, ...renamed }, page: renamed?.userComponents.find((item) => item.id === id) ?? file }
-}
-
 export function savePage(
   store: ResourceStore,
   original: LiteWikiEntity | null,
@@ -161,17 +68,11 @@ export function savePage(
     if (!saved || !sameEditablePage(saved, original)) throw new Error(t('pageChanged'))
     current = saved
   }
-  const { wiki: next, page } = planPageEdit(
-    wiki,
-    current,
-    draft,
-    {
-      documentId: original?.id ?? createWikiEntityId(),
-      updatedAt: new Date().toISOString(),
-      drop
-    },
-    t
-  )
+  const { wiki: next, page } = planPageEdit(wiki, current, draft, {
+    documentId: original?.id ?? createWikiEntityId(),
+    updatedAt: new Date().toISOString(),
+    drop
+  })
   if (next !== wiki) syncWorkspaceResources(store, wiki, next)
   return page.id
 }

@@ -3,6 +3,35 @@ import { expect, test } from 'vitest'
 import { type DependencyResourceBundle, type PluginResourceBundle, ResourceStore } from '../kernel/resources.ts'
 import { createPluginPackageManager } from './plugin-packages.ts'
 
+test('可选依赖可在消费方之后安装、停用和卸载；只在启用组合中拒绝新产生的环', () => {
+  const pkg = (id: string, optional: string[]): PluginResourceBundle => ({
+    id: `$:/plugins/${id}`,
+    title: id,
+    bundleType: 'plugin',
+    enabled: false,
+    readonly: true,
+    entries: [],
+    manifest: { id, version: '1', pluginDependencies: [], optionalPluginDependencies: optional }
+  })
+  const store = new ResourceStore([])
+  const manager = createPluginPackageManager(store)
+  manager.install([pkg('ui', ['addon'])], { enabled: true })
+  expect(() => manager.install([pkg('wrong', [])], { enabled: true, expectedId: 'addon' })).toThrow(
+    /Expected plugin addon/
+  )
+  expect(store.revision).toBe(1)
+  manager.install([pkg('addon', [])], { enabled: true })
+  manager.setEnabled(['addon'], false)
+  manager.remove('addon')
+  manager.install([pkg('addon', ['ui'])])
+  const before = store.exportItems()
+  expect(() => manager.setEnabled(['addon'], true)).toThrow(/dependency cycle/)
+  expect(store.revision).toBe(5)
+  expect(store.exportItems()).toEqual(before)
+  manager.remove('addon')
+  expect(store.getBundle('$:/plugins/ui')).toMatchObject({ enabled: true })
+})
+
 test('启用状态可以原子修改只读插件，但不能破坏硬依赖或修改包内容', () => {
   const bundle = (id: string, pluginDependencies: string[]): PluginResourceBundle => ({
     id: `$:/plugins/${id}`,

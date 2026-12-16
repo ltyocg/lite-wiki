@@ -12,10 +12,10 @@
   "dependencies": {
     "@dnd-kit/collision": "^0.5.3",
     "@dnd-kit/react": "^0.5.3",
+    "@lite-wiki/content-compiler": "workspace:*",
     "@lite-wiki/core": "workspace:*",
     "@lite-wiki/css-modules": "workspace:*",
     "@lite-wiki/mdx": "workspace:*",
-    "@lite-wiki/preview": "workspace:*",
     "@lite-wiki/react": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
     "@lite-wiki/wiki-domain": "workspace:*",

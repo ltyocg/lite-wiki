@@ -54,10 +54,14 @@ export class PluginLifecycle {
   register(identity: PluginIdentity, startup?: Startup): void {
     if (this.#state !== 'created') throw new Error('Cannot register plugins in host state: ' + this.#state)
     assertPluginIdentity(identity)
-    const { id, pluginDependencies } = identity
+    const { id, pluginDependencies, optionalPluginDependencies } = identity
     if (this.#plugins.has(id)) throw new Error('Plugin ID already registered: ' + id)
     this.#plugins.set(id, {
-      identity: { id, pluginDependencies: [...pluginDependencies] },
+      identity: {
+        id,
+        pluginDependencies: [...pluginDependencies],
+        optionalPluginDependencies: optionalPluginDependencies?.slice()
+      },
       startup,
       state: 'registered',
       cleanups: []

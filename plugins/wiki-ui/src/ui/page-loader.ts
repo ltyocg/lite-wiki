@@ -1,5 +1,5 @@
+import type { ContentCompiler } from '@lite-wiki/content-compiler'
 import type { ApplicationHost } from '@lite-wiki/core'
-import { createPreviewEngine, type PreviewEngine } from '@lite-wiki/preview'
 import { createRecordCatalog, type ModuleResource } from '@lite-wiki/runtime'
 import {
   type LiteWikiDocument,
@@ -14,13 +14,18 @@ type Compilable = LiteWikiDocument | LiteWikiUserComponentEntity
 export type LoadPage = (page: Compilable, wiki: WikiContent, signal: AbortSignal) => Promise<ReactNode>
 
 export function createPageLoader(application: ApplicationHost, uiSignal: AbortSignal): LoadPage {
-  let engine: PreviewEngine | undefined
+  let engine: ContentCompiler | undefined
 
   return async (page, wiki, pageSignal) => {
     const scopeController = new AbortController()
     const signal = AbortSignal.any([uiSignal, pageSignal, scopeController.signal])
     signal.throwIfAborted()
-    const result = await (engine ??= createPreviewEngine(application.resourceStore, { signal: uiSignal })).compile(
+    if (!engine) {
+      const { createContentCompiler } = await import('@lite-wiki/content-compiler')
+      signal.throwIfAborted()
+      engine ??= createContentCompiler(application, { signal: uiSignal })
+    }
+    const result = await engine.compile(
       {
         entry: { id: wikiContentModuleId(page), provider: wikiContentModuleProviderId },
         snapshots: { [wikiContentModuleProviderId]: wiki },

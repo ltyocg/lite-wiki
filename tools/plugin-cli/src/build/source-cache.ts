@@ -9,7 +9,11 @@ export type SourceTextCache = {
   collectBareModuleSpecifiers(file: string): Promise<Set<string>>
 }
 
-type RuntimeModuleRequests = { specifiers: ReadonlySet<string>; computedImportLine?: number }
+type RuntimeModuleRequests = {
+  specifiers: ReadonlySet<string>
+  staticSpecifiers: ReadonlySet<string>
+  computedImportLine?: number
+}
 
 export function createSourceTextCache(): SourceTextCache {
   const texts = new Map<string, Promise<string>>()
@@ -52,6 +56,11 @@ function bareSpecifiers(specifiers: ReadonlySet<string>): Set<string> {
 function parseRuntimeModuleRequests(sourceText: string, fileName: string): RuntimeModuleRequests {
   const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true)
   const specifiers = new Set<string>()
+  const staticSpecifiers = new Set<string>()
+  const addStatic = (specifier: string) => {
+    specifiers.add(specifier)
+    staticSpecifiers.add(specifier)
+  }
   let computedImportLine: number | undefined
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
@@ -66,7 +75,7 @@ function parseRuntimeModuleRequests(sourceText: string, fileName: string): Runti
           bindings.elements.length === 0 ||
           bindings.elements.some((element) => !element.isTypeOnly))
       )
-        specifiers.add(node.moduleSpecifier.text)
+        addStatic(node.moduleSpecifier.text)
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.exportClause
       if (
@@ -76,7 +85,22 @@ function parseRuntimeModuleRequests(sourceText: string, fileName: string): Runti
           clause.elements.length === 0 ||
           clause.elements.some((element) => !element.isTypeOnly))
       )
-        specifiers.add(node.moduleSpecifier.text)
+        addStatic(node.moduleSpecifier.text)
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      !node.isTypeOnly &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteralLike(node.moduleReference.expression)
+    ) {
+      addStatic(node.moduleReference.expression.text)
+    } else if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'require' &&
+      node.arguments[0] &&
+      ts.isStringLiteralLike(node.arguments[0])
+    ) {
+      addStatic(node.arguments[0].text)
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const specifier = node.arguments[0]
       if (specifier && ts.isStringLiteralLike(specifier)) specifiers.add(specifier.text)
@@ -85,7 +109,7 @@ function parseRuntimeModuleRequests(sourceText: string, fileName: string): Runti
     ts.forEachChild(node, visit)
   }
   ts.forEachChild(sourceFile, visit)
-  return { specifiers, computedImportLine }
+  return { specifiers, staticSpecifiers, computedImportLine }
 }
 
 /** 裸导入说明符（如 react、@scope/name）的包名；相对、绝对或带协议的说明符返回 null。 */

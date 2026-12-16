@@ -98,19 +98,22 @@ test.each(['minimal-ui', '默认 Wiki'])(
       ])
       if (minimal) expect(artifact.plugins).toHaveLength(1)
       for (const [alias, id] of artifact.aliases) expect(artifact.ids.has(id), `${alias} → ${id}`).toBe(true)
-      const preview = artifact.aliases.get('@lite-wiki/preview')
+      const executor = artifact.aliases.get('@lite-wiki/worker-executor')
       if (minimal) {
-        expect(preview).toBeUndefined()
-        expect(artifact.bytes.preview).toBe(0)
+        expect(executor).toBeUndefined()
+        expect(artifact.bytes.workerExecutor).toBe(0)
+        expect(artifact.bytes.contentCompiler).toBe(0)
         expect([...artifact.ids].filter((id) => /\b(?:wiki-domain|mdx|react|css-modules)\b/.test(id))).toEqual([])
       } else {
-        expect(preview).toBe('$:/plugins/@lite-wiki/preview/preview.js')
+        expect(executor).toBe('$:/plugins/@lite-wiki/worker-executor/executor.js')
         const ui = artifact.plugins.find(({ ui }) => ui)!.ui!
-        expect(artifact.traceImport(ui, preview!)).toEqual([ui, '$:/plugins/@lite-wiki/wiki-ui/ui/preview.js', preview])
+        expect(artifact.traceImport(ui, executor!)).toContain('$:/plugins/@lite-wiki/content-compiler/engine.js')
+        const compiler = artifact.aliases.get('@lite-wiki/content-compiler')!
+        expect(artifact.traceImport(ui, compiler)).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/page-loader.js')
         for (const id of [
-          '$:/plugins/@lite-wiki/preview/worker.js',
-          '$:/plugins/@lite-wiki/preview/compiler.js',
-          '$:/plugins/@lite-wiki/preview/locales/zh-CN.json'
+          '$:/plugins/@lite-wiki/worker-executor/worker.js',
+          '$:/plugins/@lite-wiki/content-compiler/compiler.js',
+          '$:/plugins/@lite-wiki/wiki-ui/ui/editor-preview.js'
         ])
           expect(artifact.ids.has(id), id).toBe(true)
       }

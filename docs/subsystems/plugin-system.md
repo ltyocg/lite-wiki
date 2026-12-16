@@ -1,6 +1,6 @@
 # 插件系统
 
-这里记录插件的包身份、交付与接入契约。新增插件走[操作指南](../cookbook/adding-a-plugin.md)，内容语言和依赖解析属于[预览编译](preview.md)。
+这里记录插件的包身份、交付与接入契约。新增插件走[操作指南](../cookbook/adding-a-plugin.md)，内容语言和依赖解析属于[内容编译](content-compilation.md)。
 
 ## 包与资源交付
 
@@ -9,12 +9,13 @@
 - 包按需用明确的 `exports` 公开模块，不使用 wildcard，也不要求根导出 `exports["."]`。构建器将公开入口投影为 Bundle 的 `moduleAliases`；公开导入名不必等于源文件名。
 - [`PluginManifest`](../../packages/core/src/kernel/plugin-manifest.ts) 由 [Build Host](../../tools/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 声明的激活、静态 HTML、主界面和内容模块入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
 - `pluginDependencies` 是直接插件 ID 数组。Build Host 从 `package.json.dependencies` 中选取声明 `liteWiki.kind: "plugin"` 的包，不依赖其公开入口；Core、Runtime、普通库及开发依赖不进激活图。写入 `dependencies` 的 LiteWiki 插件是启用时的硬依赖。
+- LiteWiki 插件用 `package.json.optionalDependencies` 声明可选插件，投影为 `manifest.optionalPluginDependencies`。同一目标不能既是硬依赖又是可选依赖，也不能可选依赖自身。可选插件可以不装在 Build Host 上；若已装则验证其插件身份和实际使用的公开入口。普通共享库用 `dependencies`。和硬插件依赖一样，包管理器使用版本范围，HTML 中的插件关系按 ID 判断。
 
 样式使用[模块导入](module-runtime.md#寻址与导入)，不通过清单注册。
 
 ### 构建与依赖边界
 
-- Boot 是 HTML 中独立的自启动脚本；Core 和每个插件的模块分别归 `$:/core` 和 `$:/plugins/<plugin-id>`。跨插件导入使用对方的公开别名，且必须声明硬依赖；不会把另一个插件的实现内联或移入共享块。Boot 所需的最小 Runtime 与加载模块前必须执行的 Core 编译器分别自包含。
+- Boot 是 HTML 中独立的自启动脚本；Core 和每个插件的模块分别归 `$:/core` 和 `$:/plugins/<plugin-id>`。跨插件值导入必须有依赖声明，使用对方的公开别名，不内联对方实现。硬依赖可静态导入，可选依赖只允许字面量动态 `import()`；静态值导入、再导出和 `require()` 都会在构建时报错，纯类型引用不计入运行图。未交付的可选插件只留下动态说明符，不生成模块、别名或占位实现。Boot 所需的最小 Runtime 与加载模块前必须执行的 Core 编译器分别自包含。
 - 应用构建以 Core 和各插件各自的 `package.json.dependencies` 为准，校验外部依赖是否声明且安装版本是否满足范围。应用和独立插件构建都按值导入、再导出和字面量动态导入收集运行图，类型引用不计入。打包源码中的动态 `import()` 必须提供字面量，不能在运行时计算模块说明符。
 - 浏览器和 Worker 的外部包导入进入同一个依赖计划。只有 `$:/dependencies` 下的模块参与共享分块，内部块按内容寻址，不归任何插件所有。两个候选包解析有冲突时不共用同一个别名；本应用对每个依赖包只接受一个版本。MDX 使用的 `decode-named-character-reference` 统一解析到无 DOM 的 `worker` 导出；其他依赖仍按浏览器条件解析。
 - 共享依赖的公开入口由包说明符、精确版本和包内入口生成稳定的资源 ID，与构建目录无关。已交付入口保留完整的运行时导出，不按本轮插件用到的名字裁剪。`manifest.dependencyRequirements` 记录构建时选定的版本、别名和对应资源 ID，由构建器生成，不写入 `package.json`。
@@ -32,14 +33,14 @@
 - `index`：`./src/index.ts` → `./src/index.tsx`。
 - 其他入口（`<name>` 为下表的入口名）：`./src/<name>.ts` → `./src/<name>/index.ts` → `./src/<name>/index.tsx`。
 
-| 入口              | 职责                                                                                                                                                                   |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index`           | 默认导出 `definePlugin` 描述，构建器写入 `manifest.entry`，供浏览器按插件依赖顺序激活。                                                                                |
-| `build`           | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../tools/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。 |
-| `html`            | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                    |
-| `ui`              | 使用 `defineApplicationUI` 定义并默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                         |
-| `gate`            | 使用 `definePluginGate` 定义并默认导出[启动门禁](#启动门禁)，构建器写入 `manifest.gate`，供浏览器启动时调用。                                                          |
-| `content-modules` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](preview.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供 Worker 加载。                    |
+| 入口              | 职责                                                                                                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `index`           | 默认导出 `definePlugin` 描述，构建器写入 `manifest.entry`，供浏览器按插件依赖顺序激活。                                                                                             |
+| `build`           | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../tools/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。              |
+| `html`            | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                                 |
+| `ui`              | 使用 `defineApplicationUI` 定义并默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                                      |
+| `gate`            | 使用 `definePluginGate` 定义并默认导出[启动门禁](#启动门禁)，构建器写入 `manifest.gate`，供浏览器启动时调用。                                                                       |
+| `content-modules` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](content-compilation.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供编译任务在主线程或 Worker 中加载。 |
 
 ### 应用插件发现
 
@@ -49,16 +50,17 @@
 
 从 `@lite-wiki/core` 调用 [`createPluginPackageManager(store)`](../../packages/core/src/platform/plugin-packages.ts) 创建包管理器；宿主不再另行提供管理器。`install`、`remove` 和 `setEnabled` 在当前物理快照上同步规划，通过同一个 Store 提交点验证和写入。失败与无变化均不通知，也不增加修订号；成功变更只提交一次。
 
-- `packages.install(snapshot, { enabled })` 原子安装独立构建输出的 `resource-bundles.json`。输入只包含一个只读插件 Bundle 和随附的只读共享依赖；已有兼容依赖可以不重复提供。独立构建默认未启用，安装时可传 `enabled: true`；硬依赖必须已安装，启用时硬依赖也必须已启用。
-- Core 在提交前检查插件硬依赖、共享包的精确版本和所需共享入口。缺少插件时，即使安装后不启用也会拒绝；应先安装依赖，不需要重建宿主。相同版本和资源 ID 的共享入口复用已安装模块，不替换实现；随包提供的同版新入口可以补进依赖 Bundle。版本或别名冲突、缺少声明的资源时拒绝整次安装，不更新模块目录。
+- `packages.install(snapshot, { enabled, expectedId })` 原子安装独立构建输出的 `resource-bundles.json`。输入只包含一个只读插件 Bundle 和随附的只读共享依赖；已有兼容依赖可以不重复提供。独立构建默认未启用，安装时可传 `enabled: true`；可选的 `expectedId` 用于拒绝选错的包。
+- Core 在提交前检查插件硬依赖、共享包的精确版本和所需共享入口。缺少硬依赖时即使安装后不启用也会拒绝；缺少可选插件不影响安装或启用。相同版本和资源 ID 的共享入口复用已安装模块，不替换实现；随包提供的同版新入口可以补进依赖 Bundle。版本或别名冲突、缺少声明的资源时拒绝整次安装，不更新模块目录。
 - `packages.remove(id)` 卸载目标插件及其资源覆盖，不清理共享依赖。任何已安装插件（包括未启用的）仍声明该硬依赖时，拒绝卸载。成功的变更走既有[应用热更新](module-runtime.md#热更新)，无需重新构建 HTML；共享依赖不会因其安装来源被卸载而消失。
 
 ## 启用与停止
 
 - 插件 Bundle 的 `enabled` 是应用状态，不是包声明。应用构建启用选中的根插件及其传递插件依赖；独立打包的插件标为 `false`。`packages.setEnabled(pluginIds, enabled)` 原子修改启用状态（包括只读插件 Bundle），不改动包内容；若会破坏任何启用插件的硬依赖，整次拒绝。应用运行中修改启用状态会通过[热更新](module-runtime.md#热更新)重建宿主。
-- Core 从 `enabled: true` 的 Manifest 规划拓扑顺序，缺失、禁用或成环的硬依赖在求值插件入口前报出依赖链，不在运行时自动启用。按顺序导入有激活入口的插件并等待其 `activate` 完成；没有激活入口的插件仍参与依赖排序，但不导入模块或调用激活钩子。处理完全部启用的插件后才挂载主界面。
+- 选包只沿硬依赖；对最终启用集合排序时，只要可选关系的两端都已启用，提供方就先激活、后停止。缺少或禁用可选插件不会报错，也不会自动安装或启用；仅被可选引用的插件可独立卸载。实际启用图出现依赖环时会报出依赖链，不执行部分启动。没有激活入口的插件也参与排序，全部启用插件就绪后才挂载主界面。
+- `activate({ host })` 和 `mount({ host })` 可通过 `host.listPlugins()` 判断本轮启用的插件，再按需动态导入。不要用“能否解析别名”判断是否启用，也不要用捕获导入异常判断是否安装：已启用但导入或执行失败应报告实际错误。
 - 插件入口由 Core 调度，默认导出 `definePlugin` 描述。可选 [`activate(context)`](../../packages/core/src/application/contracts.ts) 执行副作用，并在结束前完成依赖方需要的初始化，不返回值。Core 不注入或登记插件自己的服务、命令、事件与工厂；这些 API 由公开子路径直接导出。普通模块导入不会激活插件，
-  `enabled` 也不限制模块寻址或[预览编译](preview.md#编译扩展)读取声明。静态 HTML、编译扩展及其他激活前可加载的模块不应导入运行时插件入口或在求值时读取活动服务。
+  `enabled` 也不限制模块寻址或[内容编译](content-compilation.md#编译扩展)读取声明。静态 HTML、编译扩展及其他激活前可加载的模块不应导入运行时插件入口或在求值时读取活动服务。
 - [`ApplicationHost`](../../packages/core/src/application/contracts.ts) 提供文档、资源读写、[模块子作用域](module-runtime.md#模块目录与作用域)、本地化、保存 HTML 与就绪通知。`onReady` 是应用挂载并同步后的一次性通知；应用已就绪时同步调用。需要在就绪前取消时传入 `{ signal }`；传入已中止的信号会抛出中止原因。
 - [`localization`](../../packages/core/src/localization.ts) 提供当前 `language`、`t(key, values)`、`changeLanguage`、固定命名空间的 `forNamespace` 和可取消的 `subscribe`。订阅随当前挂载轮次停止；应用双向同步 `<html lang>`。插件无需访问本地化库实例。
 - 每轮激活有自己的 `context.signal`，用于取消任务、解除订阅和同步清理。如果宿主必须等待清理完成或记录失败，创建资源后立即用 `context.onDispose(cleanup)` 登记，而不是等到激活结束。Core

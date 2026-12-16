@@ -11,6 +11,7 @@ import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toDependencyPath } from './paths.ts'
 import {
   collectBareModuleSpecifiers as parseBareModuleSpecifiers,
+  createSourceTextCache,
   getBarePackageName,
   type SourceTextCache
 } from './source-cache.ts'
@@ -24,7 +25,8 @@ export type DependencyBuildPlan = {
   imports: LiteWikiImportAliases
   resolutions: ReadonlyMap<string, Pick<ResolvedDependency, 'commonJs' | 'resolvedPath'>>
   requirementsByPlugin: Readonly<Record<string, PluginDependencyRequirements>>
-  specifiers: string[]
+  /** 共享库入口和已声明的可选插件动态导入；后者不生成依赖资源。 */
+  externalSpecifiers: string[]
   versions: Readonly<Record<string, string>>
 }
 
@@ -33,6 +35,7 @@ export type DependencyDeclarations = {
   pluginIdsBySourceDirectory: Readonly<Record<string, string>>
   plugins: Readonly<Record<string, Readonly<Record<string, string>>>>
   pluginDependencies: Readonly<Record<string, readonly string[]>>
+  optionalPluginDependencies: Readonly<Record<string, readonly string[]>>
   system: Readonly<Record<string, string>>
 }
 
@@ -40,6 +43,7 @@ export type DependencyPluginDefinition = {
   dependencies?: Readonly<Record<string, string>>
   id: string
   pluginDependencies: readonly string[]
+  optionalPluginDependencies?: readonly string[]
   sourceDirectory: string
 }
 
@@ -105,6 +109,9 @@ export function createDependencyDeclarations(
     pluginIdsBySourceDirectory,
     plugins: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.dependencies ?? {}])),
     pluginDependencies: Object.fromEntries(pluginDefinitions.map((plugin) => [plugin.id, plugin.pluginDependencies])),
+    optionalPluginDependencies: Object.fromEntries(
+      pluginDefinitions.map((plugin) => [plugin.id, plugin.optionalPluginDependencies ?? []])
+    ),
     system: systemDependencies
   }
 }
@@ -129,6 +136,7 @@ export async function collectDependencyBuildPlan(
   const resolve = options?.resolver ?? createDependencyResolver()
   const resolved = new Map<string, ResolvedDependency>()
   const requirements = new Map<string, Set<string>>()
+  const optionalImports = new Set<string>()
   const versions: Record<string, string> = Object.create(null)
 
   const add = (specifier: string, importer: string, ownerId: string | null) => {
@@ -166,6 +174,11 @@ export async function collectDependencyBuildPlan(
       if (compilerRuntime) specifiers.add(compilerRuntime)
     }
     for (const specifier of specifiers) {
+      const name = getBarePackageName(specifier)
+      if (name && ownerId && options?.dependencyDeclarations?.optionalPluginDependencies[ownerId]?.includes(name)) {
+        optionalImports.add(specifier)
+        continue
+      }
       if (isApplicationPackageSpecifier(specifier, rootDir, options?.dependencyDeclarations)) continue
       const dependency = add(specifier, entry.absolutePath, ownerId)
       // 已有 React CJS 适配器的 require 必须指向共享实例；从依赖自身解析间接边。
@@ -203,7 +216,14 @@ export async function collectDependencyBuildPlan(
       return [ownerId, packages]
     })
   )
-  return { entries, imports, resolutions: resolved, requirementsByPlugin, specifiers, versions }
+  return {
+    entries,
+    imports,
+    resolutions: resolved,
+    requirementsByPlugin,
+    externalSpecifiers: [...specifiers, ...optionalImports].sort(),
+    versions
+  }
 }
 
 export async function assertDependencyDeclarations(
@@ -214,10 +234,12 @@ export async function assertDependencyDeclarations(
   resolver?: DependencyResolver
 ): Promise<void> {
   const resolve = resolver ?? createDependencyResolver()
+  const cache = sourceCache ?? createSourceTextCache()
   for (const entry of entries) {
     const ownerId = resolveDependencyOwner(entry, declarations)
     const ownerDependencies = getOwnerDependencies(ownerId, declarations)
-    const specifiers = await readBareModuleSpecifiers(entry.absolutePath, sourceCache)
+    const { specifiers, staticSpecifiers } = await cache.readModuleRequests(entry.absolutePath)
+    const optional = ownerId ? (declarations.optionalPluginDependencies[ownerId] ?? []) : []
 
     if (/\.[jt]sx$/.test(entry.absolutePath) && ownerId && ownerId !== 'system' && !ownerDependencies.react) {
       throw new Error(`Plugin ${ownerId} contains TSX but does not declare the JSX runtime dependency: react`)
@@ -226,7 +248,25 @@ export async function assertDependencyDeclarations(
     const owner = ownerId === 'system' ? 'System layer' : `Plugin ${ownerId}`
     for (const specifier of specifiers) {
       const packageName = getBarePackageName(specifier)
-      if (!packageName) continue
+      if (!packageName) {
+        if (optional.some((id) => specifier.startsWith(`$:/plugins/${id}/`)))
+          throw new Error(
+            `Optional plugin imports must use public package exports: ${entry.absolutePath} -> ${specifier}`
+          )
+        continue
+      }
+      if (optional.includes(packageName)) {
+        if (staticSpecifiers.has(specifier))
+          throw new Error(`Optional plugin requires a literal dynamic import(): ${entry.absolutePath} -> ${specifier}`)
+        const metadata = findDependencyPackageJson(packageName, path.dirname(entry.absolutePath))
+        if (metadata) {
+          const pkg = JSON.parse(readFileSync(metadata, 'utf8')) as { exports?: Record<string, unknown> }
+          if (!Object.hasOwn(pkg.exports ?? {}, '.' + specifier.slice(packageName.length)))
+            throw new Error(`Optional plugin export is not public: ${entry.absolutePath} -> ${specifier}`)
+          createRequire(entry.absolutePath).resolve(specifier)
+        }
+        continue
+      }
       if (isApplicationPackageSpecifier(specifier, rootDir, declarations)) {
         if (packageName === '@lite-wiki/core' || packageName === ownerId) continue
         if (ownerId && declarations.pluginDependencies[ownerId]?.includes(packageName)) continue
@@ -265,7 +305,8 @@ function isApplicationPackageSpecifier(
     Boolean(
       declarations &&
       (Object.hasOwn(declarations.plugins, packageName) ||
-        Object.values(declarations.pluginDependencies).some((deps) => deps.includes(packageName)))
+        Object.values(declarations.pluginDependencies).some((deps) => deps.includes(packageName)) ||
+        Object.values(declarations.optionalPluginDependencies).some((deps) => deps.includes(packageName)))
     )
   )
 }

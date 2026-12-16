@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    "./helpers": "./src/helpers.ts"
+    "./helpers": "./src/helpers.ts",
+    "./page-edit": "./src/page-edit.ts"
   },
   "scripts": {
     "check": "lw-plugin check .",

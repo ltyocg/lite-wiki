@@ -12,7 +12,7 @@ Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域
 ## 寻址与导入
 
 - `$:/…` 按精确资源 ID 寻址；裸说明符使用调用方提供的别名，不能从包名或文件名推断。相对说明符按导入方资源地址解析；未写扩展名时尝试 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt`。
-- `resolver` 是保留的导入属性。[内容模块编译](preview.md#内容模块提供者)将该属性交给内容提供者解释，并在产物中只保留目标 ID；已有该属性的 Runtime 请求则直接使用说明符作为目标资源 ID，不调用内容提供者。
+- `resolver` 是保留的导入属性。[内容模块编译](content-compilation.md#内容模块提供者)将该属性交给内容提供者解释，并在产物中只保留目标 ID；已有该属性的 Runtime 请求则直接使用说明符作为目标资源 ID，不调用内容提供者。
 - JavaScript、TypeScript、JSX 和 TSX 模块交给 Runtime Compiler。调用方未提供且全局尚未发布编译器时，Loader 加载 [`runtimeCompilerResourceId`](../../packages/runtime/src/bridge.ts) 指向的模块。
 - 模块请求扫描只把模板字面量的 `${…}` 插值作为代码处理，不解析模板文本中的 `import`；导入和转发导出不依赖语句末尾的分号。
 - 普通 CSS、JSON 和 TXT 与 JavaScript 一样由 Runtime 内置，不需要声明插件扩展。`with { type: 'json' }` 解析 `application/json`，`with { type: 'text' }` 默认导出原始文本，`text/plain` 也接受 `type: 'text/plain'`。非代码资源需要支持的 `type` 属性。

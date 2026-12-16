@@ -11,8 +11,9 @@ for (const file of files) {
       file,
       bytes,
       plugins: plugins.map(({ id }) => id),
-      previewResources: [...ids].filter((id) => id.startsWith('$:/plugins/@lite-wiki/preview/')),
-      previewExport: aliases.get('@lite-wiki/preview') ?? null
+      contentCompilerExport: aliases.get('@lite-wiki/content-compiler') ?? null,
+      workerResources: [...ids].filter((id) => id.startsWith('$:/plugins/@lite-wiki/worker-executor/')),
+      workerExecutorExport: aliases.get('@lite-wiki/worker-executor') ?? null
     })
   )
 }

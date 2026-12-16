@@ -8,7 +8,7 @@ import { expect, test, vi } from 'vitest'
 import { installAttributeStyleMapStub } from '../../../../scripts/lib/dom-stubs.ts'
 import { fixtureApplicationHost, fixtureLocalization } from '../../../../scripts/lib/localization-fixtures.ts'
 import { moveDocument, savePage } from './content.ts'
-import type { LoadPage } from './preview.ts'
+import type { LoadPage } from './page-loader.ts'
 import { WikiUI } from './wiki-ui.tsx'
 
 function documentResource(id: string, title: string, parentId: string | null = null): Resource {
@@ -58,7 +58,7 @@ async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage
     await act(async () => {
       root.render(
         <ApplicationHostContext value={application}>
-          <WikiUI load={load} initialPending={false} onPendingChange={onPendingChange} />
+          <WikiUI load={load} optionalPlugins={[]} initialPending={false} onPendingChange={onPendingChange} />
         </ApplicationHostContext>
       )
     })

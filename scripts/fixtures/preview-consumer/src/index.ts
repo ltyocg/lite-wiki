@@ -1,12 +1,12 @@
+import { createContentCompiler } from '@lite-wiki/content-compiler'
 import { definePlugin } from '@lite-wiki/core'
-import { createPreviewEngine } from '@lite-wiki/preview'
 import { createRecordCatalog } from '@lite-wiki/runtime'
 
 export default definePlugin({
   activate({ pluginId, application, signal }) {
     application.onReady(
       () => {
-        const { document, resourceStore, moduleLoader } = application
+        const { document, moduleLoader } = application
         const form = document.createElement('form')
         const input = document.createElement('input')
         input.value = 'offline preview'
@@ -17,7 +17,7 @@ export default definePlugin({
         form.append(input, button, output)
         document.body.append(form)
         signal.addEventListener('abort', () => form.remove(), { once: true })
-        const engine = createPreviewEngine(resourceStore, { signal })
+        const engine = createContentCompiler(application, { signal })
         form.addEventListener(
           'submit',
           async (event) => {

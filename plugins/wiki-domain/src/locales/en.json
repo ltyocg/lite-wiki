@@ -24,6 +24,10 @@
     "directoryMissing": "The parent directory no longer exists.",
     "fileMoveConflict": "The destination already has an entry named “{{title}}”.",
     "fileMoveReadonly": "The file “{{path}}” is read-only.",
-    "documentMoveConflict": "A document at the destination already has the same path as “{{title}}”."
+    "documentMoveConflict": "A document at the destination already has the same path as “{{title}}”.",
+    "titleRequired": "Enter a title or file path.",
+    "duplicateDocument": "A page with that name already exists under this parent.",
+    "fileExtension": "The file path must end in {{extension}}.",
+    "duplicateFile": "That file path is already in use."
   }
 }

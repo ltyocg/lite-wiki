@@ -5,10 +5,10 @@ import {
 } from '@lite-wiki/core/content-modules'
 import { expect, test, vi } from 'vitest'
 import {
-  compilePreviewRequest,
-  createPreviewCompilerCache,
-  type PreviewCompileRequest,
-  serializePreviewDiagnostic
+  compileContentRequest,
+  type ContentCompileRequest,
+  createContentCompilerCache,
+  serializeContentDiagnostic
 } from './compiler.ts'
 
 test('预览诊断保留错误与翻译信息，过滤空字段和不支持的插值', () => {
@@ -18,28 +18,28 @@ test('预览诊断保留错误与翻译信息，过滤空字段和不支持的�
     origin: 'Button.tsx',
     hint: '',
     title: '错误',
-    translationKey: '@lite-wiki/preview:test',
+    translationKey: '@lite-wiki/content-compiler:test',
     values: { path: 'Button.tsx', count: 2, ignored: {} }
   })
-  expect(serializePreviewDiagnostic(error)).toEqual({
+  expect(serializeContentDiagnostic(error)).toEqual({
     message: '编译失败',
     line: 3,
     column: 5,
     origin: 'Button.tsx',
     title: '错误',
-    translationKey: '@lite-wiki/preview:test',
+    translationKey: '@lite-wiki/content-compiler:test',
     values: { path: 'Button.tsx', count: 2 }
   })
-  expect(serializePreviewDiagnostic({ message: '错误', line: 0, hint: '', values: { ignored: {} } })).toEqual({
+  expect(serializeContentDiagnostic({ message: '错误', line: 0, hint: '', values: { ignored: {} } })).toEqual({
     message: '错误'
   })
-  expect(serializePreviewDiagnostic('失败')).toEqual({ message: '失败' })
+  expect(serializeContentDiagnostic('失败')).toEqual({ message: '失败' })
 })
 
 const root = '$:/fixture/root.js'
 const firstId = '$:/articles/by-id/1.js'
 const secondId = '$:/articles/by-id/2.js'
-const baseRequest: PreviewCompileRequest = {
+const baseRequest: ContentCompileRequest = {
   entry: { provider: 'entry', id: root },
   contentModules: { entry: '$:/plugins/entry/content-modules.js', articles: '$:/plugins/articles/content-modules.js' },
   hostModules: [],
@@ -67,9 +67,9 @@ test('同一函数处理入口或导入；命名导入和快照由各提供者�
   const articles = definePluginContentModules((request, id: string) =>
     request.kind === 'module' ? provideArticle(request, id) : null
   )
-  const cache = createPreviewCompilerCache()
+  const cache = createContentCompilerCache()
   const compile = (id: string) =>
-    compilePreviewRequest(
+    compileContentRequest(
       { ...baseRequest, snapshots: { articles: id } },
       {
         cache,
@@ -107,14 +107,14 @@ test('显式选择器未被处理时，即使存在同名 Runtime 别名也报�
       : null
   )
   await expect(
-    compilePreviewRequest(
+    compileContentRequest(
       { ...baseRequest, runtimeAliases: ['title'] },
       {
         loadContentModules: () => entry
       }
     )
   ).rejects.toMatchObject({
-    translationKey: '@lite-wiki/preview:unresolvedContentImport',
+    translationKey: '@lite-wiki/content-compiler:unresolvedContentImport',
     values: { specifier: 'title', resolver: 'unknown' }
   })
 })
@@ -126,11 +126,11 @@ test('多个提供者处理同一请求时报冲突，不按插件顺序选第�
   })
   const articles = definePluginContentModules(() => js(secondId, 'export default 3'))
   await expect(
-    compilePreviewRequest(baseRequest, {
+    compileContentRequest(baseRequest, {
       loadContentModules: (moduleId) => (moduleId === baseRequest.contentModules.entry ? entry : articles)
     })
   ).rejects.toMatchObject({
-    translationKey: '@lite-wiki/preview:contentModuleImportConflict',
+    translationKey: '@lite-wiki/content-compiler:contentModuleImportConflict',
     values: { specifier: 'shared', providers: 'articles, entry' }
   })
 })
@@ -149,7 +149,7 @@ test('同一运行时模块 ID 不能由不同提供者在同一依赖图中占�
     request.kind === 'module' && request.attributes.resolver === 'notes' ? js(firstId, 'export default 3') : null
   )
   await expect(
-    compilePreviewRequest(baseRequest, {
+    compileContentRequest(baseRequest, {
       loadContentModules: (moduleId) => (moduleId === baseRequest.contentModules.entry ? entry : articles)
     })
   ).rejects.toThrow(/Duplicate content module ID/)
@@ -165,9 +165,9 @@ test('同一个函数可提供模块和编译器；编译缓存区分编译函�
     if (request.kind === 'module') return request.importer ? null : typedEntry
     return request.contentType === customType ? (useSecond ? second : first) : null
   })
-  const cache = createPreviewCompilerCache()
+  const cache = createContentCompilerCache()
   const compile = (useSecond: boolean) =>
-    compilePreviewRequest(
+    compileContentRequest(
       {
         ...baseRequest,
         contentModules: { entry: baseRequest.contentModules.entry },
@@ -196,7 +196,7 @@ test('同一内容类型可按编译路径选择不同编译器', async () => {
     if (request.path === 'theme.css') return () => 'export default "global"'
     return null
   })
-  const result = await compilePreviewRequest(
+  const result = await compileContentRequest(
     { ...baseRequest, contentModules: { entry: baseRequest.contentModules.entry } },
     { loadContentModules: () => provide }
   )
@@ -213,7 +213,7 @@ test('编译前检查每个模块是否有且仅有一个编译器', async () =>
     request.kind === 'compiler' && claim ? compile : null
   )
   const preview = (claim: boolean) =>
-    compilePreviewRequest(
+    compileContentRequest(
       {
         ...baseRequest,
         snapshots: { entry: claim, articles: claim }
@@ -221,11 +221,11 @@ test('编译前检查每个模块是否有且仅有一个编译器', async () =>
       { loadContentModules: (id) => (id === baseRequest.contentModules.entry ? entry : articles) }
     )
   await expect(preview(false)).rejects.toMatchObject({
-    translationKey: '@lite-wiki/preview:contentHandlerMissing',
+    translationKey: '@lite-wiki/content-compiler:contentHandlerMissing',
     values: { contentType: customType, path: root }
   })
   await expect(preview(true)).rejects.toMatchObject({
-    translationKey: '@lite-wiki/preview:contentModuleCompilerConflict',
+    translationKey: '@lite-wiki/content-compiler:contentModuleCompilerConflict',
     values: { contentType: customType, path: root, providers: 'articles, entry' }
   })
   expect(compile).not.toHaveBeenCalled()

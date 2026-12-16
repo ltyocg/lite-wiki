@@ -2,6 +2,29 @@ import { expect, test } from 'vitest'
 import { PluginLifecycle } from './plugin-lifecycle.ts'
 import { ResourceStore } from './resources.ts'
 
+test('在场的可选提供者先激活且后清理，不在场不阻止消费方启动', async () => {
+  for (const withProvider of [false, true]) {
+    const lifecycle = new PluginLifecycle()
+    const events: string[] = []
+    const register = (id: string, optionalPluginDependencies?: string[]) =>
+      lifecycle.register({ id, pluginDependencies: [], optionalPluginDependencies }, ({ onDispose }) => {
+        events.push(id)
+        onDispose(() => {
+          events.push(`stop:${id}`)
+        })
+      })
+    register('a-consumer', ['z-provider'])
+    if (withProvider) register('z-provider')
+    await lifecycle.start()
+    await lifecycle.stop()
+    expect(events).toEqual(
+      withProvider
+        ? ['z-provider', 'a-consumer', 'stop:a-consumer', 'stop:z-provider']
+        : ['a-consumer', 'stop:a-consumer']
+    )
+  }
+})
+
 test('无 DOM、无应用宿主也能从物理快照规划和运行插件生命周期', async () => {
   expect(typeof document).toBe('undefined')
   const store = ResourceStore.fromSnapshot([

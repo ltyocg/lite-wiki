@@ -12,24 +12,17 @@ import {
   readWikiDocuments,
   rewriteResourceImports
 } from '@lite-wiki/wiki-domain/helpers'
+import type { PageDraft } from '@lite-wiki/wiki-domain/page-edit'
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { CatalogPane } from './catalog-pane.tsx'
 import { ancestorsOf, Brand, Catalog } from './catalog.tsx'
-import {
-  deletePage,
-  entityKind,
-  formatError,
-  moveDocument,
-  moveFile,
-  type PageDraft,
-  sameEditablePage,
-  savePage
-} from './content.ts'
+import { deletePage, entityKind, formatError, moveDocument, moveFile, sameEditablePage, savePage } from './content.ts'
 import type { DocumentDraft } from './document-tree.tsx'
 import editorStyles from './editor.module.css'
 import { Editor } from './editor.tsx'
 import { pageHref } from './navigation.ts'
-import type { LoadPage } from './preview.ts'
+import { type OptionalPlugin, OptionalPlugins } from './optional-plugins.tsx'
+import type { LoadPage } from './page-loader.ts'
 import readerStyles from './reader.module.css'
 import { Reader } from './reader.tsx'
 import { Search, searchCommand } from './search.tsx'
@@ -52,11 +45,13 @@ const newFileKey = 'new:file'
 
 export function WikiUI({
   load,
+  optionalPlugins,
   serverSave,
   initialPending,
   onPendingChange
 }: {
   load: LoadPage
+  optionalPlugins: readonly OptionalPlugin[]
   serverSave?: ServerSave
   initialPending: boolean
   onPendingChange(pending: boolean): void
@@ -299,6 +294,17 @@ export function WikiUI({
             </span>
           </nav>
           <div className={styles.barActions}>
+            {!serverSave && optionalPlugins.length > 0 && (
+              <OptionalPlugins
+                plugins={optionalPlugins}
+                blocked={editing || hasUnappliedDrafts}
+                t={t}
+                onChange={() => {
+                  onPendingChange(true)
+                  setPending(true)
+                }}
+              />
+            )}
             <button
               type="button"
               className={`${styles.quiet} ${styles.mobileSearch}`}

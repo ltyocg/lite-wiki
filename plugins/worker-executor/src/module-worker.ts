@@ -61,6 +61,7 @@ function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker
 
 /** 主线程随 Worker 启动下发的模块目录；Worker 据此构建资源目录和模块加载器。 */
 export type RuntimeModuleWorkerInitialization = {
+  entry: string
   moduleAliases?: Readonly<Record<string, string>>
   records: readonly ModuleResource[]
 }

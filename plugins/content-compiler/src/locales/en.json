@@ -10,6 +10,5 @@
   "contentModuleImportConflict": "Multiple providers handle import {{specifier}}: {{providers}}.",
   "contentModuleCompilerConflict": "Multiple compilers handle {{path}} ({{contentType}}): {{providers}}.",
   "dynamicImportNotStatic": "Dynamic import must use a string literal, and import attributes must be static objects.",
-  "contentHandlerMissing": "No compiler handles {{path}} ({{contentType}}).",
-  "previewWorkerUnknownError": "The preview worker encountered an unknown error."
+  "contentHandlerMissing": "No compiler handles {{path}} ({{contentType}})."
 }

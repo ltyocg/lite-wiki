@@ -31,7 +31,8 @@ export function inspectBuiltArtifact(html: string) {
       html: Buffer.byteLength(html, 'utf8'),
       boot: Buffer.byteLength(bootstrap, 'utf8'),
       compiler: 0,
-      preview: 0,
+      contentCompiler: 0,
+      workerExecutor: 0,
       otherCore: 0,
       plugins: 0,
       dependencies: 0
@@ -40,15 +41,17 @@ export function inspectBuiltArtifact(html: string) {
       const group =
         id === '$:/core/platform/compiler.js'
           ? 'compiler'
-          : id.startsWith('$:/plugins/@lite-wiki/preview/')
-            ? 'preview'
-            : id.startsWith('$:/core/')
-              ? 'otherCore'
-              : id.startsWith('$:/plugins/')
-                ? 'plugins'
-                : id.startsWith('$:/dependencies/')
-                  ? 'dependencies'
-                  : undefined
+          : id.startsWith('$:/plugins/@lite-wiki/content-compiler/')
+            ? 'contentCompiler'
+            : id.startsWith('$:/plugins/@lite-wiki/worker-executor/')
+              ? 'workerExecutor'
+              : id.startsWith('$:/core/')
+                ? 'otherCore'
+                : id.startsWith('$:/plugins/')
+                  ? 'plugins'
+                  : id.startsWith('$:/dependencies/')
+                    ? 'dependencies'
+                    : undefined
       if (group) bytes[group] += Buffer.byteLength(content.data, 'utf8')
     }
 

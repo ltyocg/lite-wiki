@@ -131,7 +131,7 @@ export async function buildPluginPackage(options: {
   )
   manifest.dependencyRequirements = dependencyBuildPlan.requirementsByPlugin[manifest.id]
   const externalOptions = {
-    externalSpecifiers: new Set(dependencyBuildPlan.specifiers),
+    externalSpecifiers: new Set(dependencyBuildPlan.externalSpecifiers),
     externalApplicationPackages: new Set(['@lite-wiki/core', ...packages.map(({ manifest }) => manifest.id)]),
     pluginSourceDirectories: [pluginPackage.sourceRoot]
   }
@@ -151,7 +151,7 @@ export async function buildPluginPackage(options: {
     rootDir: projectRoot,
     distDir: outputDirectory,
     pathMapper: workerPathMapper,
-    specifiers: dependencyBuildPlan.specifiers,
+    specifiers: dependencyBuildPlan.externalSpecifiers,
     externalOptions
   })
   const sourceModuleResources = options.source
@@ -162,7 +162,7 @@ export async function buildPluginPackage(options: {
     : await buildCodeArtifacts({
         distDir: outputDirectory,
         entries: moduleEntries.filter(({ absolutePath }) => !targets.providerSources.has(absolutePath)),
-        external: dependencyBuildPlan.specifiers,
+        external: dependencyBuildPlan.externalSpecifiers,
         pathMapper: sourcePathMapper,
         plugins: [
           ...collectModuleBuildPlugins(buildHooks, {

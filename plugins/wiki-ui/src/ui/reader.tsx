@@ -20,7 +20,7 @@ import {
 } from 'react'
 import { formatError, type Translate } from './content.ts'
 import { DocumentHrefContext, pageHref } from './navigation.ts'
-import type { LoadPage } from './preview.ts'
+import type { LoadPage } from './page-loader.ts'
 import styles from './reader.module.css'
 import uiStyles from './wiki-ui.module.css'
 
@@ -110,7 +110,7 @@ export function Reader({
         {t('loading')}
       </p>
     )
-  if ('error' in current) return <PreviewError error={current.error} t={t} />
+  if ('error' in current) return <ContentError error={current.error} t={t} />
 
   const { page: renderedPage, wiki: renderedWiki } = current
   return (
@@ -175,7 +175,7 @@ function decode(value: string): string {
   }
 }
 
-function PreviewError({ error, t }: { error: unknown; t: Translate }) {
+export function ContentError({ error, t }: { error: unknown; t: Translate }) {
   return (
     <div role="alert" className={uiStyles.error}>
       <strong>{t('renderError')}</strong>
@@ -184,7 +184,7 @@ function PreviewError({ error, t }: { error: unknown; t: Translate }) {
   )
 }
 
-class RenderBoundary extends Component<{ children: ReactNode; t: Translate }, { error?: { value: unknown } }> {
+export class RenderBoundary extends Component<{ children: ReactNode; t: Translate }, { error?: { value: unknown } }> {
   state: { error?: { value: unknown } } = {}
 
   static getDerivedStateFromError(error: unknown) {
@@ -192,6 +192,6 @@ class RenderBoundary extends Component<{ children: ReactNode; t: Translate }, { 
   }
 
   render() {
-    return this.state.error ? <PreviewError error={this.state.error.value} t={this.props.t} /> : this.props.children
+    return this.state.error ? <ContentError error={this.state.error.value} t={this.props.t} /> : this.props.children
   }
 }

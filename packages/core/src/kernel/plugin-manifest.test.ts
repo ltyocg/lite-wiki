@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { createPluginManifest } from '../../../../scripts/lib/plugin-fixtures.ts'
-import { assertPluginManifest } from './plugin-manifest.ts'
+import { assertPluginManifest, collectRequiredPlugins, planPluginActivation } from './plugin-manifest.ts'
 
 test('Plugin Manifest 必须提供无重复的直接插件 ID 数组', () => {
   const manifest = createPluginManifest('plugin-a', { pluginDependencies: ['@scope/plugin-b'] })
@@ -10,6 +10,26 @@ test('Plugin Manifest 必须提供无重复的直接插件 ID 数组', () => {
   expect(() => assertPluginManifest({ ...manifest, pluginDependencies: ['plugin-b', 'plugin-b'] })).toThrow(
     /Duplicate Plugin dependency: plugin-a -> plugin-b/
   )
+})
+
+test('可选依赖不进入硬依赖闭包，仅在已选组合中约束顺序', () => {
+  const consumer = createPluginManifest('a-ui', {
+    pluginDependencies: ['base'],
+    optionalPluginDependencies: ['z-addon']
+  })
+  const base = createPluginManifest('base')
+  const addon = createPluginManifest('z-addon')
+  const available = [consumer, base, addon]
+  const selected = collectRequiredPlugins(available, ['a-ui'])
+  expect(selected).toEqual([base, consumer])
+  expect(planPluginActivation(selected)).toEqual([base, consumer])
+  expect(planPluginActivation(available)).toEqual([base, addon, consumer])
+  expect(() => planPluginActivation([{ ...addon, optionalPluginDependencies: ['a-ui'] }, consumer, base])).toThrow(
+    /cycle: a-ui -> z-addon -> a-ui/
+  )
+  for (const optionalPluginDependencies of [null, 'z-addon', ['bad-ID'], ['base'], ['a-ui'], ['z-addon', 'z-addon']]) {
+    expect(() => assertPluginManifest({ ...consumer, optionalPluginDependencies })).toThrow()
+  }
 })
 
 test.each(['html', 'contentModules', 'ui'] as const)('%s 入口地址必须在插件自己的命名空间', (extension) => {

@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@lite-wiki/content-compiler':
+        specifier: workspace:*
+        version: link:plugins/content-compiler
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:packages/core
@@ -26,9 +29,6 @@ importers:
       '@lite-wiki/noscript':
         specifier: workspace:*
         version: link:plugins/noscript
-      '@lite-wiki/preview':
-        specifier: workspace:*
-        version: link:plugins/preview
       '@lite-wiki/react':
         specifier: workspace:*
         version: link:plugins/react
@@ -44,6 +44,9 @@ importers:
       '@lite-wiki/wiki-ui':
         specifier: workspace:*
         version: link:plugins/wiki-ui
+      '@lite-wiki/worker-executor':
+        specifier: workspace:*
+        version: link:plugins/worker-executor
       '@types/jsdom':
         specifier: ^30.0.0
         version: 30.0.0
@@ -106,6 +109,23 @@ importers:
         version: 3.35.1
 
   packages/runtime: {}
+
+  plugins/content-compiler:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../tools/plugin-cli
+    optionalDependencies:
+      '@lite-wiki/worker-executor':
+        specifier: workspace:*
+        version: link:../worker-executor
 
   plugins/css-modules:
     dependencies:
@@ -182,19 +202,6 @@ importers:
         specifier: workspace:*
         version: link:../../tools/plugin-cli
 
-  plugins/preview:
-    dependencies:
-      '@lite-wiki/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@lite-wiki/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
-    devDependencies:
-      '@lite-wiki/plugin-cli':
-        specifier: workspace:*
-        version: link:../../tools/plugin-cli
-
   plugins/react:
     dependencies:
       '@lite-wiki/core':
@@ -260,6 +267,9 @@ importers:
       '@dnd-kit/react':
         specifier: ^0.5.3
         version: 0.5.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@lite-wiki/content-compiler':
+        specifier: workspace:*
+        version: link:../content-compiler
       '@lite-wiki/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -269,9 +279,6 @@ importers:
       '@lite-wiki/mdx':
         specifier: workspace:*
         version: link:../mdx
-      '@lite-wiki/preview':
-        specifier: workspace:*
-        version: link:../preview
       '@lite-wiki/react':
         specifier: workspace:*
         version: link:../react
@@ -287,6 +294,19 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../tools/plugin-cli
+
+  plugins/worker-executor:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
     devDependencies:
       '@lite-wiki/plugin-cli':
         specifier: workspace:*

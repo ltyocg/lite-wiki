@@ -1,0 +1,26 @@
+{
+  "name": "@lite-wiki/content-compiler",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/content-compiler.ts",
+    "./task": "./src/task.ts"
+  },
+  "scripts": {
+    "check": "lw-plugin check .",
+    "build": "lw-plugin build ."
+  },
+  "dependencies": {
+    "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@lite-wiki/plugin-cli": "workspace:*"
+  },
+  "optionalDependencies": {
+    "@lite-wiki/worker-executor": "workspace:*"
+  },
+  "liteWiki": {
+    "kind": "plugin"
+  }
+}

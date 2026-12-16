@@ -1,10 +1,10 @@
 import { isPluginResourceBundle, type ResourceBundle, type ResourceListener, type StoreReader } from '@lite-wiki/core'
 import { isTextMimeType, mergeModuleAliasRecords } from '@lite-wiki/runtime'
 
-export type PreviewCatalog = ReturnType<typeof createPreviewCatalog>
+export type ContentCatalog = ReturnType<typeof createContentCatalog>
 
 /** 只保存编译所需的 ID、别名和入口。Store 的公开读取返回副本，连续草稿预览不反复复制整份快照。 */
-export function createPreviewCatalog(store: StoreReader) {
+export function createContentCatalog(store: StoreReader) {
   const runtimeModules = new Set(
     store
       .listResources()

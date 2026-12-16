@@ -17,15 +17,15 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, expect, test } from 'vitest'
+import {
+  compileContentRequest,
+  type ContentCompileRequest,
+  type ContentCompilerOptions,
+  createContentCompilerCache
+} from '../plugins/content-compiler/src/compiler.ts'
 import cssContentModules from '../plugins/css-modules/src/content-modules.ts'
 import mdxContentModules from '../plugins/mdx/src/content-modules.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
-import {
-  compilePreviewRequest,
-  createPreviewCompilerCache,
-  type PreviewCompileRequest,
-  type PreviewCompilerOptions
-} from '../plugins/preview/src/compiler.ts'
 import reactContentModules from '../plugins/react/src/content-modules.ts'
 import wikiContentModules from '../plugins/wiki-domain/src/content-modules.ts'
 import { buildResourceBundleItems } from '../tools/plugin-cli/src/build/resource-bundles.ts'
@@ -263,13 +263,13 @@ async function testPreviewMatrix() {
   const compile = (
     entry: LiteWikiDocument | LiteWikiUserComponentEntity,
     documents: LiteWikiDocument[] = [],
-    options?: PreviewCompilerOptions
+    options?: ContentCompilerOptions
   ) => {
     const wiki = fixtureWiki({
       documents: entry.kind === 'document' ? [entry, ...documents] : documents,
       userComponents: entry.kind === 'component' ? [entry, button] : [button]
     })
-    const request: PreviewCompileRequest = {
+    const request: ContentCompileRequest = {
       entry: { provider: wikiContentModuleProviderId, id: wikiContentModuleId(entry) },
       contentModules,
       hostModules: [
@@ -283,7 +283,7 @@ async function testPreviewMatrix() {
       runtimeAliases: ['demo-dependency'],
       snapshots: { [wikiContentModuleProviderId]: wiki }
     }
-    return compilePreviewRequest(request, {
+    return compileContentRequest(request, {
       loadContentModules: (id) => definitions.get(id),
       ...options
     })
@@ -332,7 +332,7 @@ async function testPreviewMatrix() {
     collectModuleRequests(compiledRuntime.source).find((request) => request.specifier === 'data.json')?.attributes
   ).toStrictEqual({ type: 'json' })
 
-  const cache = createPreviewCompilerCache()
+  const cache = createContentCompilerCache()
   const entry = fixtureDocument('cache', 'Cache', '# Cache')
   expect((await compile(entry, [], { cache })).cache.misses).toBe(1)
   expect((await compile(entry, [], { cache })).cache.hits).toBe(1)
@@ -356,7 +356,9 @@ async function testPreviewMatrix() {
 
   const a = fixtureDocument('a', 'A', "import B from 'B' with { resolver: 'documents' }\n\n# A")
   const b = fixtureDocument('b', 'B', "import A from 'A' with { resolver: 'documents' }\n\n# B")
-  await expect(compile(a, [b])).rejects.toMatchObject({ translationKey: '@lite-wiki/preview:contentModuleCycle' })
+  await expect(compile(a, [b])).rejects.toMatchObject({
+    translationKey: '@lite-wiki/content-compiler:contentModuleCycle'
+  })
   await expect(
     compile(fixtureDocument('self', 'Self', "import Self from 'Self' with { resolver: 'documents' }\n\n# Self"))
   ).rejects.toThrow(/Cyclic content module imports/)

@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "type": "module",
   "dependencies": {
+    "@lite-wiki/content-compiler": "workspace:*",
     "@lite-wiki/core": "workspace:*",
-    "@lite-wiki/preview": "workspace:*",
     "@lite-wiki/runtime": "workspace:*"
   },
   "devDependencies": {

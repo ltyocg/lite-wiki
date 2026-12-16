@@ -16,17 +16,17 @@ import {
 } from '@lite-wiki/runtime'
 import { normalizeModuleAttributesForCompiler, restoreModuleAttributesAfterCompiler } from './imports.ts'
 
-export type PreviewDiagnosticValues = Record<string, string | number>
+export type ContentDiagnosticValues = Record<string, string | number>
 
 /** 抛错点声明的翻译信息；key 由文案归属插件自己提供，显示侧直接使用。 */
-export type PreviewErrorTranslation = {
+export type ContentErrorTranslation = {
   translationHintKey?: string
   translationKey: string
   translationTitleKey?: string
-  values?: PreviewDiagnosticValues
+  values?: ContentDiagnosticValues
 }
 
-export type PreviewDiagnostic = {
+export type ContentDiagnostic = {
   column?: number
   hint?: string
   line?: number
@@ -39,44 +39,44 @@ export type PreviewDiagnostic = {
   translationHintKey?: string
   translationTitleKey?: string
   /** 供显示侧插值翻译的动态值（路径、导入说明符等）。 */
-  values?: PreviewDiagnosticValues
+  values?: ContentDiagnosticValues
 }
 
-export type CompiledPreviewModule = {
+export type CompiledContentModule = {
   id: string
   dependencies: readonly string[]
   source: string
 }
 
-export type PreviewCompileResult = {
+export type ContentCompileResult = {
   cache: { hits: number; misses: number }
   current: string
-  modules: Readonly<Record<string, CompiledPreviewModule>>
+  modules: Readonly<Record<string, CompiledContentModule>>
   previewSource: string | null
 }
 
 /** 调用方只选择入口、提供各内容模块提供方自己的快照，并声明主线程可用的外部模块。 */
-export type PreviewRequest = {
+export type ContentRequest = {
   entry: ContentModuleReference
   snapshots?: Readonly<Record<string, unknown>>
   previewSource?: string
   hostModules: readonly string[]
 }
 
-export type PreviewCompileRequest = PreviewRequest & {
+export type ContentCompileRequest = ContentRequest & {
   contentModules: Readonly<Record<string, string>>
   runtimeModules: readonly string[]
   runtimeAliases: readonly string[]
 }
 
-export type PreviewCompilerCache = {
+export type ContentCompilerCache = {
   /** 只缓存转译，不能缓存解析结果；寻址可能随快照变化而变化。 */
   sources: Map<string, { key: string; rawSource: string; compiler: ContentModuleCompiler | null; source: string }>
   maxEntries: number
 }
 
-export type PreviewCompilerOptions = {
-  cache?: PreviewCompilerCache
+export type ContentCompilerOptions = {
+  cache?: ContentCompilerCache
   isCancelled?: () => boolean
   /** 模块默认导出在载入后校验；加载器可异步。 */
   loadContentModules?: (moduleId: string) => unknown
@@ -84,30 +84,30 @@ export type PreviewCompilerOptions = {
 
 type ProvidedContentModule = { provider: string; module: ContentModule }
 
-export function createPreviewCompilerCache(maxEntries = 128): PreviewCompilerCache {
+export function createContentCompilerCache(maxEntries = 128): ContentCompilerCache {
   return { sources: new Map(), maxEntries }
 }
 
-export async function compilePreviewRequest(
-  request: PreviewCompileRequest,
-  options: PreviewCompilerOptions = {}
-): Promise<PreviewCompileResult> {
-  const cache = options.cache ?? createPreviewCompilerCache()
+export async function compileContentRequest(
+  request: ContentCompileRequest,
+  options: ContentCompilerOptions = {}
+): Promise<ContentCompileResult> {
+  const cache = options.cache ?? createContentCompilerCache()
   const stats = { hits: 0, misses: 0 }
   const moduleIds = new Set(request.runtimeModules)
   const moduleAliases = new Set([...request.runtimeAliases, ...request.hostModules])
   const compilers = new Map<string, ContentModuleCompiler>()
   const providers = new Map<string, PluginContentModules>()
-  const modules = new Map<string, CompiledPreviewModule>()
+  const modules = new Map<string, CompiledContentModule>()
   const owners = new Map<string, string>()
   const assertNotCancelled = () => {
-    if (options.isCancelled?.()) throw createPreviewCompileError('Preview compile cancelled.', 'lite-wiki:cancelled')
+    if (options.isCancelled?.()) throw createContentCompileError('Content compile cancelled.', 'lite-wiki:cancelled')
   }
 
   assertNotCancelled()
   for (const [provider, moduleId] of Object.entries(request.contentModules)) {
     if (!options.loadContentModules)
-      throw new Error(`Preview compile has no content module provider loader: ${moduleId}`)
+      throw new Error(`Content compile has no content module provider loader: ${moduleId}`)
     const provide = await options.loadContentModules(moduleId)
     assertPluginContentModules(provide, provider)
     providers.set(provider, provide)
@@ -151,11 +151,11 @@ export async function compilePreviewRequest(
         throw new Error(`Invalid content module compiler for ${path} (${contentType}, ${provider})`)
       if (selected) {
         const conflicts = [selected.provider, provider].sort().join(', ')
-        throw createPreviewCompileError(
+        throw createContentCompileError(
           `Conflicting content module compilers for ${path} (${contentType}): ${conflicts}`,
           'lite-wiki:content-handler',
           {
-            translationKey: '@lite-wiki/preview:contentModuleCompilerConflict',
+            translationKey: '@lite-wiki/content-compiler:contentModuleCompilerConflict',
             values: { contentType, path, providers: conflicts }
           }
         )
@@ -163,8 +163,8 @@ export async function compilePreviewRequest(
       selected = { provider, compile }
     }
     if (!selected) {
-      throw createPreviewCompileError(`No content compiler for ${path} (${contentType})`, 'lite-wiki:content-handler', {
-        translationKey: '@lite-wiki/preview:contentHandlerMissing',
+      throw createContentCompileError(`No content compiler for ${path} (${contentType})`, 'lite-wiki:content-handler', {
+        translationKey: '@lite-wiki/content-compiler:contentHandlerMissing',
         values: { contentType, path }
       })
     }
@@ -201,7 +201,7 @@ export async function compilePreviewRequest(
         title
       })
       if (typeof compiled !== 'string') {
-        throw createPreviewCompileError(
+        throw createContentCompileError(
           `Content handler returned a non-string module source: ${id}`,
           'lite-wiki:content-handler'
         )
@@ -221,10 +221,10 @@ export async function compilePreviewRequest(
 
   const resolveImports = (source: string, importer: ContentModuleReference, origin: string) => {
     if (collectDynamicImportDiagnostics(source).length > 0) {
-      throw createPreviewCompileError(
+      throw createContentCompileError(
         'Dynamic import must use a string literal, and import attributes must be static objects.',
         origin,
-        { translationKey: '@lite-wiki/preview:dynamicImportNotStatic' }
+        { translationKey: '@lite-wiki/content-compiler:dynamicImportNotStatic' }
       )
     }
     const dependencies: ProvidedContentModule[] = []
@@ -241,11 +241,11 @@ export async function compilePreviewRequest(
             if (!resolved) continue
             if (target) {
               const conflicts = [target.provider, provider].sort().join(', ')
-              throw createPreviewCompileError(
+              throw createContentCompileError(
                 `Conflicting content module providers for ${specifier}: ${conflicts}`,
                 origin,
                 {
-                  translationKey: '@lite-wiki/preview:contentModuleImportConflict',
+                  translationKey: '@lite-wiki/content-compiler:contentModuleImportConflict',
                   values: { specifier, providers: conflicts }
                 }
               )
@@ -258,11 +258,11 @@ export async function compilePreviewRequest(
             return target.module.id.replaceAll('\\', '\\\\').replaceAll(quote, '\\' + quote)
           }
           if (name !== undefined) {
-            throw createPreviewCompileError(
+            throw createContentCompileError(
               `Content module not found: ${specifier} (resolver: ${name})`,
               'lite-wiki:resolver-import',
               {
-                translationKey: '@lite-wiki/preview:unresolvedContentImport',
+                translationKey: '@lite-wiki/content-compiler:unresolvedContentImport',
                 values: { specifier, resolver: name }
               }
             )
@@ -277,8 +277,8 @@ export async function compilePreviewRequest(
           specifier.startsWith('../')
         )
           return null
-        throw createPreviewCompileError(`Unsupported module import: ${specifier}`, origin, {
-          translationKey: '@lite-wiki/preview:unsupportedImport',
+        throw createContentCompileError(`Unsupported module import: ${specifier}`, origin, {
+          translationKey: '@lite-wiki/content-compiler:unsupportedImport',
           values: { specifier }
         })
       },
@@ -295,15 +295,15 @@ export async function compilePreviewRequest(
       throw new Error(`Duplicate content module ID: ${id} (${owner}, ${provider})`)
     if (ancestors.includes(id)) {
       const chain = [...ancestors, id].join(' -> ')
-      throw createPreviewCompileError(`Cyclic content module imports: ${chain}`, 'lite-wiki:preview-import', {
-        translationKey: '@lite-wiki/preview:contentModuleCycle',
+      throw createContentCompileError(`Cyclic content module imports: ${chain}`, 'lite-wiki:content-import', {
+        translationKey: '@lite-wiki/content-compiler:contentModuleCycle',
         values: { chain }
       })
     }
     if (modules.has(id)) return
     owners.set(id, provider)
     const source = await transformSource(module, 'entity')
-    const resolved = resolveImports(source, { id, provider }, 'lite-wiki:preview-import')
+    const resolved = resolveImports(source, { id, provider }, 'lite-wiki:content-import')
     modules.set(id, {
       id,
       source: resolved.source,
@@ -337,16 +337,16 @@ function assertContentModuleId(id: unknown): asserts id is string {
 }
 
 function contentModuleNotFound(id: string) {
-  return createPreviewCompileError(`Content module not found: ${id}`, 'lite-wiki:preview-import', {
-    translationKey: '@lite-wiki/preview:contentModuleNotFound',
+  return createContentCompileError(`Content module not found: ${id}`, 'lite-wiki:content-import', {
+    translationKey: '@lite-wiki/content-compiler:contentModuleNotFound',
     values: { id }
   })
 }
 
-export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
+export function serializeContentDiagnostic(error: unknown): ContentDiagnostic {
   const record = isRecord(error) ? error : null
   const message = getString(record, 'message') ?? (error instanceof Error ? error.message : String(error))
-  const diagnostic: PreviewDiagnostic = { message }
+  const diagnostic: ContentDiagnostic = { message }
   for (const key of ['column', 'line'] as const) {
     const value = getNumber(record, key)
     if (value) diagnostic[key] = value
@@ -371,36 +371,36 @@ export function serializePreviewDiagnostic(error: unknown): PreviewDiagnostic {
 function validatePreviewModuleSource(source: string) {
   const { hasDefaultExport, hasNamedExport } = analyzeTopLevelModuleExports(source)
   if (!hasDefaultExport) {
-    throw createPreviewCompileError(
+    throw createContentCompileError(
       'Component preview module must explicitly use export default.',
       'lite-wiki:component-preview',
       {
-        translationHintKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredMessage',
-        translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
+        translationHintKey: '@lite-wiki/content-compiler:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/content-compiler:componentPreviewDefaultExportRequiredMessage',
+        translationTitleKey: '@lite-wiki/content-compiler:componentPreviewDefaultExportRequiredTitle'
       }
     )
   }
 
   if (hasNamedExport) {
-    throw createPreviewCompileError(
+    throw createContentCompileError(
       'Component preview module only supports import and export default.',
       'lite-wiki:component-preview',
       {
-        translationHintKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/preview:componentPreviewNamedExportUnsupportedMessage',
-        translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
+        translationHintKey: '@lite-wiki/content-compiler:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/content-compiler:componentPreviewNamedExportUnsupportedMessage',
+        translationTitleKey: '@lite-wiki/content-compiler:componentPreviewDefaultExportRequiredTitle'
       }
     )
   }
 }
 
-function createPreviewCompileError(
+function createContentCompileError(
   message: string,
   origin: string,
-  translation?: PreviewErrorTranslation
-): Error & PreviewDiagnostic {
-  const error = new Error(message) as Error & PreviewDiagnostic
+  translation?: ContentErrorTranslation
+): Error & ContentDiagnostic {
+  const error = new Error(message) as Error & ContentDiagnostic
   error.message = message
   error.origin = origin
   error.reason = message
@@ -422,10 +422,10 @@ function getNumber(record: Record<string, unknown> | null, key: string): number 
   return typeof value === 'number' ? value : undefined
 }
 
-function getValues(record: Record<string, unknown> | null): PreviewDiagnosticValues | undefined {
+function getValues(record: Record<string, unknown> | null): ContentDiagnosticValues | undefined {
   const value = record?.['values']
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  const values: PreviewDiagnosticValues = {}
+  const values: ContentDiagnosticValues = {}
   for (const [key, entry] of Object.entries(value)) {
     if (typeof entry === 'string' || typeof entry === 'number') values[key] = entry
   }

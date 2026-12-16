@@ -10,7 +10,7 @@ type WikiModuleIndex = {
   documentsByPath: Map<string, ContentModule>
 }
 
-// 快照在一次 Worker 请求中不变；索引只属于 Wiki Domain，不随请求跨线程传递。
+// 快照在一次编译请求中不变；索引只属于 Wiki Domain，不随请求跨线程传递。
 const indexes = new WeakMap<WikiContent, WikiModuleIndex>()
 
 function indexWiki(wiki: WikiContent): WikiModuleIndex {

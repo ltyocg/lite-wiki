@@ -80,8 +80,8 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenTargets: ['packages/core/src/application/', 'packages/core/src/main.ts', 'packages/core/src/index.ts']
   },
   {
-    name: '预览引擎不得依赖具体领域、编译提供者或 UI',
-    sourcePrefixes: ['plugins/preview/src/'],
+    name: '内容编译器不得依赖具体领域、草稿预览、编译提供者或 UI',
+    sourcePrefixes: ['plugins/content-compiler/src/'],
     forbiddenTargets: [
       'plugins/wiki-ui/',
       'plugins/wiki-domain/',
@@ -93,7 +93,7 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) => /^(?:react(?:-dom)?)(?:\/|$)/.test(specifier)
   },
   {
-    name: '内容提供者和独立阅读界面不应携带预览引擎',
+    name: '内容提供者和轻量界面不应携带内容编译器或实时预览',
     sourcePrefixes: [
       'plugins/wiki-domain/',
       'plugins/mdx/',
@@ -102,7 +102,19 @@ const boundaryRules: readonly BoundaryRule[] = [
       'plugins/minimal-ui/',
       'plugins/tiddlywiki-ui/'
     ],
-    forbiddenTargets: ['plugins/preview/']
+    forbiddenTargets: ['plugins/worker-executor/', 'plugins/content-compiler/']
+  },
+  {
+    name: 'Worker 执行器只认识任务模块，不依赖编译器、领域或 UI',
+    sourcePrefixes: ['plugins/worker-executor/src/'],
+    forbiddenTargets: [
+      'plugins/wiki-ui/',
+      'plugins/content-compiler/',
+      'plugins/wiki-domain/',
+      'plugins/react/',
+      'plugins/mdx/',
+      'plugins/css-modules/'
+    ]
   },
   {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Wiki UI',
