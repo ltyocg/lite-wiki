@@ -104,7 +104,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   const workerRuntimeEntries = createPluginWorkerEntries(buildPluginDefinitions, rootDir)
   const roots = [
     path.join(coreSourceDir, 'index.ts'),
-    path.join(coreSourceDir, 'application', 'main.ts'),
+    path.join(coreSourceDir, 'main.ts'),
     ...buildPluginDefinitions.flatMap((plugin) => plugin.browserEntries)
   ]
   // 模块闭包收集、依赖声明校验和构建计划分析共用一次读盘与解析。

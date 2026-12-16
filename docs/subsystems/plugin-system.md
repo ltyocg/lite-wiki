@@ -67,7 +67,7 @@ Core 仅在本轮挂载信号未中止时调用 `mount`，并在 `mount` 完成�
 
 每次挂载用 `ApplicationUIContext.signal` 绑定该轮的订阅、任务和渲染根；中止后不能把已停止的实例留在 `state`。同一主界面热更新时复用 `state` 和 `lifetimeSignal`；需要跨重挂载保留的资源用 `lifetimeSignal` 同步清理，在切换主界面或停止应用时中止。
 
-验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[主界面挂载取消](../../packages/core/src/application/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
+验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[主界面挂载取消](../../packages/core/src/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
 
 ## React 宿主适配
 

@@ -1,6 +1,6 @@
 /** Boot、Core 和共享 Runtime 之间的浏览器启动协议。 */
 export const runtimeCompilerResourceId = '$:/core/platform/compiler.js'
-export const systemMainPath = '$:/core/application/main.js'
+export const systemMainPath = '$:/core/main.js'
 
 export interface ModuleResource {
   id: string

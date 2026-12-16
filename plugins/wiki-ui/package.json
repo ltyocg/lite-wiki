@@ -6,8 +6,8 @@
     "./link": "./src/ui/link.tsx"
   },
   "scripts": {
-    "check": "lite-wiki-plugin check .",
-    "build": "lite-wiki-plugin build ."
+    "check": "lw-plugin check .",
+    "build": "lw-plugin build ."
   },
   "dependencies": {
     "@dnd-kit/collision": "^0.5.3",

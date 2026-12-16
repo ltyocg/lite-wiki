@@ -42,13 +42,13 @@ interface RuntimeResourceBundle {
 async function startLiteWiki(): Promise<void> {
   const store = await readInitialStore()
   const catalog = prepareRuntimeCatalog(store)
-  if (!catalog.read(systemMainPath)) throw new Error('Entry module not found: ' + systemMainPath)
+  if (!catalog.read(systemMainPath)) throw new Error(`Entry module not found: ${systemMainPath}`)
   const runtimeModuleLoader = new RuntimeModuleLoader(catalog)
   runtimeInitializationApi.set(store, catalog, runtimeModuleLoader)
 
   const { default: start } = await runtimeModuleLoader.import(systemMainPath)
   if (typeof start !== 'function')
-    throw new Error('Core entry must default-export a startup function: ' + systemMainPath)
+    throw new Error(`Core entry must default-export a startup function: ${systemMainPath}`)
   await start()
 }
 

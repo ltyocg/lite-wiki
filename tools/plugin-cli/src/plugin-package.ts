@@ -206,7 +206,7 @@ export async function createPluginPackage(options: {
     version: '0.1.0',
     type: 'module',
     liteWiki: { kind: 'plugin' },
-    scripts: { check: 'lite-wiki-plugin check .', build: 'lite-wiki-plugin build .' },
+    scripts: { check: 'lw-plugin check .', build: 'lw-plugin build .' },
     dependencies: { '@lite-wiki/core': 'workspace:*' },
     devDependencies: { '@lite-wiki/plugin-cli': '^0.1.0' }
   }

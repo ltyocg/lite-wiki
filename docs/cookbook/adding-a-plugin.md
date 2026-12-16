@@ -21,7 +21,7 @@ pnpm plugin check plugins/example-plugin
 pnpm plugin build plugins/example-plugin
 ```
 
-也可在插件目录运行 `pnpm exec lite-wiki-plugin check` 或 `pnpm exec lite-wiki-plugin build`，不必指定目录或声明同名包脚本。
+也可在插件目录运行 `pnpm exec lw-plugin check` 或 `pnpm exec lw-plugin build`，不必指定目录或声明同名包脚本。
 
 检查命令应通过，打包目录 `dist/plugins/example-plugin/` 应包含 `manifest.json` 和 `resource-bundles.json`。新增公开导入时，核对 Bundle 别名指向实际进入产物的模块。
 

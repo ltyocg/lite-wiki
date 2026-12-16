@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { buildPluginPackage } from './plugin-build.ts'
 import { createPluginPackage, inspectPluginPackage, resolvePluginDirectory } from './plugin-package.ts'
 

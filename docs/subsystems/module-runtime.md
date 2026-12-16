@@ -16,7 +16,7 @@ Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域
 - 普通 CSS、JSON 和 TXT 与 JavaScript 一样由 Runtime 内置，不需要声明插件扩展。`with { type: 'json' }` 解析 `application/json`，`with { type: 'text' }` 默认导出原始文本，`text/plain` 也接受 `type: 'text/plain'`。非代码资源需要支持的 `type` 属性。
 - 模块实例按 **资源 ID + `type`** 缓存。同一资源可同时作为 JSON 和原文、或样式表和原文加载；同一解释复用实例，别名和 `resolver` 不影响实例身份。其他解释已缓存也不会跳过缺失或不匹配的 `type` 检查。
 - `text/css` 以 `with { type: 'css' }` 导入时默认导出构造样式表；调用方持有引用并经 `document.adoptedStyleSheets` 挂载，裸副作用导入不挂载。同一资源复用样式表对象，内容更新用 `replaceSync` 原位生效；显式 `type` 导入 `.module.css`
-  时访问原始资源；类名映射使用 [CSS Modules](../../plugins/css-modules/AGENTS.md)。
+  时访问原始资源；类名映射使用 [CSS Modules](css-modules.md)。
 - `.module.css` 的包装和预览样式模块在求值时读取由 [`@lite-wiki/css-modules`](../../plugins/css-modules/src/index.ts) 激活时注册的运行时，未注册时抛错。使用 CSS Modules 的插件须在 `dependencies` 声明该插件；[激活顺序](plugin-system.md#启用与停止)保证入口及其静态样式导入在运行时就绪后求值。插件停止时注销运行时；每次模块求值生成自己的样式表，由
   `import.meta.hot.signal` 在模块失效或所在 Loader 关闭时移除。
 - `import.meta.url` 是虚拟资源 ID，不是浏览器 URL；需要文本资源的 Blob URL 时用 `loader.createResourceUrl(id)`。资源发生变化或 Loader 释放时，旧 URL 会被撤销。

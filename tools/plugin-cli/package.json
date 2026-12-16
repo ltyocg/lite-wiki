@@ -2,7 +2,7 @@
   "name": "@lite-wiki/plugin-cli",
   "version": "0.1.0",
   "bin": {
-    "lite-wiki-plugin": "./bin/lite-wiki-plugin.mjs"
+    "lw-plugin": "./src/cli.ts"
   },
   "type": "module",
   "exports": {

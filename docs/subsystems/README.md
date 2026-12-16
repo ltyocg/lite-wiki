@@ -8,5 +8,6 @@
 | [HTML 产物](html-artifact.md)    | DOM 标记、静态插件输出、页面同步与导出序列化     |
 | [自托管服务](self-hosted.md)     | 在线快照、条件写入、导入和模式切换               |
 | [模块运行时](module-runtime.md)  | 模块目录、导入、作用域与热更新                   |
+| [CSS Modules](css-modules.md)    | 类名映射的编译时机、支持范围与失败行为           |
 | [插件系统](plugin-system.md)     | 包身份、公开入口、应用组合、插件与主界面生命周期 |
 | [内容模块与预览编译](preview.md) | 内容来源、编译扩展及 Worker 与主线程的职责       |

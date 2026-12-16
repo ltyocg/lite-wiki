@@ -11,8 +11,8 @@ import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader, systemMainPat
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test, vi } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
-import startApplication, { type ApplicationRuntime } from '../packages/core/src/application/main.ts'
 import { applicationRuntimeContext } from '../packages/core/src/application/runtime.ts'
+import startApplication, { type ApplicationRuntime } from '../packages/core/src/main.ts'
 import {
   installAdoptedStyleSheetsStub,
   installAttributeStyleMapStub,

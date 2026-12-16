@@ -80,7 +80,7 @@ export function DocumentTree({
 
   useEffect(() => {
     if (focusAfterMove === undefined) return
-    let selector = '.' + CSS.escape(styles.draft)
+    let selector = `.${styles.draft}`
     if (focusAfterMove !== draftDragId) {
       const { id, previousDocuments } = focusAfterMove
       if (documents === previousDocuments) return

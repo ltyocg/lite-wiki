@@ -232,8 +232,8 @@ export default definePlugin({})
     }
     expect(packageJson.liteWiki?.kind).toBe('plugin')
     expect(packageJson.devDependencies?.['@lite-wiki/plugin-cli']).toBe('^0.1.0')
-    expect(packageJson.scripts?.check).toBe('lite-wiki-plugin check .')
-    expect(packageJson.scripts?.build).toBe('lite-wiki-plugin build .')
+    expect(packageJson.scripts?.check).toBe('lw-plugin check .')
+    expect(packageJson.scripts?.build).toBe('lw-plugin build .')
     packageJson.dependencies = {
       ...packageJson.dependencies,
       '@lite-wiki/react': 'workspace:*',

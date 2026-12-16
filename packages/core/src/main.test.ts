@@ -3,11 +3,11 @@
 import { createRecordCatalog, getSharedSingletons, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { afterAll, expect, test, vi } from 'vitest'
-import '../platform/compiler.ts'
-import type { PluginResourceBundle } from '../resources.ts'
-import { defineApplicationUI, type IApplicationUI } from './contracts.ts'
+import './platform/compiler.ts'
+import { defineApplicationUI, type IApplicationUI } from './application/contracts.ts'
+import { applicationStateKey } from './application/update.ts'
 import startApplication from './main.ts'
-import { applicationStateKey } from './update.ts'
+import type { PluginResourceBundle } from './resources.ts'
 
 const uiEntry = '$:/plugins/test-ui/ui.js'
 const uiBundle: PluginResourceBundle = {

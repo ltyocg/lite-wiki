@@ -75,7 +75,6 @@ export function createApplicationHtmlDocument(
   const nextDocumentElement = sourceDocument.documentElement.cloneNode(true) as HTMLHtmlElement
   pruneHtmlRuntimeNodes(nextDocumentElement)
   nextDocumentElement.querySelector(`head > meta[name="${serverConnectionMetaName}"]`)?.remove()
-
   const titleElement = nextDocumentElement.querySelector('head > title')
   if (titleElement) titleElement.textContent = title
 

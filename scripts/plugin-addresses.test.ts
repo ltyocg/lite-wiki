@@ -7,7 +7,7 @@ import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'
 
 test('插件 ID、资源入口地址、运行时插件定义和源码目录边界', () => {
-  expect(systemMainPath).toBe('$:/core/application/main.js')
+  expect(systemMainPath).toBe('$:/core/main.js')
   expect(toBootPath('index.js')).toBe('$:/boot/index.js')
   expect(createPluginResourcePath('@lite-wiki/wiki-ui', 'layout.js')).toBe('$:/plugins/@lite-wiki/wiki-ui/layout.js')
   expect(isPluginId('@example/plugin-name')).toBe(true)
@@ -80,9 +80,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
     '$:/plugins/@lite-wiki/css-modules/content-modules.js'
   )
   expect(sourcePathMapper('plugins/mdx/src/content-modules.ts')).toBe('$:/plugins/@lite-wiki/mdx/content-modules.js')
-  expect(sourcePathMapper('packages/core/src/application/main.ts'), '契约 ResourceId 与源码位置一致').toBe(
-    systemMainPath
-  )
+  expect(sourcePathMapper('packages/core/src/main.ts'), '契约 ResourceId 与源码位置一致').toBe(systemMainPath)
   expect(sourcePathMapper('packages/core/src/application/contracts.ts')).toBe('$:/core/application/contracts.js')
   expect(sourcePathMapper('packages/core/src/preview/worker.ts')).toBe('$:/core/preview/worker.js')
 

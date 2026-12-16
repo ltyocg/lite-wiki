@@ -1,7 +1,11 @@
 import { getSharedSingletons, runtimeApi, type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from '../platform/html.ts'
-import { initializeLocalization, localization } from '../platform/i18n/localization.ts'
-import { PluginHost } from '../plugins/host.ts'
+import type { ApplicationHost, IApplicationUI } from './application/contracts.ts'
+import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './application/runtime.ts'
+import { chooseApplicationUI, showUIChoiceSaveNotice } from './application/ui-choice.ts'
+import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './application/update.ts'
+import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from './platform/html.ts'
+import { initializeLocalization, localization } from './platform/i18n/localization.ts'
+import { PluginHost } from './plugins/host.ts'
 import {
   type ApplicationUIChoice,
   assertPluginHtmlDefinition,
@@ -10,13 +14,9 @@ import {
   type PluginHtmlRenderer,
   type PluginManifest,
   type PluginModule
-} from '../plugins/manifest.ts'
-import { isPluginResourceBundle } from '../resources.ts'
-import { listStoreBundlesRaw } from '../store-internal.ts'
-import type { ApplicationHost, IApplicationUI } from './contracts.ts'
-import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
-import { chooseApplicationUI, showUIChoiceSaveNotice } from './ui-choice.ts'
-import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './update.ts'
+} from './plugins/manifest.ts'
+import { isPluginResourceBundle } from './resources.ts'
+import { listStoreBundlesRaw } from './store-internal.ts'
 
 export type ApplicationRuntime = {
   host: PluginHost
@@ -114,9 +114,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       removeSaveChoiceNotice = undefined
     }
   }
-  const host = new PluginHost({
-    application: applicationHost
-  })
+  const host = new PluginHost({ application: applicationHost })
   const mountController = new AbortController()
   let htmlPersistence: ReturnType<typeof startHtmlResourceStorePersistence> | undefined
   let unmounting: Promise<void> | undefined

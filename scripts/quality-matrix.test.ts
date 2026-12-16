@@ -207,7 +207,7 @@ async function testCssModuleMatrix() {
 @keyframes pulse { from { opacity: 0; } to { opacity: 1; } }
 :global(.page) .root,
 [data-state="open"] .label { animation: pulse 1s; }
-.button { composes: root; padding: 4px; }
+.button { padding: 4px; }
 @media (min-width: 400px) { .root { color: red; } }
 @supports (display: grid) { .label { display: grid; } }
 `
@@ -222,9 +222,6 @@ async function testCssModuleMatrix() {
   expect(compiled.cssText).toMatch(/@media \(min-width: 400px\)/)
   expect(compiled.cssText).toMatch(/\.page\s+\.lw_root_/)
   expect(runtimeModule).toMatch(/lite-wiki\.css-modules\.runtime/)
-  expect(() => compileLocalCssModule('.button { composes: root from "./Other.module.css"; }', modulePath)).toThrow(
-    /Cross-file composes/
-  )
 
   const temporaryRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-matrix-'))
   try {

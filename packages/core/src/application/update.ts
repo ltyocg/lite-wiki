@@ -4,8 +4,8 @@ import {
   type RuntimeModuleUpdateEvent,
   systemMainPath
 } from '@lite-wiki/runtime'
+import type { ApplicationRuntime } from '../main.ts'
 import { createCoreUIElement } from './core-ui-element.ts'
-import type { ApplicationRuntime } from './main.ts'
 
 export type ApplicationState = {
   current?: ApplicationRuntime & { unmount(preserveState?: boolean): Promise<void> }

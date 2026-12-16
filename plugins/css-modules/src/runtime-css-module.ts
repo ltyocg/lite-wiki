@@ -10,7 +10,7 @@ export type CompiledLocalCssModule = {
   cssText: string
 }
 
-type CssModuleRuntime = {
+interface CssModuleRuntime {
   createModule(cssText: string, modulePath: string, signal: AbortSignal): Record<string, string>
 }
 
@@ -35,53 +35,15 @@ export function installCssModuleRuntime(signal: AbortSignal): void {
 
 export function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
   const scopedClassNames = new Map<string, string>()
-  const composedClassNames = new Map<string, string[]>()
-  const scopedAnimationNames = collectAnimationNames(source, modulePath)
-  const transformedCssText = transformCssBlocks(
-    source,
-    modulePath,
-    scopedClassNames,
-    composedClassNames,
-    scopedAnimationNames
-  )
-
-  return {
-    classes: Object.fromEntries(
-      [...scopedClassNames].map(([localName, scopedName]) => [
-        localName,
-        resolveComposedClassNames(localName, scopedName, modulePath, scopedClassNames, composedClassNames).join(' ')
-      ])
-    ),
-    cssText: transformedCssText
-  }
-}
-
-function resolveComposedClassNames(
-  localName: string,
-  scopedName: string,
-  modulePath: string,
-  scopedClassNames: Map<string, string>,
-  composedClassNames: Map<string, string[]>
-): string[] {
-  const result = [scopedName]
-  const seen = new Set<string>([localName])
-  const queue = [...(composedClassNames.get(localName) ?? [])]
-  while (queue.length > 0) {
-    const target = queue.shift()!
-    if (seen.has(target)) continue
-    seen.add(target)
-    result.push(getScopedClassName(target, modulePath, scopedClassNames))
-    const transitive = composedClassNames.get(target)
-    if (transitive) queue.push(...transitive)
-  }
-  return result
+  const cssText = transformCssBlocks(source, modulePath, scopedClassNames, collectAnimationNames(source, modulePath))
+  // 类名映射在 transformCssBlocks 改写选择器的过程中收集，必须在改写完成后生成。
+  return { classes: Object.fromEntries(scopedClassNames), cssText }
 }
 
 function transformCssBlocks(
   source: string,
   modulePath: string,
   scopedClassNames: Map<string, string>,
-  composedClassNames: Map<string, string[]>,
   scopedAnimationNames: Map<string, string>
 ): string {
   let cursor = 0
@@ -95,7 +57,7 @@ function transformCssBlocks(
       cursor += 2
       continue
     }
-    if (character === "'" || character === '"') {
+    if (isQuote(character)) {
       cursor = skipQuotedString(source, cursor)
       continue
     }
@@ -117,32 +79,18 @@ function transformCssBlocks(
     }
 
     const prelude = source.slice(segmentStart, cursor)
-    const blockEnd = findMatchingBrace(source, cursor)
+    const blockEnd = findMatchingDelimiter(source, cursor, '{', '}')
     if (blockEnd === -1) break
     const body = source.slice(cursor + 1, blockEnd)
-    const { body: bodyWithoutComposes, names: compositionNames } = isAtRulePrelude(prelude)
-      ? { body, names: [] }
-      : extractComposes(body)
     const nextBody = replaceAnimationNames(
-      transformCssBlocks(bodyWithoutComposes, modulePath, scopedClassNames, composedClassNames, scopedAnimationNames),
+      transformCssBlocks(body, modulePath, scopedClassNames, scopedAnimationNames),
       scopedAnimationNames
     )
 
     if (isAtRulePrelude(prelude)) {
       result += `${transformAtRulePrelude(prelude, modulePath, scopedAnimationNames)}{${nextBody}}`
     } else {
-      const { prelude: transformedPrelude, localNames } = transformSelectorPrelude(
-        prelude,
-        modulePath,
-        scopedClassNames
-      )
-      if (compositionNames.length > 0) {
-        for (const className of localNames) {
-          const existingNames = composedClassNames.get(className) ?? []
-          composedClassNames.set(className, [...existingNames, ...compositionNames])
-        }
-      }
-      result += `${transformedPrelude}{${nextBody}}`
+      result += `${transformSelectorPrelude(prelude, modulePath, scopedClassNames)}{${nextBody}}`
     }
 
     cursor = blockEnd + 1
@@ -152,34 +100,17 @@ function transformCssBlocks(
   return `${result}${source.slice(segmentStart)}`
 }
 
-function extractComposes(body: string): { body: string; names: string[] } {
-  const names: string[] = []
-  const nextBody = body.replace(/(^\s*|[;\r\n]\s*)composes\s*:\s*([^;{}]+);?/gi, (_, prefix: string, value: string) => {
-    const tokens = value.trim().split(/\s+/)
-    if (tokens.length === 0 || tokens.some((token) => token === 'from' || token.includes('/'))) {
-      // translationKey 指向本插件 locale；显示侧直接使用，不跨包查表。message 是开发者诊断文本。
-      throw Object.assign(new Error('Cross-file composes is not supported in live CSS modules.'), {
-        translationKey: '@lite-wiki/css-modules:crossFileComposes'
-      })
-    }
-    names.push(...tokens)
-    return prefix
-  })
-  return { body: nextBody, names }
-}
-
 function transformSelectorPrelude(
   selectorText: string,
   modulePath: string,
   scopedClassNames: Map<string, string>
-): { prelude: string; localNames: string[] } {
+): string {
   let cursor = 0
   let result = ''
   let attributeDepth = 0
-  const localNames: string[] = []
 
   while (cursor < selectorText.length) {
-    if (selectorText[cursor] === "'" || selectorText[cursor] === '"') {
+    if (isQuote(selectorText[cursor])) {
       const nextCursor = skipQuotedString(selectorText, cursor)
       result += selectorText.slice(cursor, nextCursor)
       cursor = nextCursor
@@ -191,13 +122,13 @@ function transformSelectorPrelude(
       cursor = nextCursor
       continue
     }
-    if (selectorText.startsWith(':global(', cursor)) {
-      const globalEnd = findMatchingParenthesis(selectorText, cursor + ':global'.length)
+    if (selectorText.startsWith(globalScopePrefix, cursor)) {
+      const globalEnd = findMatchingDelimiter(selectorText, cursor + globalScopePrefix.length - 1, '(', ')')
       if (globalEnd === -1) {
         result += selectorText.slice(cursor)
         break
       }
-      result += selectorText.slice(cursor + ':global('.length, globalEnd)
+      result += selectorText.slice(cursor + globalScopePrefix.length, globalEnd)
       cursor = globalEnd + 1
       continue
     }
@@ -216,7 +147,6 @@ function transformSelectorPrelude(
     if (attributeDepth === 0 && selectorText[cursor] === '.') {
       const className = readCssIdentifier(selectorText, cursor + 1)
       if (className) {
-        localNames.push(className)
         const scopedClassName = getScopedClassName(className, modulePath, scopedClassNames)
         result += `.${scopedClassName}`
         cursor += className.length + 1
@@ -228,51 +158,75 @@ function transformSelectorPrelude(
     cursor += 1
   }
 
-  return { prelude: result, localNames }
+  return result
 }
 
 function isAtRulePrelude(prelude: string): boolean {
   return prelude.trimStart().startsWith('@')
 }
 
+/** 选择器中去掉作用域改名的包裹写法。 */
+const globalScopePrefix = ':global('
+
+/** @keyframes 声明及其名称；名称只使用 ASCII 字母、数字、下划线和连字符。 */
+const keyframesDeclaration = /(?<=^|\s)@keyframes\s+([A-Za-z_][A-Za-z0-9_-]*)/g
+
 function transformAtRulePrelude(
   prelude: string,
   modulePath: string,
   scopedAnimationNames: Map<string, string>
 ): string {
-  return prelude.replace(
-    /(^|\s)(@(?:-webkit-)?keyframes\s+)([A-Za-z_][A-Za-z0-9_-]*)/g,
-    (_match, prefix, rule, name) => {
-      const scopedName = scopedAnimationNames.get(name) ?? createCssModuleClassName(modulePath, name)
-      scopedAnimationNames.set(name, scopedName)
-      return `${prefix}${rule}${scopedName}`
-    }
-  )
+  return prelude.replace(keyframesDeclaration, (_declaration, name: string) => {
+    const scopedName = scopedAnimationNames.get(name) ?? createCssModuleClassName(modulePath, name)
+    scopedAnimationNames.set(name, scopedName)
+    return `@keyframes ${scopedName}`
+  })
 }
 
 function collectAnimationNames(source: string, modulePath: string): Map<string, string> {
   const names = new Map<string, string>()
-  for (const match of source.matchAll(/(?:^|\s)@(?:-webkit-)?keyframes\s+([A-Za-z_][A-Za-z0-9_-]*)/g)) {
-    const name = match[1]
-    if (name) names.set(name, createCssModuleClassName(modulePath, name))
-  }
+  for (const [, name] of source.matchAll(keyframesDeclaration))
+    names.set(name, createCssModuleClassName(modulePath, name))
   return names
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+/** animation 简写把这些关键字解析为其他属性的值，它们不可能是动画名。 */
+const animationShorthandKeywords = new Set([
+  'infinite',
+  'normal',
+  'reverse',
+  'alternate',
+  'alternate-reverse',
+  'none',
+  'forwards',
+  'backwards',
+  'both',
+  'running',
+  'paused',
+  'ease',
+  'linear',
+  'ease-in',
+  'ease-out',
+  'ease-in-out',
+  'step-start',
+  'step-end'
+])
+
+/** 动画声明里独立的标识符或整个函数调用，如 steps(4, end)。 */
+const animationValueTokens = /(?<![\p{L}\p{N}_-])[A-Za-z_][A-Za-z0-9_-]*(?![\p{L}\p{N}_-])(?:\([^()]*\))?/gu
 
 function replaceAnimationNames(source: string, scopedAnimationNames: Map<string, string>): string {
   if (scopedAnimationNames.size === 0) return source
   return source.replace(
     /(^\s*|[;{]\s*|[\r\n]\s*)(animation(?:-name)?\s*:\s*)([^;{}]+)/gi,
-    (_match, prefix, property, value) => {
-      let nextValue = value
-      for (const [name, scopedName] of scopedAnimationNames) {
-        const pattern = new RegExp(`(?<![A-Za-z0-9_-])${escapeRegExp(name)}(?![A-Za-z0-9_-])`, 'g')
-        nextValue = nextValue.replace(pattern, scopedName)
-      }
+    (_match, prefix: string, property: string, value: string) => {
+      const isLonghand = property.toLowerCase().startsWith('animation-name')
+      const nextValue = value.replace(animationValueTokens, (token) => {
+        const keyword = token.toLowerCase()
+        // animation-name 只有 none 是关键字；简写里的关键字都属于其他属性。
+        if (keyword === 'none' || (!isLonghand && animationShorthandKeywords.has(keyword))) return token
+        return scopedAnimationNames.get(token) ?? token
+      })
       return `${prefix}${property}${nextValue}`
     }
   )
@@ -293,12 +247,13 @@ function readCssIdentifier(source: string, start: number): string {
   return cursor === start ? '' : source.slice(start, cursor)
 }
 
-function findMatchingBrace(source: string, braceStart: number): number {
-  let cursor = braceStart
+/** 从 open 所在位置起找到与它配对的 close，字符串和块注释不计入；找不到时返回 -1。 */
+function findMatchingDelimiter(source: string, openIndex: number, open: string, close: string): number {
+  let cursor = openIndex
   let depth = 0
 
   while (cursor < source.length) {
-    if (source[cursor] === "'" || source[cursor] === '"') {
+    if (isQuote(source[cursor])) {
       cursor = skipQuotedString(source, cursor)
       continue
     }
@@ -306,9 +261,8 @@ function findMatchingBrace(source: string, braceStart: number): number {
       cursor = skipBlockComment(source, cursor)
       continue
     }
-    if (source[cursor] === '{') {
-      depth += 1
-    } else if (source[cursor] === '}') {
+    if (source[cursor] === open) depth += 1
+    else if (source[cursor] === close) {
       depth -= 1
       if (depth === 0) return cursor
     }
@@ -318,31 +272,8 @@ function findMatchingBrace(source: string, braceStart: number): number {
   return -1
 }
 
-function findMatchingParenthesis(source: string, parenthesisStart: number): number {
-  let cursor = parenthesisStart
-  let depth = 0
-
-  while (cursor < source.length) {
-    if (source[cursor] === "'" || source[cursor] === '"') {
-      cursor = skipQuotedString(source, cursor)
-      continue
-    }
-    if (isBlockCommentStart(source, cursor)) {
-      cursor = skipBlockComment(source, cursor)
-      continue
-    }
-    if (source[cursor] === '(') {
-      depth += 1
-    } else if (source[cursor] === ')') {
-      depth -= 1
-      if (depth === 0) {
-        return cursor
-      }
-    }
-    cursor += 1
-  }
-
-  return -1
+function isQuote(character: string | undefined): boolean {
+  return character === "'" || character === '"'
 }
 
 function skipQuotedString(source: string, quoteIndex: number): number {
@@ -354,9 +285,7 @@ function skipQuotedString(source: string, quoteIndex: number): number {
       cursor += 2
       continue
     }
-    if (source[cursor] === quote) {
-      return cursor + 1
-    }
+    if (source[cursor] === quote) return cursor + 1
     cursor += 1
   }
 

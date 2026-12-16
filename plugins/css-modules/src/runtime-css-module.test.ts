@@ -43,17 +43,45 @@ test('关键帧和动画声明使用同一个局部名称', () => {
   expect(cssText).toContain(`animation: ${fadeInName} 1s, ${fadeName} 2s; animation-name: ${fadeInName};`)
 })
 
-test('支持带 // 的单行 URL、忽略 :global 类名，并展开链式 composes', () => {
+test('与关键帧同名的关键字和函数不会被替换', () => {
   const source = `
-.base { color: red; }
-.mid { composes: base; padding: 4px; }
-:global(.page) .btn { composes: mid; background: url(https://example.com/a.png); }
+@keyframes both { to { opacity: 1; } }
+@keyframes steps { to { opacity: 0; } }
+@keyframes none { to { opacity: 0.5; } }
+@keyframes Both { to { opacity: 0.25; } }
+.root {
+  animation: both 1s steps(4, end) infinite, Both 2s none;
+  animation-name: both, steps, none;
+}`
+  const { cssText } = compileLocalCssModule(source, 'Panel.module.css')
+  const scopedName = (name: string) => cssText.match(new RegExp(`@keyframes (lw_${name}_[a-z0-9]+)`))?.[1]
+  expect(scopedName('both')).toBeDefined()
+  expect(scopedName('steps')).toBeDefined()
+  expect(scopedName('none')).toBeDefined()
+  expect(scopedName('Both')).toBeDefined()
+  expect(cssText).toContain('animation: both 1s steps(4, end) infinite, Both 2s none;')
+  expect(cssText).toContain(`animation-name: ${scopedName('both')}, ${scopedName('steps')}, none;`)
+})
+
+test('支持带 // 的单行 URL，并忽略 :global 类名', () => {
+  const source = `
+:global(.page) .btn { background: url(https://example.com/a.png); }
 .other { color: blue; }`
   const { classes, cssText } = compileLocalCssModule(source, 'Panel.module.css')
-  expect(Object.keys(classes).sort()).toStrictEqual(['base', 'btn', 'mid', 'other'])
-  expect(classes.btn).toBe(`${classes.btn.split(' ')[0]} ${classes.mid.split(' ')[0]} ${classes.base}`)
-  expect(cssText).toContain('url(https://example.com/a.png)')
-  expect(cssText).toContain(`.${classes.other}`)
+  expect(Object.keys(classes).sort()).toStrictEqual(['btn', 'other'])
+  expect(cssText).toBe(
+    `\n.page .${classes.btn} { background: url(https://example.com/a.png); }\n.${classes.other} { color: blue; }`
+  )
+})
+
+test('composes 不在支持范围内：声明原样保留，不产生额外的类名映射', () => {
+  const source = `
+.base { color: red; }
+.btn { composes: base; color: blue; }`
+  const { classes, cssText } = compileLocalCssModule(source, 'Panel.module.css')
+  expect(Object.keys(classes).sort()).toStrictEqual(['base', 'btn'])
+  expect(classes.btn).toBe(cssText.match(/\.(lw_btn_[A-Za-z0-9]+)/)?.[1])
+  expect(cssText).toContain('composes: base;')
 })
 
 test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复和资源回收', async () => {

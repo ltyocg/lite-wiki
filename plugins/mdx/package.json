@@ -6,8 +6,8 @@
     "./components": "./src/components.ts"
   },
   "scripts": {
-    "check": "lite-wiki-plugin check .",
-    "build": "lite-wiki-plugin build ."
+    "check": "lw-plugin check .",
+    "build": "lw-plugin build ."
   },
   "dependencies": {
     "@lite-wiki/core": "workspace:*",
