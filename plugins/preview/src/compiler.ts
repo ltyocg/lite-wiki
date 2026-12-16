@@ -1,11 +1,4 @@
 import {
-  analyzeTopLevelModuleExports,
-  collectDynamicImportDiagnostics,
-  isJavaScriptMimeType,
-  rewriteModuleRequests,
-  runtimeResolverAttributeKey
-} from '@lite-wiki/runtime'
-import {
   assertPluginContentModules,
   type ContentModule,
   type ContentModuleCompiler,
@@ -13,7 +6,14 @@ import {
   type ContentModuleRequest,
   type ContentModuleSourceRequest,
   type PluginContentModules
-} from './content-modules.ts'
+} from '@lite-wiki/core/content-modules'
+import {
+  analyzeTopLevelModuleExports,
+  collectDynamicImportDiagnostics,
+  isJavaScriptMimeType,
+  rewriteModuleRequests,
+  runtimeResolverAttributeKey
+} from '@lite-wiki/runtime'
 import { normalizeModuleAttributesForCompiler, restoreModuleAttributesAfterCompiler } from './imports.ts'
 
 export type PreviewDiagnosticValues = Record<string, string | number>
@@ -155,7 +155,7 @@ export async function compilePreviewRequest(
           `Conflicting content module compilers for ${path} (${contentType}): ${conflicts}`,
           'lite-wiki:content-handler',
           {
-            translationKey: '@lite-wiki/core:contentModuleCompilerConflict',
+            translationKey: '@lite-wiki/preview:contentModuleCompilerConflict',
             values: { contentType, path, providers: conflicts }
           }
         )
@@ -164,7 +164,7 @@ export async function compilePreviewRequest(
     }
     if (!selected) {
       throw createPreviewCompileError(`No content compiler for ${path} (${contentType})`, 'lite-wiki:content-handler', {
-        translationKey: '@lite-wiki/core:contentHandlerMissing',
+        translationKey: '@lite-wiki/preview:contentHandlerMissing',
         values: { contentType, path }
       })
     }
@@ -224,7 +224,7 @@ export async function compilePreviewRequest(
       throw createPreviewCompileError(
         'Dynamic import must use a string literal, and import attributes must be static objects.',
         origin,
-        { translationKey: '@lite-wiki/core:dynamicImportNotStatic' }
+        { translationKey: '@lite-wiki/preview:dynamicImportNotStatic' }
       )
     }
     const dependencies: ProvidedContentModule[] = []
@@ -245,7 +245,7 @@ export async function compilePreviewRequest(
                 `Conflicting content module providers for ${specifier}: ${conflicts}`,
                 origin,
                 {
-                  translationKey: '@lite-wiki/core:contentModuleImportConflict',
+                  translationKey: '@lite-wiki/preview:contentModuleImportConflict',
                   values: { specifier, providers: conflicts }
                 }
               )
@@ -261,7 +261,10 @@ export async function compilePreviewRequest(
             throw createPreviewCompileError(
               `Content module not found: ${specifier} (resolver: ${name})`,
               'lite-wiki:resolver-import',
-              { translationKey: '@lite-wiki/core:unresolvedContentImport', values: { specifier, resolver: name } }
+              {
+                translationKey: '@lite-wiki/preview:unresolvedContentImport',
+                values: { specifier, resolver: name }
+              }
             )
           }
         }
@@ -275,7 +278,7 @@ export async function compilePreviewRequest(
         )
           return null
         throw createPreviewCompileError(`Unsupported module import: ${specifier}`, origin, {
-          translationKey: '@lite-wiki/core:unsupportedImport',
+          translationKey: '@lite-wiki/preview:unsupportedImport',
           values: { specifier }
         })
       },
@@ -293,7 +296,7 @@ export async function compilePreviewRequest(
     if (ancestors.includes(id)) {
       const chain = [...ancestors, id].join(' -> ')
       throw createPreviewCompileError(`Cyclic content module imports: ${chain}`, 'lite-wiki:preview-import', {
-        translationKey: '@lite-wiki/core:contentModuleCycle',
+        translationKey: '@lite-wiki/preview:contentModuleCycle',
         values: { chain }
       })
     }
@@ -335,7 +338,7 @@ function assertContentModuleId(id: unknown): asserts id is string {
 
 function contentModuleNotFound(id: string) {
   return createPreviewCompileError(`Content module not found: ${id}`, 'lite-wiki:preview-import', {
-    translationKey: '@lite-wiki/core:contentModuleNotFound',
+    translationKey: '@lite-wiki/preview:contentModuleNotFound',
     values: { id }
   })
 }
@@ -372,9 +375,9 @@ function validatePreviewModuleSource(source: string) {
       'Component preview module must explicitly use export default.',
       'lite-wiki:component-preview',
       {
-        translationHintKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredMessage',
-        translationTitleKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredTitle'
+        translationHintKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredMessage',
+        translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
       }
     )
   }
@@ -384,9 +387,9 @@ function validatePreviewModuleSource(source: string) {
       'Component preview module only supports import and export default.',
       'lite-wiki:component-preview',
       {
-        translationHintKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredHint',
-        translationKey: '@lite-wiki/core:componentPreviewNamedExportUnsupportedMessage',
-        translationTitleKey: '@lite-wiki/core:componentPreviewDefaultExportRequiredTitle'
+        translationHintKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredHint',
+        translationKey: '@lite-wiki/preview:componentPreviewNamedExportUnsupportedMessage',
+        translationTitleKey: '@lite-wiki/preview:componentPreviewDefaultExportRequiredTitle'
       }
     )
   }

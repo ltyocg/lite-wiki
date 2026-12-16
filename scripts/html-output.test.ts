@@ -4,7 +4,6 @@ import {
   definePluginHtml,
   ensureHtmlStoreScript,
   findHtmlStoreScript,
-  PluginHost,
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   pruneHtmlRuntimeNodes,
@@ -18,10 +17,14 @@ import {
 import loadingModule from '@lite-wiki/loading'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
+import { ApplicationPluginHost } from '../packages/core/src/application/plugin-host.ts'
 import loadingHtml from '../plugins/loading/src/html.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
+import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts'
 import { installAdoptedStyleSheetsStub, installAttributeStyleMapStub } from './lib/dom-stubs.ts'
+import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { buildHtml } from './lib/html.ts'
+import { fixtureLocalization } from './lib/localization-fixtures.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
@@ -80,6 +83,41 @@ test('插件 HTML 声明校验', () => withRendererDocument(testDeclarations))
 test('持久化、导出与重新解析', () => withRendererDocument(testPersistenceAndExport))
 test('loading 插件生命周期', testLoadingLifecycle)
 test('一方插件选择', testPluginSelection)
+
+test.each(['minimal-ui', '默认 Wiki'])(
+  '%s 产物可测量且发布的别名都有目标',
+  async (label) => {
+    const minimal = label === 'minimal-ui'
+    const options = minimal ? { pluginPackages: [resolveFirstPartyPlugin(label)] } : {}
+    await withBuiltArtifact(minimal ? label : 'default-wiki', options, (html) => {
+      const artifact = inspectBuiltArtifact(html)
+      expect(artifact.bytes.boot).toBeGreaterThan(0)
+      expect(artifact.bytes.compiler).toBeGreaterThan(0)
+      expect(artifact.plugins.filter(({ ui }) => ui).map(({ id }) => id)).toEqual([
+        minimal ? '@lite-wiki/minimal-ui' : '@lite-wiki/wiki-ui'
+      ])
+      if (minimal) expect(artifact.plugins).toHaveLength(1)
+      for (const [alias, id] of artifact.aliases) expect(artifact.ids.has(id), `${alias} → ${id}`).toBe(true)
+      const preview = artifact.aliases.get('@lite-wiki/preview')
+      if (minimal) {
+        expect(preview).toBeUndefined()
+        expect(artifact.bytes.preview).toBe(0)
+        expect([...artifact.ids].filter((id) => /\b(?:wiki-domain|mdx|react|css-modules)\b/.test(id))).toEqual([])
+      } else {
+        expect(preview).toBe('$:/plugins/@lite-wiki/preview/preview.js')
+        const ui = artifact.plugins.find(({ ui }) => ui)!.ui!
+        expect(artifact.traceImport(ui, preview!)).toEqual([ui, '$:/plugins/@lite-wiki/wiki-ui/ui/preview.js', preview])
+        for (const id of [
+          '$:/plugins/@lite-wiki/preview/worker.js',
+          '$:/plugins/@lite-wiki/preview/compiler.js',
+          '$:/plugins/@lite-wiki/preview/locales/zh-CN.json'
+        ])
+          expect(artifact.ids.has(id), id).toBe(true)
+      }
+    })
+  },
+  120_000
+)
 
 function testStoreTextSerialization() {
   const dom = new JSDOM()
@@ -508,19 +546,20 @@ async function testLoadingLifecycle() {
   const store = new ResourceStore(items)
   const controller = new dom.window.AbortController()
   const readyListeners = new Set<() => void>()
-  const host = new PluginHost({
-    application: {
-      document,
-      resourceStore: store,
-      moduleLoader: {} as import('@lite-wiki/runtime').RuntimeModuleLoader,
-      compiler: {} as import('@lite-wiki/runtime').RuntimeCompiler,
-      localization: {} as import('@lite-wiki/core').ApplicationHost['localization'],
-      saveHtml: async () => {},
-      onReady(listener, { signal } = {}) {
-        signal?.throwIfAborted()
-        readyListeners.add(listener)
-        signal?.addEventListener('abort', () => readyListeners.delete(listener), { once: true })
+  const host = new ApplicationPluginHost({
+    document,
+    resourceStore: store,
+    moduleLoader: {
+      createScope() {
+        throw new Error('Loading UI 不创建作用域')
       }
+    },
+    localization: fixtureLocalization(),
+    saveHtml: async () => {},
+    onReady(listener, { signal } = {}) {
+      signal?.throwIfAborted()
+      readyListeners.add(listener)
+      signal?.addEventListener('abort', () => readyListeners.delete(listener), { once: true })
     }
   })
   // jsdom 未实现 document.adoptedStyleSheets；提供可读写的桩，使隐藏样式表的状态可以被断言。
@@ -560,7 +599,7 @@ async function testLoadingLifecycle() {
     }
     const persistence = startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
     host.register(packageManifest('loading'), () => loadingModule)
-    await host.start()
+    await host.lifecycle.start()
     expect(document.adoptedStyleSheets.length, '插件激活完成时仍需等待主界面挂载').toBe(0)
     const ui = document.createElement('main')
     document.body.append(ui)
@@ -592,11 +631,11 @@ async function testLoadingLifecycle() {
       exported.window.close()
     }
 
-    await host.stop()
+    await host.lifecycle.stop()
     for (const listener of readyListeners) listener()
     expect(document.adoptedStyleSheets.length, '插件停止后移除隐藏样式表并退订就绪事件').toBe(0)
   } finally {
-    await host.stop()
+    await host.lifecycle.stop()
     controller.abort()
     dom.window.close()
     if (descriptor) Object.defineProperty(globalThis, 'document', descriptor)

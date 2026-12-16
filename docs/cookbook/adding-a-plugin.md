@@ -30,3 +30,17 @@ pnpm plugin build plugins/example-plugin
 1. 脚手架创建的 workspace 插件会被[应用构建发现](../subsystems/plugin-system.md#应用插件发现)，无需手动登记；只在它应默认启用时修改[默认根插件](../../scripts/lib/first-party-plugin-catalog.ts)。
 2. 普通插件可用 `pnpm build --plugins "wiki-ui,example-plugin" --output lite-wiki-example.html` 验证。若插件提供主界面，可用它替换 `wiki-ui` 直接测试，或保留两个来验证[启动时选择主界面](../subsystems/plugin-system.md#主界面挂载与清理)。
 3. 打开构建结果，检查该插件声明的行为；新增导出或生命周期路径，补对应的包内或跨包测试，按[验证矩阵](../testing.md#验证矩阵)检查。
+
+## 5. 在已有的 Minimal HTML 中补装预览
+
+准备一个带本地安装入口的 Minimal HTML；如果已有，跳过第一条命令。后两条命令只打包插件，不会改写 HTML。
+
+```sh
+pnpm build --plugins minimal-ui --output minimal.html
+pnpm plugin build plugins/preview
+pnpm plugin build scripts/fixtures/preview-consumer
+```
+
+1. 用浏览器打开 `dist/minimal.html`。在文件选择器中先选 `dist/plugins/preview/resource-bundles.json`，等列表出现 `@lite-wiki/preview`。只安装可信的插件包：选择文件即安装并启用其中的代码。
+2. 再选 `dist/plugins/preview-consumer/resource-bundles.json`。这个[示例消费插件](../../scripts/fixtures/preview-consumer/src/index.ts)同时提供一个大写转译器，不依赖 Wiki UI、React 或网络。输入 `hello`，点击 **Preview**，应显示 `HELLO`。
+3. 点击 Minimal UI 的「下载 HTML」，离线打开下载的副本，换一段文本再预览。两个插件和 Worker 均来自副本本身，不需要重新安装。原 Minimal 文件不受影响。

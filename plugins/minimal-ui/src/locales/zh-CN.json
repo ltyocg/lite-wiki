@@ -1,5 +1,8 @@
 {
   "translation": {
-    "uiDescription": "这是一个最小主界面，仅用于验证宿主和插件的启动流程。"
+    "uiDescription": "以下是此 Wiki 已启用的插件。请先安装依赖，最后下载 HTML 保留更改。",
+    "install": "选择可信的 resource-bundles.json 以安装并启用插件：",
+    "installed": "已安装 {{id}}。",
+    "save": "下载 HTML"
   }
 }

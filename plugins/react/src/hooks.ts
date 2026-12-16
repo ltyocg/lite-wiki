@@ -38,18 +38,12 @@ export function useResourceChanges(store: StoreReader, listener: ResourceListene
 export function useTranslation(localization: ApplicationHost['localization'], namespace: string) {
   'use no memo'
 
-  const subscribe = useCallback(
-    (notify: () => void) => {
-      localization.on('languageChanged', notify)
-      return () => localization.off('languageChanged', notify)
-    },
-    [localization]
-  )
+  const subscribe = useCallback((notify: () => void) => localization.subscribe(notify), [localization])
   const getLanguage = useCallback(() => localization.language, [localization])
   const language = useSyncExternalStore(subscribe, getLanguage, getLanguage)
   return {
     language,
-    t: useMemo(() => localization.getFixedT(language, namespace), [localization, language, namespace])
+    t: useMemo(() => localization.forNamespace(namespace, language), [localization, language, namespace])
   }
 }
 

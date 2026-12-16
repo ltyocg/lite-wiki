@@ -56,7 +56,13 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   )
   expect(
     firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-ui')?.pluginDependencies
-  ).toStrictEqual(['@lite-wiki/css-modules', '@lite-wiki/mdx', '@lite-wiki/react', '@lite-wiki/wiki-domain'])
+  ).toStrictEqual([
+    '@lite-wiki/css-modules',
+    '@lite-wiki/mdx',
+    '@lite-wiki/preview',
+    '@lite-wiki/react',
+    '@lite-wiki/wiki-domain'
+  ])
   expect(firstPartyPluginDefinitions.find((plugin) => plugin.id === '@lite-wiki/wiki-ui')?.ui).toBe(
     '$:/plugins/@lite-wiki/wiki-ui/ui/index.tsx'
   )
@@ -82,7 +88,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(sourcePathMapper('plugins/mdx/src/content-modules.ts')).toBe('$:/plugins/@lite-wiki/mdx/content-modules.js')
   expect(sourcePathMapper('packages/core/src/main.ts'), '契约 ResourceId 与源码位置一致').toBe(systemMainPath)
   expect(sourcePathMapper('packages/core/src/application/contracts.ts')).toBe('$:/core/application/contracts.js')
-  expect(sourcePathMapper('packages/core/src/preview/worker.ts')).toBe('$:/core/preview/worker.js')
+  expect(sourcePathMapper('plugins/preview/src/worker.ts')).toBe('$:/plugins/@lite-wiki/preview/worker.js')
 
   const rawSourcePathMapper = createPluginSourcePathMapper(
     resolveBuildPluginDefinitions(firstPartyPlugins, process.cwd()),

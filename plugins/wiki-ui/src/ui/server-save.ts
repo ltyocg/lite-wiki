@@ -5,6 +5,8 @@ export type ServerSaveStatus = 'saving' | 'saved' | 'failed' | 'conflict'
 
 export type ServerSave = ReturnType<typeof startServerSave>
 
+const strongWikiEtag = /^"[\x21\x23-\x7e]+"$/
+
 /** One optimistic write queue for this UI session, including across hot remounts. */
 export function startServerSave(options: {
   store: StoreReader & StorePersistence
@@ -14,6 +16,7 @@ export function startServerSave(options: {
 }) {
   const { store, url, signal } = options
   signal.throwIfAborted()
+  if (!strongWikiEtag.test(options.etag)) throw new Error('Invalid server Wiki ETag.')
   const serialize = () => {
     const editable: StoreItem[] = []
     const documents = store.getBundle(documentsBundleId)
@@ -64,7 +67,8 @@ export function startServerSave(options: {
         // A previous request may have reached SQLite even if its response did not reach us.
         const response = await request()
         const currentEtag = response.headers.get('ETag')
-        if (!response.ok || !currentEtag) throw new Error('Cannot check the server Wiki version.')
+        if (!response.ok || !currentEtag || !strongWikiEtag.test(currentEtag))
+          throw new Error('Cannot check the server Wiki version.')
         const current = await response.text()
         if (currentEtag !== etag) {
           if (current !== unconfirmed) {
@@ -89,7 +93,8 @@ export function startServerSave(options: {
           setStatus('conflict')
           return
         }
-        if (response.status !== 204 || !nextEtag) throw new Error('The server did not confirm the Wiki save.')
+        if (response.status !== 204 || !nextEtag || !strongWikiEtag.test(nextEtag))
+          throw new Error('The server did not confirm the Wiki save.')
         acknowledged = sent
         etag = nextEtag
         unconfirmed = undefined

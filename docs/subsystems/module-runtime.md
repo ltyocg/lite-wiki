@@ -7,6 +7,8 @@
 `ModuleResource` 只包含 `id`、`content.mimeType` 和 `content.data`。`createRecordCatalogFrom()` 从调用方展开的候选资源投影目录，按 [Store 的生效规则](resource-store.md#生效版本与写入)选取版本，拷贝 `content`，合并各来源别名；同一别名指向不同 ID 时抛错。`createScope(catalog)` 独立执行本地模块，目录外的模块由父
 Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域不关闭父 Loader 或父实例。
 
+插件通过 [`ApplicationHost.moduleLoader`](../../packages/core/src/application/contracts.ts) 创建子作用域，只能导入和关闭子作用域；根 Loader 的目录、更新、订阅和关闭由宿主管理。
+
 ## 寻址与导入
 
 - `$:/…` 按精确资源 ID 寻址；裸说明符使用调用方提供的别名，不能从包名或文件名推断。相对说明符按导入方资源地址解析；未写扩展名时尝试 `.js`、`.jsx`、`.mjs`、`.ts`、`.tsx`、`.json`、`.css`、`.txt`。

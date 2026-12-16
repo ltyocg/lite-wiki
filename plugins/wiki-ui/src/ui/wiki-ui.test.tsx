@@ -1,4 +1,4 @@
-import { type ApplicationHost, localization, type Resource, ResourceStore } from '@lite-wiki/core'
+import { type Resource, ResourceStore } from '@lite-wiki/core'
 import { ApplicationHostContext } from '@lite-wiki/react/hooks'
 import { documentsBundle, readWikiContent } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
@@ -6,6 +6,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, test, vi } from 'vitest'
 import { installAttributeStyleMapStub } from '../../../../scripts/lib/dom-stubs.ts'
+import { fixtureApplicationHost, fixtureLocalization } from '../../../../scripts/lib/localization-fixtures.ts'
 import { moveDocument, savePage } from './content.ts'
 import type { LoadPage } from './preview.ts'
 import { WikiUI } from './wiki-ui.tsx'
@@ -31,8 +32,7 @@ const home = documentResource('home', 'Home')
 const child = documentResource('child', 'Child page', home.id)
 
 async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage>(async () => null)) {
-  const i18n = localization.createInstance()
-  await i18n.init({ lng: 'en' })
+  const localization = fixtureLocalization()
   const { window } = new JSDOM('', { url: 'file:///lite-wiki.html' + hash })
   installAttributeStyleMapStub(window.document)
   vi.stubGlobal('window', window)
@@ -45,7 +45,7 @@ async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage
   Object.assign(window.HTMLElement.prototype, { scrollIntoView: vi.fn(), attachEvent: vi.fn(), detachEvent: vi.fn() })
 
   const resourceStore = new ResourceStore([{ ...documentsBundle, entries }])
-  const application = { document: window.document, resourceStore, localization: i18n } as ApplicationHost
+  const application = fixtureApplicationHost({ document: window.document, resourceStore, localization })
   const host = window.document.body
   const root = createRoot(host)
   const onPendingChange = vi.fn()
@@ -62,7 +62,7 @@ async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage
         </ApplicationHostContext>
       )
     })
-    return { window, host, resourceStore, onPendingChange, load, t: i18n.getFixedT('en'), unmount }
+    return { window, host, resourceStore, onPendingChange, load, t: localization.t, unmount }
   } catch (error) {
     unmount()
     throw error

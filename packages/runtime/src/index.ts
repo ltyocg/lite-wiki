@@ -634,14 +634,14 @@ export type RecordCatalogCandidate = ModuleResource & { readonly?: boolean }
 export function mergeModuleAliasRecords(
   sources: Iterable<Readonly<Record<string, string>> | undefined>
 ): Record<string, string> {
-  const moduleAliases: Record<string, string> = {}
+  const moduleAliases = new Map<string, string>()
   for (const source of sources)
     for (const [alias, id] of Object.entries(source ?? {})) {
-      if (Object.hasOwn(moduleAliases, alias) && moduleAliases[alias] !== id)
+      if (moduleAliases.has(alias) && moduleAliases.get(alias) !== id)
         throw new Error('Module alias conflict: ' + alias)
-      moduleAliases[alias] = id
+      moduleAliases.set(alias, id)
     }
-  return moduleAliases
+  return Object.fromEntries(moduleAliases)
 }
 
 /** 模块别名来源：携带可选 moduleAliases 的条目，通常是已展开的 Bundle。 */

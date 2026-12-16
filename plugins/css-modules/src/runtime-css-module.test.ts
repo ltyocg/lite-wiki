@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { PluginHost } from '@lite-wiki/core'
+import type { PluginContext } from '@lite-wiki/core'
 import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../../../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
@@ -8,7 +8,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { assert, expect, test } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
-import { packageManifest } from '../../../scripts/lib/plugin-fixtures.ts'
 import { buildResourceComponents } from '../../../tools/plugin-cli/src/build/resources.ts'
 import provideContentModules from './content-modules.ts'
 import cssModulesPlugin from './index.ts'
@@ -88,9 +87,8 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'lite-wiki-css-hot-'))
   installAdoptedStyleSheetsStub(document)
   const adoptedRuleText = () => document.adoptedStyleSheets.map((sheet) => sheet.cssRules[0]?.cssText ?? '').join('\n')
-  const host = new PluginHost()
+  const controller = new AbortController()
   try {
-    host.register(packageManifest('css-modules'), () => cssModulesPlugin)
     const cssFile = path.join(directory, 'Button.module.css')
     await fs.writeFile(cssFile, '.root { color: red }', 'utf8')
     const prefix = '$:/plugins/css-hot-fixture/'
@@ -116,7 +114,7 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
     })
     try {
       await expect(loader.import(entry.id)).rejects.toThrow(/CSS Module runtime not found/)
-      await host.start()
+      await cssModulesPlugin.activate?.({ signal: controller.signal } as PluginContext)
       const initial = await loader.import(entry.id)
       expect(typeof initial.default).toBe('string')
       expect(adoptedRuleText()).toMatch(/red/)
@@ -144,7 +142,7 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       await loader.close()
     }
   } finally {
-    await host.stop()
+    controller.abort()
     Reflect.deleteProperty(document, 'adoptedStyleSheets')
     const resolved = path.resolve(directory)
     if (
@@ -167,7 +165,7 @@ test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作�
   const [redModule, blueModule] = await Promise.all([compileColor('red'), compileColor('blue')])
 
   installAdoptedStyleSheetsStub(document)
-  const host = new PluginHost()
+  const controller = new AbortController()
   const parent = new RuntimeModuleLoader(createRecordCatalog([]), { runtimeCompiler: runtimeApi.readRuntimeCompiler() })
   const createScope = (data: string) =>
     parent.createScope(
@@ -181,8 +179,7 @@ test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作�
   const first = createScope(redModule)
   const second = createScope(blueModule)
   try {
-    host.register(packageManifest('css-modules'), () => cssModulesPlugin)
-    await host.start()
+    await cssModulesPlugin.activate?.({ signal: controller.signal } as PluginContext)
     const id = '$:/preview/panel.js'
     const firstExports = await first.import(id)
     expect(await first.import(id)).toBe(firstExports)
@@ -199,7 +196,7 @@ test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作�
     try {
       await Promise.all([first.close(), second.close()])
       await parent.close()
-      await host.stop()
+      controller.abort()
     } finally {
       Reflect.deleteProperty(document, 'adoptedStyleSheets')
     }

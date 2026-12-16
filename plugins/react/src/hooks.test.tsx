@@ -2,7 +2,6 @@
 
 import {
   type ApplicationHost,
-  localization,
   type Resource,
   type ResourceListener,
   ResourceStore,
@@ -12,6 +11,7 @@ import { act, useLayoutEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test, vi } from 'vitest'
+import { fixtureLocalization } from '../../../scripts/lib/localization-fixtures.ts'
 import { useApplicationHost, useResourceChanges, useResourceSnapshot, useTranslation } from './hooks.ts'
 
 function resource(id: string, data: string): Resource {
@@ -127,19 +127,13 @@ test('资源事件使用最新回调，不重建订阅，卸载后不再通知',
 })
 
 test('翻译跟随语言、命名空间和宿主实例更新', async () => {
-  const i18n = localization.createInstance()
-  await i18n.init({
-    lng: 'en',
-    resources: {
-      en: { first: { label: 'English' } },
-      'zh-CN': { first: { label: '简体中文' }, second: { label: '另一个命名空间' } }
-    }
+  const i18n = fixtureLocalization({
+    en: { 'first:label': 'English' },
+    'zh-CN': { 'first:label': '简体中文', 'second:label': '另一个命名空间' }
   })
-  const on = vi.spyOn(i18n, 'on')
-  const off = vi.spyOn(i18n, 'off')
-  const other = i18n.cloneInstance({ lng: 'zh-CN' })
-  const otherOn = vi.spyOn(other, 'on')
-  const otherOff = vi.spyOn(other, 'off')
+  const on = vi.spyOn(i18n, 'subscribe')
+  const other = fixtureLocalization({ en: { 'first:label': 'English' }, 'zh-CN': { 'first:label': '简体中文' } })
+  await other.changeLanguage('zh-CN')
 
   function View({ instance, namespace }: { instance: ApplicationHost['localization']; namespace: string }) {
     const { language, t } = useTranslation(instance, namespace)
@@ -159,11 +153,11 @@ test('翻译跟随语言、命名空间和宿主实例更新', async () => {
 
     act(() => root.render(<View instance={other} namespace="first" />))
     expect(host.textContent).toBe('zh-CN: 简体中文')
-    expect(off).toHaveBeenCalledExactlyOnceWith('languageChanged', on.mock.calls[0][1])
+    expect(i18n.listenerCount()).toBe(0)
 
     await act(() => other.changeLanguage('en'))
     expect(host.textContent).toBe('en: English')
   })
 
-  expect(otherOff).toHaveBeenCalledExactlyOnceWith('languageChanged', otherOn.mock.calls[0][1])
+  expect(other.listenerCount()).toBe(0)
 })

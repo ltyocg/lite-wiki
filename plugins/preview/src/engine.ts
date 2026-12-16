@@ -1,25 +1,19 @@
+import type { StoreReader } from '@lite-wiki/core'
 import {
   isJavaScriptModule,
   isTextMimeType,
   iterateModuleRequests,
-  mergeModuleAliasRecords,
   type ModuleResource,
   resolveModuleResourceId,
   runtimeCompilerResourceId,
   runtimeResolverAttributeKey
 } from '@lite-wiki/runtime'
-import type { StoreReader } from '../resources.ts'
-import { getStoreResourceRaw, listStoreBundlesRaw, listStoreResourcesRaw } from '../store-internal.ts'
+import { createPreviewCatalog, type PreviewCatalog } from './catalog.ts'
 import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic, PreviewRequest } from './compiler.ts'
-import { collectContentModuleProviders, collectPreviewWorkerModuleIds } from './manifest.ts'
 import { createRuntimeModuleWorker } from './module-worker.ts'
-import type { PreviewWorkerRequest, PreviewWorkerResponse } from './worker.ts'
+import { compilerId, type PreviewWorkerRequest, type PreviewWorkerResponse, workerEntryId } from './worker-protocol.ts'
 
-/** Core 自带的预览编译 Worker；入口与模块是构建期固定生成的 core 资源。 */
-const previewWorkerName = 'lite-wiki-preview'
-const previewWorkerEntryPath = '$:/core/preview/worker.js'
-const previewCompilerPath = '$:/core/preview/compiler.js'
-const bootstrapPaths = new Set([previewWorkerEntryPath, runtimeCompilerResourceId])
+const bootstrapPaths = new Set([workerEntryId, runtimeCompilerResourceId])
 
 export class PreviewCompileCancelledError extends Error {
   constructor() {
@@ -39,18 +33,21 @@ type PendingRequest = {
 
 export function createPreviewEngine(resourceStore: StoreReader, { signal }: { signal: AbortSignal }): PreviewEngine {
   signal.throwIfAborted()
-  let workerController = new AbortController()
-  let workerGraph = collectPreviewWorkerRecords(resourceStore)
-  let worker = createPreviewWorker(resourceStore, workerGraph, workerController.signal)
-  let needsRestart = false
+  let catalog: PreviewCatalog | undefined
+  let running: { worker: Worker; graph: PreviewWorkerGraph; controller: AbortController } | undefined
   const pendingRequests = new Map<number, PendingRequest>()
-  const rejectPending = (error: unknown) => {
-    for (const pending of pendingRequests.values()) pending.reject(error)
-  }
   let nextRequestId = 1
 
-  const bindWorker = () => {
-    const signal = workerController.signal
+  const stopWorker = (error: Error) => {
+    running?.controller.abort()
+    running = undefined
+    for (const pending of pendingRequests.values()) pending.reject(error)
+  }
+  const startWorker = (catalog: PreviewCatalog) => {
+    const controller = new AbortController()
+    const graph = collectPreviewWorkerRecords(resourceStore, catalog)
+    const worker = createPreviewWorker(resourceStore, graph, controller.signal)
+    const signal = controller.signal
     worker.addEventListener(
       'message',
       (event: MessageEvent<PreviewWorkerResponse>) => {
@@ -66,29 +63,27 @@ export function createPreviewEngine(resourceStore: StoreReader, { signal }: { si
     worker.addEventListener(
       'error',
       (event: ErrorEvent) => {
-        needsRestart = true
-        workerController.abort()
-        const error = event.error ?? createPreviewWorkerUnknownError(event.message)
-        rejectPending(error)
+        stopWorker(event.error ?? createPreviewWorkerUnknownError(event.message))
       },
       { signal }
     )
+    return (running = { worker, controller, graph })
   }
-  bindWorker()
   resourceStore.subscribe(
-    ({ changes, bundleIds }) => {
-      if (needsRestart) return
+    (event) => {
+      if (!catalog) return
+      const metadataChanged = catalog.update(event)
+      const graph = running?.graph
       if (
-        changes.some(
+        graph &&
+        (event.changes.some(
           ({ id, previous, next }) =>
-            workerGraph.reachable.has(id) &&
+            graph.reachable.has(id) &&
             (previous?.content.data !== next?.content.data || previous?.content.mimeType !== next?.content.mimeType)
         ) ||
-        (bundleIds.length > 0 && workerGraph.identity !== collectPreviewWorkerRecords(resourceStore).identity)
+          (metadataChanged && graph.identity !== collectPreviewWorkerRecords(resourceStore, catalog).identity))
       ) {
-        needsRestart = true
-        workerController.abort()
-        rejectPending(new PreviewCompileCancelledError())
+        stopWorker(new PreviewCompileCancelledError())
       }
     },
     { signal }
@@ -96,32 +91,18 @@ export function createPreviewEngine(resourceStore: StoreReader, { signal }: { si
   signal.addEventListener(
     'abort',
     () => {
-      rejectPending(new PreviewCompileCancelledError())
-      workerController.abort()
+      stopWorker(new PreviewCompileCancelledError())
+      catalog = undefined
     },
     { once: true }
   )
 
   return {
-    compile(request, options) {
+    async compile(request, options) {
       const requestSignal = options?.signal
-      if (signal.aborted || requestSignal?.aborted) return Promise.reject(new PreviewCompileCancelledError())
-      if (needsRestart) {
-        try {
-          const nextController = new AbortController()
-          const nextGraph = collectPreviewWorkerRecords(resourceStore)
-          const nextWorker = createPreviewWorker(resourceStore, nextGraph, nextController.signal)
-          workerController.abort()
-          workerController = nextController
-          worker = nextWorker
-          workerGraph = nextGraph
-          bindWorker()
-          needsRestart = false
-        } catch (error) {
-          return Promise.reject(error)
-        }
-      }
-
+      if (signal.aborted || requestSignal?.aborted) throw new PreviewCompileCancelledError()
+      const directory = (catalog ??= createPreviewCatalog(resourceStore))
+      const { worker } = running ?? startWorker(directory)
       const requestId = nextRequestId
       nextRequestId += 1
       return new Promise<PreviewCompileResult>((resolve, reject) => {
@@ -149,13 +130,9 @@ export function createPreviewEngine(resourceStore: StoreReader, { signal }: { si
         try {
           const compileRequest: PreviewCompileRequest = {
             ...request,
-            contentModules: collectContentModuleProviders(resourceStore),
-            runtimeModules: listStoreResourcesRaw(resourceStore)
-              .filter(({ content }) => isTextMimeType(content.mimeType))
-              .map(({ id }) => id),
-            runtimeAliases: listStoreBundlesRaw(resourceStore).flatMap(({ moduleAliases }) =>
-              Object.keys(moduleAliases ?? {})
-            )
+            contentModules: directory.providers,
+            runtimeModules: [...directory.runtimeModules],
+            runtimeAliases: Object.keys(directory.aliases)
           }
           worker.postMessage({ request: compileRequest, requestId, type: 'compile' } satisfies PreviewWorkerRequest)
         } catch (error) {
@@ -174,33 +151,29 @@ type PreviewWorkerGraph = {
 }
 
 function createPreviewWorker(resourceStore: StoreReader, graph: PreviewWorkerGraph, signal: AbortSignal): Worker {
-  const workerContent = requireTextResource(resourceStore, previewWorkerEntryPath)
+  const workerContent = requireTextResource(resourceStore, workerEntryId)
   const runtimeCompilerContent = requireTextResource(resourceStore, runtimeCompilerResourceId)
   return createRuntimeModuleWorker({
     bootstrapScripts: [{ source: runtimeCompilerContent }],
     initialization: { moduleAliases: graph.moduleAliases, records: graph.records },
-    name: previewWorkerName,
+    name: 'lite-wiki-preview',
     signal,
     workerSource: workerContent
   })
 }
 
-function collectPreviewWorkerRecords(resourceStore: StoreReader): PreviewWorkerGraph {
-  const roots = [previewCompilerPath, ...collectPreviewWorkerModuleIds(resourceStore)].sort()
+function collectPreviewWorkerRecords(resourceStore: StoreReader, directory: PreviewCatalog): PreviewWorkerGraph {
+  const roots = [compilerId, ...Object.values(directory.providers)].sort()
   const reachable = new Set(bootstrapPaths)
   const records: ModuleResource[] = []
-  const aliases = new Map(
-    Object.entries(mergeModuleAliasRecords(listStoreBundlesRaw(resourceStore).map((bundle) => bundle.moduleAliases)))
-  )
-
   const usedAliases = new Map<string, string>()
   const catalog = {
-    read: (id: string) => getStoreResourceRaw(resourceStore, id),
+    read: (id: string) => resourceStore.getResource(id),
     resolve: (specifier: string) => {
-      const id = aliases.get(specifier)
+      const id = Object.hasOwn(directory.aliases, specifier) ? directory.aliases[specifier] : undefined
       if (!id) return null
       usedAliases.set(specifier, id)
-      return getStoreResourceRaw(resourceStore, id)
+      return resourceStore.getResource(id)
     }
   }
   const visit = (id: string) => {
@@ -231,7 +204,7 @@ function collectPreviewWorkerRecords(resourceStore: StoreReader): PreviewWorkerG
 }
 
 function requireTextResource(resourceStore: StoreReader, id: string): string {
-  const resource = getStoreResourceRaw(resourceStore, id)
+  const resource = resourceStore.getResource(id)
   if (!resource || !isTextMimeType(resource.content.mimeType)) {
     throw new Error(`Preview Worker resource not found: ${id}`)
   }
@@ -246,6 +219,6 @@ function createPreviewDiagnosticError(diagnostic: PreviewDiagnostic): Error & Pr
 
 function createPreviewWorkerUnknownError(message: string | undefined): Error & PreviewDiagnostic {
   const error = new Error(message || 'Preview worker failed.') as Error & PreviewDiagnostic
-  error.translationKey = '@lite-wiki/core:previewWorkerUnknownError'
+  error.translationKey = '@lite-wiki/preview:previewWorkerUnknownError'
   return error
 }

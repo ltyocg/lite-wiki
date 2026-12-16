@@ -1,6 +1,6 @@
 import { type PluginResourceBundle, type Resource, ResourceStore } from '@lite-wiki/core'
 import { expect, test } from 'vitest'
-import { collectContentModuleProviders, collectPreviewWorkerModuleIds } from './manifest.ts'
+import { createPreviewCatalog } from './catalog.ts'
 
 const providerId = '@scope/owner'
 const providerPath = `$:/plugins/${providerId}/content-modules.js`
@@ -22,8 +22,7 @@ const bundle: PluginResourceBundle = {
 
 test('按 Manifest 精确收集内容模块提供者，不要求插件激活', () => {
   const store = new ResourceStore([bundle, module('loose-content-modules.js')])
-  expect(collectContentModuleProviders(store)).toStrictEqual({ [providerId]: providerPath })
-  expect(collectPreviewWorkerModuleIds(store)).toStrictEqual(new Set([providerPath]))
+  expect(createPreviewCatalog(store).providers).toStrictEqual({ [providerId]: providerPath })
 })
 
 test('内容模块地址必须实际存在于插件 Bundle', () => {

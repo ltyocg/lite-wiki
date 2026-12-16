@@ -6,8 +6,8 @@ import {
   type RuntimeModuleLoader,
   systemMainPath
 } from '@lite-wiki/runtime'
-import { ResourceStore, type StoreReader } from '../resources.ts'
-import { listStoreBundlesRaw, listStoreResourcesRaw } from '../store-internal.ts'
+import { ResourceStore, type StoreReader } from '../kernel/resources.ts'
+import { listStoreBundlesRaw, listStoreResourcesRaw } from '../kernel/store-internal.ts'
 
 /** 浏览器启动时使用的应用运行时上下文。 */
 interface ApplicationRuntimeContext {

@@ -1,18 +1,18 @@
-import { localization } from '../platform/i18n/localization.ts'
-import type { ApplicationUIChoice } from '../plugins/manifest.ts'
+import type { Localization, Translate } from '../localization.ts'
 import { createCoreUIElement } from './core-ui-element.ts'
+import type { ApplicationUIChoice } from './plugins.ts'
 
-function bindLocalization(render: (t: (key: string) => string) => void): () => void {
-  const t = (key: string) => localization.t(key, { ns: '@lite-wiki/core' })
+function bindLocalization(localization: Localization, render: (t: Translate) => void): () => void {
+  const t = localization.forNamespace('@lite-wiki/core')
   const update = () => render(t)
   update()
-  localization.on('languageChanged', update)
-  return () => localization.off('languageChanged', update)
+  return localization.subscribe(update)
 }
 
 export async function chooseApplicationUI(
   targetDocument: Document,
   choices: readonly ApplicationUIChoice[],
+  localization: Localization,
   signal: AbortSignal
 ): Promise<ApplicationUIChoice> {
   signal.throwIfAborted()
@@ -62,7 +62,7 @@ export async function chooseApplicationUI(
   }
   dialog.addEventListener('cancel', (event) => event.preventDefault())
   element.connect = () =>
-    bindLocalization((t) => {
+    bindLocalization(localization, (t) => {
       title.textContent = t('applicationUIChoiceTitle')
       hint.textContent = t('applicationUIChoiceHint')
     })
@@ -82,6 +82,7 @@ export async function chooseApplicationUI(
 export function showUIChoiceSaveNotice(
   targetDocument: Document,
   saveHtml: () => void,
+  localization: Localization,
   signal: AbortSignal
 ): () => void {
   signal.throwIfAborted()
@@ -127,7 +128,7 @@ export function showUIChoiceSaveNotice(
     element.remove()
   }
   element.connect = () => {
-    const unbind = bindLocalization((t) => {
+    const unbind = bindLocalization(localization, (t) => {
       hint.textContent = t('applicationUIChoiceSaveHint')
       saveButton.textContent = t('applicationUIChoiceSave')
       closeButton.setAttribute('aria-label', t('applicationUIChoiceClose'))

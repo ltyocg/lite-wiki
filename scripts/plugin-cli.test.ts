@@ -1,11 +1,12 @@
 import {
-  assertPluginContentModules,
   type CoreResourceBundle,
+  createPluginPackageManager,
   dependencyChunksBundleId,
   isPluginResourceBundle,
   isResourceBundle,
   ResourceStore
 } from '@lite-wiki/core'
+import { assertPluginContentModules } from '@lite-wiki/core/content-modules'
 import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../packages/core/src/platform/compiler.ts'
 import { execFile } from 'node:child_process'
@@ -24,7 +25,68 @@ import {
   inspectPluginPackage,
   loadPluginPackageSync
 } from '../tools/plugin-cli/src/plugin-package.ts'
+import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts'
+import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { collectApplicationPlugins } from './lib/plugin-selection.ts'
+
+test('任意插件可交付私有 Worker，应用和独立包使用相同的地址与编译格式', async () => {
+  const root = process.cwd()
+  await using temp = await fs.mkdtempDisposable(path.join(root, 'plugins', '.worker-fixture-'))
+  const pkg = await createPluginPackage({ directory: temp.path, pluginId: '@example/background' })
+  const source = (rel: string, data: string) => fs.writeFile(path.join(pkg.sourceRoot, rel), data)
+  const config = {
+    ...pkg.packageJson,
+    liteWiki: { kind: 'plugin', worker: { entry: './src/thread.ts', modules: ['./src/task.ts'] } }
+  }
+  await fs.writeFile(pkg.packageJsonPath, JSON.stringify(config))
+  await source('thread.ts', 'import { label } from "./shared.ts"; self.postMessage(label)')
+  await source('shared.ts', 'export const label = "ready"')
+  await source('task.ts', 'export const answer = 42')
+  const loaded = loadPluginPackageSync(temp.path, root)
+  const expected = {
+    entry: '$:/plugins/@example/background/thread.js',
+    modules: ['$:/plugins/@example/background/task.js']
+  }
+  const build = (source = false) =>
+    buildPluginPackage({ packageDirectory: temp.path, outputDirectory: path.join(temp.path, 'out'), source })
+  for (const sourceMode of [false, true]) {
+    const built = await build(sourceMode)
+    const archive = ResourceStore.fromSnapshot(JSON.parse(await fs.readFile(built.resourceBundleFile, 'utf8')))
+    const [bundle] = archive.listBundles().filter(isPluginResourceBundle)
+    expect(bundle.manifest.worker).toEqual(expected)
+    expect(bundle.manifest.entry).toBeUndefined()
+    expect(bundle.moduleAliases).toBeUndefined()
+    expect(bundle.entries.map(({ id }) => id).sort()).toEqual([expected.entry, ...expected.modules].sort())
+    await withBuiltArtifact(
+      'worker-target',
+      {
+        pluginPackages: [resolveFirstPartyPlugin('minimal-ui'), loaded],
+        sourcePlugins: sourceMode ? [loaded.manifest.id] : []
+      },
+      (html) => {
+        const { store } = inspectBuiltArtifact(html)
+        for (const entry of bundle.entries) expect(store.getResource(entry.id)?.content).toEqual(entry.content)
+      }
+    )
+    const store = new ResourceStore([])
+    for (const missing of [expected.entry, ...expected.modules]) {
+      expect(() =>
+        createPluginPackageManager(store).install([
+          { ...bundle, entries: bundle.entries.filter(({ id }) => id !== missing) }
+        ])
+      ).toThrow(missing)
+    }
+    expect(store.revision).toBe(0)
+    expect(store.exportItems()).toEqual([])
+  }
+  await source('thread.ts', `import '@lite-wiki/core';`)
+  await expect(build()).rejects.toThrow(/Standalone Worker cannot load external modules/)
+  await source('thread.ts', 'export {}')
+  await source('ui.ts', `import './thread.ts'`)
+  await expect(build()).rejects.toThrow(/different build target/)
+  await source('ui.ts', 'export const load = (id: string) => import(id)')
+  await expect(build()).rejects.toThrow(/Dynamic import must use a string literal/)
+}, 120_000)
 
 test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 index.tsx', async () => {
   const projectRoot = process.cwd()
@@ -105,7 +167,7 @@ test('没有包脚本的插件可在包目录检查、打包并安装', async ()
   expect(output.files).toEqual([])
   const snapshot = JSON.parse(await fs.readFile(path.join(outputDirectory, 'resource-bundles.json'), 'utf8'))
   const store = new ResourceStore([])
-  store.installPlugin(snapshot, { enabled: true })
+  createPluginPackageManager(store).install(snapshot, { enabled: true })
   expect(store.getBundle('$:/plugins/empty-fixture')).toMatchObject({ enabled: true, entries: [], manifest })
 })
 
@@ -268,7 +330,7 @@ export default definePluginContentModules((request) =>
     )
     await fs.writeFile(
       path.join(packageDirectory, 'src', 'alias-consumer.ts'),
-      'export async function load(request: string) { return (await import(request)).answer }\n',
+      'export async function load() { return (await import("@acme/plugin-cli-fixture/provider")).answer }\n',
       'utf8'
     )
     await fs.writeFile(
@@ -413,7 +475,7 @@ export default definePluginContentModules((request) =>
         })
       ).toBe('export default "fixture"')
       const consumer = await sourceLoader.import('$:/plugins/@acme/plugin-cli-fixture/alias-consumer.ts')
-      expect(await (consumer.load as (request: string) => Promise<number>)(alias), '实际执行源码动态导入').toBe(42)
+      expect(await (consumer.load as () => Promise<number>)(), '实际执行源码动态导入').toBe(42)
     } finally {
       await sourceLoader.close()
     }
@@ -581,18 +643,18 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
   ).rejects.toThrow(/Conflicting dependency versions/)
 
   const store = new ResourceStore([await fixtureContentModulesCore()])
-  expect(() => store.installPlugin(a.items.filter(({ id }) => id !== dependencyChunksBundleId))).toThrow(
-    /Missing dependency resource/
-  )
+  expect(() =>
+    createPluginPackageManager(store).install(a.items.filter(({ id }) => id !== dependencyChunksBundleId))
+  ).toThrow(/Missing dependency resource/)
   expect(store.getBundle(a.bundle.id)).toBeNull()
-  store.installPlugin(a.items)
-  store.installPlugin(b.items)
+  createPluginPackageManager(store).install(a.items)
+  createPluginPackageManager(store).install(b.items)
   const chunks = store.getBundle(dependencyChunksBundleId)
   expect(chunks?.entries.length).toBeGreaterThan(0)
   const dependency = store.getBundle(dependencyId)!
   expect(dependency.entries.map(({ id }) => id)).toEqual([sharedModuleId])
   const beforeConflict = store.revision
-  expect(() => store.installPlugin(incompatible.items)).toThrow(/Incompatible dependency/)
+  expect(() => createPluginPackageManager(store).install(incompatible.items)).toThrow(/Incompatible dependency/)
   expect(store.revision).toBe(beforeConflict)
   expect(store.getBundle(incompatible.bundle.id)).toBeNull()
 
@@ -612,7 +674,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
     const entry = store.getResource(a.entryId)!
     store.writeResource(entry.id, { content: entry.content, fields: { changed: true } })
     expect(store.getResourceVersions(entry.id)).toHaveLength(2)
-    store.removePlugin(a.bundle.manifest.id)
+    createPluginPackageManager(store).remove(a.bundle.manifest.id)
     await loader.update(catalog())
     expect(store.listResources({ prefix: `${a.bundle.id}/` })).toHaveLength(0)
     expect(store.getBundle(dependencyId)).toStrictEqual(dependency)
@@ -620,7 +682,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
     expect(await loader.import(b.entryId)).toBe(bExports)
 
     // 不提供 vendor 文件，新装插件仍能使用首次构建的入口中尚未用过的导出。
-    store.installPlugin([c.bundle])
+    createPluginPackageManager(store).install([c.bundle])
     await loader.update(catalog())
     const { value: later } = await loader.import(c.entryId)
     expect((later as () => number)()).toBe(42)
@@ -632,7 +694,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
 })
 
 async function fixtureContentModulesCore(): Promise<CoreResourceBundle> {
-  const id = '$:/core/preview/content-modules.ts'
+  const id = '$:/core/content-modules.ts'
   return {
     id: '$:/core',
     bundleType: 'core',

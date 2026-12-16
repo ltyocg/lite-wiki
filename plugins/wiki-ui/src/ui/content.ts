@@ -1,4 +1,4 @@
-import type { ApplicationHost, ResourceStore } from '@lite-wiki/core'
+import type { ResourceStore, Translate } from '@lite-wiki/core'
 import {
   commitDocumentWorkspaceMutation,
   createComponentPath,
@@ -23,7 +23,7 @@ import {
   type WikiContent
 } from '@lite-wiki/wiki-domain/helpers'
 
-export type Translate = ReturnType<ApplicationHost['localization']['getFixedT']>
+export type { Translate } from '@lite-wiki/core'
 
 export const contentTypes: readonly LiteWikiEntityContentType[] = [
   ...DOCUMENT_CONTENT_TYPE_OPTIONS.map(({ value }) => value),

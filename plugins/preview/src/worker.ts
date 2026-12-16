@@ -1,36 +1,11 @@
-import { type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import type { PreviewCompileRequest, PreviewCompileResult, PreviewDiagnostic } from './compiler.ts'
-import { ModuleReadiness, type RuntimeModuleWorkerInitializeMessage } from './module-worker.ts'
-
-export type PreviewWorkerRequest =
-  | RuntimeModuleWorkerInitializeMessage
-  | {
-      request: PreviewCompileRequest
-      requestId: number
-      type: 'compile'
-    }
-  | {
-      requestId: number
-      type: 'cancel'
-    }
-
-export type PreviewWorkerResponse =
-  | {
-      requestId: number
-      result: PreviewCompileResult
-      type: 'compiled'
-    }
-  | {
-      diagnostic: PreviewDiagnostic
-      requestId: number
-      type: 'failed'
-    }
+import type { RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { ModuleReadiness } from './module-worker.ts'
+import { compilerId, type PreviewWorkerRequest, type PreviewWorkerResponse } from './worker-protocol.ts'
 
 const workerScope = globalThis as unknown as {
   addEventListener(type: 'message', listener: (event: MessageEvent<PreviewWorkerRequest>) => void): void
   postMessage(message: PreviewWorkerResponse): void
 }
-const previewCompilerPath = '$:/core/preview/compiler.js'
 
 const activeRequests = new Set<number>()
 const cancelledRequests = new Set<number>()
@@ -50,14 +25,14 @@ workerScope.addEventListener('message', (event) => {
   if (message.type === 'initialize') {
     readiness.startInitialization(message, async (loader) => {
       moduleLoader = loader
-      const module = (await loader.import(previewCompilerPath)) as unknown as PreviewCompilerModule
+      const module = (await loader.import(compilerId)) as unknown as PreviewCompilerModule
       if (
         !module ||
         typeof module.compilePreviewRequest !== 'function' ||
         typeof module.createPreviewCompilerCache !== 'function' ||
         typeof module.serializePreviewDiagnostic !== 'function'
       ) {
-        throw new Error(`Preview compiler did not provide a valid runtime module: ${previewCompilerPath}`)
+        throw new Error(`Preview compiler did not provide a valid runtime module: ${compilerId}`)
       }
       compilerModule = module
       cache = module.createPreviewCompilerCache()

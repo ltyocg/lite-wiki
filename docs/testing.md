@@ -12,6 +12,12 @@
 
 `pnpm test` 执行完整 Vitest 矩阵。开发时可用 `pnpm test <路径子串>` 运行子集，例如 `pnpm test scripts/architecture-boundaries.test.ts`；不要用子集代替矩阵要求的完整验证。插件独立检查和构建见[插件打包指南](cookbook/adding-a-plugin.md#3-检查并独立打包)。
 
+## 产物检查
+
+修改构建选择或启动链路时，串行构建默认 Wiki、Minimal UI、TiddlyWiki UI、多主界面、部分源码和全源码组合；影响门禁或导出时另验加密组合。使用不同输出名，只清理本次生成的产物。用 `node ./scripts/measure-artifacts.ts <HTML 路径...>` 复测未压缩 HTML 和物理资源字节，记录相同内容、锁文件、构建参数和工具版本。
+
+实际产物测试分别断言 Preview 插件是否交付和页面是否创建 Worker；体积报告单列 Preview Bundle，不在其余插件中重复计数。[独立安装测试](../scripts/preview-installation.test.ts)从已生成的 Minimal HTML 安装编译目标及源码目标的插件包，执行真实 Worker 代码，导出后在新的离线页面重开。验收默认 Wiki 时还要在浏览器走完正文、编辑、预览、应用、导出和离线重开；自托管使用临时数据库验证单次启动读取、冲突以及离线导出。
+
 ## 测试组织
 
 - [Vitest 配置](../vitest.config.ts)使用 `forks` 池按项目拆分：包内单元测试并行隔离运行，读写 `dist/` 的 `scripts/*.test.ts` 集成测试全局串行执行；跨包集成测试不要假设可并行执行。

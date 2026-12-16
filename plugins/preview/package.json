@@ -1,0 +1,28 @@
+{
+  "name": "@lite-wiki/preview",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/preview.ts"
+  },
+  "scripts": {
+    "check": "lw-plugin check .",
+    "build": "lw-plugin build ."
+  },
+  "dependencies": {
+    "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@lite-wiki/plugin-cli": "workspace:*"
+  },
+  "liteWiki": {
+    "kind": "plugin",
+    "worker": {
+      "entry": "./src/worker.ts",
+      "modules": [
+        "./src/compiler.ts"
+      ]
+    }
+  }
+}

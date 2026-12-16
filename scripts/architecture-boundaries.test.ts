@@ -47,6 +47,7 @@ const boundaryRules: readonly BoundaryRule[] = [
   {
     name: 'Boot 与 Core 必须通过 Runtime Bridge 解耦',
     sourcePrefixes: ['packages/boot/src/'],
+    forbiddenTargets: ['packages/core/src/'],
     forbiddenExternal: (specifier) => specifier === '@lite-wiki/core' || specifier.startsWith('@lite-wiki/core/')
   },
   {
@@ -74,14 +75,39 @@ const boundaryRules: readonly BoundaryRule[] = [
     forbiddenExternal: (specifier) => /^(?:react(?:-[^/]+)?|@lite-wiki\/react)(?:\/|$)/.test(specifier)
   },
   {
+    name: '平台不得读取应用层或依赖 Core 总入口',
+    sourcePrefixes: ['packages/core/src/platform/'],
+    forbiddenTargets: ['packages/core/src/application/', 'packages/core/src/main.ts', 'packages/core/src/index.ts']
+  },
+  {
+    name: '预览引擎不得依赖具体领域、编译提供者或 UI',
+    sourcePrefixes: ['plugins/preview/src/'],
+    forbiddenTargets: [
+      'plugins/wiki-ui/',
+      'plugins/wiki-domain/',
+      'plugins/react/',
+      'plugins/mdx/',
+      'plugins/css-modules/',
+      'scripts/'
+    ],
+    forbiddenExternal: (specifier) => /^(?:react(?:-dom)?)(?:\/|$)/.test(specifier)
+  },
+  {
+    name: '内容提供者和独立阅读界面不应携带预览引擎',
+    sourcePrefixes: [
+      'plugins/wiki-domain/',
+      'plugins/mdx/',
+      'plugins/react/',
+      'plugins/css-modules/',
+      'plugins/minimal-ui/',
+      'plugins/tiddlywiki-ui/'
+    ],
+    forbiddenTargets: ['plugins/preview/']
+  },
+  {
     name: 'Wiki Domain 不得反向依赖页面、宿主和 Wiki UI',
     sourcePrefixes: ['plugins/wiki-domain/src/'],
     forbiddenTargets: ['plugins/wiki-ui/src/', 'scripts/']
-  },
-  {
-    name: '插件不能直接导入 Core 源码',
-    sourcePrefixes: ['plugins/'],
-    forbiddenTargets: ['packages/core/src/']
   },
   {
     name: 'MDX 编译插件不得反向依赖页面或构建脚本',
@@ -105,11 +131,18 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
     .filter((filePath) => !isTestScopeFile(filePath))
   const sourceFileSet = new Set(sourceFiles)
   const violations: BoundaryViolation[] = []
-  const corePackage = JSON.parse(await readFile(path.join(repositoryRoot, 'packages/core/package.json'), 'utf8')) as {
-    name: string
-    exports: Record<string, unknown>
-  }
-  const coreExports = new Set(Object.keys(corePackage.exports).map((subpath) => corePackage.name + subpath.slice(1)))
+  const graph = new Map<string, string[]>()
+  const platformPackages = await Promise.all(
+    ['packages/core', 'packages/runtime', 'packages/boot', 'apps/server', 'tools/plugin-cli'].map(async (directory) => {
+      const root = path.join(repositoryRoot, directory)
+      const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
+        name: string
+        exports?: Record<string, unknown>
+      }
+      return { id: pkg.name, root, exports: pkg.exports ?? {} }
+    })
+  )
+  const corePackage = platformPackages.find(({ id }) => id === '@lite-wiki/core')!
   const pluginPackages = (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry): PluginPackage => {
@@ -122,9 +155,12 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
       }
     })
   const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
+  const packageById = new Map([...platformPackages, ...pluginPackages].map((pkg) => [pkg.id, pkg]))
 
   for (const filePath of sourceFiles) {
     const relativeFrom = toRepositoryPath(filePath)
+    const edges: string[] = []
+    graph.set(relativeFrom, edges)
     const owner = pluginPackages.find((pkg) => filePath.startsWith(pkg.root + path.sep))
     const source = await readFile(filePath, 'utf8')
     const sourceFile = ts.createSourceFile(
@@ -154,7 +190,7 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
         violations.push({ from: relativeFrom, specifier, message: 'Build Host 能力不能进入浏览器插件实现' })
       }
       const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
-      if (owner && packageId === corePackage.name && !coreExports.has(specifier)) {
+      if (owner && packageId === corePackage.id && !getExport(corePackage, specifier)) {
         violations.push({ from: relativeFrom, specifier, message: '插件只能通过 Core 明确公开的入口访问 Core' })
       }
       const targetPlugin = pluginById.get(packageId)
@@ -163,22 +199,36 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
         if (!Object.hasOwn(targetPlugin.exports, subpath))
           violations.push({ from: relativeFrom, specifier, message: '跨插件导入必须使用明确公开的 API' })
       }
-      const targetPath = resolveSourceTarget(filePath, specifier, sourceFileSet, pluginById)
+      const targetPath = resolveSourceTarget(filePath, specifier, sourceFileSet, packageById)
+      edges.push(targetPath ? toRepositoryPath(targetPath) : specifier)
+      if (
+        owner &&
+        targetPath &&
+        toRepositoryPath(targetPath).startsWith('packages/core/src/') &&
+        !getExport(corePackage, specifier)
+      ) {
+        violations.push({
+          from: relativeFrom,
+          specifier,
+          to: toRepositoryPath(targetPath),
+          message: '插件不能直接导入 Core 源码'
+        })
+      }
       for (const rule of boundaryRules) {
         if (!rule.sourcePrefixes.some((prefix) => relativeFrom.startsWith(prefix))) continue
 
         if (targetPath) {
           const relativeTo = toRepositoryPath(targetPath)
           const forbidden = rule.forbiddenTargets?.some((prefix) => matchesPathPrefix(relativeTo, prefix)) ?? false
-          if (!forbidden) continue
-
-          violations.push({
-            from: relativeFrom,
-            message: `${rule.name}：命中了禁止依赖目录`,
-            specifier,
-            to: relativeTo
-          })
-          continue
+          if (forbidden) {
+            violations.push({
+              from: relativeFrom,
+              message: `${rule.name}：命中了禁止依赖目录`,
+              specifier,
+              to: relativeTo
+            })
+            continue
+          }
         }
 
         if (rule.forbiddenExternal?.(specifier)) {
@@ -190,6 +240,22 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
         }
       }
     }
+  }
+
+  const kernelPrefix = 'packages/core/src/kernel/'
+  for (const entry of graph.keys()) {
+    if (!entry.startsWith(kernelPrefix)) continue
+    const trace = traceDependency(
+      entry,
+      graph,
+      (target) => !target.startsWith(kernelPrefix) && !target.startsWith('packages/runtime/src/')
+    )
+    if (trace)
+      violations.push({
+        from: entry,
+        specifier: trace.slice(1).join(' → '),
+        message: 'Kernel 的类型和运行图只能依赖 Kernel 与 Runtime'
+      })
   }
 
   expect(violations, formatViolations(violations)).toStrictEqual([])
@@ -220,11 +286,14 @@ function collectModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
       specifiers.push(node.moduleSpecifier.text)
     }
 
+    if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) {
+      specifiers.push(node.argument.literal.text)
+    }
     if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments.length === 1 &&
-      ts.isStringLiteral(node.arguments[0])
+      node.arguments[0] &&
+      ts.isStringLiteralLike(node.arguments[0])
     ) {
       specifiers.push(node.arguments[0].text)
     }
@@ -256,29 +325,86 @@ function resolveSourceTarget(
   fromPath: string,
   specifier: string,
   sourceFileSet: ReadonlySet<string>,
-  pluginById: ReadonlyMap<string, PluginPackage>
+  packageById: ReadonlyMap<string, PluginPackage>
 ): string | null {
   let candidate: string
   if (specifier.startsWith('.')) {
     candidate = path.resolve(path.dirname(fromPath), specifier)
   } else if (specifier.startsWith('$:/core/')) {
-    candidate = path.join(repositoryRoot, specifier.slice('$:/core/'.length))
+    candidate = path.join(repositoryRoot, 'packages/core/src', specifier.slice('$:/core/'.length))
   } else {
     const packageId = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]
-    const pkg = pluginById.get(packageId)
-    const exported = pkg?.exports[specifier === packageId ? '.' : '.' + specifier.slice(packageId.length)]
-    if (!pkg || typeof exported !== 'string') return null
+    const pkg = packageById.get(packageId)
+    const exported = pkg && getExport(pkg, specifier)
+    if (!pkg || !exported) return null
     candidate = path.resolve(pkg.root, exported)
   }
 
   const candidates = [candidate]
-  if (!path.extname(candidate)) candidates.push(`${candidate}.ts`, `${candidate}.tsx`)
+  if (!path.extname(candidate)) candidates.push(`${candidate}.ts`, `${candidate}.tsx`, path.join(candidate, 'index.ts'))
+  if (candidate.endsWith('.js')) candidates.push(candidate.slice(0, -3) + '.ts', candidate.slice(0, -3) + '.tsx')
   for (const candidatePath of candidates) {
     const resolved = path.resolve(candidatePath)
     if (sourceFileSet.has(resolved)) return resolved
   }
   return null
 }
+
+function getExport(pkg: PluginPackage, specifier: string): string | undefined {
+  const { id, exports } = pkg
+  if (specifier !== id && !specifier.startsWith(`${id}/`)) return
+  const target = exports[specifier === id ? '.' : '.' + specifier.slice(id.length)]
+  if (typeof target === 'string') return target
+}
+
+function traceDependency(
+  entry: string,
+  graph: ReadonlyMap<string, readonly string[]>,
+  forbidden: (target: string) => boolean
+): readonly string[] | undefined {
+  const visited = new Set<string>()
+  const visit = (file: string): string[] | undefined => {
+    if (forbidden(file)) return [file]
+    if (visited.has(file)) return
+    visited.add(file)
+    for (const target of graph.get(file) ?? []) {
+      const trace = visit(target)
+      if (trace) return [file, ...trace]
+    }
+  }
+  return visit(entry)
+}
+
+test('按实际文件跟踪总入口的间接依赖，含再导出、类型引用和带属性的动态导入', () => {
+  const root = path.join(repositoryRoot, 'virtual/core')
+  const entry = path.join(root, 'kernel/index.ts')
+  const index = path.join(root, 'index.ts')
+  const subpath = path.join(root, 'application/index.ts')
+  const service = path.join(root, 'application/service.ts')
+  const sources = new Map([
+    [entry, `import type { Service } from '@virtual/core'`],
+    [index, `export type { Service } from '@virtual/core/application'`],
+    [subpath, 'void import(`./service.js`, { with: {} }); type Service = import("./service.js").Service'],
+    [service, 'export type Service = string']
+  ])
+  const packages = new Map([
+    [
+      '@virtual/core',
+      { id: '@virtual/core', root, exports: { '.': './index.ts', './application': './application/index.ts' } }
+    ]
+  ])
+  const files = new Set(sources.keys())
+  const graph = new Map(
+    [...sources].map(([file, text]) => [
+      file,
+      collectModuleSpecifiers(ts.createSourceFile(file, text, ts.ScriptTarget.Latest)).map(
+        (specifier) => resolveSourceTarget(file, specifier, files, packages) ?? specifier
+      )
+    ])
+  )
+  expect(graph.get(subpath)).toEqual([service, service])
+  expect(traceDependency(entry, graph, (file) => file === service)).toEqual([entry, index, subpath, service])
+})
 
 function toRepositoryPath(filePath: string): string {
   return path.relative(repositoryRoot, filePath).split(path.sep).join('/')

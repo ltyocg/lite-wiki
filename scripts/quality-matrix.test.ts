@@ -17,15 +17,15 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { assert, expect, test } from 'vitest'
+import cssContentModules from '../plugins/css-modules/src/content-modules.ts'
+import mdxContentModules from '../plugins/mdx/src/content-modules.ts'
+import noscriptHtml from '../plugins/noscript/src/html.ts'
 import {
   compilePreviewRequest,
   createPreviewCompilerCache,
   type PreviewCompileRequest,
   type PreviewCompilerOptions
-} from '../packages/core/src/preview/compiler.ts'
-import cssContentModules from '../plugins/css-modules/src/content-modules.ts'
-import mdxContentModules from '../plugins/mdx/src/content-modules.ts'
-import noscriptHtml from '../plugins/noscript/src/html.ts'
+} from '../plugins/preview/src/compiler.ts'
 import reactContentModules from '../plugins/react/src/content-modules.ts'
 import wikiContentModules from '../plugins/wiki-domain/src/content-modules.ts'
 import { buildResourceBundleItems } from '../tools/plugin-cli/src/build/resource-bundles.ts'
@@ -356,7 +356,7 @@ async function testPreviewMatrix() {
 
   const a = fixtureDocument('a', 'A', "import B from 'B' with { resolver: 'documents' }\n\n# A")
   const b = fixtureDocument('b', 'B', "import A from 'A' with { resolver: 'documents' }\n\n# B")
-  await expect(compile(a, [b])).rejects.toMatchObject({ translationKey: '@lite-wiki/core:contentModuleCycle' })
+  await expect(compile(a, [b])).rejects.toMatchObject({ translationKey: '@lite-wiki/preview:contentModuleCycle' })
   await expect(
     compile(fixtureDocument('self', 'Self', "import Self from 'Self' with { resolver: 'documents' }\n\n# Self"))
   ).rejects.toThrow(/Cyclic content module imports/)

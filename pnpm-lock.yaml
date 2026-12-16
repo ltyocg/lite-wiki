@@ -26,6 +26,9 @@ importers:
       '@lite-wiki/noscript':
         specifier: workspace:*
         version: link:plugins/noscript
+      '@lite-wiki/preview':
+        specifier: workspace:*
+        version: link:plugins/preview
       '@lite-wiki/react':
         specifier: workspace:*
         version: link:plugins/react
@@ -179,6 +182,19 @@ importers:
         specifier: workspace:*
         version: link:../../tools/plugin-cli
 
+  plugins/preview:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lite-wiki/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../tools/plugin-cli
+
   plugins/react:
     dependencies:
       '@lite-wiki/core':
@@ -253,6 +269,9 @@ importers:
       '@lite-wiki/mdx':
         specifier: workspace:*
         version: link:../mdx
+      '@lite-wiki/preview':
+        specifier: workspace:*
+        version: link:../preview
       '@lite-wiki/react':
         specifier: workspace:*
         version: link:../react

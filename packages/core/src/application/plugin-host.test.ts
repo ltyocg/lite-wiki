@@ -1,11 +1,11 @@
 import * as core from '@lite-wiki/core'
 import { expect, test } from 'vitest'
 import { createPluginManifest } from '../../../../scripts/lib/plugin-fixtures.ts'
-import type { StoreItem } from '../resources.ts'
-import { PluginHost } from './host.ts'
-import { definePlugin, type PluginModule } from './manifest.ts'
+import type { StoreItem } from '../kernel/resources.ts'
+import { type ApplicationHost, definePlugin, type PluginModule } from './contracts.ts'
+import { ApplicationPluginHost } from './plugin-host.ts'
 
-const add = (host: PluginHost, id: string, module: PluginModule) =>
+const add = (host: ApplicationPluginHost, id: string, module: PluginModule) =>
   host.register(createPluginManifest(id), () => module)
 
 test('插件生命周期与启动/停止错误处理', testLifecycle)
@@ -15,23 +15,23 @@ test('Core 边界与插件注册校验', testBoundary)
 test('保存 HTML 的快照改写按激活顺序应用，停止后移除', testSavedHtmlTransforms)
 
 test('没有激活入口的插件仍参与依赖排序和生命周期', async () => {
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   host.register(createPluginManifest('a-consumer', { pluginDependencies: ['bridge'] }), () => {
-    expect(host.listStates()).toContainEqual({ id: 'z-provider', state: 'active' })
-    expect(host.listStates()).toContainEqual({ id: 'bridge', state: 'active' })
+    expect(host.lifecycle.listStates()).toContainEqual({ id: 'z-provider', state: 'active' })
+    expect(host.lifecycle.listStates()).toContainEqual({ id: 'bridge', state: 'active' })
     return definePlugin({})
   })
   host.register({ id: 'bridge', version: '1', pluginDependencies: ['z-provider'] })
   add(host, 'z-provider', definePlugin({}))
 
-  await host.start()
-  expect(host.listStates().every(({ state }) => state === 'active')).toBe(true)
-  await host.stop()
-  expect(host.listStates()).toContainEqual({ id: 'bridge', state: 'stopped' })
+  await host.lifecycle.start()
+  expect(host.lifecycle.listStates().every(({ state }) => state === 'active')).toBe(true)
+  await host.lifecycle.stop()
+  expect(host.lifecycle.listStates()).toContainEqual({ id: 'bridge', state: 'stopped' })
 })
 
 test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清理', async () => {
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   const log: string[] = []
   const providerEntered = Promise.withResolvers<void>()
   const releaseProvider = Promise.withResolvers<void>()
@@ -63,13 +63,13 @@ test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清�
       })
     })
   }
-  const start = host.start()
+  const start = host.lifecycle.start()
   await providerEntered.promise
   expect(log).toStrictEqual(['load:z-provider'])
   releaseProvider.resolve()
   await start
   const startup = ['load:z-provider', 'active:z-provider', 'load:b-view', 'active:b-view', 'load:a-ui', 'active:a-ui']
-  const stop = host.stop()
+  const stop = host.lifecycle.stop()
   await consumerStopping.promise
   expect(log).toStrictEqual(startup)
   releaseConsumer.resolve()
@@ -81,7 +81,7 @@ test.each([
   { leafDependencies: ['missing-provider'], message: 'missing or disabled: a-ui -> z-provider -> missing-provider' },
   { leafDependencies: ['a-ui'], message: 'cycle: a-ui -> z-provider -> a-ui' }
 ])('无效激活图在求值入口前报出依赖链：$message', async ({ leafDependencies, message }) => {
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   const loaded: string[] = []
   for (const [id, pluginDependencies] of [
     ['a-independent', []],
@@ -93,12 +93,12 @@ test.each([
       return definePlugin({})
     })
   }
-  await expect(host.start()).rejects.toThrow(message)
+  await expect(host.lifecycle.start()).rejects.toThrow(message)
   expect(loaded).toStrictEqual([])
 })
 
 test('依赖方入口求值失败会清理此前激活的提供方', async () => {
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   const log: string[] = []
   add(
     host,
@@ -116,15 +116,15 @@ test('依赖方入口求值失败会清理此前激活的提供方', async () =>
     log.push('loading')
     throw new Error('entry failed')
   })
-  await expect(host.start()).rejects.toThrow('entry failed')
+  await expect(host.lifecycle.start()).rejects.toThrow('entry failed')
   expect(log).toStrictEqual(['active', 'loading', 'cleanup'])
-  expect(host.diagnostics.list()).toContainEqual(
+  expect(host.lifecycle.diagnostics.list()).toContainEqual(
     expect.objectContaining({ source: 'a-ui', code: 'plugin-startup-failed' })
   )
 })
 
 test('取消启动时等正在求值的入口结束再停依赖，不激活取消的插件', async () => {
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   let active = false
@@ -155,9 +155,9 @@ test('取消启动时等正在求值的入口结束再停依赖，不激活取�
       }
     })
   })
-  const start = host.start()
+  const start = host.lifecycle.start()
   await entered.promise
-  const stop = host.stop()
+  const stop = host.lifecycle.stop()
   release.resolve()
   await expect(start).rejects.toMatchObject({ name: 'AbortError' })
   await stop
@@ -167,7 +167,7 @@ test('取消启动时等正在求值的入口结束再停依赖，不激活取�
 
 async function testLifecycle() {
   const log: string[] = []
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   add(
     host,
     'second',
@@ -192,15 +192,15 @@ async function testLifecycle() {
       }
     })
   )
-  const first = host.start()
-  expect(host.start()).toBe(first)
+  const first = host.lifecycle.start()
+  expect(host.lifecycle.start()).toBe(first)
   await first
   expect(log).toStrictEqual(['first', 'second'])
-  await host.stop()
+  await host.lifecycle.stop()
   expect(log).toStrictEqual(['first', 'second', 'stop-second', 'stop-first'])
-  await expect(host.start()).rejects.toThrow(/Cannot start/)
+  await expect(host.lifecycle.start()).rejects.toThrow(/Cannot start/)
 
-  const failed = new PluginHost()
+  const failed = new ApplicationPluginHost({} as ApplicationHost)
   let released = false
   let partialReleased = false
   add(
@@ -235,13 +235,13 @@ async function testLifecycle() {
       }
     })
   )
-  await expect(failed.start()).rejects.toThrow(/activation failed/)
+  await expect(failed.lifecycle.start()).rejects.toThrow(/activation failed/)
   expect(released).toBe(true)
   expect(partialReleased).toBe(true)
   expect(log.at(-1)).toBe('plugin-handled-abort')
-  expect(failed.state).toBe('failed')
+  expect(failed.lifecycle.state).toBe('failed')
 
-  const stops = new PluginHost()
+  const stops = new ApplicationPluginHost({} as ApplicationHost)
   add(
     stops,
     'first',
@@ -270,18 +270,18 @@ async function testLifecycle() {
       }
     })
   )
-  await stops.start()
-  await expect(stops.stop()).rejects.toMatchObject({
+  await stops.lifecycle.start()
+  await expect(stops.lifecycle.stop()).rejects.toMatchObject({
     message: 'Plugin stop failed.',
     errors: [new Error('async cleanup failed'), new Error('sync cleanup failed')]
   })
   expect(log.slice(-3)).toStrictEqual(['later-cleanup', 'earlier-cleanup', 'continued-cleanup'])
-  expect(stops.state).toBe('stopped')
+  expect(stops.lifecycle.state).toBe('stopped')
 }
 
 async function testSavedHtmlTransforms() {
   const item = (id: string): StoreItem => ({ id, content: { mimeType: 'text/plain', data: id }, fields: {} })
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   let registerAfterStop: (() => void) | undefined
   let registerInvalid: (() => void) | undefined
   for (const id of ['a-first', 'b-second', 'c-invalid']) {
@@ -305,20 +305,20 @@ async function testSavedHtmlTransforms() {
   const original = [item('start')]
   expect(await host.transformSavedHtml(original), '启动前没有已激活的插件').toStrictEqual(original)
 
-  await host.start()
+  await host.lifecycle.start()
   expect(await host.transformSavedHtml(original)).toStrictEqual([item('start'), item('a'), item('b')])
   registerInvalid!()
   await expect(host.transformSavedHtml(original)).rejects.toThrow(
     'Plugin saved HTML transform must return an array of Store items: c-invalid'
   )
-  await host.stop()
+  await host.lifecycle.stop()
   expect(await host.transformSavedHtml(original), '停止后不再改写').toStrictEqual(original)
   expect(registerAfterStop).toThrow(expect.objectContaining({ name: 'AbortError' }))
 }
 
 async function testInvalidActivation() {
   let invalidCleanups = 0
-  const invalid = new PluginHost()
+  const invalid = new ApplicationPluginHost({} as ApplicationHost)
   add(invalid, 'invalid-activation', {
     activate({ onDispose }) {
       onDispose(() => {
@@ -327,8 +327,8 @@ async function testInvalidActivation() {
       return { ui: { mount() {} } } as unknown as void
     }
   })
-  await expect(invalid.start()).rejects.toThrow(/Plugin activate must not return a value/)
-  await invalid.stop()
+  await expect(invalid.lifecycle.start()).rejects.toThrow(/Plugin activate must not return a value/)
+  await invalid.lifecycle.stop()
   expect(invalidCleanups).toBe(1)
 }
 
@@ -339,7 +339,7 @@ async function testCancellation() {
   const cleanupEntered = Promise.withResolvers<void>()
   const releaseCleanup = Promise.withResolvers<void>()
   let cleanups = 0
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   add(
     host,
     'pending',
@@ -357,10 +357,10 @@ async function testCancellation() {
       }
     })
   )
-  const start = host.start()
+  const start = host.lifecycle.start()
   await entered.promise
   let stopped = false
-  const stop = host.stop().then(() => {
+  const stop = host.lifecycle.stop().then(() => {
     stopped = true
   })
   await cleanupEntered.promise
@@ -372,14 +372,14 @@ async function testCancellation() {
   releaseActivation.resolve()
   await activationReturned.promise
   await Promise.resolve()
-  expect(host.listStates()).toEqual([{ id: 'pending', state: 'failed' }])
+  expect(host.lifecycle.listStates()).toEqual([{ id: 'pending', state: 'failed' }])
 }
 
 async function testBoundary() {
   for (const field of ['defineService', 'defineCommand', 'defineEvent', 'defineExtensionPoint', 'bindService']) {
     expect(field in core, 'Core 不规定插件 API：' + field).toBe(false)
   }
-  const host = new PluginHost()
+  const host = new ApplicationPluginHost({} as ApplicationHost)
   expect(() => add(host, 'INVALID', definePlugin({}))).toThrow(/Invalid plugin ID/)
   expect(() => host.register(createPluginManifest('missing-loader'))).toThrow(/entry requires a loader/)
   expect(() => host.register({ id: 'no-entry', version: '1', pluginDependencies: [] }, () => definePlugin({}))).toThrow(
@@ -388,12 +388,12 @@ async function testBoundary() {
   add(host, 'valid', definePlugin({}))
   expect(() => add(host, 'valid', definePlugin({}))).toThrow(/already registered/)
   add(host, 'old-protocol', { consumes: {} } as unknown as PluginModule)
-  await expect(host.start()).rejects.toThrow(/Unsupported plugin specification field/)
+  await expect(host.lifecycle.start()).rejects.toThrow(/Unsupported plugin specification field/)
 
-  const libraries = new PluginHost()
+  const libraries = new ApplicationPluginHost({} as ApplicationHost)
   add(libraries, 'library', definePlugin({}))
-  await libraries.start()
+  await libraries.lifecycle.start()
   expect('commands' in libraries.access).toBe(false)
   expect('extensions' in libraries.access).toBe(false)
-  await libraries.stop()
+  await libraries.lifecycle.stop()
 }

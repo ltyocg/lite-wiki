@@ -5,12 +5,15 @@ import path from 'node:path'
 
 export type SourceTextCache = {
   read(file: string): Promise<string>
+  readModuleRequests(file: string): Promise<RuntimeModuleRequests>
   collectBareModuleSpecifiers(file: string): Promise<Set<string>>
 }
 
+type RuntimeModuleRequests = { specifiers: ReadonlySet<string>; computedImportLine?: number }
+
 export function createSourceTextCache(): SourceTextCache {
   const texts = new Map<string, Promise<string>>()
-  const specifierSets = new Map<string, Promise<Set<string>>>()
+  const requests = new Map<string, Promise<RuntimeModuleRequests>>()
   const read = (file: string): Promise<string> => {
     let text = texts.get(file)
     if (text === undefined) {
@@ -19,26 +22,37 @@ export function createSourceTextCache(): SourceTextCache {
     }
     return text
   }
+  const readModuleRequests = (file: string) => {
+    let analysis = requests.get(file)
+    if (!analysis) {
+      analysis = read(file).then((text) => parseRuntimeModuleRequests(text, file))
+      requests.set(file, analysis)
+    }
+    return analysis
+  }
   return {
     read,
-    collectBareModuleSpecifiers(file: string): Promise<Set<string>> {
-      let specifiers = specifierSets.get(file)
-      if (specifiers === undefined) {
-        specifiers = read(file).then((text) => collectBareModuleSpecifiers(text, file))
-        specifierSets.set(file, specifiers)
-      }
-      return specifiers
+    readModuleRequests,
+    async collectBareModuleSpecifiers(file: string): Promise<Set<string>> {
+      return bareSpecifiers((await readModuleRequests(file)).specifiers)
     }
   }
 }
 
 /** 解析源码中的运行时裸导入说明符（跳过 type-only 导入）。 */
 export function collectBareModuleSpecifiers(sourceText: string, fileName: string): Set<string> {
+  return bareSpecifiers(parseRuntimeModuleRequests(sourceText, fileName).specifiers)
+}
+
+function bareSpecifiers(specifiers: ReadonlySet<string>): Set<string> {
+  return new Set([...specifiers].filter((specifier) => getBarePackageName(specifier) !== null))
+}
+
+/** 浏览器图和共享依赖计划对值导入、再导出、字面量动态导入使用同一份分析。 */
+function parseRuntimeModuleRequests(sourceText: string, fileName: string): RuntimeModuleRequests {
   const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true)
   const specifiers = new Set<string>()
-  const add = (specifier: string) => {
-    if (!specifier.startsWith('#') && getBarePackageName(specifier)) specifiers.add(specifier)
-  }
+  let computedImportLine: number | undefined
   const visit = (node: ts.Node) => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.importClause
@@ -52,7 +66,7 @@ export function collectBareModuleSpecifiers(sourceText: string, fileName: string
           bindings.elements.length === 0 ||
           bindings.elements.some((element) => !element.isTypeOnly))
       )
-        add(node.moduleSpecifier.text)
+        specifiers.add(node.moduleSpecifier.text)
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const clause = node.exportClause
       if (
@@ -62,16 +76,16 @@ export function collectBareModuleSpecifiers(sourceText: string, fileName: string
           clause.elements.length === 0 ||
           clause.elements.some((element) => !element.isTypeOnly))
       )
-        add(node.moduleSpecifier.text)
+        specifiers.add(node.moduleSpecifier.text)
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const specifier = node.arguments[0]
-      if (specifier && (ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier)))
-        add(specifier.text)
+      if (specifier && ts.isStringLiteralLike(specifier)) specifiers.add(specifier.text)
+      else computedImportLine ??= sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
     }
     ts.forEachChild(node, visit)
   }
   ts.forEachChild(sourceFile, visit)
-  return specifiers
+  return { specifiers, computedImportLine }
 }
 
 /** 裸导入说明符（如 react、@scope/name）的包名；相对、绝对或带协议的说明符返回 null。 */

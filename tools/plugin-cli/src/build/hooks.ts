@@ -1,4 +1,5 @@
-import { assertPluginContentModules, type StoreItem } from '@lite-wiki/core'
+import type { StoreItem } from '@lite-wiki/core'
+import { assertPluginContentModules } from '@lite-wiki/core/content-modules'
 import ts from '@typescript/typescript6'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'

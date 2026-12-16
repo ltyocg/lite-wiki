@@ -4,8 +4,9 @@ import {
   type RuntimeModuleUpdateEvent,
   systemMainPath
 } from '@lite-wiki/runtime'
-import type { ApplicationRuntime } from '../main.ts'
+import type { PluginManifest } from '../kernel/plugin-manifest.ts'
 import { createCoreUIElement } from './core-ui-element.ts'
+import type { ApplicationPluginHost } from './plugin-host.ts'
 
 export type ApplicationState = {
   current?: ApplicationRuntime & { unmount(preserveState?: boolean): Promise<void> }
@@ -15,6 +16,12 @@ export type ApplicationState = {
   unsavedUIChoice?: boolean
   uiSession?: { pluginId: string; state: Record<string, unknown>; controller: AbortController }
   errorNode?: HTMLElement
+}
+
+export type ApplicationRuntime = {
+  host: ApplicationPluginHost
+  plugins: readonly PluginManifest[]
+  stop(): Promise<void>
 }
 
 export const applicationStateKey = defineSharedKey<ApplicationState>('lite-wiki.application-lifecycle')
@@ -35,7 +42,7 @@ export async function handleApplicationUpdate(
   }
   if (event.phase === 'error') {
     const message = String(event.error)
-    state.current?.host.diagnostics.report({
+    state.current?.host.lifecycle.diagnostics.report({
       code: 'runtime-hot-update-failed',
       message,
       details: event.error,

@@ -15,7 +15,7 @@ export default definePluginGate(async ({ application, signal }): Promise<UnlockR
   const vault = store.getResource(vaultResourceId)
   // 没有门封的构建不拦截：内容由应用以明文交付。
   if (!vault) return undefined
-  const t: Translate = (key) => application.localization.t(key, { ns: encryptionPluginId })
+  const t: Translate = application.localization.forNamespace(encryptionPluginId)
   // 自托管服务没有口令，在线内容也不经本插件加解密；拒绝解锁，避免明文被写入服务端。
   if (targetDocument.querySelector(`head > meta[name="${serverConnectionMetaName}"]`)) {
     showRefusal(targetDocument, t('serverRefused'))

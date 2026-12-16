@@ -1,5 +1,8 @@
 {
   "translation": {
-    "uiDescription": "A minimal UI for verifying that the host and plugins start correctly."
+    "uiDescription": "Enabled plugins in this Wiki. Install dependencies first, then download the HTML to keep your changes.",
+    "install": "Choose a trusted resource-bundles.json to install and enable its plugin: ",
+    "installed": "Installed {{id}}.",
+    "save": "Download HTML"
   }
 }

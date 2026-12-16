@@ -2,7 +2,7 @@ import { type DependencyResourceBundle, type PluginResourceBundle, type Resource
 import { expect, test } from 'vitest'
 import type { PreviewCompileResult, PreviewRequest } from './compiler.ts'
 import { createPreviewEngine } from './engine.ts'
-import type { PreviewWorkerRequest } from './worker.ts'
+import type { PreviewWorkerRequest } from './worker-protocol.ts'
 
 const request: PreviewRequest = {
   entry: { id: '$:/content/test.js', provider: 'test-provider' },
@@ -19,7 +19,7 @@ const firstResult: PreviewCompileResult = {
 test('Worker 资源目录初始化', testWorkerResourceCatalog)
 test('Worker 热更新、元数据变更与取消', testWorkerHotUpdate)
 
-function testWorkerResourceCatalog(): void {
+async function testWorkerResourceCatalog(): Promise<void> {
   const messages: PreviewWorkerRequest[] = []
   let terminated = false
 
@@ -93,8 +93,8 @@ function testWorkerResourceCatalog(): void {
     entries: [module('$:/plugins/@lite-wiki/wiki-domain/index.js', ''), module(resolverModuleId, 'resolver')]
   }
   const store = new ResourceStore([
-    module('$:/core/preview/worker.js', ''),
-    module('$:/core/preview/compiler.js', ''),
+    module('$:/plugins/@lite-wiki/preview/worker.js', ''),
+    module('$:/plugins/@lite-wiki/preview/compiler.js', ''),
     module('$:/core/platform/compiler.js', ''),
     module('$:/core/browser.js', 'export default "browser"'),
     dependency,
@@ -106,7 +106,9 @@ function testWorkerResourceCatalog(): void {
   ])
   const controller = new AbortController()
   try {
-    createPreviewEngine(store, { signal: controller.signal })
+    const engine = createPreviewEngine(store, { signal: controller.signal })
+    expect(messages, '仅创建 Engine 不启动 Worker').toEqual([])
+    const cancelled = expect(engine.compile(request)).rejects.toMatchObject({ name: 'PreviewCompileCancelledError' })
     const initialization = messages[0]
     expect(initialization?.type).toBe('initialize')
     if (initialization?.type !== 'initialize') throw new Error('Worker 未收到初始化消息。')
@@ -117,7 +119,7 @@ function testWorkerResourceCatalog(): void {
       content: { mimeType: 'application/javascript', data: dependencySource }
     })
     expect(initialization.records).toContainEqual({
-      id: '$:/core/preview/compiler.js',
+      id: '$:/plugins/@lite-wiki/preview/compiler.js',
       content: { mimeType: 'application/javascript', data: '' }
     })
     expect(initialization.records).toContainEqual({
@@ -133,11 +135,12 @@ function testWorkerResourceCatalog(): void {
         '$:/dependencies/dep.js',
         sharedChunkId,
         compilerProviderId,
-        '$:/core/preview/compiler.js',
+        '$:/plugins/@lite-wiki/preview/compiler.js',
         resolverModuleId
       ].sort()
     )
     controller.abort()
+    await cancelled
     expect(terminated).toBe(true)
   } finally {
     controller.abort()
@@ -191,8 +194,8 @@ async function testWorkerHotUpdate(): Promise<void> {
     entries: [resource(entry), resource(initialProviderId, `import '${depId}'`), resource(nextProviderId)]
   }
   const store = new ResourceStore([
-    resource('$:/core/preview/worker.js'),
-    resource('$:/core/preview/compiler.js'),
+    resource('$:/plugins/@lite-wiki/preview/worker.js'),
+    resource('$:/plugins/@lite-wiki/preview/compiler.js'),
     resource('$:/core/platform/compiler.js'),
     resource(depId, 'original'),
     bundle
@@ -202,8 +205,8 @@ async function testWorkerHotUpdate(): Promise<void> {
     signal: controller.signal
   })
   try {
-    const oldWorker = TestWorker.instances[0]!
     const pending = engine.compile(request)
+    const oldWorker = TestWorker.instances[0]!
     const rejected = expect(pending).rejects.toThrow(/Preview compile cancelled/)
     store.writeResource(depId, { content: { mimeType: 'application/javascript', data: 'updated' }, fields: {} })
     await rejected

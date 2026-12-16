@@ -1,4 +1,5 @@
-import { type ApplicationHost, createPreviewEngine, type PreviewEngine } from '@lite-wiki/core'
+import type { ApplicationHost } from '@lite-wiki/core'
+import { createPreviewEngine, type PreviewEngine } from '@lite-wiki/preview'
 import { createRecordCatalog, type ModuleResource } from '@lite-wiki/runtime'
 import {
   type LiteWikiDocument,

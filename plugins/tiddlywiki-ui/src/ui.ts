@@ -8,7 +8,7 @@ import {
 import { documentsBundleId, parseDocumentReference, readWikiDocuments } from '@lite-wiki/wiki-domain/helpers'
 import sheet from './main.css' with { type: 'css' }
 
-type Localization = Pick<ApplicationHost['localization'], 'on' | 't'>
+type Localization = Pick<ApplicationHost['localization'], 'forNamespace'>
 
 type Tiddler = {
   id: string
@@ -180,8 +180,7 @@ function mount({ application: { resourceStore, localization }, signal, state: se
     renderHeader()
     renderContent()
   }
-  localization.on('languageChanged', languageChanged)
-  signal.addEventListener('abort', () => localization.off('languageChanged', languageChanged), { once: true })
+  localization.subscribe(languageChanged, { signal })
 }
 
 function createSidebarView(
@@ -563,7 +562,7 @@ function filterTiddlers(tiddlers: readonly Tiddler[], filter: string): Tiddler[]
 }
 
 function createLabels(localization: Localization): UILabels {
-  const translate = (key: string): string => localization.t(`@lite-wiki/tiddlywiki-ui:${key}`)
+  const translate = localization.forNamespace('@lite-wiki/tiddlywiki-ui')
   return {
     allTiddlers: translate('allTiddlers'),
     collapseAll: translate('collapseAll'),
@@ -574,7 +573,7 @@ function createLabels(localization: Localization): UILabels {
     uiDescription: translate('uiDescription'),
     uiTitle: translate('uiTitle'),
     sourceOnly: translate('sourceOnly'),
-    tiddlerCount: (count) => localization.t('@lite-wiki/tiddlywiki-ui:tiddlerCount', { count }),
+    tiddlerCount: (count) => translate('tiddlerCount', { count }),
     updatedAt: translate('updatedAt')
   }
 }

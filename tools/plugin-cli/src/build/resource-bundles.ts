@@ -66,13 +66,11 @@ export function buildResourceBundleItems(
   const resources = toResources(entries)
   const dependencyAliases = collectModuleAliases(entries, options.moduleAliases)
   const declaredBundles = new Map<string, NonNullable<BuildResourceEntry['bundle']>>()
+  const seen = new Set<string>()
   for (const entry of entries) {
-    if (!entry.bundle) continue
-    const existing = declaredBundles.get(entry.path)
-    if (existing && (existing.id !== entry.bundle.id || existing.bundleType !== entry.bundle.bundleType)) {
-      throw new Error('Declared bundle conflict: ' + entry.path)
-    }
-    declaredBundles.set(entry.path, entry.bundle)
+    if (seen.has(entry.path)) throw new Error(`Duplicate build resource path: ${entry.path}`)
+    seen.add(entry.path)
+    if (entry.bundle) declaredBundles.set(entry.path, entry.bundle)
   }
   const pluginBundles = options.plugins.map(({ enabled, manifest }): PluginResourceBundle => ({
     id: '$:/plugins/' + manifest.id,

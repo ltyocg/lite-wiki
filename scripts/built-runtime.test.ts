@@ -1,4 +1,5 @@
 import { dependencyChunkPrefix, isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
+import { createPreviewEngine, type PreviewRequest } from '@lite-wiki/preview'
 import {
   createRecordCatalogFrom,
   iterateModuleRequests,
@@ -11,14 +12,13 @@ import {
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { documentsBundleId, wikiContentModuleId, wikiContentModuleProviderId } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs/promises'
 import vm from 'node:vm'
 import { expect, test, vi } from 'vitest'
 import { applicationStateKey } from '../packages/core/src/application/update.ts'
-import type { PreviewRequest } from '../packages/core/src/preview/compiler.ts'
-import { createPreviewEngine } from '../packages/core/src/preview/engine.ts'
-import type { PreviewWorkerRequest, PreviewWorkerResponse } from '../packages/core/src/preview/worker.ts'
 import { buildLiteWiki } from './lib/build-lite-wiki.ts'
+import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts'
 import {
   installAdoptedStyleSheetsStub,
   installAttributeStyleMapStub,
@@ -26,7 +26,49 @@ import {
   installPopoverStub
 } from './lib/dom-stubs.ts'
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
+import { createPreviewWorkerHarness } from './lib/preview-worker-harness.ts'
 import { fixtureComponent, fixtureDocument, fixtureStyle, fixtureWiki } from './lib/wiki-preview-fixtures.ts'
+
+test.each(['minimal-ui', 'tiddlywiki-ui'])('实际 %s 可用、不交付 Preview 或创建 Worker', async (name) => {
+  await withBuiltArtifact(`runtime-${name}`, { pluginPackages: [resolveFirstPartyPlugin(name)] }, async (html) => {
+    const { aliases, bootstrap, bytes, plugins, store } = inspectBuiltArtifact(html)
+    expect(aliases.has('@lite-wiki/preview')).toBe(false)
+    expect(bytes.preview).toBe(0)
+    if (name === 'tiddlywiki-ui') {
+      const provider = plugins.find(({ id }) => id === '@lite-wiki/wiki-domain')?.contentModules
+      expect(provider).toBeDefined()
+      expect(store.getResource(provider!)?.content.mimeType).toBe('application/javascript')
+      expect(aliases.get('@lite-wiki/core/content-modules')).toBe('$:/core/content-modules.js')
+    }
+    const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'file:///minimal.html' })
+    const { window } = dom
+    let workers = 0
+    Object.defineProperty(window, 'Worker', {
+      value: class {
+        constructor() {
+          workers++
+        }
+      }
+    })
+    try {
+      Object.assign(window, { structuredClone })
+      installAttributeStyleMapStub(window.document)
+      const context = dom.getInternalVMContext()
+      vm.runInContext(store.getResource(runtimeCompilerResourceId)!.content.data, context, {
+        filename: runtimeCompilerResourceId
+      })
+      await vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context)
+      const error = window.document.querySelector('[data-lite-wiki-bootstrap-error]')
+      expect(error, error?.textContent ?? 'Boot 启动成功').toBeNull()
+      const body = window.document.body
+      if (name === 'minimal-ui') expect(body.textContent).toContain('@lite-wiki/minimal-ui')
+      else expect(body.textContent).toContain(store.getBundle(documentsBundleId)!.entries[0].fields.title)
+      expect(workers).toBe(0)
+    } finally {
+      window.close()
+    }
+  })
+})
 
 // 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
 test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () => {
@@ -35,7 +77,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
   const cssPluginId = '@lite-wiki/css-modules'
   const alternateUIId = '@lite-wiki/minimal-ui'
   const pluginPackages = [uiId, alternateUIId].map(resolveFirstPartyPlugin)
-  const outputFile = await buildLiteWiki({ outputFileName: 'lite-wiki.runtime-test.html', pluginPackages })
+  const outputFile = await buildLiteWiki({ outputFileName: `runtime-wiki-${randomUUID()}.html`, pluginPackages })
   try {
     const originalHtml = await fs.readFile(outputFile, 'utf8')
     const dom = new JSDOM(originalHtml, {
@@ -48,7 +90,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
     const store = ResourceStore.fromSnapshot(JSON.parse(snapshot!))
     expect(store.getResource('$:/core/application.json')).toBeNull()
     const pluginBundles = store.listBundles().filter(isPluginResourceBundle)
-    const dependencies = [cssPluginId, '@lite-wiki/mdx', reactPluginId, '@lite-wiki/wiki-domain']
+    const dependencies = [cssPluginId, '@lite-wiki/mdx', '@lite-wiki/preview', reactPluginId, '@lite-wiki/wiki-domain']
     expect(pluginBundles.map(({ manifest }) => manifest.id).sort()).toStrictEqual(
       [...dependencies, uiId, alternateUIId].sort()
     )
@@ -96,6 +138,16 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
         continue
       }
       expect(manifest.ui).toBeUndefined()
+      if (manifest.id === '@lite-wiki/preview') {
+        expect(manifest).toMatchObject({
+          worker: {
+            entry: '$:/plugins/@lite-wiki/preview/worker.js',
+            modules: ['$:/plugins/@lite-wiki/preview/compiler.js']
+          }
+        })
+        expect(manifest.contentModules).toBeUndefined()
+        continue
+      }
       const path = `$:/plugins/${manifest.id}/content-modules.js`
       expect(manifest.contentModules).toBe(path)
       const content = store.getResource(path)?.content
@@ -230,7 +282,7 @@ async function testBuiltApplication(
     const error = document.querySelector('[data-lite-wiki-bootstrap-error]')
     expect(error, error?.textContent ?? 'Boot 启动成功').toBe(null)
     expect(document.querySelector(choiceTag)).toBeNull()
-    expect(state()?.current?.host.listStates()).toEqual(pluginIds.map((id) => ({ id, state: 'active' })))
+    expect(state()?.current?.host.lifecycle.listStates()).toEqual(pluginIds.map((id) => ({ id, state: 'active' })))
     expect(document.querySelector('[data-wiki-ui]')?.className).toMatch(/^lw_/)
     expect(document.adoptedStyleSheets.length, '静态导入的 CSS Modules 随主界面加载').toBeGreaterThan(1)
     expect(savedHtml, '选择不会自动下载 HTML').toBeUndefined()
@@ -287,90 +339,28 @@ async function testBuiltApplication(
 
 /** 在独立 realm 中执行真实 Worker 和 bootstrap，避免主进程的编译器掩盖初始化问题。 */
 async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
-  const sources = new Map<string, string>()
   const originalDescriptors = new Map(
     ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   )
   const originalCreateObjectUrl = URL.createObjectURL
   const originalRevokeObjectUrl = URL.revokeObjectURL
-  const importedScripts: string[] = []
-  let workerContext: vm.Context | undefined
-
-  class TestBlob {
-    readonly source: string
-
-    constructor(parts: BlobPart[]) {
-      this.source = parts.map(String).join('')
-    }
-  }
-
-  class TestWorker extends EventTarget {
-    #onMessage?: (event: { data: PreviewWorkerRequest }) => void
-    #terminated = false
-
-    constructor(url: string) {
-      super()
-      const context = vm.createContext({
-        console,
-        setTimeout,
-        clearTimeout,
-        TextEncoder,
-        TextDecoder,
-        AbortController,
-        AbortSignal,
-        Event,
-        EventTarget,
-        MessageEvent,
-        queueMicrotask,
-        structuredClone,
-        URL,
-        addEventListener: (type: string, listener: (event: { data: PreviewWorkerRequest }) => void) => {
-          if (type === 'message') this.#onMessage = listener
-        },
-        postMessage: (message: PreviewWorkerResponse) => {
-          if (!this.#terminated) this.dispatchEvent(new MessageEvent('message', { data: structuredClone(message) }))
-        },
-        importScripts: (...urls: string[]) => {
-          for (const url of urls) {
-            importedScripts.push(url)
-            vm.runInContext(sources.get(url)!, context, { filename: url })
-          }
-        }
-      })
-      workerContext = context
-      vm.runInContext(sources.get(url)!, context, { filename: url })
-    }
-
-    postMessage(message: PreviewWorkerRequest): void {
-      if (message.type === 'initialize') {
-        const aliases = message.moduleAliases ?? {}
-        expect(Object.keys(aliases)).toEqual(
-          expect.arrayContaining(['@mdx-js/mdx', 'remark-gfm', '@lite-wiki/core/content-modules'])
-        )
-        for (const browserModule of ['react', 'react-dom/client', 'i18next', '@lite-wiki/core']) {
-          expect(Object.hasOwn(aliases, browserModule), browserModule).toBe(false)
-        }
-        expect(message.records.some(({ id }) => id.startsWith(dependencyChunkPrefix))).toBe(true)
+  const harness = createPreviewWorkerHarness(globalThis, (message) => {
+    if (message.type === 'initialize') {
+      const aliases = message.moduleAliases ?? {}
+      expect(Object.keys(aliases)).toEqual(
+        expect.arrayContaining(['@mdx-js/mdx', 'remark-gfm', '@lite-wiki/core/content-modules'])
+      )
+      for (const browserModule of ['react', 'react-dom/client', 'i18next', '@lite-wiki/core']) {
+        expect(Object.hasOwn(aliases, browserModule), browserModule).toBe(false)
       }
-      this.#onMessage?.({ data: structuredClone(message) })
+      expect(message.records.some(({ id }) => id.startsWith(dependencyChunkPrefix))).toBe(true)
     }
-
-    terminate(): void {
-      this.#terminated = true
-    }
-  }
-
-  Object.defineProperty(globalThis, 'Blob', { configurable: true, value: TestBlob })
-  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
+  })
+  Object.defineProperty(globalThis, 'Blob', { configurable: true, value: harness.Blob })
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: harness.Worker })
   Object.defineProperty(globalThis, 'location', { configurable: true, value: { protocol } })
-  URL.createObjectURL = (blob: Blob) => {
-    const url = `blob:built-preview-${sources.size}`
-    sources.set(url, (blob as unknown as TestBlob).source)
-    return url
-  }
-  URL.revokeObjectURL = (url) => {
-    sources.delete(url)
-  }
+  URL.createObjectURL = harness.createObjectURL
+  URL.revokeObjectURL = harness.revokeObjectURL
   const controller = new AbortController()
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
@@ -422,7 +412,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     expect(current.source).toMatch(/react\/jsx-runtime/)
     expect(current.source).toMatch(/table/)
     expect(current.source).toContain('© € ≂̸')
-    expect(Object.hasOwn(workerContext!, 'document')).toBe(false)
+    expect(Object.hasOwn(harness.contexts[0], 'document')).toBe(false)
     expect(current.dependencies).toStrictEqual([button, notes, plain].map(wikiContentModuleId))
     expect(current.source).not.toContain('resolver:')
     expect(result.modules[wikiContentModuleId(button)].source).toMatch(/react\/jsx-runtime/)
@@ -453,7 +443,7 @@ async function testBuiltPreviewWorker(store: ResourceStore, protocol: 'http:' | 
     expect(draft.modules[wikiContentModuleId(button)].source).toContain('Draft')
     expect(draft.modules[wikiContentModuleId(style)]).toBeDefined()
     // bootstrap 只剩 core 编译器；内容编译 handler 经初始化 records 走模块目录加载。
-    expect(importedScripts.length).toBe(protocol === 'http:' ? 1 : 0)
+    expect(harness.importedScripts.length).toBe(protocol === 'http:' ? 1 : 0)
   } finally {
     if (timeout) clearTimeout(timeout)
     controller.abort()

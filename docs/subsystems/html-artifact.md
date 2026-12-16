@@ -14,7 +14,7 @@
 
 ## 静态 HTML 扩展
 
-插件通过[约定的 `html` 入口](plugin-system.md#约定入口)提供独立模块，使用 `@lite-wiki/core` 的 [`definePluginHtml`](../../packages/core/src/plugins/manifest.ts) 默认导出同步渲染函数：接收 `readonly StoreItem[]`，返回 `readonly HTMLElement[]`。渲染器用全局 `document` 每次创建新节点，以 DOM API 设置文本和属性，不拼接
+插件通过[约定的 `html` 入口](plugin-system.md#约定入口)提供独立模块，使用 `@lite-wiki/core` 的 [`definePluginHtml`](../../packages/core/src/platform/html-definition.ts) 默认导出同步渲染函数：接收 `readonly StoreItem[]`，返回 `readonly HTMLElement[]`。渲染器用全局 `document` 每次创建新节点，以 DOM API 设置文本和属性，不拼接
 HTML，也不依赖插件激活或主界面状态。构建时由 [Build Host](../../scripts/lib/html.ts) 临时提供 JSDOM 文档，渲染结束后恢复原来的全局 `document`。
 
 Core 在同步时移除旧的插件输出，按插件 ID 排序渲染，将返回的节点收养进目标文档并加归属标记。非数组、非元素以及 `html`、`head`、`body` 返回项均被拒绝。

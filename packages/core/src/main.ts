@@ -1,29 +1,28 @@
-import { getSharedSingletons, runtimeApi, type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import type { ApplicationHost, IApplicationUI } from './application/contracts.ts'
+import { getSharedSingletons, type RuntimeModuleLoader } from '@lite-wiki/runtime'
+import type { ApplicationHost, IApplicationUI, PluginGate, PluginModule } from './application/contracts.ts'
+import { createApplicationModuleLoader } from './application/module-loader.ts'
+import { ApplicationPluginHost } from './application/plugin-host.ts'
+import { type ApplicationUIChoice, planApplicationUIChoices } from './application/plugins.ts'
 import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './application/runtime.ts'
 import { chooseApplicationUI, showUIChoiceSaveNotice } from './application/ui-choice.ts'
-import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './application/update.ts'
-import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from './platform/html.ts'
-import { initializeLocalization, localization } from './platform/i18n/localization.ts'
-import { PluginHost } from './plugins/host.ts'
 import {
-  type ApplicationUIChoice,
+  type ApplicationRuntime,
+  type ApplicationState,
+  applicationStateKey,
+  handleApplicationUpdate
+} from './application/update.ts'
+import { planPluginActivation, type PluginManifest } from './kernel/plugin-manifest.ts'
+import { isPluginResourceBundle } from './kernel/resources.ts'
+import { listStoreBundlesRaw } from './kernel/store-internal.ts'
+import type { Localization } from './localization.ts'
+import {
   assertPluginHtmlDefinition,
-  planApplicationUIChoices,
-  planPluginActivation,
   type PluginHtmlDefinition,
-  type PluginHtmlRenderer,
-  type PluginManifest,
-  type PluginModule
-} from './plugins/manifest.ts'
-import { isPluginResourceBundle } from './resources.ts'
-import { listStoreBundlesRaw } from './store-internal.ts'
-
-export type ApplicationRuntime = {
-  host: PluginHost
-  plugins: readonly PluginManifest[]
-  stop(): Promise<void>
-}
+  type PluginHtmlRenderer
+} from './platform/html-definition.ts'
+import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from './platform/html.ts'
+import { initializeLocalization } from './platform/i18n/localization.ts'
+import { createPluginPackageManager } from './platform/plugin-packages.ts'
 
 export default function startApplication(): Promise<ApplicationRuntime> {
   const sharedSingletons = getSharedSingletons()
@@ -48,20 +47,26 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   let plugins = listStoreBundlesRaw(resourceStore)
     .flatMap((bundle) => (isPluginResourceBundle(bundle) && bundle.enabled ? [bundle.manifest] : []))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-  const localizationController = new AbortController()
+  let localization: Localization
   let selectedUI: ApplicationUIChoice
   let gateResults: Map<string, unknown>
   const readyListeners = new Map<() => void, () => void>()
+  const clearReadyListeners = () => {
+    for (const remove of readyListeners.values()) remove()
+  }
+  const mountController = new AbortController()
   let ready = false
   let removeSaveChoiceNotice: (() => void) | undefined
   const applicationHost: ApplicationHost = {
     document,
     resourceStore,
-    moduleLoader: runtimeModuleLoader,
-    compiler: runtimeApi.readRuntimeCompiler(),
-    localization,
+    moduleLoader: createApplicationModuleLoader(runtimeModuleLoader),
+    get localization() {
+      return localization
+    },
     onReady(listener, { signal } = {}) {
       signal?.throwIfAborted()
+      if (mountController.signal.aborted) return
       if (ready) {
         listener()
         return
@@ -75,11 +80,16 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       signal?.addEventListener('abort', remove, { once: true })
     },
     async saveHtml(options) {
+      mountController.signal.throwIfAborted()
       await saveApplicationHtml({
         resourceStore,
         plugins: htmlPlugins,
         title: options?.title,
-        transformItems: (items) => host.transformSavedHtml(items)
+        transformItems: async (items) => {
+          const transformed = await pluginsHost.transformSavedHtml(items)
+          mountController.signal.throwIfAborted()
+          return transformed
+        }
       })
       state.unsavedUIChoice = false
       removeSaveChoiceNotice?.()
@@ -88,22 +98,29 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   }
   try {
     const choices = planApplicationUIChoices(plugins)
-    initializeLocalization(localizationController.signal)
+    localization = initializeLocalization({
+      resourceStore,
+      document,
+      language: navigator.language,
+      signal: mountController.signal
+    })
     // 启动门禁先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
     gateResults = await runStartupGates(plugins, applicationHost, runtimeModuleLoader, hotUpdateController.signal)
+    hotUpdateController.signal.throwIfAborted()
     if (choices.length === 1) {
       selectedUI = choices[0]
     } else {
-      selectedUI = await chooseApplicationUI(document, choices, hotUpdateController.signal)
+      selectedUI = await chooseApplicationUI(document, choices, localization, hotUpdateController.signal)
       const disabled = new Set(
         choices.filter(({ pluginId }) => pluginId !== selectedUI.pluginId).map(({ pluginId }) => pluginId)
       )
-      resourceStore.setPluginsEnabled([...disabled], false)
+      createPluginPackageManager(resourceStore).setEnabled([...disabled], false)
       plugins = plugins.filter(({ id }) => !disabled.has(id))
       state.unsavedUIChoice = true
     }
   } catch (error) {
-    localizationController.abort()
+    clearReadyListeners()
+    mountController.abort()
     throw error
   } finally {
     // 选择只改变应用的启用标记，模块目录不变。在选定组合后连接，避免启动时触发一次递归热重启。
@@ -119,17 +136,19 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   let htmlPlugins: readonly PluginHtmlDefinition[]
   try {
     htmlPlugins = await loadPluginHtml(plugins, runtimeModuleLoader)
+    hotUpdateController.signal.throwIfAborted()
   } catch (error) {
-    localizationController.abort()
+    clearReadyListeners()
+    mountController.abort()
     throw error
   }
-  const host = new PluginHost({ application: applicationHost })
-  const mountController = new AbortController()
+  const pluginsHost = new ApplicationPluginHost(applicationHost)
+  const host = pluginsHost.lifecycle
   let htmlPersistence: ReturnType<typeof startHtmlResourceStorePersistence> | undefined
   let unmounting: Promise<void> | undefined
   let stopping: Promise<void> | undefined
   const runtime: NonNullable<ApplicationState['current']> = {
-    host,
+    host: pluginsHost,
     plugins,
     stop() {
       return (stopping ??= Promise.resolve().then(async () => {
@@ -156,7 +175,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     unmount(preserveState = false) {
       return (unmounting ??= Promise.resolve().then(async () => {
         ready = false
-        for (const remove of readyListeners.values()) remove()
+        clearReadyListeners()
         mountController.abort()
         if (!preserveState) endUISession(state)
         const errors: unknown[] = []
@@ -170,7 +189,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         } catch (error) {
           errors.push(error)
         }
-        localizationController.abort()
         if (errors.length) throw new AggregateError(errors, 'Application unmount failed.')
       }))
     }
@@ -181,15 +199,16 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     htmlPersistence = startHtmlResourceStorePersistence(resourceStore, htmlPlugins, document, mountController.signal)
     for (const manifest of plugins) {
       const { entry } = manifest
-      host.register(
+      pluginsHost.register(
         manifest,
         entry
           ? async () => (await runtimeModuleLoader.import(entry, { reload: 'host' })).default as PluginModule
           : undefined,
-        { gateResult: gateResults.get(manifest.id) }
+        gateResults.get(manifest.id)
       )
     }
     await host.start()
+    mountController.signal.throwIfAborted()
     const ui = (await runtimeModuleLoader.import(uiEntry, { reload: 'host' })).default as IApplicationUI | undefined
     mountController.signal.throwIfAborted()
     if (typeof ui?.mount !== 'function') {
@@ -205,7 +224,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     pruneHtmlRuntimeNodes(document)
     await ui.mount({
       application: applicationHost,
-      host: host.access,
+      host: pluginsHost.access,
       signal: mountController.signal,
       lifetimeSignal: session.controller.signal,
       state: session.state
@@ -232,7 +251,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
           })
         })
       }
-      removeSaveChoiceNotice = showUIChoiceSaveNotice(document, saveChoiceHtml, mountController.signal)
+      removeSaveChoiceNotice = showUIChoiceSaveNotice(document, saveChoiceHtml, localization, mountController.signal)
     }
     return runtime
   } catch (error) {
@@ -271,7 +290,8 @@ async function runStartupGates(
       throw new Error(
         `Invalid Plugin gate: ${manifest.id}. Expected a default export with a function: ${manifest.gate}`
       )
-    results.set(manifest.id, await module({ pluginId: manifest.id, signal, application }))
+    signal.throwIfAborted()
+    results.set(manifest.id, await (module as PluginGate)({ pluginId: manifest.id, signal, application }))
   }
   return results
 }

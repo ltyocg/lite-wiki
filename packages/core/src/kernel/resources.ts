@@ -7,8 +7,8 @@
  * - 同一个 ResourceId 的 readonly: false 记录覆盖 readonly: true 记录；
  * - ResourceBundle 不存在 shadow。
  */
-import { isJavaScriptMimeType, iterateModuleRequests, mergeModuleAliasRecords } from '@lite-wiki/runtime'
-import { assertPluginId, assertPluginManifest, planPluginActivation, type PluginManifest } from './plugins/manifest.ts'
+import { mergeModuleAliasRecords } from '@lite-wiki/runtime'
+import { assertPluginId, assertPluginManifest, type PluginManifest } from './plugin-manifest.ts'
 import { registerInternalStore } from './store-internal.ts'
 
 export interface ResourceBase {
@@ -178,20 +178,8 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
 
   /** 按 Core 资源契约解析原始快照，省略的 fields 视为空元数据。 */
   static fromSnapshot(snapshot: unknown): ResourceStore {
-    assertStoreItemsArray(snapshot)
-    const parsed = snapshot.map((item: unknown): StoreItem => {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid Store item.')
-      if ('bundleType' in item) {
-        const bundle = item as ResourceBundle
-        if (!Array.isArray(bundle.entries)) throw createInvalidResourceBundleError(bundle.id)
-        const cloned = structuredClone(bundle)
-        cloned.entries = cloned.entries.map((entry) => parseSnapshotResource(entry))
-        return cloned
-      }
-      return parseSnapshotResource(structuredClone(item))
-    })
     const store = new ResourceStore([])
-    store.#replaceInitialItems(parsed)
+    store.#replaceInitialItems(normalizeStoreSnapshot(snapshot))
     return store
   }
 
@@ -202,9 +190,10 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       get items() {
         return storeItems()
       },
-      getResourceRaw: (id) => {
-        assertResourceId(id)
-        return effectiveResource(this.#index.resources.get(id)) ?? null
+      editPackages: (plan) => {
+        const { items: next, result } = plan(cloneStoreItems(this.#items))
+        if (next) this.#commit(next)
+        return result
       },
       listBundlesRaw: () => Array.from(this.#index.bundles.values(), ({ bundle }) => this.#resolveBundle(bundle)),
       listResourcesRaw: (query) => {
@@ -335,101 +324,6 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     }
 
     this.#commit(this.#items.toSpliced(location.index, 1))
-  }
-
-  /** 原子修改应用拥有的启用状态；不会修改只读插件的 Manifest、模块或资源。 */
-  setPluginsEnabled(pluginIds: readonly string[], enabled: boolean): void {
-    const remaining = new Set(pluginIds)
-    let changed = false
-    const nextItems = this.#items.map((item) => {
-      if (!isResourceBundle(item) || !isPluginResourceBundle(item) || !remaining.delete(item.manifest.id)) return item
-      if (item.enabled === enabled) return item
-      changed = true
-      return { ...item, enabled }
-    })
-    if (remaining.size > 0) throw new Error(`Plugin not installed: ${[...remaining].join(', ')}`)
-    if (!changed) return
-    planPluginActivation(
-      nextItems.flatMap((item) =>
-        isResourceBundle(item) && isPluginResourceBundle(item) && item.enabled ? [item.manifest] : []
-      )
-    )
-    this.#commit(nextItems)
-  }
-
-  /** 原子安装独立构建输出的 resource-bundles.json；已安装的共享依赖不被替换。 */
-  installPlugin(snapshot: unknown, { enabled }: { enabled?: boolean } = {}): PluginResourceBundle {
-    const incoming = ResourceStore.fromSnapshot(snapshot).#items
-    const plugins = incoming.filter((item) => isResourceBundle(item) && isPluginResourceBundle(item))
-    if (
-      plugins.length !== 1 ||
-      incoming.some((item) => !isResourceBundle(item) || !['plugin', 'dependency'].includes(item.bundleType))
-    ) {
-      throw new Error('A plugin archive must contain one Plugin Bundle and only its dependency Bundles.')
-    }
-    const plugin = plugins[0]
-    plugin.enabled = enabled ?? plugin.enabled
-    if (this.#findBundle(plugin.id)) throw new Error(`Plugin is already installed: ${plugin.manifest.id}`)
-
-    const installed = this.#items.filter((item) => isResourceBundle(item) && isPluginResourceBundle(item))
-    const candidatePlugins = [...installed, plugin]
-    planPluginActivation(
-      candidatePlugins.map(({ manifest }) => manifest),
-      [plugin.manifest.id]
-    )
-    if (plugin.enabled)
-      planPluginActivation(candidatePlugins.filter(({ enabled }) => enabled).map(({ manifest }) => manifest))
-
-    const installedDependencies = this.#items.filter(isDependencyBundle)
-    const dependencies = new Map(installedDependencies.map((bundle) => [bundle.id, bundle]))
-    for (const bundle of incoming.filter(isDependencyBundle)) {
-      assertInstallableDependency(bundle)
-      dependencies.set(bundle.id, mergeDependencyBundles(dependencies.get(bundle.id), bundle))
-    }
-    assertPluginDependencyRequirements(plugin.manifest, dependencies)
-    // 已复用的入口可能连接的是旧构建的私有块。不留下只被本次丢弃入口引用的块。
-    retainDependencyChunks(dependencies, this.#findBundle(dependencyChunksBundleId)?.entries ?? [])
-    const installedIds = new Set(installedDependencies.map(({ id }) => id))
-    const items = this.#items.flatMap((item): StoreItem[] => {
-      if (!isDependencyBundle(item)) return [item]
-      const bundle = dependencies.get(item.id)
-      return bundle ? [bundle] : []
-    })
-    items.push(...[...dependencies.values()].filter(({ id }) => !installedIds.has(id)), plugin)
-    assertModuleAliases(items)
-    this.#commit(items)
-    return structuredClone(plugin)
-  }
-
-  /** 删除插件拥有的资源和覆盖项；共享依赖仍归依赖 Bundle 所有。 */
-  removePlugin(pluginId: string): void {
-    assertPluginId(pluginId)
-    const bundleId = `$:/plugins/${pluginId}`
-    const target = this.#findBundle(bundleId)
-    if (!target) return
-    if (!isPluginResourceBundle(target)) throw new Error(`Not a Plugin Bundle: ${bundleId}`)
-    for (const item of this.#items) {
-      if (
-        isResourceBundle(item) &&
-        isPluginResourceBundle(item) &&
-        item !== target &&
-        item.manifest.pluginDependencies.includes(pluginId)
-      ) {
-        throw new Error(`Plugin ${pluginId} is required by ${item.manifest.id}.`)
-      }
-    }
-
-    const owns = (id: string) => id.startsWith(`${bundleId}/`)
-    const nextItems = this.#items
-      .filter(({ id }) => id !== bundleId && !owns(id))
-      .map((item) => {
-        if (!isResourceBundle(item) || !item.entries.some(({ id }) => owns(id))) return item
-        const entries = item.entries.filter(({ id }) => !owns(id))
-        const moduleAliases =
-          item.moduleAliases && Object.fromEntries(Object.entries(item.moduleAliases).filter(([, id]) => !owns(id)))
-        return { ...item, entries, ...(moduleAliases ? { moduleAliases } : {}) }
-      })
-    this.#commit(nextItems)
   }
 
   exportItems(): StoreItem[] {
@@ -599,118 +493,34 @@ export function flattenStoreItems(items: readonly StoreItem[]): Resource[] {
   )
 }
 
+/** 供包内验证独立快照；返回脱离原对象的物理条目，不创建可写 Store。 */
+export function parseStoreSnapshot(input: unknown): StoreItem[] {
+  const items = normalizeStoreSnapshot(input)
+  indexStoreItems(items)
+  return items
+}
+
+function normalizeStoreSnapshot(snapshot: unknown): StoreItem[] {
+  assertStoreItemsArray(snapshot)
+  return snapshot.map((item: unknown): StoreItem => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid Store item.')
+    if ('bundleType' in item) {
+      const bundle = item as ResourceBundle
+      if (!Array.isArray(bundle.entries)) throw createInvalidResourceBundleError(bundle.id)
+      const cloned = structuredClone(bundle)
+      cloned.entries = cloned.entries.map((entry) => parseSnapshotResource(entry))
+      return cloned
+    }
+    return parseSnapshotResource(structuredClone(item))
+  })
+}
+
 export function isResourceBundle(item: StoreItem): item is ResourceBundle {
   return Boolean(item && typeof item === 'object' && 'bundleType' in item)
 }
 
 export function isPluginResourceBundle(bundle: ResourceBundle): bundle is PluginResourceBundle {
   return bundle.bundleType === 'plugin'
-}
-
-function isDependencyBundle(item: StoreItem): item is DependencyResourceBundle {
-  return isResourceBundle(item) && item.bundleType === 'dependency'
-}
-
-function assertInstallableDependency(bundle: DependencyResourceBundle): void {
-  const invalid = () => new Error(`Invalid dependency archive Bundle: ${bundle.id}`)
-  const aliases = Object.keys(bundle.moduleAliases)
-  if (bundle.id === dependencyChunksBundleId) {
-    if (aliases.length || bundle.entries.some(({ id }) => !id.startsWith(dependencyChunkPrefix))) throw invalid()
-  } else {
-    if (bundle.id !== `$:/dependencies/${bundle.title}` || !aliases.length) throw invalid()
-    assertPluginId(bundle.title)
-    if (aliases.some((alias) => alias !== bundle.title && !alias.startsWith(`${bundle.title}/`))) throw invalid()
-    const publicIds = new Set(Object.values(bundle.moduleAliases))
-    if (
-      bundle.entries.some(
-        ({ id }) => !id.startsWith('$:/dependencies/') || id.startsWith(dependencyChunkPrefix) || !publicIds.has(id)
-      )
-    ) {
-      throw invalid()
-    }
-  }
-  if (
-    new Set(bundle.entries.map(({ id }) => id)).size !== bundle.entries.length ||
-    bundle.entries.some(({ content }) => !isJavaScriptMimeType(content.mimeType))
-  )
-    throw invalid()
-}
-
-function mergeDependencyBundles(
-  existing: DependencyResourceBundle | undefined,
-  incoming: DependencyResourceBundle
-): DependencyResourceBundle {
-  if (!existing) return incoming
-  if (existing.version !== incoming.version) {
-    throw new Error(
-      `Incompatible dependency ${incoming.id}: installed ${existing.version}, requested ${incoming.version}.`
-    )
-  }
-  const entries = [...existing.entries]
-  const entriesById = new Map(existing.entries.filter(({ readonly }) => readonly).map((entry) => [entry.id, entry]))
-  const entryIds = new Set(entries.map(({ id }) => id))
-  for (const entry of incoming.entries) {
-    const original = entriesById.get(entry.id)
-    if (!entryIds.has(entry.id)) entries.push(entry)
-    else if (entry.id.startsWith(dependencyChunkPrefix) && original && original.content.data !== entry.content.data) {
-      throw new Error(`Conflicting shared dependency chunk: ${entry.id}`)
-    }
-  }
-  assertModuleAliases([existing, incoming])
-  return { ...existing, entries, moduleAliases: { ...existing.moduleAliases, ...incoming.moduleAliases } }
-}
-
-function assertModuleAliases(items: readonly StoreItem[]): void {
-  mergeModuleAliasRecords(items.filter(isResourceBundle).map((bundle) => bundle.moduleAliases))
-}
-
-function assertPluginDependencyRequirements(
-  manifest: PluginManifest,
-  dependencies: ReadonlyMap<string, DependencyResourceBundle>
-): void {
-  for (const [packageName, { version, modules }] of Object.entries(manifest.dependencyRequirements ?? {})) {
-    const bundle = dependencies.get(`$:/dependencies/${packageName}`)
-    if (bundle?.version !== version) {
-      throw new Error(
-        `Incompatible dependency ${packageName} for ${manifest.id}: expected ${version}, found ${bundle?.version ?? 'none'}.`
-      )
-    }
-    for (const [alias, id] of Object.entries(modules)) {
-      if (bundle.moduleAliases[alias] !== id)
-        throw new Error(`Missing compatible dependency module ${alias} for ${manifest.id}.`)
-    }
-  }
-}
-
-function retainDependencyChunks(
-  dependencies: Map<string, DependencyResourceBundle>,
-  existing: readonly Resource[]
-): void {
-  const pool = dependencies.get(dependencyChunksBundleId)
-  const chunks = new Map(pool?.entries.map((entry) => [entry.id, entry]))
-  const modules = new Set(
-    [...dependencies.values()]
-      .filter(({ id }) => id !== dependencyChunksBundleId)
-      .flatMap(({ entries }) => entries.map(({ id }) => id))
-  )
-  const reachable = new Set<string>()
-  const visit = (resource: Resource) => {
-    for (const { specifier } of iterateModuleRequests(resource.content.data)) {
-      if (!specifier.startsWith('$:/dependencies/') || modules.has(specifier) || reachable.has(specifier)) continue
-      const chunk = chunks.get(specifier)
-      if (!chunk) throw new Error(`Missing dependency resource ${specifier} (from ${resource.id}).`)
-      reachable.add(specifier)
-      visit(chunk)
-    }
-  }
-  for (const bundle of dependencies.values()) {
-    if (bundle !== pool) for (const entry of bundle.entries) visit(entry)
-  }
-  if (!pool) return
-  const previous = new Set(existing.map(({ id }) => id))
-  const entries = pool.entries.filter(({ id }) => previous.has(id) || reachable.has(id))
-  if (entries.length) dependencies.set(pool.id, { ...pool, entries })
-  else dependencies.delete(pool.id)
 }
 
 function assertResourceId(id: string) {
@@ -757,6 +567,10 @@ function indexStoreItems(items: readonly StoreItem[], previous?: StoreIndex): St
     }
   }
   for (const id of bundles.keys()) if (resources.has(id)) throw createResourceIdBundleConflictError(id)
+  const aliases = mergeModuleAliasRecords([...bundles.values()].map(({ bundle }) => bundle.moduleAliases))
+  for (const [alias, id] of Object.entries(aliases)) {
+    if (alias !== id && resources.has(alias)) throw new Error(`Module alias conflicts with a resource ID: ${alias}`)
+  }
   return { bundles, resources }
 }
 
@@ -846,6 +660,13 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     const ids = new Set(bundle.entries.map((entry) => entry.id))
     for (const path of [manifest.entry, manifest.gate, manifest.html, manifest.ui, manifest.contentModules])
       if (path && !ids.has(path)) throw new Error(`Plugin Manifest resource is missing: ${path}`)
+    if (manifest.worker) {
+      const scripts = new Set(
+        bundle.entries.filter(({ content }) => content.mimeType === 'application/javascript').map(({ id }) => id)
+      )
+      for (const id of [manifest.worker.entry, ...manifest.worker.modules])
+        if (!scripts.has(id)) throw new Error(`Plugin Worker script is missing or not JavaScript: ${id}`)
+    }
   }
 
   if (bundle.bundleType === 'dependency') {

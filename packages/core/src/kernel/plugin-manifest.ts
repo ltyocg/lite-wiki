@@ -1,0 +1,152 @@
+export interface PluginIdentity {
+  id: string
+  /** 从 package.json dependencies 投影的直接插件依赖；不包含普通库。 */
+  pluginDependencies: readonly string[]
+}
+
+/** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
+export interface PluginManifest extends PluginIdentity {
+  version: string
+  /** 可选的浏览器激活入口资源地址。 */
+  entry?: string
+  /** 构建时锁定的共享依赖入口；与 package.json 的版本范围不同。 */
+  dependencyRequirements?: PluginDependencyRequirements
+  /** 插件私有的 classic Worker 启动脚本，以及通过其 Loader 加载的模块。 */
+  worker?: { entry: string; modules: readonly string[] }
+  /** 约定的启动门禁入口在浏览器中的资源地址。 */
+  gate?: string
+  html?: string
+  /** 约定的应用主界面入口在浏览器中的资源地址。 */
+  ui?: string
+  /** 约定的内容模块提供者入口在 Worker 中的资源地址。 */
+  contentModules?: string
+}
+
+export type PluginDependencyRequirements = Readonly<
+  Record<string, { version: string; modules: Readonly<Record<string, string>> }>
+>
+
+const pluginIdMaxLength = 214
+const npmPackagePartPattern = '[a-z0-9._-]+'
+const scopedPluginIdPattern = '@' + npmPackagePartPattern + '/(?!\\.)' + npmPackagePartPattern
+const unscopedPluginIdPattern = '(?![._-])(?!node_modules$|favicon\\.ico$)' + npmPackagePartPattern
+const pluginIdPattern = new RegExp('^(?:' + scopedPluginIdPattern + '|' + unscopedPluginIdPattern + ')$')
+
+export function isPluginId(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= pluginIdMaxLength && pluginIdPattern.test(value)
+}
+
+export function assertPluginId(value: unknown): asserts value is string {
+  if (!isPluginId(value))
+    throw new Error(
+      'Invalid plugin ID format: ' + String(value) + '. Expected name or @scope/name, up to 214 characters.'
+    )
+}
+
+export function assertPluginIdentity(identity: PluginIdentity): void {
+  assertPluginId(identity.id)
+  if (identity.id === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin.')
+  if (!Array.isArray(identity.pluginDependencies))
+    throw new Error('Plugin Manifest pluginDependencies must be an array: ' + identity.id)
+  const pluginDependencies = new Set<string>()
+  for (const id of identity.pluginDependencies) {
+    assertPluginId(id)
+    if (pluginDependencies.has(id)) throw new Error(`Duplicate Plugin dependency: ${identity.id} -> ${id}`)
+    pluginDependencies.add(id)
+  }
+}
+
+export function assertPluginManifest(value: unknown): asserts value is PluginManifest {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Plugin Manifest must be an object.')
+  const manifest = value as PluginManifest
+  assertPluginIdentity(manifest)
+  if (typeof manifest.version !== 'string' || !manifest.version.trim()) {
+    throw new Error('Plugin Manifest version cannot be empty: ' + manifest.id)
+  }
+  const prefix = '$:/plugins/' + manifest.id + '/'
+  const assertPath = (path: unknown) => {
+    if (typeof path !== 'string' || !path.startsWith(prefix) || path.includes('/../') || path.includes('/./')) {
+      throw new Error('Plugin Manifest resource is outside its namespace: ' + String(path))
+    }
+  }
+  if (manifest.entry !== undefined) {
+    assertPath(manifest.entry)
+    if (!/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
+      throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
+    }
+  }
+  if (manifest.gate !== undefined) assertPath(manifest.gate)
+  if (manifest.html !== undefined) assertPath(manifest.html)
+  if (manifest.ui !== undefined) assertPath(manifest.ui)
+  if (manifest.contentModules !== undefined) assertPath(manifest.contentModules)
+  if (manifest.worker !== undefined) {
+    const worker = manifest.worker
+    if (!isMapping(worker) || !Array.isArray(worker.modules)) throw new Error(`Invalid plugin Worker: ${manifest.id}`)
+    const seen = new Set([manifest.entry, manifest.ui, manifest.gate, manifest.html, manifest.contentModules])
+    for (const id of [worker.entry, ...worker.modules]) {
+      assertPath(id)
+      if (!id.endsWith('.js') || seen.has(id)) throw new Error(`Invalid or duplicate plugin Worker resource: ${id}`)
+      seen.add(id)
+    }
+  }
+  if (manifest.dependencyRequirements !== undefined) {
+    if (!isMapping(manifest.dependencyRequirements)) throw new Error(`Invalid dependency requirements: ${manifest.id}`)
+    for (const [name, requirement] of Object.entries(manifest.dependencyRequirements)) {
+      if (
+        !isPluginId(name) ||
+        !isMapping(requirement) ||
+        typeof requirement.version !== 'string' ||
+        !requirement.version.trim() ||
+        !isMapping(requirement.modules) ||
+        Object.keys(requirement.modules).length === 0
+      ) {
+        throw new Error(`Invalid dependency requirement: ${manifest.id} -> ${name}`)
+      }
+      for (const [alias, id] of Object.entries(requirement.modules)) {
+        if (
+          (alias !== name && !alias.startsWith(`${name}/`)) ||
+          typeof id !== 'string' ||
+          !id.startsWith('$:/dependencies/') ||
+          id.startsWith('$:/dependencies/_chunks/')
+        ) {
+          throw new Error(`Invalid dependency module requirement: ${manifest.id} -> ${alias}`)
+        }
+      }
+    }
+  }
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** 仅用声明规划启动：每个插件只出现一次，且排在它的所有依赖之后。 */
+export function planPluginActivation<T extends PluginIdentity>(
+  manifests: readonly T[],
+  roots: readonly string[] = manifests.map(({ id }) => id)
+): readonly T[] {
+  const byId = new Map<string, T>()
+  for (const manifest of manifests) {
+    if (byId.has(manifest.id)) throw new Error('Duplicate Plugin ID: ' + manifest.id)
+    byId.set(manifest.id, manifest)
+  }
+  const completed = new Set<string>()
+  const visiting = new Set<string>()
+  const ordered: T[] = []
+  const visit = (id: string) => {
+    if (completed.has(id)) return
+    if (visiting.has(id)) {
+      const path = [...visiting]
+      throw new Error('Plugin dependency cycle: ' + [...path.slice(path.indexOf(id)), id].join(' -> '))
+    }
+    const manifest = byId.get(id)
+    if (!manifest) throw new Error('Plugin dependency is missing or disabled: ' + [...visiting, id].join(' -> '))
+    visiting.add(id)
+    for (const dependency of manifest.pluginDependencies.toSorted()) visit(dependency)
+    visiting.delete(id)
+    completed.add(id)
+    ordered.push(manifest)
+  }
+  for (const id of roots.toSorted()) visit(id)
+  return ordered
+}

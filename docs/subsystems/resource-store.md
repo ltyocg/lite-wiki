@@ -1,6 +1,6 @@
 # 资源 Store
 
-[`resources.ts`](../../packages/core/src/resources.ts) 定义 Core 资源契约。跨页面持久化的是物理快照 `StoreItem[]`；应用读取的生效视图不能替代该快照。快照在页面中的位置见 [HTML 产物](html-artifact.md)。
+Kernel 的 [`resources.ts`](../../packages/core/src/kernel/resources.ts) 定义资源 Store 和物理快照 `StoreItem[]`。应用读取的生效视图不能替代这个快照；快照在页面中的位置见 [HTML 产物](html-artifact.md)。
 
 ## 物理快照与资源地址
 
@@ -14,7 +14,7 @@
 | `plugin`     | `$:/plugins/<plugin-id>`                                           | `$:/plugins/<plugin-id>/` |
 | `dependency` | `$:/dependencies/<package-name>`；私有共享块使用 `$:/dependencies` | `$:/dependencies/`        |
 
-`moduleAliases` 把公开模块说明符映射到同一 Bundle 内的条目 ID。依赖 Bundle 必须带别名表；共享块 Bundle 的表为空，只通过 `$:/dependencies/_chunks/` 下的资源 ID 被依赖入口引用。插件别名的来源见[插件系统](plugin-system.md#包与资源交付)。构建资源的分组由 [
+`moduleAliases` 把公开模块说明符映射到同一 Bundle 内的条目 ID；同一个别名不能指向不同资源，也不能占用另一个资源的 ID。完整快照校验和普通写入都检查这些约束。依赖 Bundle 必须带别名表；共享块 Bundle 的表为空，只通过 `$:/dependencies/_chunks/` 下的资源 ID 被依赖入口引用。插件别名的来源见[插件系统](plugin-system.md#包与资源交付)。构建资源的分组由 [
 `resource-bundles.ts`](../../tools/plugin-cli/src/build/resource-bundles.ts) 负责。
 
 ## 生效版本与写入
@@ -43,4 +43,4 @@ Bundle 元数据是否变化；物理 Bundle 内被覆盖的记录变化也通�
 
 `content.data` 始终是字符串。[`isTextMimeType`](../../packages/runtime/src/bridge.ts) 判定哪些 MIME 直接存文本；二进制产物以 Base64 写入，见[随应用发布的资产收集](../../scripts/lib/application-content.ts)。如何把文本、JSON 或样式作为模块读取见[模块运行时](module-runtime.md#寻址与导入)。
 
-资源版本、Bundle 校验与写入隔离见 [Store 契约测试](../../packages/core/src/resources.test.ts)。
+资源版本、Bundle 校验与写入隔离见 [Store 契约测试](../../packages/core/src/kernel/resources.test.ts)。

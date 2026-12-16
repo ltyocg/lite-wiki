@@ -1,8 +1,8 @@
 # AGENTS.md — Core
 
-Core 定义平台契约，提供资源 Store、应用宿主、HTML 持久化和预览编译。公开入口是 [`src/index.ts`](src/index.ts)。
+Core 定义平台契约与浏览器宿主。公开入口以 [`package.json`](package.json) 的 `exports` 为准。
 
-- Core Kernel 不依赖 Core Platform、插件、React 或 Node。Wiki 专用数据留在领域插件，不增加 Core 特例。
+- [`kernel/`](src/kernel/) 管理物理快照、不变量与插件生命周期；只依赖自身和 Runtime。安装策略在 [`platform/`](src/platform/)，与普通资源写入共用 Store 提交点。
+- [`main.ts`](src/main.ts) 组合浏览器宿主；门禁、主界面、热重启和导出改写在 [`application/`](src/application/)，Platform 不回读应用上下文。Wiki 领域行为留在插件。
 - Core 直接渲染的浏览器界面使用原生 Web Components（自定义元素与 Shadow DOM），标签统一使用 `lw-` 前缀，由元素连接和断开管理订阅；不约束插件的界面实现。
-- 修改预览底座、Worker 或扩展声明，按[预览编译](../../docs/subsystems/preview.md)区分平台调度与领域实现。
-- [模块 Worker 协议](src/preview/module-worker.ts)归 Core，目录和 Loader 仍由 Runtime 提供。
+- Core 只保留[内容模块提供者契约](src/content-modules.ts)；预览调度、诊断和 Worker 协议在 [Preview 插件](../../plugins/preview/AGENTS.md)。

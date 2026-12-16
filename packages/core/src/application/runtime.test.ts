@@ -1,7 +1,7 @@
 import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test } from 'vitest'
-import { ResourceStore } from '../resources.ts'
+import { ResourceStore } from '../kernel/resources.ts'
 import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
 import '../platform/compiler.ts'
 

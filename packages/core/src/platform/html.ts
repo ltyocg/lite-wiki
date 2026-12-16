@@ -1,6 +1,7 @@
-import { assertPluginHtmlDefinition, assertPluginId, type PluginHtmlDefinition } from '../plugins/manifest.ts'
-import type { StoreItem, StorePersistence, StoreReader } from '../resources.ts'
-import { readStoreItemsRaw } from '../store-internal.ts'
+import { assertPluginId } from '../kernel/plugin-manifest.ts'
+import type { StoreItem, StorePersistence, StoreReader } from '../kernel/resources.ts'
+import { readStoreItemsRaw } from '../kernel/store-internal.ts'
+import { assertPluginHtmlDefinition, type PluginHtmlDefinition } from './html-definition.ts'
 
 /** HTML 运行时节点使用的统一标记属性。 */
 export const liteWikiDataAttribute = 'data-lite-wiki'

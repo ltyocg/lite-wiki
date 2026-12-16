@@ -1,14 +1,21 @@
 // 插件 CLI 与应用构建共用的源码收集器。
-import ts from '@typescript/typescript6'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { normalizePath, resolveRelativeModuleFilePath } from './paths.ts'
-import type { SourceTextCache } from './source-cache.ts'
+import { createSourceTextCache, getBarePackageName, type SourceTextCache } from './source-cache.ts'
 
 export type ModuleEntry = {
   absolutePath: string
   name: string
+}
+
+export type GraphOptions = {
+  rootDirectory: string
+  packageIds: ReadonlySet<string>
+  pluginSourceDirectories: readonly string[]
+  excludedFiles?: ReadonlySet<string>
+  sourceCache?: SourceTextCache
 }
 
 export const sourceModuleExtensions: ReadonlySet<string> = new Set(['.js', '.jsx', '.ts', '.tsx'])
@@ -78,75 +85,50 @@ async function* walkSourceFiles(
 /** 从明确的入口形成模块闭包；构建入口不进入浏览器或 Worker 目录。 */
 export async function collectModuleGraph(
   roots: readonly string[],
-  options: {
-    rootDirectory: string
-    packageIds: ReadonlySet<string>
-    excludedFiles?: ReadonlySet<string>
-    sourceCache?: SourceTextCache
-  }
+  options: GraphOptions & { standaloneWorker?: boolean }
 ): Promise<ModuleEntry[]> {
   const files = new Set<string>()
+  const sourceCache = options.sourceCache ?? createSourceTextCache()
   const visit = async (input: string): Promise<void> => {
     const file = path.normalize(input)
     if (files.has(file)) return
-    if (options.excludedFiles?.has(file)) throw new Error('Build Host source leaked into runtime graph: ' + file)
+    if (options.excludedFiles?.has(file)) throw new Error('Source belongs to a different build target: ' + file)
     if (!sourceModuleExtensions.has(path.extname(file)) || file.endsWith('.d.ts')) return
     files.add(file)
-    const source = options.sourceCache ? await options.sourceCache.read(file) : await fs.readFile(file, 'utf8')
-    const ast = ts.createSourceFile(
-      file,
-      source,
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-    )
-    const requests = new Set<string>()
-    const collect = (node: ts.Node) => {
-      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-        const clause = node.importClause
-        const isTypeOnlyImport =
-          clause?.phaseModifier === ts.SyntaxKind.TypeKeyword ||
-          Boolean(
-            clause &&
-            !clause.name &&
-            clause.namedBindings &&
-            ts.isNamedImports(clause.namedBindings) &&
-            clause.namedBindings.elements.length > 0 &&
-            clause.namedBindings.elements.every((element) => element.isTypeOnly)
-          )
-        if (!isTypeOnlyImport) {
-          if (node.moduleSpecifier.text.startsWith('node:')) {
-            throw new Error('Node dependency leaked into runtime target: ' + file)
-          }
-          requests.add(node.moduleSpecifier.text)
-        }
-      } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        if (!node.isTypeOnly) {
-          if (node.moduleSpecifier.text.startsWith('node:')) {
-            throw new Error('Node dependency leaked into runtime target: ' + file)
-          }
-          requests.add(node.moduleSpecifier.text)
-        }
-      } else if (
-        ts.isCallExpression(node) &&
-        node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-        node.arguments[0] &&
-        ts.isStringLiteral(node.arguments[0])
-      ) {
-        requests.add(node.arguments[0].text)
-      }
-      ts.forEachChild(node, collect)
+    const { specifiers, computedImportLine } = await sourceCache.readModuleRequests(file)
+    if (computedImportLine !== undefined) {
+      throw new Error(`Dynamic import must use a string literal in packaged modules: ${file}:${computedImportLine}`)
     }
-    collect(ast)
-    for (const request of requests) {
+    const pluginRoot = options.pluginSourceDirectories.find((directory) => isWithinDirectory(file, directory))
+    for (const request of specifiers) {
+      if (request.startsWith('node:')) throw new Error('Node dependency leaked into runtime target: ' + file)
+      if (
+        options.standaloneWorker &&
+        !request.startsWith('.') &&
+        getBarePackageName(request) !== '@lite-wiki/runtime'
+      ) {
+        throw new Error(`Standalone Worker cannot load external modules before initialization: ${file} -> ${request}`)
+      }
+      if (pluginRoot && request.startsWith('#'))
+        throw new Error(`Package imports are not supported in plugin runtime modules: ${file} -> ${request}`)
+      if (pluginRoot && request.startsWith('$:/core/')) {
+        throw new Error(`Plugin must import Core through a public export: ${file} -> ${request}`)
+      }
       let target: string | undefined
-      if (request.startsWith('.')) {
+      if (request.startsWith('.') || path.isAbsolute(request)) {
         const resolved = resolveRelativeModuleFilePath(path.resolve(path.dirname(file), request))
         if (!resolved) throw new Error('Runtime source import cannot be resolved: ' + file + ' -> ' + request)
+        if (options.standaloneWorker && !sourceModuleExtensions.has(path.extname(resolved))) {
+          throw new Error(`Standalone Worker requires a code module: ${file} -> ${request}`)
+        }
+        if (pluginRoot && !isWithinDirectory(resolved, pluginRoot)) {
+          throw new Error(`Relative module import crosses a plugin boundary: ${file} -> ${request}`)
+        }
         target = resolved
       } else {
-        const packageName = request.startsWith('@') ? request.split('/').slice(0, 2).join('/') : request.split('/')[0]
-        if (options.packageIds.has(packageName)) target = createRequire(file).resolve(request)
+        const packageName = getBarePackageName(request)
+        if (packageName && options.packageIds.has(packageName)) target = createRequire(file).resolve(request)
+        else if (options.standaloneWorker) createRequire(file).resolve(request)
       }
       if (target) await visit(target)
     }
@@ -156,4 +138,9 @@ export async function collectModuleGraph(
     absolutePath,
     name: normalizePath(path.relative(options.rootDirectory, absolutePath)).replace(/\.(?:tsx?|jsx?)$/, '')
   }))
+}
+
+function isWithinDirectory(file: string, directory: string): boolean {
+  const relative = path.relative(directory, file)
+  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`)
 }

@@ -8,6 +8,7 @@
 | [`wiki-domain/`](wiki-domain/AGENTS.md)     | 文档、组件、样式和工作区领域规则     |
 | [`encryption/`](encryption/AGENTS.md)       | 用口令加密 Wiki 内容并在打开时解锁   |
 | [`wiki-ui/`](wiki-ui/AGENTS.md)             | 默认 React 主界面和内容预览          |
+| [`preview/`](preview/AGENTS.md)             | 预览引擎、内容编译调度与独立 Worker  |
 | [`mdx/`](mdx/AGENTS.md)                     | Markdown / MDX handler 和渲染组件    |
 | [`react/`](react/AGENTS.md)                 | React 构建贡献、JSX / TSX 和宿主模块 |
 | [`css-modules/`](css-modules/AGENTS.md)     | CSS Module 服务和 CSS handler        |

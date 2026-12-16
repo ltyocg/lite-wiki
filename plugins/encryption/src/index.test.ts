@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { localization, type PluginContext, ResourceStore, type StoreItem } from '@lite-wiki/core'
+import { type PluginContext, ResourceStore, type StoreItem } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
   getSharedSingletons,
@@ -11,10 +11,12 @@ import {
 import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { afterAll, afterEach, expect, test, vi } from 'vitest'
 import { applicationRuntimeContext } from '../../../packages/core/src/application/runtime.ts'
+import type { ApplicationRuntime } from '../../../packages/core/src/application/update.ts'
 import { applicationStateKey } from '../../../packages/core/src/application/update.ts'
-import startApplication, { type ApplicationRuntime } from '../../../packages/core/src/main.ts'
 import '../../../packages/core/src/platform/compiler.ts'
+import startApplication from '../../../packages/core/src/main.ts'
 import { installAttributeStyleMapStub, installDialogStub, installPopoverStub } from '../../../scripts/lib/dom-stubs.ts'
+import { fixtureLocalization } from '../../../scripts/lib/localization-fixtures.ts'
 import encryptionGate from './gate.ts'
 import encryptionPlugin from './index.ts'
 import en from './locales/en.json'
@@ -157,7 +159,13 @@ const gateContext = (items: StoreItem[]) =>
   ({
     pluginId: encryptionId,
     signal: new AbortController().signal,
-    application: { resourceStore: new ResourceStore(items), document, localization },
+    application: {
+      resourceStore: new ResourceStore(items),
+      document,
+      localization: fixtureLocalization({
+        en: { [`${encryptionId}:invalidVault`]: '加密内容已损坏，或由不支持的版本生成。' }
+      })
+    },
     onDispose: vi.fn(),
     transformSavedHtml: vi.fn()
   }) as unknown as PluginContext

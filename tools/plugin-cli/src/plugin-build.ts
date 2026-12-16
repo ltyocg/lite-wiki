@@ -9,7 +9,7 @@ import {
   type BuiltCodeArtifact,
   hasRuntimeCode
 } from './build/code-artifacts.ts'
-import { collectModuleGraph, collectSourceFiles } from './build/collect.ts'
+import { collectSourceFiles } from './build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
@@ -24,16 +24,12 @@ import {
   loadPluginBuildHooks,
   validatePluginContentModules
 } from './build/hooks.ts'
-import {
-  type BuildPluginDefinition,
-  createPluginSourcePathMapper,
-  createPluginWorkerEntries,
-  normalizePath
-} from './build/paths.ts'
+import { type BuildPluginDefinition, createPluginSourcePathMapper, normalizePath } from './build/paths.ts'
 import { buildResourceBundleItems, collectPackageModuleAliases } from './build/resource-bundles.ts'
 import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
 import { createSourceTextCache } from './build/source-cache.ts'
+import { buildPluginWorkerArtifacts, collectPluginTargets } from './build/worker-artifacts.ts'
 import {
   inspectPluginPackage,
   type LoadedPluginPackage,
@@ -99,41 +95,40 @@ export async function buildPluginPackage(options: {
   planPluginActivation(packages.map(({ manifest }) => manifest))
   await validatePluginContentModules(packages)
   const buildHooks = await loadPluginBuildHooks(packages)
-  const workerRuntimeEntries = createPluginWorkerEntries([buildDefinition], projectRoot)
   const sourceRootDirectory = projectRoot
   // 模块闭包收集、依赖声明校验和构建计划分析共用一次读盘与解析。
   const sourceCache = createSourceTextCache()
   const graphOptions = {
     rootDirectory: projectRoot,
     packageIds: new Set([pluginPackage.manifest.id]),
+    pluginSourceDirectories: [pluginPackage.sourceRoot],
     excludedFiles: new Set(pluginPackage.buildEntry ? [pluginPackage.buildEntry] : []),
     sourceCache
   }
-  const [moduleEntries, workerGraph] = await Promise.all([
-    collectModuleGraph(pluginPackage.browserEntries, graphOptions),
-    collectModuleGraph(
-      workerRuntimeEntries.map(({ absolutePath }) => absolutePath),
-      { ...graphOptions, packageIds: new Set() }
-    )
-  ])
+  const targets = await collectPluginTargets([buildDefinition], pluginPackage.browserEntries, graphOptions)
+  const moduleEntries = targets.browserGraph
   const dependencyDeclarations = createDependencyDeclarations([buildDefinition], {})
   const implicitPlan = collectImplicitDependencyPlan(buildHooks, [buildDefinition])
   const dependencyResolver = createDependencyResolver()
   await assertDependencyDeclarations(
-    [...moduleEntries, ...workerGraph],
+    [...moduleEntries, ...targets.workerModuleGraph],
     projectRoot,
     dependencyDeclarations,
     sourceCache,
     dependencyResolver
   )
   // 只有 Build Hook 标记的插件才注入 JSX/Compiler 运行时，避免给无 React 插件塞进无关依赖。
-  const dependencyBuildPlan = await collectDependencyBuildPlan([...moduleEntries, ...workerGraph], projectRoot, {
-    compilerRuntimeByPlugin: implicitPlan.compilerRuntimeByPlugin,
-    dependencyDeclarations,
-    jsxImportSourceByPlugin: implicitPlan.jsxImportSourceByPlugin,
-    resolver: dependencyResolver,
-    sourceCache
-  })
+  const dependencyBuildPlan = await collectDependencyBuildPlan(
+    [...moduleEntries, ...targets.workerModuleGraph],
+    projectRoot,
+    {
+      compilerRuntimeByPlugin: implicitPlan.compilerRuntimeByPlugin,
+      dependencyDeclarations,
+      jsxImportSourceByPlugin: implicitPlan.jsxImportSourceByPlugin,
+      resolver: dependencyResolver,
+      sourceCache
+    }
+  )
   manifest.dependencyRequirements = dependencyBuildPlan.requirementsByPlugin[manifest.id]
   const externalOptions = {
     externalSpecifiers: new Set(dependencyBuildPlan.specifiers),
@@ -152,22 +147,13 @@ export async function buildPluginPackage(options: {
   const workerPathMapper = createPluginSourcePathMapper(sourceMappings, {
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
-  const workerRuntimeArtifacts = workerRuntimeEntries.length
-    ? await buildCodeArtifacts({
-        distDir: outputDirectory,
-        entries: workerRuntimeEntries,
-        external: dependencyBuildPlan.specifiers,
-        format: 'es',
-        rootDir: projectRoot,
-        pathMapper: workerPathMapper,
-        plugins: [
-          createLiteWikiBuildPlugin(projectRoot, workerPathMapper, {
-            ...externalOptions,
-            externalizeInternalModules: false
-          })
-        ]
-      })
-    : []
+  const workerArtifacts = await buildPluginWorkerArtifacts(targets, {
+    rootDir: projectRoot,
+    distDir: outputDirectory,
+    pathMapper: workerPathMapper,
+    specifiers: dependencyBuildPlan.specifiers,
+    externalOptions
+  })
   const sourceModuleResources = options.source
     ? await buildSourceModuleResources(moduleEntries, sourceRootDirectory, sourcePathMapper)
     : []
@@ -175,7 +161,7 @@ export async function buildPluginPackage(options: {
     ? []
     : await buildCodeArtifacts({
         distDir: outputDirectory,
-        entries: moduleEntries,
+        entries: moduleEntries.filter(({ absolutePath }) => !targets.providerSources.has(absolutePath)),
         external: dependencyBuildPlan.specifiers,
         pathMapper: sourcePathMapper,
         plugins: [
@@ -200,8 +186,8 @@ export async function buildPluginPackage(options: {
   const artifacts = [
     ...(options.source ? sourceModuleResources : moduleArtifacts.filter(hasRuntimeCode)),
     ...dependencyEntries,
-    ...workerRuntimeArtifacts,
-    ...resourceEntries
+    ...resourceEntries,
+    ...workerArtifacts
   ]
   const resourceBundles = buildResourceBundleItems(artifacts, {
     dependencyVersions: dependencyBuildPlan.versions,
@@ -234,6 +220,7 @@ export function createBuildDefinition(pluginPackage: LoadedPluginPackage): Build
     dependencies: getThirdPartyDependencies(pluginPackage.packageJson.dependencies, pluginPackage.directory),
     sourceDirectory: pluginPackage.sourceDirectory,
     ...(pluginPackage.contentModulesEntry ? { contentModulesEntry: pluginPackage.contentModulesEntry } : {}),
+    ...(pluginPackage.workerSources ? { workerSources: pluginPackage.workerSources } : {}),
     packageDirectory: pluginPackage.directory,
     browserEntries: pluginPackage.browserEntries,
     ...(pluginPackage.buildEntry ? { buildEntry: pluginPackage.buildEntry } : {}),

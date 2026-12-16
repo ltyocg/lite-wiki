@@ -1,3 +1,8 @@
+import {
+  type ContentModule,
+  type ContentModuleSourceRequest,
+  definePluginContentModules
+} from '@lite-wiki/core/content-modules'
 import { expect, test, vi } from 'vitest'
 import {
   compilePreviewRequest,
@@ -5,7 +10,6 @@ import {
   type PreviewCompileRequest,
   serializePreviewDiagnostic
 } from './compiler.ts'
-import { type ContentModule, type ContentModuleSourceRequest, definePluginContentModules } from './content-modules.ts'
 
 test('预览诊断保留错误与翻译信息，过滤空字段和不支持的插值', () => {
   const error = Object.assign(new Error('编译失败'), {
@@ -14,7 +18,7 @@ test('预览诊断保留错误与翻译信息，过滤空字段和不支持的�
     origin: 'Button.tsx',
     hint: '',
     title: '错误',
-    translationKey: '@lite-wiki/core:test',
+    translationKey: '@lite-wiki/preview:test',
     values: { path: 'Button.tsx', count: 2, ignored: {} }
   })
   expect(serializePreviewDiagnostic(error)).toEqual({
@@ -23,7 +27,7 @@ test('预览诊断保留错误与翻译信息，过滤空字段和不支持的�
     column: 5,
     origin: 'Button.tsx',
     title: '错误',
-    translationKey: '@lite-wiki/core:test',
+    translationKey: '@lite-wiki/preview:test',
     values: { path: 'Button.tsx', count: 2 }
   })
   expect(serializePreviewDiagnostic({ message: '错误', line: 0, hint: '', values: { ignored: {} } })).toEqual({
@@ -110,7 +114,7 @@ test('显式选择器未被处理时，即使存在同名 Runtime 别名也报�
       }
     )
   ).rejects.toMatchObject({
-    translationKey: '@lite-wiki/core:unresolvedContentImport',
+    translationKey: '@lite-wiki/preview:unresolvedContentImport',
     values: { specifier: 'title', resolver: 'unknown' }
   })
 })
@@ -126,7 +130,7 @@ test('多个提供者处理同一请求时报冲突，不按插件顺序选第�
       loadContentModules: (moduleId) => (moduleId === baseRequest.contentModules.entry ? entry : articles)
     })
   ).rejects.toMatchObject({
-    translationKey: '@lite-wiki/core:contentModuleImportConflict',
+    translationKey: '@lite-wiki/preview:contentModuleImportConflict',
     values: { specifier: 'shared', providers: 'articles, entry' }
   })
 })
@@ -217,11 +221,11 @@ test('编译前检查每个模块是否有且仅有一个编译器', async () =>
       { loadContentModules: (id) => (id === baseRequest.contentModules.entry ? entry : articles) }
     )
   await expect(preview(false)).rejects.toMatchObject({
-    translationKey: '@lite-wiki/core:contentHandlerMissing',
+    translationKey: '@lite-wiki/preview:contentHandlerMissing',
     values: { contentType: customType, path: root }
   })
   await expect(preview(true)).rejects.toMatchObject({
-    translationKey: '@lite-wiki/core:contentModuleCompilerConflict',
+    translationKey: '@lite-wiki/preview:contentModuleCompilerConflict',
     values: { contentType: customType, path: root, providers: 'articles, entry' }
   })
   expect(compile).not.toHaveBeenCalled()

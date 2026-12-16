@@ -5,9 +5,9 @@
 ## 包与资源交付
 
 - 插件是独立 workspace package，`package.json` 声明 `liteWiki.kind: "plugin"`。`name` 与 `version` 是身份和版本的唯一手写来源。
-- ID 是全局唯一的 npm 包名形式，见 [`isPluginId`](../../packages/core/src/plugins/manifest.ts) 的字符及 214 字符限制；构建与运行时均拒绝非法或重复身份。插件按 ID 得到 `$:/plugins/<plugin-id>/` 资源前缀，不另设资源命名空间；不能按 npm scope 判定插件或 Core。
+- ID 是全局唯一的 npm 包名形式，见 [`isPluginId`](../../packages/core/src/kernel/plugin-manifest.ts) 的字符及 214 字符限制；构建与运行时均拒绝非法或重复身份。插件按 ID 得到 `$:/plugins/<plugin-id>/` 资源前缀，不另设资源命名空间；不能按 npm scope 判定插件或 Core。
 - 包按需用明确的 `exports` 公开模块，不使用 wildcard，也不要求根导出 `exports["."]`。构建器将公开入口投影为 Bundle 的 `moduleAliases`；公开导入名不必等于源文件名。
-- [`PluginManifest`](../../packages/core/src/plugins/manifest.ts) 由 [Build Host](../../tools/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 声明的激活、静态 HTML、主界面和内容模块入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
+- [`PluginManifest`](../../packages/core/src/kernel/plugin-manifest.ts) 由 [Build Host](../../tools/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 声明的激活、静态 HTML、主界面和内容模块入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
 - `pluginDependencies` 是直接插件 ID 数组。Build Host 从 `package.json.dependencies` 中选取声明 `liteWiki.kind: "plugin"` 的包，不依赖其公开入口；Core、Runtime、普通库及开发依赖不进激活图。写入 `dependencies` 的 LiteWiki 插件是启用时的硬依赖。
 
 样式使用[模块导入](module-runtime.md#寻址与导入)，不通过清单注册。
@@ -15,9 +15,15 @@
 ### 构建与依赖边界
 
 - Boot 是 HTML 中独立的自启动脚本；Core 和每个插件的模块分别归 `$:/core` 和 `$:/plugins/<plugin-id>`。跨插件导入使用对方的公开别名，且必须声明硬依赖；不会把另一个插件的实现内联或移入共享块。Boot 所需的最小 Runtime 与加载模块前必须执行的 Core 编译器分别自包含。
-- 应用构建以 Core 和各插件各自的 `package.json.dependencies` 为准，校验外部依赖是否声明且安装版本是否满足范围。
+- 应用构建以 Core 和各插件各自的 `package.json.dependencies` 为准，校验外部依赖是否声明且安装版本是否满足范围。应用和独立插件构建都按值导入、再导出和字面量动态导入收集运行图，类型引用不计入。打包源码中的动态 `import()` 必须提供字面量，不能在运行时计算模块说明符。
 - 浏览器和 Worker 的外部包导入进入同一个依赖计划。只有 `$:/dependencies` 下的模块参与共享分块，内部块按内容寻址，不归任何插件所有。两个候选包解析有冲突时不共用同一个别名；本应用对每个依赖包只接受一个版本。MDX 使用的 `decode-named-character-reference` 统一解析到无 DOM 的 `worker` 导出；其他依赖仍按浏览器条件解析。
 - 共享依赖的公开入口由包说明符、精确版本和包内入口生成稳定的资源 ID，与构建目录无关。已交付入口保留完整的运行时导出，不按本轮插件用到的名字裁剪。`manifest.dependencyRequirements` 记录构建时选定的版本、别名和对应资源 ID，由构建器生成，不写入 `package.json`。
+
+### 私有 Worker
+
+需要独立 Worker 的插件可在 `package.json` 声明 `liteWiki.worker`，例如 `{"entry":"./src/thread.ts","modules":["./src/task.ts"]}`。`entry` 是 classic Worker 启动脚本，只可导入本插件的相对代码或 Runtime；它在 Loader 初始化前执行，不从网络或宿主解析依赖。可选 `modules` 是供 Worker 的 Loader 加载的私有模块，可以使用已声明的共享依赖。两者均使用 `./src/` 下的 JS 或 TS 文件，不得与浏览器入口或公开导出重叠。
+
+[应用构建与独立打包共用实现](../../tools/plugin-cli/src/build/worker-artifacts.ts)：启动脚本为自包含 IIFE，私有模块为 ES 模块；即使浏览器模块使用源码目标，Worker 也交付 `.js`。`manifest.worker` 记录包内产物地址，缺失的 Worker 资源不能安装。启动时机、通信协议和终止由插件负责，Core 不会因为安装插件就创建 Worker。
 
 ### 约定入口
 
@@ -41,17 +47,20 @@
 
 ## 运行时安装与卸载
 
-- `application.resourceStore.installPlugin(snapshot, { enabled })` 原子安装独立构建输出的 `resource-bundles.json`。输入只包含一个插件 Bundle 和随附的共享依赖；已有兼容依赖可以不重复提供。独立构建默认未启用，安装时可传 `enabled: true`；硬依赖必须已安装，启用时硬依赖也必须已启用。
-- Core 在提交前检查硬依赖、共享包的精确版本和所需公开入口。相同版本和资源 ID 的入口复用已安装模块，不替换实现；随包提供的同版新入口可以补进依赖 Bundle。版本或别名冲突、缺少需要的资源时拒绝整次安装，不更新模块目录。
-- `application.resourceStore.removePlugin(id)` 卸载目标插件及其资源覆盖，不清理共享依赖。任何已安装插件（包括未启用的）仍声明该硬依赖时，拒绝卸载。成功的变更走既有[应用热更新](module-runtime.md#热更新)，无需重新构建 HTML；共享依赖不会因其安装来源被卸载而消失。
+从 `@lite-wiki/core` 调用 [`createPluginPackageManager(store)`](../../packages/core/src/platform/plugin-packages.ts) 创建包管理器；宿主不再另行提供管理器。`install`、`remove` 和 `setEnabled` 在当前物理快照上同步规划，通过同一个 Store 提交点验证和写入。失败与无变化均不通知，也不增加修订号；成功变更只提交一次。
+
+- `packages.install(snapshot, { enabled })` 原子安装独立构建输出的 `resource-bundles.json`。输入只包含一个只读插件 Bundle 和随附的只读共享依赖；已有兼容依赖可以不重复提供。独立构建默认未启用，安装时可传 `enabled: true`；硬依赖必须已安装，启用时硬依赖也必须已启用。
+- Core 在提交前检查插件硬依赖、共享包的精确版本和所需共享入口。缺少插件时，即使安装后不启用也会拒绝；应先安装依赖，不需要重建宿主。相同版本和资源 ID 的共享入口复用已安装模块，不替换实现；随包提供的同版新入口可以补进依赖 Bundle。版本或别名冲突、缺少声明的资源时拒绝整次安装，不更新模块目录。
+- `packages.remove(id)` 卸载目标插件及其资源覆盖，不清理共享依赖。任何已安装插件（包括未启用的）仍声明该硬依赖时，拒绝卸载。成功的变更走既有[应用热更新](module-runtime.md#热更新)，无需重新构建 HTML；共享依赖不会因其安装来源被卸载而消失。
 
 ## 启用与停止
 
-- 插件 Bundle 的 `enabled` 是应用状态，不是包声明。应用构建启用选中的根插件及其传递插件依赖；独立打包的插件标为 `false`。`resourceStore.setPluginsEnabled(pluginIds, enabled)` 原子修改启用状态（包括只读插件 Bundle），不改动包内容；若会破坏任何启用插件的硬依赖，整次拒绝。应用运行中修改启用状态会通过[热更新](module-runtime.md#热更新)重建宿主。
+- 插件 Bundle 的 `enabled` 是应用状态，不是包声明。应用构建启用选中的根插件及其传递插件依赖；独立打包的插件标为 `false`。`packages.setEnabled(pluginIds, enabled)` 原子修改启用状态（包括只读插件 Bundle），不改动包内容；若会破坏任何启用插件的硬依赖，整次拒绝。应用运行中修改启用状态会通过[热更新](module-runtime.md#热更新)重建宿主。
 - Core 从 `enabled: true` 的 Manifest 规划拓扑顺序，缺失、禁用或成环的硬依赖在求值插件入口前报出依赖链，不在运行时自动启用。按顺序导入有激活入口的插件并等待其 `activate` 完成；没有激活入口的插件仍参与依赖排序，但不导入模块或调用激活钩子。处理完全部启用的插件后才挂载主界面。
-- 插件入口由 Core 调度，默认导出 `definePlugin` 描述。可选 [`activate(context)`](../../packages/core/src/plugins/manifest.ts) 执行副作用，并在结束前完成依赖方需要的初始化，不返回值。Core 不注入或登记插件自己的服务、命令、事件与工厂；这些 API 由公开子路径直接导出。普通模块导入不会激活插件，
+- 插件入口由 Core 调度，默认导出 `definePlugin` 描述。可选 [`activate(context)`](../../packages/core/src/application/contracts.ts) 执行副作用，并在结束前完成依赖方需要的初始化，不返回值。Core 不注入或登记插件自己的服务、命令、事件与工厂；这些 API 由公开子路径直接导出。普通模块导入不会激活插件，
   `enabled` 也不限制模块寻址或[预览编译](preview.md#编译扩展)读取声明。静态 HTML、编译扩展及其他激活前可加载的模块不应导入运行时插件入口或在求值时读取活动服务。
-- [`ApplicationHost`](../../packages/core/src/application/contracts.ts) 提供宿主能力，例如资源读写、模块 Loader、保存 HTML 与就绪通知。`onReady` 是应用挂载并同步后的一次性通知；应用已就绪时同步调用。需要在就绪前取消时传入 `{ signal }`；传入已中止的信号会抛出中止原因。
+- [`ApplicationHost`](../../packages/core/src/application/contracts.ts) 提供文档、资源读写、[模块子作用域](module-runtime.md#模块目录与作用域)、本地化、保存 HTML 与就绪通知。`onReady` 是应用挂载并同步后的一次性通知；应用已就绪时同步调用。需要在就绪前取消时传入 `{ signal }`；传入已中止的信号会抛出中止原因。
+- [`localization`](../../packages/core/src/localization.ts) 提供当前 `language`、`t(key, values)`、`changeLanguage`、固定命名空间的 `forNamespace` 和可取消的 `subscribe`。订阅随当前挂载轮次停止；应用双向同步 `<html lang>`。插件无需访问本地化库实例。
 - 每轮激活有自己的 `context.signal`，用于取消任务、解除订阅和同步清理。如果宿主必须等待清理完成或记录失败，创建资源后立即用 `context.onDispose(cleanup)` 登记，而不是等到激活结束。Core
   在停止和启动回滚时按激活逆序逐个中止插件的信号，逆序等待该插件已登记的清理，并汇总清理错误后再报告。取消后的激活不会挂载迟到的扩展，也不能再登记清理；未能响应取消的异步步骤结束后，插件负责释放迟到的资源，且不得再发布活动状态。模块实例有独立的[清理时机](module-runtime.md#热更新)
   ，不要在可跨重挂载缓存的模块里持有某轮激活的活动服务实例。
@@ -61,8 +70,8 @@
 需要口令等前置条件的插件用 `gate` 入口声明启动门禁，让应用在条件满足之前不显示其他界面，例如[内容加密](encryption.md)的解锁框。
 
 - Core 在本地化初始化之后、[选择主界面](#主界面挂载与清理)和激活任何插件之前，按激活顺序执行启用插件的门禁。每个门禁返回后启动才继续；任一门禁抛出或启动被取消时，应用不启动。
-- 门禁通过 [`PluginGateContext`](../../packages/core/src/plugins/manifest.ts) 读取宿主，包括文档、Store、本地化和模块 Loader。此时没有插件被激活，Store 变更也尚未连接到[热更新](module-runtime.md#热更新)，所以门禁不应写入 Store，也不应调用 `onReady` 或 `saveHtml`；需要写入资源或登记清理的工作留给 `activate`。
-- 门禁的返回值只保留在本次启动中，同一插件激活时通过 [`PluginContext.gateResult`](../../packages/core/src/plugins/manifest.ts) 读取；没有声明门禁的插件得到 `undefined`。应用在页面内重建时会重新执行门禁。
+- 门禁通过 [`PluginGateContext`](../../packages/core/src/application/contracts.ts) 读取宿主，包括文档、Store、本地化和模块 Loader。此时没有插件被激活，Store 变更也尚未连接到[热更新](module-runtime.md#热更新)，所以门禁不应写入 Store，也不应调用 `onReady` 或 `saveHtml`；需要写入资源或登记清理的工作留给 `activate`。
+- 门禁的返回值只保留在本次启动中，同一插件激活时通过 [`PluginContext.gateResult`](../../packages/core/src/application/contracts.ts) 读取；没有声明门禁的插件得到 `undefined`。应用在页面内重建时会重新执行门禁。
 - `gate` 模块属于激活前可加载的模块，不应导入运行时插件入口或在求值时读取活动服务。Core 以 `reload: 'host'` 导入它，模块失效时由 Core 重建应用。
 
 ## 主界面挂载与清理
@@ -77,14 +86,14 @@ Core 仅在本轮挂载信号未中止时调用 `mount`，并在 `mount` 完成�
 
 每次挂载用 `ApplicationUIContext.signal` 绑定该轮的订阅、任务和渲染根；中止后不能把已停止的实例留在 `state`。同一主界面热更新时复用 `state` 和 `lifetimeSignal`；需要跨重挂载保留的资源用 `lifetimeSignal` 同步清理，在切换主界面或停止应用时中止。
 
-验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[主界面挂载取消](../../packages/core/src/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
+验证入口：[Manifest 校验](../../packages/core/src/kernel/plugin-manifest.test.ts)、[Kernel 生命周期](../../packages/core/src/kernel/plugin-lifecycle.test.ts)、[浏览器插件接入](../../packages/core/src/application/plugin-host.test.ts)、[主界面挂载取消](../../packages/core/src/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
 
 ## 快照改写
 
 写入 HTML 的物理快照可以与 Store 中的内容不同，用于交付前把内容改写为不可直接读取的形式，例如[内容加密](encryption.md)。构建和运行时导出各有一个接入点；改写函数返回一份新的快照，不修改传入的条目。
 
 - 构建时，应用组装在 Bundle 组装完成后、引用校验和 HTML 生成之前，按插件激活顺序调用各插件的 [`transformStoreItems`](../../tools/plugin-cli/src/build/hooks.ts)。`context.items` 是完整的应用快照，返回值整体替换它；`context.password` 来自环境变量 `LITE_WIKI_PASSWORD`，未设置时为 `undefined`，是否必需由钩子决定。[独立插件打包](../cookbook/adding-a-plugin.md#3-检查并独立打包)没有应用快照，不调用该钩子。
-- 运行时，插件在 `activate` 中调用 [`PluginContext.transformSavedHtml`](../../packages/core/src/plugins/manifest.ts) 登记导出改写，登记随本次激活结束移除。保存 HTML 时，Core 按激活顺序把当前物理快照依次交给已激活插件的改写，再把结果写入文件；改写必须返回由 Store 条目组成的数组，否则保存失败。改写结果不写回 Store，页面的 Store 节点仍同步内存中的快照。
+- 运行时，插件在 `activate` 中调用 [`PluginContext.transformSavedHtml`](../../packages/core/src/application/contracts.ts) 登记导出改写，登记随本次激活结束移除。保存 HTML 时，Core 按激活顺序把当前物理快照依次交给已激活插件的改写，再把结果写入文件；改写必须返回由 Store 条目组成的数组，否则保存失败。改写结果不写回 Store，页面的 Store 节点仍同步内存中的快照。
 
 ## React 宿主适配
 

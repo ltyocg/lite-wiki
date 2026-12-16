@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { type ApplicationUIContext, localization, type Resource, ResourceStore } from '@lite-wiki/core'
+import { type Resource, ResourceStore } from '@lite-wiki/core'
 import { documentsBundle } from '@lite-wiki/wiki-domain/helpers'
 import { expect, test, vi } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
+import { fixtureApplicationHost, fixtureLocalization } from '../../../scripts/lib/localization-fixtures.ts'
 import ui from './ui.ts'
 
 test('TXT 按普通正文显示，不解析其中的标记', async () => {
@@ -28,16 +29,17 @@ test('TXT 按普通正文显示，不解析其中的标记', async () => {
       ]
     }
   ])
-  const i18n = localization.createInstance()
-  await i18n.init({ lng: 'en' })
+  const i18n = fixtureLocalization()
   const controller = new AbortController()
   installAdoptedStyleSheetsStub(document)
   try {
     ui.mount({
-      application: { resourceStore: resources, localization: i18n },
+      application: fixtureApplicationHost({ document, resourceStore: resources, localization: i18n }),
+      host: { listPlugins: () => [] },
+      lifetimeSignal: controller.signal,
       signal: controller.signal,
       state: {}
-    } as ApplicationUIContext)
+    })
     const body = document.querySelector('.lw-tiddly-tiddler-body')!
     expect(body.textContent).toBe(source)
     expect(body.querySelector('pre, code, b, a')).toBeNull()
@@ -57,8 +59,7 @@ test('文档列表随 Bundle 更新，改名保留打开状态，搜索和无关
   const anotherMatch = tiddler('middle', 'Middle', 'marker also matches')
   const hidden = tiddler('hidden', 'Hidden', 'unrelated')
   const resources = new ResourceStore([{ ...documentsBundle, entries: [first, anotherMatch, hidden] }])
-  const i18n = localization.createInstance()
-  await i18n.init({ lng: 'en' })
+  const i18n = fixtureLocalization()
   const controller = new AbortController()
   const readBundle = vi.spyOn(resources, 'getBundle')
   const openTitles = () => Array.from(document.querySelectorAll('.lw-tiddly-tiddler-title'), (el) => el.textContent)
@@ -66,10 +67,12 @@ test('文档列表随 Bundle 更新，改名保留打开状态，搜索和无关
   installAdoptedStyleSheetsStub(document)
   try {
     ui.mount({
-      application: { resourceStore: resources, localization: i18n },
+      application: fixtureApplicationHost({ document, resourceStore: resources, localization: i18n }),
+      host: { listPlugins: () => [] },
+      lifetimeSignal: controller.signal,
       signal: controller.signal,
       state: {}
-    } as ApplicationUIContext)
+    })
     expect(openTitles()).toEqual(['First'])
     readBundle.mockClear()
 

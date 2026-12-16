@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { localization } from '@lite-wiki/core'
 import type { LiteWikiDocument } from '@lite-wiki/wiki-domain/helpers'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -8,11 +7,7 @@ import { expect, test, vi } from 'vitest'
 import { type DocumentDraft, DocumentTree } from './document-tree.tsx'
 
 test('the document section preserves its branches and opens for navigation and new drafts', async () => {
-  const i18n = localization.createInstance()
-  const t = await i18n.init({
-    lng: 'en',
-    resources: { en: { translation: { newRootPage: 'New top-level document' } } }
-  })
+  const t = (key: string) => (key === 'newRootPage' ? 'New top-level document' : key)
 
   const home: LiteWikiDocument = {
     id: 'home',

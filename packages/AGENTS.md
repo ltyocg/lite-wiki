@@ -6,4 +6,4 @@
 | ------------------------------- | -------------------------------------- |
 | [`boot/`](boot/AGENTS.md)       | 从 HTML 启动共享 Runtime 和 Core       |
 | [`runtime/`](runtime/AGENTS.md) | 模块目录、Loader、热更新和启动桥接     |
-| [`core/`](core/AGENTS.md)       | 资源 Store、公开应用宿主和预览编译底座 |
+| [`core/`](core/AGENTS.md)       | Kernel、浏览器宿主和内容模块提供者契约 |

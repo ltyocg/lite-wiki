@@ -1,8 +1,18 @@
-import type { Resource, ResourceBundle, ResourceQuery, StoreItem, StorePersistence, StoreReader } from './resources.ts'
+import type {
+  Resource,
+  ResourceBundle,
+  ResourceQuery,
+  ResourceStore,
+  StoreItem,
+  StorePersistence,
+  StoreReader
+} from './resources.ts'
+
+type PackageEdit<T> = (items: readonly StoreItem[]) => { items?: StoreItem[]; result: T }
 
 export interface InternalStoreAccess {
   readonly items: readonly StoreItem[]
-  getResourceRaw(id: string): Resource | null
+  editPackages<T>(plan: PackageEdit<T>): T
   listBundlesRaw(): readonly ResourceBundle[]
   listResourcesRaw(query?: ResourceQuery): readonly Resource[]
 }
@@ -13,13 +23,15 @@ export function registerInternalStore(store: object, access: InternalStoreAccess
   storeAccess.set(store, access)
 }
 
-export function readStoreItemsRaw(store: StorePersistence): readonly StoreItem[] {
-  return storeAccess.get(store)?.items ?? store.exportItems()
+/** 仅包管理器可用：用分离的物理快照同步规划，再由原 Store 验证并提交。 */
+export function editStorePackages<T>(store: ResourceStore, plan: PackageEdit<T>): T {
+  const access = storeAccess.get(store)
+  if (!access) throw new Error('Plugin package manager requires a ResourceStore.')
+  return access.editPackages(plan)
 }
 
-export function getStoreResourceRaw(store: StoreReader, id: string): Resource | null {
-  const access = storeAccess.get(store)
-  return access ? access.getResourceRaw(id) : store.getResource(id)
+export function readStoreItemsRaw(store: StorePersistence): readonly StoreItem[] {
+  return storeAccess.get(store)?.items ?? store.exportItems()
 }
 
 export function listStoreResourcesRaw(store: StoreReader, query?: ResourceQuery): readonly Resource[] {

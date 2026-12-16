@@ -20,6 +20,7 @@
     "@lite-wiki/mdx": "workspace:*",
     "@lite-wiki/minimal-ui": "workspace:*",
     "@lite-wiki/noscript": "workspace:*",
+    "@lite-wiki/preview": "workspace:*",
     "@lite-wiki/react": "workspace:*",
     "@lite-wiki/runtime": "workspace:*",
     "@lite-wiki/tiddlywiki-ui": "workspace:*",

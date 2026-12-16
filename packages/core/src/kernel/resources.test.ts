@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { resolveFixtureResourceBundle } from '../../../scripts/lib/resource-bundles.ts'
+import { resolveFixtureResourceBundle } from '../../../../scripts/lib/resource-bundles.ts'
 import {
   type CoreResourceBundle,
   createResourceBundleSnapshot,
@@ -60,6 +60,29 @@ test('Store 订阅由信号取消，已中止的信号不会建立订阅', () =>
   second.abort()
   store.writeResource('c', resource('c', 'C'))
   expect(calls).toStrictEqual([1, 1, 2])
+})
+
+test('普通写入也必须维持全局别名的引用与唯一性', () => {
+  const entry = resource('entry', 'code')
+  const store = new ResourceStore([
+    { id: 'bundle', bundleType: 'generic', entries: [entry], moduleAliases: { alias: entry.id } }
+  ])
+  const events: unknown[] = []
+  store.subscribe((event) => events.push(event))
+  const before = store.exportItems()
+  const another = resource('another', 'code')
+  expect(() =>
+    store.writeBundle('another-bundle', {
+      bundleType: 'generic',
+      entries: [another],
+      moduleAliases: { alias: another.id }
+    })
+  ).toThrow(/Module alias conflict/)
+  expect(() => store.writeResource('alias', another)).toThrow(/Module alias conflicts with a resource ID/)
+  expect(() => store.removeResourceFromBundle('bundle', entry.id)).toThrow(/Module alias points outside the Bundle/)
+  expect(store.exportItems()).toStrictEqual(before)
+  expect(store.revision).toBe(0)
+  expect(events).toEqual([])
 })
 
 test('批量写入在校验失败时不改变索引或快照，成功时订阅只看到完整结果', () => {
@@ -180,34 +203,6 @@ test('仅有主界面入口的插件不需要激活资源，但声明的入口�
   )
   const store = ResourceStore.fromSnapshot([bundle])
   expect(store.getBundle(id)).toMatchObject({ manifest: { ui: ui.id }, enabled: false })
-})
-
-test('启用状态可以原子修改只读插件，但不能破坏硬依赖或修改包内容', () => {
-  const bundle = (id: string, pluginDependencies: string[]): PluginResourceBundle => ({
-    id: `$:/plugins/${id}`,
-    bundleType: 'plugin',
-    readonly: true,
-    title: id,
-    enabled: true,
-    manifest: { id, version: '1', pluginDependencies },
-    entries: [resource(`$:/plugins/${id}/fixture.txt`, id, 'text/plain', true)]
-  })
-  const shared = bundle('shared', [])
-  const one = bundle('one', ['shared'])
-  const two = bundle('two', ['shared'])
-  const store = new ResourceStore([shared, one, two])
-  const changes: unknown[] = []
-  store.subscribe((event) => changes.push(event))
-
-  expect(() => store.setPluginsEnabled(['one', 'missing'], false)).toThrow('Plugin not installed: missing')
-  expect(() => store.setPluginsEnabled(['shared'], false)).toThrow(/dependency is missing or disabled/)
-  expect(store.exportItems()).toEqual([shared, one, two])
-  expect(changes).toEqual([])
-
-  store.setPluginsEnabled(['one', 'two'], false)
-  expect(changes).toEqual([{ changes: [], bundleIds: [one.id, two.id] }])
-  expect(store.exportItems()).toEqual([shared, { ...one, enabled: false }, { ...two, enabled: false }])
-  expect(() => store.writeBundle(one.id, one)).toThrow(/Readonly ResourceBundle/)
 })
 
 test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {

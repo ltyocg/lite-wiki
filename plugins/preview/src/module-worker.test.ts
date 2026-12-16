@@ -1,6 +1,6 @@
+import { runtimeApi } from '@lite-wiki/runtime'
 import vm from 'node:vm'
-import { expect, test } from 'vitest'
-import '../platform/compiler.ts'
+import { expect, test, vi } from 'vitest'
 import { createRuntimeModuleWorker, ModuleReadiness, type RuntimeModuleWorkerInitialization } from './module-worker.ts'
 
 type TestBlob = {
@@ -186,7 +186,7 @@ test('Module Worker 协议与生命周期', async () => {
       records: [
         {
           id: '$:/dep.js',
-          content: { mimeType: 'application/javascript', data: 'export const value = 41' }
+          content: { mimeType: 'application/javascript', data: 'exports.value = 41' }
         }
       ]
     }
@@ -232,6 +232,7 @@ test('Module Worker 协议与生命周期', async () => {
     // Worker 侧：未初始化抛错，初始化幂等且 setup 拿到可用的模块加载器。
     const readiness = new ModuleReadiness()
     await expect(() => readiness.requireInitialized()).rejects.toThrow(/not initialized/)
+    using compiler = vi.spyOn(runtimeApi, 'readRuntimeCompiler').mockReturnValue({ transform: (source) => source })
     let setups = 0
     readiness.startInitialization(initialization, async (loader) => {
       setups += 1
@@ -243,6 +244,7 @@ test('Module Worker 协议与生命周期', async () => {
     })
     await readiness.requireInitialized()
     expect(setups).toBe(1)
+    expect(compiler).toHaveBeenCalled()
 
     // Worker 侧：setup 失败记为初始化错误，requireInitialized 重复抛出同一错误。
     const failingReadiness = new ModuleReadiness()

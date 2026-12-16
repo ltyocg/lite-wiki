@@ -12,6 +12,7 @@ export type LiteWikiPackageJson = {
   exports?: Record<string, unknown>
   liteWiki?: {
     kind?: unknown
+    worker?: { entry: string; modules?: string[] }
   }
   name?: unknown
   type?: unknown
@@ -29,6 +30,7 @@ export type LoadedPluginPackage = {
   buildEntry?: string
   htmlEntry?: string
   contentModulesEntry?: string
+  workerSources?: { entry: string; modules: readonly string[] }
   gateEntry?: string
   browserEntries: readonly string[]
 }
@@ -68,6 +70,25 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const uiEntry = findConventionalEntry(sourceRoot, 'ui')
   const contentModulesEntry = findConventionalEntry(sourceRoot, 'content-modules')
   const gateEntry = findConventionalEntry(sourceRoot, 'gate')
+  const worker = packageJson.liteWiki.worker
+  let workerSources: LoadedPluginPackage['workerSources']
+  if (worker !== undefined) {
+    if (!worker || typeof worker !== 'object' || (worker.modules !== undefined && !Array.isArray(worker.modules))) {
+      throw new Error(`Invalid liteWiki.worker: ${packageJson.name}`)
+    }
+    const resolveWorkerSource = (source: string) => {
+      const file = resolveSource(source)
+      if (!/\.[jt]s$/.test(file) || /\.(?:test|d)\.[jt]s$/.test(file) || !statSync(file).isFile()) {
+        throw new Error(`Worker entry must be a JS or TS source file: ${source}`)
+      }
+      return file
+    }
+    workerSources = {
+      entry: resolveWorkerSource(worker.entry),
+      modules: (worker.modules ?? []).map(resolveWorkerSource)
+    }
+  }
+  const workerId = (source: string) => toResource(source).replace(/\.[jt]s$/, '.js')
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
@@ -78,6 +99,9 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
     ...(gateEntry ? { gate: toResource(gateEntry) } : {}),
     ...(uiEntry ? { ui: toResource(uiEntry) } : {}),
+    ...(workerSources
+      ? { worker: { entry: workerId(workerSources.entry), modules: workerSources.modules.map(workerId) } }
+      : {}),
     ...(contentModulesEntry ? { contentModules: toResource(contentModulesEntry) } : {})
   }
   assertPluginManifest(manifest)
@@ -91,6 +115,16 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   if (gateEntry) browserEntries.add(gateEntry)
   if (htmlEntry) browserEntries.add(htmlEntry)
   if (uiEntry) browserEntries.add(uiEntry)
+  if (workerSources) {
+    const occupied = new Set(
+      [...browserEntries, buildEntry, contentModulesEntry]
+        .filter((file): file is string => !!file)
+        .map((file) => toResource(file).replace(/\.[jt]sx?$/, '.js'))
+    )
+    for (const source of [workerSources.entry, ...workerSources.modules]) {
+      if (occupied.has(workerId(source))) throw new Error(`Worker source must be private to its target: ${source}`)
+    }
+  }
   return {
     directory: packageDirectory,
     ...(entryFile ? { entryFile } : {}),
@@ -103,6 +137,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     ...(buildEntry ? { buildEntry } : {}),
     ...(htmlEntry ? { htmlEntry } : {}),
     ...(contentModulesEntry ? { contentModulesEntry } : {}),
+    ...(workerSources ? { workerSources } : {}),
     ...(gateEntry ? { gateEntry } : {})
   }
 }

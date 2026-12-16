@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { type ApplicationHost, localization, ResourceStore } from '@lite-wiki/core'
+import { type ApplicationHost, ResourceStore } from '@lite-wiki/core'
 import { ApplicationHostContext } from '@lite-wiki/react/hooks'
 import { readWikiContent } from '@lite-wiki/wiki-domain/helpers'
 import { act, type ReactNode, useState } from 'react'
@@ -13,8 +13,7 @@ import type { LoadPage } from './preview.ts'
 async function mountEditor(load: LoadPage) {
   const resourceStore = new ResourceStore([])
   const wiki = readWikiContent(resourceStore)
-  const i18n = localization.createInstance()
-  const t = await i18n.init({ lng: 'en' })
+  const t = (key: string) => key
   const application = { resourceStore } as ApplicationHost
   const host = document.body
   const root = createRoot(host, { onCaughtError: vi.fn() })

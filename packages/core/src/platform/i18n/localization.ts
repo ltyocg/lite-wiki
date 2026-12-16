@@ -1,8 +1,8 @@
 import { isTextMimeType } from '@lite-wiki/runtime'
-import i18n, { type Resource, type ResourceLanguage } from 'i18next'
-import { applicationRuntimeContext } from '../../application/runtime.ts'
-import type { StoreReader } from '../../resources.ts'
-import { listStoreResourcesRaw } from '../../store-internal.ts'
+import i18next, { type Resource, type ResourceLanguage } from 'i18next'
+import type { StoreReader } from '../../kernel/resources.ts'
+import { listStoreResourcesRaw } from '../../kernel/store-internal.ts'
+import type { Localization, Translate } from '../../localization.ts'
 import {
   type LocaleBundle,
   type LocaleMessages,
@@ -14,89 +14,103 @@ import {
 } from './locale.ts'
 
 const defaultLocale = 'zh-CN'
-const defaultLocaleOrder: readonly string[] = Object.freeze([defaultLocale])
-
-/** 应用级共享 i18next 实例；插件经 ApplicationHost.localization 使用。 */
-export const localization = i18n
-
-let localizationInitialized = false
-let activeLocaleOrder: readonly string[] = Object.freeze([])
-let fallbackLocale = defaultLocale
-
-/** 读取应用资源并初始化共享 localization；订阅随本轮应用信号中止。 */
-export function initializeLocalization(signal: AbortSignal): typeof localization {
+export function initializeLocalization({
+  resourceStore,
+  document,
+  language,
+  signal
+}: {
+  resourceStore: StoreReader
+  document: Document
+  language: string | undefined
+  signal: AbortSignal
+}): Localization {
   signal.throwIfAborted()
-  if (localizationInitialized) return localization
-  const localeRegistry = new LocaleRegistry()
-  const resources = readLocaleResources(applicationRuntimeContext.resourceStore, localeRegistry)
-  const supportedLocales = localeRegistry.listLocales()
-  const orderedLocales = orderLocales(defaultLocaleOrder, supportedLocales)
-  activeLocaleOrder = Object.freeze([...orderedLocales])
-  fallbackLocale = orderedLocales[0] ?? defaultLocale
-  const initialLocale =
-    selectInitialLocale(document.documentElement.lang, navigator.language, activeLocaleOrder) ?? fallbackLocale
+  const instance = i18next.createInstance()
+  const registry = new LocaleRegistry()
+  const resources = readLocaleResources(resourceStore, registry)
+  const supportedLocales = registry.listLocales()
+  const locales = orderLocales([defaultLocale], supportedLocales)
+  const fallback = locales[0] ?? defaultLocale
+  const element = document.documentElement
+  const initial = selectInitialLocale(element.lang, language, locales) ?? fallback
+  const normalize = (value: string | undefined) => resolveSupportedLocale(value, locales, locales) ?? fallback
+  const currentLanguage = () => normalize(instance.resolvedLanguage ?? instance.language ?? initial)
 
-  // 同步初始化：插件在 register 阶段就可能调用 t()，不能等异步加载。
-  void localization
+  // 同步加载应用携带的语言包；门禁和激活无需等待异步资源。
+  void instance
     .init({
-      fallbackLng: activeLocaleOrder.length > 0 ? [...activeLocaleOrder] : fallbackLocale,
+      fallbackLng: locales.length ? locales : fallback,
       initAsync: false,
-      interpolation: {
-        escapeValue: false
-      },
-      lng: initialLocale,
-      ns: [...new Set(localeRegistry.listBundles().map((bundle) => bundle.namespace))],
+      interpolation: { escapeValue: false },
+      lng: initial,
+      ns: [...new Set(registry.listBundles().map(({ namespace }) => namespace))],
       resources,
       supportedLngs: [...supportedLocales]
     })
-    .catch((error: unknown) => {
-      console.warn('LiteWiki localization failed to initialize:', error)
-    })
+    .catch((error: unknown) => console.warn('LiteWiki localization failed to initialize:', error))
 
-  const documentLanguageListener = (language: string) => {
-    // 回写 <html lang> 让 DOM 与 i18next 状态一致；observeDocumentLanguage 也以它为输入。
-    const resolvedLocale = resolveActiveLocale(language)
-    if (document.documentElement.lang !== resolvedLocale) {
-      document.documentElement.lang = resolvedLocale
-    }
+  const setLanguage = async (next: string) => {
+    signal.throwIfAborted()
+    await instance.changeLanguage(normalize(next))
   }
-  localization.on('languageChanged', documentLanguageListener)
+  const syncLanguage = (next: string) => {
+    const locale = normalize(next)
+    if (element.lang !== locale) element.lang = locale
+  }
+  instance.on('languageChanged', syncLanguage)
+  syncLanguage(initial)
+  const Observer = document.defaultView?.MutationObserver ?? MutationObserver
+  const observer = new Observer(() => {
+    const requested = selectInitialLocale(element.lang, language, locales) ?? fallback
+    syncLanguage(requested)
+    if (requested !== currentLanguage()) void setLanguage(requested)
+  })
+  observer.observe(element, { attributeFilter: ['lang'], attributes: true })
 
-  document.documentElement.lang = initialLocale
-  const observer = observeDocumentLanguage()
+  const subscriptions = new Set<() => void>()
   signal.addEventListener(
     'abort',
     () => {
       observer.disconnect()
-      localization.off('languageChanged', documentLanguageListener)
-      localizationInitialized = false
+      instance.off('languageChanged', syncLanguage)
+      for (const remove of subscriptions) remove()
     },
     { once: true }
   )
 
-  localizationInitialized = true
-  return localization
-}
-
-function observeDocumentLanguage(): MutationObserver {
-  // 允许通过修改 <html lang> 驱动语言切换。回写规范化值会再次触发本 observer，
-  // 但此时值已一致会自然终止；比较用解析后的 Locale，避免原始字符串的大小写差异造成循环。
-  const documentElement = document.documentElement
-  const observer = new MutationObserver(() => {
-    const requestedLocale =
-      resolveSupportedLocale(documentElement.lang, activeLocaleOrder, activeLocaleOrder) ??
-      resolveSupportedLocale(navigator.language, activeLocaleOrder, activeLocaleOrder) ??
-      fallbackLocale
-    const currentLocale = resolveActiveLocale(localization.resolvedLanguage ?? localization.language)
-    if (documentElement.lang !== requestedLocale) documentElement.lang = requestedLocale
-    if (requestedLocale !== currentLocale) void localization.changeLanguage(requestedLocale)
-  })
-  observer.observe(documentElement, { attributeFilter: ['lang'], attributes: true })
-  return observer
-}
-
-function resolveActiveLocale(language: string | null | undefined): string {
-  return resolveSupportedLocale(language, activeLocaleOrder, activeLocaleOrder) ?? fallbackLocale
+  const translate =
+    (ns?: string, lng?: string): Translate =>
+    (key, values) =>
+      instance.t(key, {
+        ns,
+        lng,
+        replace: values,
+        count: typeof values?.count === 'number' ? values.count : undefined,
+        defaultValue: typeof values?.defaultValue === 'string' ? values.defaultValue : undefined
+      })
+  const localization: Localization = {
+    get language() {
+      return currentLanguage()
+    },
+    t: translate(),
+    changeLanguage: setLanguage,
+    forNamespace: translate,
+    subscribe(listener, { signal: listenerSignal } = {}) {
+      if (signal.aborted || listenerSignal?.aborted) return () => {}
+      const notify = () => listener()
+      const remove = () => {
+        if (!subscriptions.delete(remove)) return
+        instance.off('languageChanged', notify)
+        listenerSignal?.removeEventListener('abort', remove)
+      }
+      subscriptions.add(remove)
+      instance.on('languageChanged', notify)
+      listenerSignal?.addEventListener('abort', remove, { once: true })
+      return remove
+    }
+  }
+  return Object.freeze(localization)
 }
 
 function readLocaleResources(resourceStore: StoreReader, localeRegistry: LocaleRegistry): Resource {

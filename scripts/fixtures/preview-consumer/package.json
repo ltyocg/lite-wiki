@@ -1,0 +1,16 @@
+{
+  "name": "@example/preview-consumer",
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "@lite-wiki/core": "workspace:*",
+    "@lite-wiki/preview": "workspace:*",
+    "@lite-wiki/runtime": "workspace:*"
+  },
+  "devDependencies": {
+    "@lite-wiki/plugin-cli": "workspace:*"
+  },
+  "liteWiki": {
+    "kind": "plugin"
+  }
+}

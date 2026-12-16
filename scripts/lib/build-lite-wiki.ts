@@ -8,7 +8,7 @@ import {
   type BuiltCodeArtifact,
   hasRuntimeCode
 } from '../../tools/plugin-cli/src/build/code-artifacts.ts'
-import { collectModuleGraph, collectSourceFiles } from '../../tools/plugin-cli/src/build/collect.ts'
+import { collectSourceFiles } from '../../tools/plugin-cli/src/build/collect.ts'
 import {
   assertDependencyDeclarations,
   collectDependencyBuildPlan,
@@ -21,12 +21,7 @@ import {
   loadPluginBuildHooks,
   validatePluginContentModules
 } from '../../tools/plugin-cli/src/build/hooks.ts'
-import {
-  createPluginSourcePathMapper,
-  createPluginWorkerEntries,
-  normalizePath,
-  toBootPath
-} from '../../tools/plugin-cli/src/build/paths.ts'
+import { createPluginSourcePathMapper, normalizePath, toBootPath } from '../../tools/plugin-cli/src/build/paths.ts'
 import {
   buildResourceBundleItems,
   collectPackageModuleAliases
@@ -38,6 +33,7 @@ import {
 } from '../../tools/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildPlugin } from '../../tools/plugin-cli/src/build/rolldown-plugin.ts'
 import { createSourceTextCache } from '../../tools/plugin-cli/src/build/source-cache.ts'
+import { buildPluginWorkerArtifacts, collectPluginTargets } from '../../tools/plugin-cli/src/build/worker-artifacts.ts'
 import { resourceTypes } from '../../tools/plugin-cli/src/plugin-build.ts'
 import {
   type LiteWikiPackageJson,
@@ -45,7 +41,7 @@ import {
   projectPluginManifest
 } from '../../tools/plugin-cli/src/plugin-package.ts'
 import { loadApplicationContent } from './application-content.ts'
-import { assertNoDuplicateVirtualPaths, assertRuntimeResourceReferences } from './checks.ts'
+import { assertRuntimeResourceReferences } from './checks.ts'
 import { defaultFirstPartyPluginRoots } from './first-party-plugin-catalog.ts'
 import { buildHtml } from './html.ts'
 import { loadBuildHtmlDefinitions, resolveBuildPluginDefinitions } from './plugin-build-definition.ts'
@@ -87,15 +83,6 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   const htmlDefinitions = await loadBuildHtmlDefinitions(packages)
   const bootFile = path.join(rootDir, 'packages', 'boot', 'src', 'index.ts')
   const compilerFile = path.join(coreSourceDir, 'platform', 'compiler.ts')
-  // Core 自带的预览编译 Worker：入口打 IIFE，编译核心打自包含 ES 模块（Worker 内按 ResourceId 加载）。
-  const previewWorkerFile = path.join(coreSourceDir, 'preview', 'worker.ts')
-  const previewCompilerFile = path.join(coreSourceDir, 'preview', 'compiler.ts')
-  // 入口名用仓库相对路径，让 sourcePathMapper 的 systemMappings 产出与源码位置一致的 ResourceId。
-  const coreWorkerEntries = [
-    { absolutePath: previewWorkerFile, name: `${coreSourceDirectory}/preview/worker` },
-    { absolutePath: previewCompilerFile, name: `${coreSourceDirectory}/preview/compiler` }
-  ]
-  const coreWorkerPaths = new Set(coreWorkerEntries.map((entry) => entry.absolutePath))
   const distDir = path.join(rootDir, 'dist')
   const outputFile = path.join(distDir, outputFileName)
   const selectedPluginSourceDirectories = new Set(
@@ -103,10 +90,11 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   )
   const includesWikiDomain = selectedPluginIds.has('@lite-wiki/wiki-domain')
   const localContent = includesWikiDomain ? await loadApplicationContent(rootDir) : []
-  const workerRuntimeEntries = createPluginWorkerEntries(buildPluginDefinitions, rootDir)
   const roots = [
     path.join(coreSourceDir, 'index.ts'),
     path.join(coreSourceDir, 'main.ts'),
+    // 提供者契约始终可用，独立包不复制声明函数。
+    path.join(coreSourceDir, 'content-modules.ts'),
     ...buildPluginDefinitions.flatMap((plugin) => plugin.browserEntries)
   ]
   // 模块闭包收集、依赖声明校验和构建计划分析共用一次读盘与解析。
@@ -114,19 +102,12 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   const graphOptions = {
     rootDirectory: rootDir,
     packageIds: new Set(['@lite-wiki/core', ...buildPluginDefinitions.map((plugin) => plugin.id)]),
+    pluginSourceDirectories: packages.map(({ sourceRoot }) => sourceRoot),
     excludedFiles: new Set(buildPluginDefinitions.flatMap((plugin) => (plugin.buildEntry ? [plugin.buildEntry] : []))),
     sourceCache
   }
-  const [browserGraph, workerGraph] = await Promise.all([
-    collectModuleGraph(roots, graphOptions),
-    collectModuleGraph(
-      workerRuntimeEntries.map(({ absolutePath }) => absolutePath),
-      { ...graphOptions, packageIds: new Set() }
-    )
-  ])
-  const moduleEntries = browserGraph.filter(
-    (entry) => entry.absolutePath !== compilerFile && !coreWorkerPaths.has(entry.absolutePath)
-  )
+  const targets = await collectPluginTargets(buildPluginDefinitions, roots, graphOptions)
+  const moduleEntries = targets.browserGraph.filter((entry) => entry.absolutePath !== compilerFile)
   const corePackage = JSON.parse(
     await fs.readFile(path.join(corePackageDir, 'package.json'), 'utf8')
   ) as LiteWikiPackageJson
@@ -135,9 +116,8 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   await assertDependencyDeclarations(
     [
       ...moduleEntries,
-      ...workerGraph,
-      { absolutePath: compilerFile, name: `${coreSourceDirectory}/platform/compiler` },
-      ...coreWorkerEntries
+      ...targets.workerModuleGraph,
+      { absolutePath: compilerFile, name: `${coreSourceDirectory}/platform/compiler` }
     ],
     rootDir,
     dependencyDeclarations,
@@ -159,13 +139,17 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     srcDir: sourceRootDir,
     sourceDirectories: reactPluginDirectories
   })
-  const dependencyBuildPlan = await collectDependencyBuildPlan([...moduleEntries, ...workerGraph], rootDir, {
-    compilerRuntimeByPlugin,
-    dependencyDeclarations,
-    jsxImportSourceByPlugin,
-    resolver: dependencyResolver,
-    sourceCache
-  })
+  const dependencyBuildPlan = await collectDependencyBuildPlan(
+    [...moduleEntries, ...targets.workerModuleGraph],
+    rootDir,
+    {
+      compilerRuntimeByPlugin,
+      dependencyDeclarations,
+      jsxImportSourceByPlugin,
+      resolver: dependencyResolver,
+      sourceCache
+    }
+  )
   const externalOptions = {
     externalSpecifiers: new Set(dependencyBuildPlan.specifiers),
     externalApplicationPackages: graphOptions.packageIds,
@@ -175,20 +159,15 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     isSourcePluginEntry(entry, buildPluginDefinitions, sourcePluginIds, rootDir)
   )
   const sourceModuleEntrySet = new Set(sourceModuleEntries)
-  const compiledModuleEntries = moduleEntries.filter((entry) => !sourceModuleEntrySet.has(entry))
+  const compiledModuleEntries = moduleEntries.filter(
+    (entry) => !sourceModuleEntrySet.has(entry) && !targets.providerSources.has(entry.absolutePath)
+  )
   const sourceModuleResources = await buildSourceModuleResources(sourceModuleEntries, sourceRootDir, sourcePathMapper)
   const workerPathMapper = createPluginSourcePathMapper(buildPluginDefinitions, {
     systemMappings: [{ sourceDirectory: coreSourceDirectory, outputDirectory: '' }]
   })
   // 各类代码产物互不依赖，并行构建。
-  const [
-    bootArtifacts,
-    runtimeCompilerArtifacts,
-    moduleArtifacts,
-    workerRuntimeArtifacts,
-    previewWorkerArtifacts,
-    previewCompilerArtifacts
-  ] = await Promise.all([
+  const [bootArtifacts, runtimeCompilerArtifacts, moduleArtifacts, workerArtifacts] = await Promise.all([
     buildCodeArtifacts({
       distDir,
       entries: [{ absolutePath: bootFile, name: 'index' }],
@@ -222,47 +201,12 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
       plugins: [...moduleBuildPlugins, createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, externalOptions)],
       rootDir
     }),
-    workerRuntimeEntries.length
-      ? buildCodeArtifacts({
-          distDir,
-          entries: workerRuntimeEntries,
-          external: dependencyBuildPlan.specifiers,
-          format: 'es',
-          pathMapper: workerPathMapper,
-          plugins: [
-            createLiteWikiBuildPlugin(sourceRootDir, workerPathMapper, {
-              ...externalOptions,
-              externalizeInternalModules: false
-            })
-          ],
-          rootDir
-        })
-      : [],
-    buildCodeArtifacts({
+    buildPluginWorkerArtifacts(targets, {
+      rootDir,
       distDir,
-      entries: [coreWorkerEntries[0]],
-      external: [],
-      format: 'iife',
       pathMapper: workerPathMapper,
-      plugins: [
-        createLiteWikiBuildPlugin(sourceRootDir, workerPathMapper, {
-          externalizeInternalModules: false
-        })
-      ],
-      rootDir
-    }),
-    buildCodeArtifacts({
-      distDir,
-      entries: [coreWorkerEntries[1]],
-      external: [],
-      format: 'es',
-      pathMapper: workerPathMapper,
-      plugins: [
-        createLiteWikiBuildPlugin(sourceRootDir, workerPathMapper, {
-          externalizeInternalModules: false
-        })
-      ],
-      rootDir
+      specifiers: dependencyBuildPlan.specifiers,
+      externalOptions
     })
   ])
   const dependencyEntries = toResourceEntries(await buildDependencyArtifacts(dependencyBuildPlan, rootDir, distDir))
@@ -307,26 +251,21 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
       preserveSource: true
     })
   ])
-  const generatedEntries = mergeWorkerEntries(
-    [
-      ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
-      ...sourceModuleResources,
-      ...toResourceEntries(runtimeCompilerArtifacts),
-      ...toResourceEntries(previewWorkerArtifacts),
-      ...toResourceEntries(previewCompilerArtifacts),
-      ...resourceComponents,
-      ...sourceResourceComponents
-    ],
-    toResourceEntries(workerRuntimeArtifacts)
-  )
-  const applicationEntries = [...generatedEntries, ...localContent]
+  const applicationEntries = [
+    ...toResourceEntries(moduleArtifacts.filter(hasRuntimeCode)),
+    ...sourceModuleResources,
+    ...toResourceEntries(runtimeCompilerArtifacts),
+    ...resourceComponents,
+    ...sourceResourceComponents,
+    ...toResourceEntries(workerArtifacts),
+    ...localContent
+  ]
   // 显式 Bundle 的条目沿用输入顺序；其余资源仍按路径排序。
   const allApplicationResourceEntries = [
     ...applicationEntries.filter((entry) => !entry.bundle).toSorted((a, b) => a.path.localeCompare(b.path)),
     ...applicationEntries.filter((entry) => entry.bundle)
   ]
   const bundledEntries = [...allApplicationResourceEntries, ...dependencyEntries]
-  assertNoDuplicateVirtualPaths(bundledEntries.map(({ path }) => path))
   let resourceItems: readonly StoreItem[] = buildResourceBundleItems(bundledEntries, {
     dependencyVersions: dependencyBuildPlan.versions,
     plugins: plugins.map(({ enabled, manifest }) => ({
@@ -398,15 +337,6 @@ function isSourcePluginEntry(
 
 function toResourceEntries(artifacts: BuiltCodeArtifact[]): BuildResourceEntry[] {
   return artifacts.map(({ fileName: _, ...component }) => component)
-}
-
-function mergeWorkerEntries(entries: BuildResourceEntry[], workerEntries: BuildResourceEntry[]): BuildResourceEntry[] {
-  assertNoDuplicateVirtualPaths(entries.map(({ path }) => path))
-  assertNoDuplicateVirtualPaths(workerEntries.map(({ path }) => path))
-  // 同一插件入口可同时出现在浏览器图和 Worker 图，使用自包含的 Worker 版本。
-  const resourcesByPath = new Map(entries.map((entry) => [entry.path, entry]))
-  for (const entry of workerEntries) resourcesByPath.set(entry.path, entry)
-  return [...resourcesByPath.values()]
 }
 
 function extractBootScript(artifacts: BuiltCodeArtifact[]): string {

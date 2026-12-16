@@ -3,18 +3,5 @@
   "applicationUIChoiceHint": "Choosing an interface disables the others. Save the HTML to keep your choice; the original file will not change automatically.",
   "applicationUIChoiceSaveHint": "Save the HTML to keep your interface choice.",
   "applicationUIChoiceSave": "Save HTML",
-  "applicationUIChoiceClose": "Close",
-  "componentPreviewDefaultExportRequiredTitle": "Invalid preview module format",
-  "componentPreviewDefaultExportRequiredMessage": "Component preview modules must explicitly use export default to expose the preview config.",
-  "componentPreviewDefaultExportRequiredHint": "Use something like: export default { props: { title: 'Preview title' } }",
-  "componentPreviewNamedExportUnsupportedMessage": "Component preview modules currently support only import statements and export default.",
-  "contentModuleNotFound": "Cannot find content module: {{id}}.",
-  "contentModuleCycle": "Cyclic content module imports are not supported: {{chain}}",
-  "unsupportedImport": "Unsupported module import: {{specifier}}",
-  "unresolvedContentImport": "No content module found for import {{specifier}} with resolver {{resolver}}.",
-  "contentModuleImportConflict": "Multiple providers handle import {{specifier}}: {{providers}}.",
-  "contentModuleCompilerConflict": "Multiple compilers handle {{path}} ({{contentType}}): {{providers}}.",
-  "dynamicImportNotStatic": "Dynamic import must use a string literal, and import attributes must be static objects.",
-  "contentHandlerMissing": "No compiler handles {{path}} ({{contentType}}).",
-  "previewWorkerUnknownError": "The preview worker encountered an unknown error."
+  "applicationUIChoiceClose": "Close"
 }

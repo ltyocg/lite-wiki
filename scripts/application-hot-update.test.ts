@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-
 import {
+  createPluginPackageManager,
   defineApplicationUI,
   definePlugin,
   type DependencyResourceBundle,
@@ -12,7 +12,8 @@ import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test, vi } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
 import { applicationRuntimeContext } from '../packages/core/src/application/runtime.ts'
-import startApplication, { type ApplicationRuntime } from '../packages/core/src/main.ts'
+import type { ApplicationRuntime } from '../packages/core/src/application/update.ts'
+import startApplication from '../packages/core/src/main.ts'
 import {
   installAdoptedStyleSheetsStub,
   installAttributeStyleMapStub,
@@ -361,12 +362,12 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
         )
       ]
     }
-    store.installPlugin([installed], { enabled: true })
+    createPluginPackageManager(store).install([installed], { enabled: true })
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(latest?.plugins.map(({ id }) => id)).toContain(installedManifest.id)
     expect(events).toContain('installed:v5')
-    expect(() => store.removePlugin(styleProviderManifest.id)).toThrow(/is required by/)
-    store.removePlugin(installedManifest.id)
+    expect(() => createPluginPackageManager(store).remove(styleProviderManifest.id)).toThrow(/is required by/)
+    createPluginPackageManager(store).remove(installedManifest.id)
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(latest?.plugins.map(({ id }) => id)).not.toContain(installedManifest.id)
     expect(events.filter((event) => event.startsWith('installed:'))).toEqual(['installed:v5', 'installed:stop'])
@@ -387,7 +388,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       )
     }
     const mountsBeforeChoice = events.filter((event) => event === 'activate:v5').length
-    store.installPlugin([alternative], { enabled: true })
+    createPluginPackageManager(store).install([alternative], { enabled: true })
     const choosing = applicationRuntimeContext.hotUpdates.whenIdle()
     const choice = await vi.waitFor(() => {
       const button = document

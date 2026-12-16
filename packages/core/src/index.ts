@@ -2,27 +2,66 @@
 export { isTextMimeType } from '@lite-wiki/runtime'
 export {
   type ApplicationHost,
+  type ApplicationModuleLoader,
+  type ApplicationModuleScope,
   type ApplicationUIContext,
   defineApplicationUI,
-  type IApplicationUI
+  type IApplicationUI,
+  definePlugin,
+  definePluginGate,
+  type PluginContext,
+  type PluginGate,
+  type PluginGateContext,
+  type PluginHostAccess,
+  type PluginModule,
+  type SavedHtmlTransform
 } from './application/contracts.ts'
+export type { Localization, Translate, TranslationValues } from './localization.ts'
+export { planApplicationUIChoices, type ApplicationUIChoice } from './application/plugins.ts'
+export {
+  assertPluginId,
+  assertPluginManifest,
+  isPluginId,
+  planPluginActivation,
+  type PluginDependencyRequirements,
+  type PluginManifest
+} from './kernel/plugin-manifest.ts'
+export {
+  assertPluginHtmlDefinition,
+  definePluginHtml,
+  type PluginHtmlDefinition,
+  type PluginHtmlRenderer
+} from './platform/html-definition.ts'
+export { createPluginPackageManager } from './platform/plugin-packages.ts'
 export * from './platform/html.ts'
-export * from './platform/i18n/locale.ts'
-export * from './platform/i18n/localization.ts'
-export * from './plugins/host.ts'
-export * from './plugins/manifest.ts'
-export * from './preview/content-modules.ts'
-export * from './preview/engine.ts'
-export * from './resources.ts'
-export * from './platform/styles.ts'
-export type {
-  CompiledPreviewModule,
-  PreviewCompileRequest,
-  PreviewCompileResult,
-  PreviewCompilerCache,
-  PreviewCompilerOptions,
-  PreviewDiagnostic,
-  PreviewDiagnosticValues,
-  PreviewErrorTranslation,
-  PreviewRequest
-} from './preview/compiler.ts'
+export {
+  type CoreResourceBundle,
+  createPluginResourcePath,
+  createResourceBundleSnapshot,
+  dependencyChunkPrefix,
+  dependencyChunksBundleId,
+  type DependencyResourceBundle,
+  flattenStoreItems,
+  isPluginResourceBundle,
+  isResourceBundle,
+  type PluginResourceBundle,
+  type Resource,
+  type ResourceBase,
+  type ResourceBundle,
+  type ResourceBundleResolver,
+  type ResourceBundleWrite,
+  type ResourceChange,
+  type ResourceContent,
+  type ResourceFields,
+  type ResourceListener,
+  type ResourceQuery,
+  ResourceStore,
+  type ResourceSubscriptionOptions,
+  type ResourceWrite,
+  type StoreChange,
+  type StoreItem,
+  type StorePersistence,
+  type StoreReader,
+  type StoreWriter
+} from './kernel/resources.ts'
+export { adoptStyleSheet } from './platform/styles.ts'

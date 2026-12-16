@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./content-modules": "./src/preview/content-modules.ts"
+    "./content-modules": "./src/content-modules.ts"
   },
   "dependencies": {
     "@lite-wiki/runtime": "workspace:*",
