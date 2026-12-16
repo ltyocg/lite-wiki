@@ -1,0 +1,13 @@
+{
+  "translation": {
+    "lockTitle": "此 Wiki 已加密",
+    "lockHint": "输入密码后才能查看和编辑内容。",
+    "passwordLabel": "密码",
+    "unlock": "解锁",
+    "unlocking": "正在解锁…",
+    "wrongPassword": "密码错误，请重试。",
+    "unsupported": "当前页面无法使用 Web Crypto，不能解锁加密内容。请直接打开本地文件，或通过 HTTPS 访问。",
+    "invalidVault": "加密内容已损坏，或由不支持的版本生成。",
+    "serverRefused": "加密的 Wiki 不能通过自托管服务打开，请直接打开导出的 HTML 文件。"
+  }
+}

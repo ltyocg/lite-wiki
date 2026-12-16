@@ -70,7 +70,7 @@ test('serves trusted application code alongside imported content, and exports a 
       marker!.content = etag!
 
       const fullStore = ResourceStore.fromSnapshot([...locked, ...imported])
-      const offline = new JSDOM(createApplicationHtmlDocument(fullStore, 'Offline copy', [], document))
+      const offline = new JSDOM(createApplicationHtmlDocument(fullStore.exportItems(), 'Offline copy', [], document))
       try {
         expect(offline.window.document.querySelector(`meta[name="${serverConnectionMetaName}"]`)).toBeNull()
         expect(readWikiSeed(offline.serialize())).toEqual({ items: imported, assets: [image] })

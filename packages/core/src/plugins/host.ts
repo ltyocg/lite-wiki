@@ -1,10 +1,12 @@
 import type { ApplicationHost } from '../application/contracts.ts'
+import type { StoreItem } from '../resources.ts'
 import {
   assertPluginManifest,
   planPluginActivation,
   type PluginContext,
   type PluginManifest,
-  type PluginModule
+  type PluginModule,
+  type SavedHtmlTransform
 } from './manifest.ts'
 
 export type DiagnosticSeverity = 'info' | 'warning' | 'error'
@@ -32,6 +34,8 @@ interface Registration {
   state: PluginState
   controller?: AbortController
   cleanups: Array<() => void | Promise<void>>
+  savedHtmlTransforms: SavedHtmlTransform[]
+  gateResult: unknown
 }
 
 export interface PluginHostAccess {
@@ -78,7 +82,7 @@ export class PluginHost {
     return [...this.#plugins.values()].map((item) => ({ id: item.manifest.id, state: item.state }))
   }
 
-  register(manifest: PluginManifest, load?: Registration['load']): void {
+  register(manifest: PluginManifest, load?: Registration['load'], { gateResult }: { gateResult?: unknown } = {}): void {
     if (this.#state !== 'created') throw new Error('Cannot register plugins in host state: ' + this.#state)
     assertPluginManifest(manifest)
     if (manifest.id === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin.')
@@ -89,7 +93,29 @@ export class PluginHost {
     if (manifest.entry === undefined && load !== undefined) {
       throw new Error('Plugin without an entry cannot have a loader: ' + manifest.id)
     }
-    this.#plugins.set(manifest.id, { manifest: structuredClone(manifest), load, state: 'registered', cleanups: [] })
+    this.#plugins.set(manifest.id, {
+      manifest: structuredClone(manifest),
+      load,
+      state: 'registered',
+      cleanups: [],
+      savedHtmlTransforms: [],
+      gateResult
+    })
+  }
+
+  /** 按激活顺序应用已激活插件登记的改写；未激活、失败或已停止的插件不参与。 */
+  async transformSavedHtml(items: readonly StoreItem[]): Promise<readonly StoreItem[]> {
+    let transformed = items
+    for (const item of this.#order) {
+      if (item.state !== 'active') continue
+      for (const transform of item.savedHtmlTransforms) {
+        const next = await transform(transformed)
+        if (!Array.isArray(next))
+          throw new Error(`Plugin saved HTML transform must return an array of Store items: ${item.manifest.id}`)
+        transformed = next
+      }
+    }
+    return transformed
   }
 
   start(): Promise<void> {
@@ -144,6 +170,7 @@ export class PluginHost {
         const options = this.#options
         const context: PluginContext = {
           pluginId: item.manifest.id,
+          gateResult: item.gateResult,
           signal: controller.signal,
           get application() {
             if (!options.application) throw new Error('Core Application Host is not attached.')
@@ -153,6 +180,12 @@ export class PluginHost {
             controller.signal.throwIfAborted()
             if (typeof cleanup !== 'function') throw new Error('Invalid plugin cleanup: ' + item.manifest.id)
             item.cleanups.push(cleanup)
+          },
+          transformSavedHtml(transform) {
+            controller.signal.throwIfAborted()
+            if (typeof transform !== 'function')
+              throw new Error('Invalid plugin saved HTML transform: ' + item.manifest.id)
+            item.savedHtmlTransforms.push(transform)
           }
         }
         const result = await abortable(Promise.resolve(module.activate?.(context)), controller.signal)
@@ -189,6 +222,7 @@ export class PluginHost {
           errors.push(error)
         }
       }
+      item.savedHtmlTransforms.length = 0
       if (item.state !== 'failed') item.state = 'stopped'
     }
     if (errors.length) {

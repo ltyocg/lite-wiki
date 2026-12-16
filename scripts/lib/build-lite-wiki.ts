@@ -1,4 +1,4 @@
-import { flattenStoreItems, type PluginManifest } from '@lite-wiki/core'
+import { flattenStoreItems, type PluginManifest, type StoreItem } from '@lite-wiki/core'
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -53,6 +53,8 @@ import { collectApplicationPlugins } from './plugin-selection.ts'
 
 export type LiteWikiBuildOptions = {
   outputFileName?: string
+  /** 交给插件快照改写钩子的口令。 */
+  password?: string
   pluginPackages?: readonly LoadedPluginPackage[]
   rootDir?: string
   sourcePlugins?: readonly string[]
@@ -325,7 +327,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   ]
   const bundledEntries = [...allApplicationResourceEntries, ...dependencyEntries]
   assertNoDuplicateVirtualPaths(bundledEntries.map(({ path }) => path))
-  const resourceItems = buildResourceBundleItems(bundledEntries, {
+  let resourceItems: readonly StoreItem[] = buildResourceBundleItems(bundledEntries, {
     dependencyVersions: dependencyBuildPlan.versions,
     plugins: plugins.map(({ enabled, manifest }) => ({
       enabled,
@@ -338,6 +340,13 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
       new Set(bundledEntries.map((entry) => entry.path))
     )
   })
+  // 插件在交付前改写应用快照；后续校验和 HTML 组装只使用改写后的快照。
+  for (const hook of buildHooks) {
+    if (!hook.transformStoreItems) continue
+    const transformed = await hook.transformStoreItems({ items: resourceItems, password: options?.password })
+    if (!Array.isArray(transformed)) throw new Error('插件快照改写钩子必须返回 StoreItem 数组。')
+    resourceItems = transformed
+  }
   // 校验最终进入 Bundle 的资源，而不是尚未经过 Bundle 归属处理的中间条目。
   assertRuntimeResourceReferences(flattenStoreItems(resourceItems))
   await fs.mkdir(distDir, { recursive: true })

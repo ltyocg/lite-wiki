@@ -183,8 +183,9 @@ async function testBuiltApplication(
   installDialogStub(document)
   const shownPopovers = installPopoverStub(document)
   let savedHtml: Promise<string> | undefined
+  // Runtime 也会为样式等资源创建 Blob URL；这里只记录导出的 HTML。
   dom.window.URL.createObjectURL = (blob: Blob) => {
-    savedHtml = blob.text()
+    if (blob.type === 'text/html') savedHtml = blob.text()
     return 'blob:lite-wiki-ui-choice-test'
   }
   dom.window.URL.revokeObjectURL = () => {}
@@ -257,7 +258,7 @@ async function testBuiltApplication(
     expect(saveShadow.querySelector('#save')).toBe(saveButton)
     expect(closeButton.textContent).toBe('×')
     saveButton.click()
-    expect(savedHtml).toBeDefined()
+    await vi.waitFor(() => expect(savedHtml, '导出完成后开始下载').toBeDefined())
     const saved = new JSDOM(await savedHtml!)
     try {
       const savedDocument = saved.window.document

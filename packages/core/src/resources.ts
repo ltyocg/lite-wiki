@@ -844,7 +844,7 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     if (bundle.entries.some(({ id }) => !id.startsWith(`$:/plugins/${manifest.id}/`)))
       throw new Error(`Plugin Bundle contains a resource outside its namespace: ${bundle.id}`)
     const ids = new Set(bundle.entries.map((entry) => entry.id))
-    for (const path of [manifest.entry, manifest.html, manifest.ui, manifest.contentModules])
+    for (const path of [manifest.entry, manifest.gate, manifest.html, manifest.ui, manifest.contentModules])
       if (path && !ids.has(path)) throw new Error(`Plugin Manifest resource is missing: ${path}`)
   }
 

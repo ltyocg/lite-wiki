@@ -10,6 +10,7 @@ import {
   type ApplicationUIChoice,
   assertPluginHtmlDefinition,
   planApplicationUIChoices,
+  planPluginActivation,
   type PluginHtmlDefinition,
   type PluginHtmlRenderer,
   type PluginManifest,
@@ -49,9 +50,47 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const localizationController = new AbortController()
   let selectedUI: ApplicationUIChoice
+  let gateResults: Map<string, unknown>
+  const readyListeners = new Map<() => void, () => void>()
+  let ready = false
+  let removeSaveChoiceNotice: (() => void) | undefined
+  const applicationHost: ApplicationHost = {
+    document,
+    resourceStore,
+    moduleLoader: runtimeModuleLoader,
+    compiler: runtimeApi.readRuntimeCompiler(),
+    localization,
+    onReady(listener, { signal } = {}) {
+      signal?.throwIfAborted()
+      if (ready) {
+        listener()
+        return
+      }
+      if (readyListeners.has(listener)) return
+      const remove = () => {
+        readyListeners.delete(listener)
+        signal?.removeEventListener('abort', remove)
+      }
+      readyListeners.set(listener, remove)
+      signal?.addEventListener('abort', remove, { once: true })
+    },
+    async saveHtml(options) {
+      await saveApplicationHtml({
+        resourceStore,
+        plugins: htmlPlugins,
+        title: options?.title,
+        transformItems: (items) => host.transformSavedHtml(items)
+      })
+      state.unsavedUIChoice = false
+      removeSaveChoiceNotice?.()
+      removeSaveChoiceNotice = undefined
+    }
+  }
   try {
     const choices = planApplicationUIChoices(plugins)
     initializeLocalization(localizationController.signal)
+    // 启动门禁先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
+    gateResults = await runStartupGates(plugins, applicationHost, runtimeModuleLoader, hotUpdateController.signal)
     if (choices.length === 1) {
       selectedUI = choices[0]
     } else {
@@ -83,36 +122,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   } catch (error) {
     localizationController.abort()
     throw error
-  }
-  const readyListeners = new Map<() => void, () => void>()
-  let ready = false
-  let removeSaveChoiceNotice: (() => void) | undefined
-  const applicationHost: ApplicationHost = {
-    document,
-    resourceStore,
-    moduleLoader: runtimeModuleLoader,
-    compiler: runtimeApi.readRuntimeCompiler(),
-    localization,
-    onReady(listener, { signal } = {}) {
-      signal?.throwIfAborted()
-      if (ready) {
-        listener()
-        return
-      }
-      if (readyListeners.has(listener)) return
-      const remove = () => {
-        readyListeners.delete(listener)
-        signal?.removeEventListener('abort', remove)
-      }
-      readyListeners.set(listener, remove)
-      signal?.addEventListener('abort', remove, { once: true })
-    },
-    saveHtml(options) {
-      saveApplicationHtml({ resourceStore, plugins: htmlPlugins, title: options?.title })
-      state.unsavedUIChoice = false
-      removeSaveChoiceNotice?.()
-      removeSaveChoiceNotice = undefined
-    }
   }
   const host = new PluginHost({ application: applicationHost })
   const mountController = new AbortController()
@@ -176,7 +185,8 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         manifest,
         entry
           ? async () => (await runtimeModuleLoader.import(entry, { reload: 'host' })).default as PluginModule
-          : undefined
+          : undefined,
+        { gateResult: gateResults.get(manifest.id) }
       )
     }
     await host.start()
@@ -209,11 +219,20 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       listener()
     }
     if (state.unsavedUIChoice) {
-      removeSaveChoiceNotice = showUIChoiceSaveNotice(
-        document,
-        () => applicationHost.saveHtml(),
-        mountController.signal
-      )
+      const saveChoiceHtml = () => {
+        // 保存提示没有独立的错误出口；失败时保留提示，并记录到宿主诊断和控制台。
+        applicationHost.saveHtml().catch((error: unknown) => {
+          console.error('LiteWiki save HTML failed:', error)
+          host.diagnostics.report({
+            code: 'save-html-failed',
+            message: String(error),
+            severity: 'error',
+            source: '@lite-wiki/core',
+            details: error
+          })
+        })
+      }
+      removeSaveChoiceNotice = showUIChoiceSaveNotice(document, saveChoiceHtml, mountController.signal)
     }
     return runtime
   } catch (error) {
@@ -234,6 +253,27 @@ function endUISession(state: ApplicationState): void {
   const session = state.uiSession
   state.uiSession = undefined
   session?.controller.abort()
+}
+
+/** 按激活顺序执行启用插件的启动门禁；任一门禁失败或被取消时，应用不继续启动。 */
+async function runStartupGates(
+  manifests: readonly PluginManifest[],
+  application: ApplicationHost,
+  loader: RuntimeModuleLoader,
+  signal: AbortSignal
+): Promise<Map<string, unknown>> {
+  const results = new Map<string, unknown>()
+  for (const manifest of planPluginActivation(manifests)) {
+    if (!manifest.gate) continue
+    signal.throwIfAborted()
+    const module = (await loader.import(manifest.gate, { reload: 'host' })).default as unknown
+    if (typeof module !== 'function')
+      throw new Error(
+        `Invalid Plugin gate: ${manifest.id}. Expected a default export with a function: ${manifest.gate}`
+      )
+    results.set(manifest.id, await module({ pluginId: manifest.id, signal, application }))
+  }
+  return results
 }
 
 async function loadPluginHtml(

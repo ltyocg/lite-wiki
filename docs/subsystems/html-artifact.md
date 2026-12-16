@@ -22,7 +22,7 @@ Core 在同步时移除旧的插件输出，按插件 ID 排序渲染，将返�
 ## 同步与导出
 
 - [`startHtmlResourceStorePersistence`](../../packages/core/src/platform/html.ts) 立即同步并订阅 Store，合并同一同步批次内的写入；`pagehide` 和页面变为隐藏时也会将当前快照同步到 DOM。当前挂载的信号中止后不再自动同步；`flush()` 仍可显式同步最后一份快照。同步更新的是页面中的原始 JSON，不会写回磁盘文件。
-- `ApplicationHost.saveHtml()` 导出时克隆文档，移除未标记的 `body` 直接子节点，不递归清理。它更新标题、写入当前物理快照、重建静态插件节点，再将 HTML 下载为文件。它不拿生效资源列表代替物理快照。
+- `ApplicationHost.saveHtml()` 导出时克隆文档，移除未标记的 `body` 直接子节点，不递归清理。它更新标题、写入当前物理快照、重建静态插件节点，再将 HTML 下载为文件。它不拿生效资源列表代替物理快照。写入前先应用插件登记的[快照改写](plugin-system.md#快照改写)；返回的 Promise 在下载开始后完成，改写失败时拒绝。
 - 初次构建与导出共用序列化。Store 的 `script` 是原始文本节点，即使类型是 JSON，直接取 `outerHTML` 也不会转义其中的 `<`。序列化仅在副本上把 Store JSON 的 `<` 写为 `\u003C`，防止正文改变 HTML 解析；下次 `JSON.parse` 还原原值。只整理页面骨架，不递归格式化脚本或插件子树。
 
 [HTML 回归测试](../../scripts/html-output.test.ts) 同时覆盖构建与浏览器导出的重新解析、特殊文本往返以及插件节点清理。

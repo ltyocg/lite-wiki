@@ -24,7 +24,17 @@ pnpm build --plugins "wiki-ui,minimal-ui,loading" --output lite-wiki-ui-choice.h
 - 第二条保留已启用的 `wiki-ui` 的源码，其余插件仍走编译目标。要为所有已启用插件保留源码，用 `--source`，不要与 `--source-plugins` 混用。Worker 编译入口仍生成 JavaScript。`--output` 只接受单个 `.html` 文件名，产物仍写入 `dist/`。
 - 第三条生成可在启动时[选择主界面](../subsystems/plugin-system.md#主界面挂载与清理)的 HTML。打开后选择一个主界面，点击「保存 HTML」，打开下载的文件，应直接进入所选界面；重新打开构建产物仍会看到选项。
 
-## 3. 验证结果
+## 3. 构建加密的 HTML
+
+```sh
+LITE_WIKI_PASSWORD='你的密码' pnpm build --plugins "loading,noscript,wiki-ui,encryption" --output lite-wiki-encrypted.html
+```
+
+PowerShell 7 中先执行 `$env:LITE_WIKI_PASSWORD = '你的密码'`，再运行同一条 `pnpm build`。口令只从环境变量读取，没有对应的命令行选项；未设置时构建失败并提示 `LITE_WIKI_PASSWORD`。
+
+`encryption` 是可选插件，上面的组合在默认插件之外加入了它。打开 `dist/lite-wiki-encrypted.html`，应先看到解锁框，输入口令后才显示文档。用文本编辑器在产物中搜索任一文档的标题或正文，应找不到明文。解锁后编辑文档并下载 HTML，下载的文件同样需要口令才能打开。加密范围和限制见[内容加密](../subsystems/encryption.md)。
+
+## 4. 验证结果
 
 1. 在浏览器打开本次生成的文件，确认所选主界面能启动。验证 Wiki UI 的保存时，编辑一份测试文档，导出并重新打开，确认修改保留。
 2. 如果改过格式或持久化，补 [HTML 回归测试](../../scripts/html-output.test.ts) 同时覆盖构建和导出，并按[验证矩阵](../testing.md#验证矩阵)运行检查。

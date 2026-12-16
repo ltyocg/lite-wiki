@@ -32,7 +32,8 @@ export interface ApplicationHost {
   readonly compiler: RuntimeCompiler
   readonly localization: i18n
 
-  saveHtml(options?: { title?: string }): void
+  /** 导出完成后才返回；导出或快照改写失败时返回的 Promise 被拒绝。 */
+  saveHtml(options?: { title?: string }): Promise<void>
 
   onReady(listener: () => void, options?: { signal?: AbortSignal }): void
 }

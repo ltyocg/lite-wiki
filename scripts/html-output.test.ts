@@ -228,7 +228,7 @@ function testHtmlLineBreaks() {
       { id: '文档二', content: { mimeType: 'text/plain', data: '' }, fields: {} }
     ]
     const store = new ResourceStore(nextItems)
-    const exported = createApplicationHtmlDocument(store, '换行测试', [noscriptPlugin], document)
+    const exported = createApplicationHtmlDocument(store.exportItems(), '换行测试', [noscriptPlugin], document)
     expect(exported.includes('<ul><li>文档一</li><li>文档二</li></ul></noscript>\n</body>\n</html>\n')).toBeTruthy()
     const reopened = new JSDOM(exported)
     try {
@@ -396,7 +396,7 @@ async function testPersistenceAndExport() {
     ui.id = 'runtime-ui'
     document.body.append(ui)
     const currentHtml = document.documentElement.outerHTML
-    const exported = createApplicationHtmlDocument(store, title, plugins, document)
+    const exported = createApplicationHtmlDocument(store.exportItems(), title, plugins, document)
     expect(document.documentElement.outerHTML).toBe(currentHtml)
     const reopened = new JSDOM(exported)
     try {
@@ -410,9 +410,9 @@ async function testPersistenceAndExport() {
       reopened.window.close()
     }
     persistence.flush()
-    expect(createApplicationHtmlDocument(store, title, plugins, document)).toBe(exported)
+    expect(createApplicationHtmlDocument(store.exportItems(), title, plugins, document)).toBe(exported)
 
-    const withoutPlugin = new JSDOM(createApplicationHtmlDocument(store, title, [], document))
+    const withoutPlugin = new JSDOM(createApplicationHtmlDocument(store.exportItems(), title, [], document))
     try {
       expect(withoutPlugin.window.document.querySelector('[data-lite-wiki="plugin-html"]')).toBe(null)
       expect(withoutPlugin.window.document.querySelector('noscript')).toBe(null)
@@ -424,7 +424,7 @@ async function testPersistenceAndExport() {
 
     const changedTag = new JSDOM(
       createApplicationHtmlDocument(
-        store,
+        store.exportItems(),
         title,
         [
           {
@@ -515,7 +515,7 @@ async function testLoadingLifecycle() {
       moduleLoader: {} as import('@lite-wiki/runtime').RuntimeModuleLoader,
       compiler: {} as import('@lite-wiki/runtime').RuntimeCompiler,
       localization: {} as import('@lite-wiki/core').ApplicationHost['localization'],
-      saveHtml() {},
+      saveHtml: async () => {},
       onReady(listener, { signal } = {}) {
         signal?.throwIfAborted()
         readyListeners.add(listener)
@@ -571,7 +571,7 @@ async function testLoadingLifecycle() {
     expect(hiddenByAdoptedStyle(), '持久化重新渲染静态节点后隐藏样式表仍然生效').toBe(true)
 
     persistence.flush()
-    const exportedHtml = createApplicationHtmlDocument(store, 'Loading 测试', plugins, document)
+    const exportedHtml = createApplicationHtmlDocument(store.exportItems(), 'Loading 测试', plugins, document)
     const exported = new JSDOM(exportedHtml, { runScripts: 'dangerously' })
     try {
       const nextDocument = exported.window.document

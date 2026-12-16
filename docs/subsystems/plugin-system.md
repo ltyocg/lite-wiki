@@ -32,6 +32,7 @@
 | `build`           | 使用 `@lite-wiki/plugin-cli` 的 [`definePluginBuild`](../../tools/plugin-cli/src/build/hooks.ts) 定义并默认导出构建钩子；只在 Build Host 加载，不进入运行时 Manifest。 |
 | `html`            | 使用 `definePluginHtml` 定义并默认导出[静态 HTML 渲染器](html-artifact.md#静态-html-扩展)，构建器将选定的模块写入 `manifest.html`。                                    |
 | `ui`              | 使用 `defineApplicationUI` 定义并默认导出[主界面](#主界面挂载与清理)，构建器写入 `manifest.ui`，供浏览器加载。                                                         |
+| `gate`            | 使用 `definePluginGate` 定义并默认导出[启动门禁](#启动门禁)，构建器写入 `manifest.gate`，供浏览器启动时调用。                                                          |
 | `content-modules` | 使用 `definePluginContentModules` 定义并默认导出[内容模块提供者](preview.md#内容模块提供者)，构建器写入 `manifest.contentModules`，供 Worker 加载。                    |
 
 ### 应用插件发现
@@ -55,9 +56,18 @@
   在停止和启动回滚时按激活逆序逐个中止插件的信号，逆序等待该插件已登记的清理，并汇总清理错误后再报告。取消后的激活不会挂载迟到的扩展，也不能再登记清理；未能响应取消的异步步骤结束后，插件负责释放迟到的资源，且不得再发布活动状态。模块实例有独立的[清理时机](module-runtime.md#热更新)
   ，不要在可跨重挂载缓存的模块里持有某轮激活的活动服务实例。
 
+## 启动门禁
+
+需要口令等前置条件的插件用 `gate` 入口声明启动门禁，让应用在条件满足之前不显示其他界面，例如[内容加密](encryption.md)的解锁框。
+
+- Core 在本地化初始化之后、[选择主界面](#主界面挂载与清理)和激活任何插件之前，按激活顺序执行启用插件的门禁。每个门禁返回后启动才继续；任一门禁抛出或启动被取消时，应用不启动。
+- 门禁通过 [`PluginGateContext`](../../packages/core/src/plugins/manifest.ts) 读取宿主，包括文档、Store、本地化和模块 Loader。此时没有插件被激活，Store 变更也尚未连接到[热更新](module-runtime.md#热更新)，所以门禁不应写入 Store，也不应调用 `onReady` 或 `saveHtml`；需要写入资源或登记清理的工作留给 `activate`。
+- 门禁的返回值只保留在本次启动中，同一插件激活时通过 [`PluginContext.gateResult`](../../packages/core/src/plugins/manifest.ts) 读取；没有声明门禁的插件得到 `undefined`。应用在页面内重建时会重新执行门禁。
+- `gate` 模块属于激活前可加载的模块，不应导入运行时插件入口或在求值时读取活动服务。Core 以 `reload: 'host'` 导入它，模块失效时由 Core 重建应用。
+
 ## 主界面挂载与清理
 
-应用构建和启动要求启用的插件（含硬依赖）中至少有一个声明 `manifest.ui`，独立插件打包不受此限制。只有一个时直接启动；有多个时，Core 在插件激活前显示选择界面，只保留选中的主界面插件为启用，其余主界面插件被禁用但不卸载。其他插件的启用状态不变，因此会破坏硬依赖的选项不可选；没有可选项时报告依赖错误。
+应用构建和启动要求启用的插件（含硬依赖）中至少有一个声明 `manifest.ui`，独立插件打包不受此限制。只有一个时直接启动；有多个时，Core 在启动门禁通过后、插件激活前显示选择界面，只保留选中的主界面插件为启用，其余主界面插件被禁用但不卸载。其他插件的启用状态不变，因此会破坏硬依赖的选项不可选；没有可选项时报告依赖错误。
 
 选择写入当前页面的 Store 快照，不写回打开的文件，也不记录为浏览器偏好。选中界面启动后，页面会在浏览器顶层显示非模态的保存提示。点击「保存 HTML」可下载包含本次选择的文件，重新打开保存后的 HTML 时不再询问；点击 `×` 只收起提示，不保存或撤销选择。重新打开原文件仍须选择。选择框和保存提示的文案随 `<html lang>` 更新。
 
@@ -68,6 +78,13 @@ Core 仅在本轮挂载信号未中止时调用 `mount`，并在 `mount` 完成�
 每次挂载用 `ApplicationUIContext.signal` 绑定该轮的订阅、任务和渲染根；中止后不能把已停止的实例留在 `state`。同一主界面热更新时复用 `state` 和 `lifetimeSignal`；需要跨重挂载保留的资源用 `lifetimeSignal` 同步清理，在切换主界面或停止应用时中止。
 
 验证入口：[Manifest 校验](../../packages/core/src/plugins/manifest.test.ts)、[插件宿主生命周期](../../packages/core/src/plugins/host.test.ts)、[主界面挂载取消](../../packages/core/src/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
+
+## 快照改写
+
+写入 HTML 的物理快照可以与 Store 中的内容不同，用于交付前把内容改写为不可直接读取的形式，例如[内容加密](encryption.md)。构建和运行时导出各有一个接入点；改写函数返回一份新的快照，不修改传入的条目。
+
+- 构建时，应用组装在 Bundle 组装完成后、引用校验和 HTML 生成之前，按插件激活顺序调用各插件的 [`transformStoreItems`](../../tools/plugin-cli/src/build/hooks.ts)。`context.items` 是完整的应用快照，返回值整体替换它；`context.password` 来自环境变量 `LITE_WIKI_PASSWORD`，未设置时为 `undefined`，是否必需由钩子决定。[独立插件打包](../cookbook/adding-a-plugin.md#3-检查并独立打包)没有应用快照，不调用该钩子。
+- 运行时，插件在 `activate` 中调用 [`PluginContext.transformSavedHtml`](../../packages/core/src/plugins/manifest.ts) 登记导出改写，登记随本次激活结束移除。保存 HTML 时，Core 按激活顺序把当前物理快照依次交给已激活插件的改写，再把结果写入文件；改写必须返回由 Store 条目组成的数组，否则保存失败。改写结果不写回 Store，页面的 Store 节点仍同步内存中的快照。
 
 ## React 宿主适配
 

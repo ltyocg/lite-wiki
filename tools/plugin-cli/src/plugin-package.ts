@@ -29,6 +29,7 @@ export type LoadedPluginPackage = {
   buildEntry?: string
   htmlEntry?: string
   contentModulesEntry?: string
+  gateEntry?: string
   browserEntries: readonly string[]
 }
 
@@ -66,6 +67,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const htmlEntry = findConventionalEntry(sourceRoot, 'html')
   const uiEntry = findConventionalEntry(sourceRoot, 'ui')
   const contentModulesEntry = findConventionalEntry(sourceRoot, 'content-modules')
+  const gateEntry = findConventionalEntry(sourceRoot, 'gate')
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
@@ -74,6 +76,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
       .filter((id) => classifyPackage(id, packageDirectory) === 'plugin')
       .sort(),
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
+    ...(gateEntry ? { gate: toResource(gateEntry) } : {}),
     ...(uiEntry ? { ui: toResource(uiEntry) } : {}),
     ...(contentModulesEntry ? { contentModules: toResource(contentModulesEntry) } : {})
   }
@@ -85,6 +88,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     const file = resolveSource(value)
     if (file !== buildEntry) browserEntries.add(file)
   }
+  if (gateEntry) browserEntries.add(gateEntry)
   if (htmlEntry) browserEntries.add(htmlEntry)
   if (uiEntry) browserEntries.add(uiEntry)
   return {
@@ -98,13 +102,14 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     browserEntries: [...browserEntries],
     ...(buildEntry ? { buildEntry } : {}),
     ...(htmlEntry ? { htmlEntry } : {}),
-    ...(contentModulesEntry ? { contentModulesEntry } : {})
+    ...(contentModulesEntry ? { contentModulesEntry } : {}),
+    ...(gateEntry ? { gateEntry } : {})
   }
 }
 
 function findConventionalEntry(
   sourceRoot: string,
-  name: 'build' | 'html' | 'ui' | 'content-modules'
+  name: 'build' | 'gate' | 'html' | 'ui' | 'content-modules'
 ): string | undefined {
   return findSourceFile(sourceRoot, [name + '.ts', name + '/index.ts', name + '/index.tsx'])
 }
@@ -127,6 +132,7 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
     ...structuredClone(manifest),
     ...(manifest.entry ? { entry: sourceMode ? manifest.entry : compiled(manifest.entry) } : {}),
     ...(manifest.contentModules ? { contentModules: compiled(manifest.contentModules) } : {}),
+    ...(manifest.gate ? { gate: sourceMode ? manifest.gate : compiled(manifest.gate) } : {}),
     ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {}),
     ...(manifest.ui ? { ui: sourceMode ? manifest.ui : compiled(manifest.ui) } : {})
   }

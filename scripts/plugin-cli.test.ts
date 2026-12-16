@@ -30,7 +30,7 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   const projectRoot = process.cwd()
   await using temporary = await fs.mkdtempDisposable(path.join(projectRoot, 'plugins', '.plugin-cli-entry-'))
   const created = await createPluginPackage({ directory: temporary.path, pluginId: 'entry-fixture' })
-  const extensions = ['build', 'html', 'ui', 'content-modules'] as const
+  const extensions = ['build', 'gate', 'html', 'ui', 'content-modules'] as const
   const source = "throw new Error('发现入口时不能执行源码')\n"
 
   for (const name of extensions) {
@@ -43,25 +43,30 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   expect(withoutEntries.htmlEntry).toBeUndefined()
   expect(withoutEntries.manifest.html).toBeUndefined()
   expect(withoutEntries.manifest.ui).toBeUndefined()
+  expect(withoutEntries.manifest.gate).toBeUndefined()
   expect(withoutEntries.contentModulesEntry).toBeUndefined()
 
   for (const suffix of ['/index.tsx', '/index.ts', '.ts']) {
     const buildFile = path.join(created.sourceRoot, `build${suffix}`)
+    const gateFile = path.join(created.sourceRoot, `gate${suffix}`)
     const htmlFile = path.join(created.sourceRoot, `html${suffix}`)
     const uiFile = path.join(created.sourceRoot, `ui${suffix}`)
     const providerFile = path.join(created.sourceRoot, `content-modules${suffix}`)
     await fs.writeFile(buildFile, source, 'utf8')
+    await fs.writeFile(gateFile, source, 'utf8')
     await fs.writeFile(htmlFile, source, 'utf8')
     await fs.writeFile(uiFile, source, 'utf8')
     await fs.writeFile(providerFile, source, 'utf8')
     const loaded = loadPluginPackageSync(temporary.path)
     expect(loaded.buildEntry).toBe(buildFile)
+    expect(loaded.gateEntry).toBe(gateFile)
     expect(loaded.htmlEntry).toBe(htmlFile)
     expect(loaded.contentModulesEntry).toBe(providerFile)
+    expect(loaded.manifest.gate).toBe(`$:/plugins/entry-fixture/gate${suffix}`)
     expect(loaded.manifest.contentModules).toBe(`$:/plugins/entry-fixture/content-modules${suffix}`)
     expect(loaded.manifest.html).toBe(`$:/plugins/entry-fixture/html${suffix}`)
     expect(loaded.manifest.ui).toBe(`$:/plugins/entry-fixture/ui${suffix}`)
-    expect(loaded.browserEntries).toStrictEqual([htmlFile, uiFile])
+    expect(loaded.browserEntries).toStrictEqual([gateFile, htmlFile, uiFile])
   }
 
   for (const name of ['index.tsx', 'index.ts']) {

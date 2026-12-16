@@ -29,5 +29,6 @@ lite-wiki 把平台、应用启用的插件和发布内容交付为一个 HTML�
 | 插件组合、激活或主界面生命周期 | [插件系统](subsystems/plugin-system.md)                                              |
 | 新内容语言或编译依赖规则       | [预览编译](subsystems/preview.md)                                                    |
 | 文档关系、目录与内容地址       | [Wiki Domain](../plugins/wiki-domain/AGENTS.md)                                      |
+| 内容加密与解锁                 | [内容加密](subsystems/encryption.md)                                                 |
 
 其他参考见[子系统索引](subsystems/README.md)，操作步骤见[文档阅读入口](AGENTS.md#阅读入口)。

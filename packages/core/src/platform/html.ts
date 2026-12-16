@@ -65,9 +65,9 @@ export function startHtmlResourceStorePersistence(
   return { flush }
 }
 
-/** 根据 Core 当前的 Resource Store 创建可恢复的应用 HTML。 */
+/** 根据给定的物理快照创建可恢复的应用 HTML；插件 HTML 渲染器接收同一份快照。 */
 export function createApplicationHtmlDocument(
-  resourceStore: StorePersistence,
+  items: readonly StoreItem[],
   title: string,
   plugins: readonly PluginHtmlDefinition[],
   sourceDocument: Document
@@ -77,8 +77,6 @@ export function createApplicationHtmlDocument(
   nextDocumentElement.querySelector(`head > meta[name="${serverConnectionMetaName}"]`)?.remove()
   const titleElement = nextDocumentElement.querySelector('head > title')
   if (titleElement) titleElement.textContent = title
-
-  const items = readStoreItemsRaw(resourceStore)
   syncApplicationHtmlDocument(nextDocumentElement, items, plugins)
   return serializeDocumentRoot(nextDocumentElement)
 }
@@ -204,13 +202,17 @@ export function pruneHtmlRuntimeNodes(root: ParentNode): void {
     if (child.nodeType !== 1 || !(child as Element).hasAttribute(liteWikiDataAttribute)) child.remove()
 }
 
-export function saveApplicationHtml(options: {
+/** 导出当前快照为可下载的 HTML；`transformItems` 的结果只写入文件，不写回 Store。 */
+export async function saveApplicationHtml(options: {
   plugins: readonly PluginHtmlDefinition[]
   title?: string
   resourceStore: StorePersistence
-}): void {
+  transformItems?: (items: readonly StoreItem[]) => readonly StoreItem[] | Promise<readonly StoreItem[]>
+}): Promise<void> {
   const title = options.title?.trim() || document.title || 'lite-wiki'
-  const serializedHtml = createApplicationHtmlDocument(options.resourceStore, title, options.plugins, document)
+  const rawItems = readStoreItemsRaw(options.resourceStore)
+  const items = options.transformItems ? await options.transformItems(rawItems) : rawItems
+  const serializedHtml = createApplicationHtmlDocument(items, title, options.plugins, document)
   const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))
   const anchor = document.createElement('a')
 

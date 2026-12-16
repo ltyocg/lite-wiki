@@ -117,6 +117,19 @@ importers:
         specifier: workspace:*
         version: link:../../tools/plugin-cli
 
+  plugins/encryption:
+    dependencies:
+      '@lite-wiki/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@lite-wiki/wiki-domain':
+        specifier: workspace:*
+        version: link:../wiki-domain
+    devDependencies:
+      '@lite-wiki/plugin-cli':
+        specifier: workspace:*
+        version: link:../../tools/plugin-cli
+
   plugins/loading:
     dependencies:
       '@lite-wiki/core':

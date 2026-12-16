@@ -350,9 +350,9 @@ export function WikiUI({
                 data-pending={(!serverSave && pending) || undefined}
                 title={!serverSave && pending ? t('pending') : undefined}
                 aria-description={!serverSave && pending ? t('pending') : undefined}
-                onClick={() => {
+                onClick={async () => {
                   try {
-                    application.saveHtml()
+                    await application.saveHtml()
                     if (!serverSave) {
                       onPendingChange(false)
                       setPending(false)
