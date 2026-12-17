@@ -90,6 +90,6 @@ test.each(['取消', '激活失败'])('%s会按依赖逆序完成部分启动的
   await stopping
   expect(events).toEqual(['consumer', 'provider'])
   expect(lifecycle.diagnostics.list()).toContainEqual(
-    expect.objectContaining({ source: 'consumer', code: 'plugin-startup-failed' })
+    expect.objectContaining({ source: 'consumer', code: 'plugin-activation-failed' })
   )
 })

@@ -9,8 +9,8 @@
     "install": "选择本地插件包以安装并启用：",
     "enable": "启用",
     "disable": "禁用",
-    "remove": "卸载",
-    "confirmRemove": "卸载 {{id}} 并删除其本地覆盖项？"
+    "uninstall": "卸载",
+    "confirmUninstall": "卸载 {{id}} 并删除其本地覆盖项？"
   },
   "find": "查找页面",
   "searchPlaceholder": "输入标题或路径",

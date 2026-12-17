@@ -10,7 +10,7 @@
 | `bootstrap`         | 内联 `script[type="module"]`，执行 Boot。                                                  |
 | `plugin-html`       | 根据当前 Store 派生的静态 `body` 子元素；`data-lite-wiki-plugin` 记录拥有该节点的插件 ID。 |
 
-插件 HTML 不作为资源读回。运行时主界面、临时界面和活动样式由其各自生命周期管理，不写入 Store 节点。加载遮罩检测到 Boot 的 `[data-lite-wiki-bootstrap-error]` 或 Core 的 `<lw-runtime-error>` 时隐藏；这些错误节点不是持久化节点。
+插件 HTML 不作为资源读回。运行时主界面、临时界面和活动样式由其各自生命周期管理，不写入 Store 节点。[加载插件](../../plugins/loading/AGENTS.md)在激活时把静态遮罩放到顶层，导出只重建静态节点，不保留顶层或隐藏状态。Boot 的 `[data-lite-wiki-bootstrap-error]` 和 Core 的 `<lw-runtime-error>` 会让遮罩隐藏；这些错误节点不持久化。
 
 ## 静态 HTML 扩展
 

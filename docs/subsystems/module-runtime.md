@@ -22,8 +22,7 @@ Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域
 - 模块实例按 **资源 ID + `type`** 缓存。同一资源可同时作为 JSON 和原文、或样式表和原文加载；同一解释复用实例，别名和 `resolver` 不影响实例身份。其他解释已缓存也不会跳过缺失或不匹配的 `type` 检查。
 - `text/css` 以 `with { type: 'css' }` 导入时默认导出构造样式表；调用方持有引用并经 `document.adoptedStyleSheets` 挂载，裸副作用导入不挂载。同一资源复用样式表对象，内容更新用 `replaceSync` 原位生效；显式 `type` 导入 `.module.css`
   时访问原始资源；类名映射使用 [CSS Modules](css-modules.md)。
-- `.module.css` 的包装和预览样式模块在求值时读取由 [`@lite-wiki/css-modules`](../../plugins/css-modules/src/index.ts) 激活时注册的运行时，未注册时抛错。使用 CSS Modules 的插件须在 `dependencies` 声明该插件；[激活顺序](plugin-system.md#启用与停止)保证入口及其静态样式导入在运行时就绪后求值。插件停止时注销运行时；每次模块求值生成自己的样式表，由
-  `import.meta.hot.signal` 在模块失效或所在 Loader 关闭时移除。
+- `.module.css` 的包装和预览样式模块在求值时读取由 [`@lite-wiki/css-modules`](../../plugins/css-modules/src/activate.ts) 激活时注册的运行时，未注册时抛错。使用 CSS Modules 的插件须在 `dependencies` 声明该插件；[激活顺序](plugin-system.md#插件激活与停用)保证激活入口的静态样式导入在运行时可用后求值。插件停用时注销运行时；每次模块求值生成自己的样式表，由 `import.meta.hot.signal` 在模块失效或所在 Loader 关闭时移除。
 - `import.meta.url` 是虚拟资源 ID，不是浏览器 URL；需要文本资源的 Blob URL 时用 `loader.createResourceUrl(id)`。资源发生变化或 Loader 释放时，旧 URL 会被撤销。
 
 ## 热更新
@@ -41,7 +40,7 @@ Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域
 
 Loader 在释放旧实例前通知 `before`，在重新求值前通知 `reload`，完成后通知 `after`；失败通过 `error` 报告并向调用方抛出。清理也覆盖执行失败的模块实例。编译器资源更新从使用它的源码模块向上传播；没有源码依赖的预编译模块保留实例。用源码覆盖预编译资源时应同时写入对应的源码 MIME，删除覆盖后重新使用预编译版本。
 
-用 `loader.import(id, { reload: 'host' })` 标记的入口失效时报告为未接收，即使模块声明自接收，也只由宿主重新导入。Core 用这个选项加载插件激活入口和主界面入口，防止 Loader 在应用重建后自行求值已停用的入口。
+用 `loader.import(id, { reload: 'host' })` 标记的入口失效时报告为未接收，即使模块声明自接收，也只由宿主重新导入。Core 用这个选项加载准备、激活和主界面入口，防止 Loader 在应用重建后自行求值不再启用的入口。
 
 浏览器中由 [Core](../../packages/core/src/application/runtime.ts) 把 Store 变更同步到 Loader。Store 和 Loader 的热更新订阅共用同一信号，在替换订阅或停止应用时中止。Core 内部与集成测试可用 `applicationRuntimeContext.hotUpdates.whenIdle()` 等待队列并观察失败；插件不负责同步目录。应用组合或插件声明变更、或者传播到未接收入口时，Core
 在当前页面重建宿主；失败不会把资源改回旧值，修复后可再次更新。重建时如需[选择主界面](plugin-system.md#主界面挂载与清理)，新一轮热更新以选定后的启用状态为基线，不因该次选择再次重建。主界面清理与模块实例清理是不同的生命周期，内联 Boot 不由 Loader 更新。

@@ -9,7 +9,7 @@ import { createCoreUIElement } from './core-ui-element.ts'
 import type { ApplicationPluginHost } from './plugin-host.ts'
 
 export type ApplicationState = {
-  current?: ApplicationRuntime & { unmount(preserveState?: boolean): Promise<void> }
+  current?: ApplicationRuntime & { stopRound(preserveUISession?: boolean): Promise<void> }
   hotUpdateController?: AbortController
   starting?: Promise<ApplicationRuntime>
   restarting: boolean
@@ -26,7 +26,7 @@ export type ApplicationRuntime = {
 
 export const applicationStateKey = defineSharedKey<ApplicationState>('lite-wiki.application-lifecycle')
 
-/** 模块热更新驱动应用重启的状态机：不可接受的热更新先卸载，reload 阶段重新拉起应用入口。 */
+/** 不可接受的热更新先停止当前应用轮次，reload 阶段重新拉起应用入口。 */
 export async function handleApplicationUpdate(
   state: ApplicationState,
   loader: RuntimeModuleLoader,
@@ -35,7 +35,7 @@ export async function handleApplicationUpdate(
   if (event.phase === 'before') {
     state.restarting = state.restarting || event.unaccepted.length > 0
     if (state.restarting) {
-      await state.current?.unmount(true)
+      await state.current?.stopRound(true)
       state.current = undefined
     }
     return

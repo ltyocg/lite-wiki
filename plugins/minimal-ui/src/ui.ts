@@ -1,7 +1,7 @@
 import { createPluginPackageManager, defineApplicationUI } from '@lite-wiki/core'
 
 export default defineApplicationUI({
-  mount({ application, host, signal, state }) {
+  mount({ application, signal, state }) {
     const { document: targetDocument, localization, resourceStore } = application
     const packages = createPluginPackageManager(resourceStore)
     const container = targetDocument.body.appendChild(targetDocument.createElement('div'))
@@ -38,7 +38,7 @@ export default defineApplicationUI({
     localization.subscribe(translate, { signal })
 
     const pluginList = targetDocument.createElement('ul')
-    for (const plugin of host.listPlugins()) {
+    for (const plugin of application.listEnabledPlugins()) {
       const item = targetDocument.createElement('li')
       item.textContent = `${plugin.id}@${plugin.version}`
       pluginList.append(item)

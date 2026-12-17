@@ -25,19 +25,34 @@ import {
 import { editStorePackages } from '../kernel/store-internal.ts'
 
 /** 插件包策略与 Store 的普通资源写入分离。每次操作通过 Store 原子提交至多一次。 */
-export function createPluginPackageManager(store: ResourceStore) {
+export function createPluginPackageManager(
+  store: ResourceStore,
+  validateComposition?: (plugins: readonly PluginManifest[]) => void
+) {
+  const edit = <T>(plan: (items: readonly StoreItem[]) => { items?: StoreItem[]; result: T }): T =>
+    editStorePackages(store, (items) => {
+      const next = plan(items)
+      if (next.items) {
+        const enabled = next.items.flatMap((item) =>
+          isResourceBundle(item) && isPluginResourceBundle(item) && item.enabled ? [item.manifest] : []
+        )
+        planPluginActivation(enabled)
+        validateComposition?.(enabled)
+      }
+      return next
+    })
   return {
     /** 安装独立构建输出的 resource-bundles.json。 */
     install(snapshot: unknown, options: { enabled?: boolean; expectedId?: string } = {}): PluginResourceBundle {
-      return editStorePackages(store, (items) => planInstall(items, snapshot, options))
+      return edit((items) => planInstall(items, snapshot, options))
     },
     /** 移除包及其覆盖项；不回收其他插件可能使用的共享依赖。 */
-    remove(pluginId: string): void {
-      editStorePackages(store, (items) => ({ items: planRemoval(items, pluginId), result: undefined }))
+    uninstall(pluginId: string): void {
+      edit((items) => ({ items: planUninstall(items, pluginId), result: undefined }))
     },
     /** 校验最终的启用组合，只变更启用标记。 */
     setEnabled(pluginIds: readonly string[], enabled: boolean): void {
-      editStorePackages(store, (items) => ({ items: planEnabled(items, pluginIds, enabled), result: undefined }))
+      edit((items) => ({ items: planEnabled(items, pluginIds, enabled), result: undefined }))
     }
   }
 }
@@ -52,13 +67,7 @@ function planEnabled(items: readonly StoreItem[], pluginIds: readonly string[], 
     return { ...item, enabled }
   })
   if (remaining.size > 0) throw new Error(`Plugin not installed: ${[...remaining].join(', ')}`)
-  if (!changed) return
-  planPluginActivation(
-    nextItems.flatMap((item) =>
-      isResourceBundle(item) && isPluginResourceBundle(item) && item.enabled ? [item.manifest] : []
-    )
-  )
-  return nextItems
+  return changed ? nextItems : undefined
 }
 
 function planInstall(
@@ -91,9 +100,6 @@ function planInstall(
     candidatePlugins.map(({ manifest }) => manifest),
     [plugin.manifest.id]
   )
-  if (plugin.enabled)
-    planPluginActivation(candidatePlugins.filter(({ enabled }) => enabled).map(({ manifest }) => manifest))
-
   const installedDependencies = current.filter(isDependencyBundle)
   const dependencies = new Map(installedDependencies.map((bundle) => [bundle.id, bundle]))
   for (const bundle of incoming.filter(isDependencyBundle)) {
@@ -116,7 +122,7 @@ function planInstall(
   return { items, result: structuredClone(plugin) }
 }
 
-function planRemoval(items: readonly StoreItem[], pluginId: string) {
+function planUninstall(items: readonly StoreItem[], pluginId: string) {
   assertPluginId(pluginId)
   const bundleId = `$:/plugins/${pluginId}`
   const target = items.find((item) => isResourceBundle(item) && item.id === bundleId)

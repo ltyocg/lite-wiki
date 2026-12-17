@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { ResourceStore } from '@lite-wiki/core'
+import { isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
   getRuntimeApi,
@@ -20,8 +20,10 @@ test('插件无需声明扩展即可导入 JS、CSS、JSON 和 TXT', async () =>
   await fs.mkdir(fixtureRoot, { recursive: true })
   const packageDirectory = await fs.mkdtemp(path.join(fixtureRoot, 'default-imports-'))
   try {
-    const { manifest } = await createPluginPackage({ directory: packageDirectory, pluginId: '@acme/default-imports' })
-    expect(manifest).not.toHaveProperty('contentModules')
+    const alias = '@acme/default-imports'
+    const pkg = await createPluginPackage({ directory: packageDirectory, pluginId: alias })
+    expect(pkg.manifest).not.toHaveProperty('contentModules')
+    await fs.writeFile(pkg.packageJsonPath, JSON.stringify({ ...pkg.packageJson, exports: { '.': './src/index.ts' } }))
 
     const note = '  纯文本\n<example>\n'
     const files = {
@@ -51,8 +53,11 @@ test('插件无需声明扩展即可导入 JS、CSS、JSON 和 TXT', async () =>
         packageDirectory,
         source
       })
-      const { entry } = JSON.parse(await fs.readFile(build.manifestFile, 'utf8')) as { entry: string }
       const store = ResourceStore.fromSnapshot(JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')))
+      const bundle = store.getBundle(`$:/plugins/${alias}`)
+      if (!bundle || !isPluginResourceBundle(bundle)) throw new Error('Fixture Plugin Bundle is missing.')
+      expect(bundle.manifest).not.toHaveProperty('activate')
+      const entry = bundle.moduleAliases![alias]
       if (!source) {
         const record = store.getResource(entry)!
         expect(record.content.mimeType).toBe(precompiledModuleMimeType)

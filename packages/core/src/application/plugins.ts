@@ -1,9 +1,16 @@
 import { planPluginActivation, type PluginManifest } from '../kernel/plugin-manifest.ts'
+import type { ResourceStore } from '../kernel/resources.ts'
+import { createPluginPackageManager as createStorePluginPackageManager } from '../platform/plugin-packages.ts'
 
 export interface ApplicationUIChoice {
   pluginId: string
   entry: string
   unavailableReason?: string
+}
+
+/** 运行时包变更使用与应用启动相同的主界面规划，在 Store 提交前拒绝无解的组合。 */
+export function createPluginPackageManager(store: ResourceStore) {
+  return createStorePluginPackageManager(store, planApplicationUIChoices)
 }
 
 /** 选择一个主界面时，只禁用其余主界面插件，非主界面插件的启用状态不变。 */

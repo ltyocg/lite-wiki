@@ -14,7 +14,7 @@ Wiki UI 硬依赖 `@lite-wiki/content-compiler`，首次需要编译正文时调
 
 ## 内容模块提供者
 
-在[约定的 `content-modules` 入口](plugin-system.md#约定入口)用 `@lite-wiki/core/content-modules` 的 `definePluginContentModules` 默认导出一个函数。构建器检查默认导出的形状，不调用函数，并将模块地址写入 Manifest；编译任务在任一线程加载它时都不依赖插件激活。提供者使用不依赖页面的 API，避免通过 Core 总入口或其他宿主模块引入浏览器专用行为。
+在[约定的 `content-modules` 入口](plugin-system.md#约定入口)用 `@lite-wiki/core/content-modules` 的 `definePluginContentModules` 默认导出一个函数。构建器检查默认导出的形状，不调用函数，并将模块地址写入 Manifest。主线程和 Worker 只发现已启用插件的提供者，不要求定义或执行 `activate`。禁用后，后续编译不再调用该插件的源码提供者或转译器；普通模块地址和别名仍可解析。提供者使用不依赖页面的 API，避免通过 Core 总入口或其他宿主模块引入浏览器专用行为。
 
 - 函数接收 `(request, snapshot)`。`kind: 'module'` 请求包含说明符、导入方和 `with` 属性；返回稳定、全局唯一的 `$:/` ID、源码、内容类型，以及可选的编译路径和标题。ID 用作编译产物的 Runtime 地址，同一快照内，同一 ID 应代表同一份内容。不能处理时返回 `null`。
 - 入口请求没有导入方，由调用方指定的提供者处理。后续导入交给应用的提供者；两个提供者同时返回模块时视为冲突，不按注册顺序挑选。

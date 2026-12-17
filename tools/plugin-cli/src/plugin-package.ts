@@ -22,7 +22,7 @@ export type LiteWikiPackageJson = {
 
 export type LoadedPluginPackage = {
   directory: string
-  entryFile?: string
+  activateEntry?: string
   packageJson: LiteWikiPackageJson
   packageJsonPath: string
   manifest: PluginManifest
@@ -32,7 +32,7 @@ export type LoadedPluginPackage = {
   htmlEntry?: string
   contentModulesEntry?: string
   workerSources?: { entry: string; modules: readonly string[] }
-  gateEntry?: string
+  prepareEntry?: string
   browserEntries: readonly string[]
 }
 
@@ -65,12 +65,12 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   const toResource = (file: string) =>
     '$:/plugins/' + packageJson.name + '/' + normalizePath(path.relative(sourceRoot, file))
-  const entryFile = findSourceFile(sourceRoot, ['index.ts', 'index.tsx'])
+  const prepareEntry = findConventionalEntry(sourceRoot, 'prepare')
+  const activateEntry = findConventionalEntry(sourceRoot, 'activate')
   const buildEntry = findConventionalEntry(sourceRoot, 'build')
   const htmlEntry = findConventionalEntry(sourceRoot, 'html')
   const uiEntry = findConventionalEntry(sourceRoot, 'ui')
   const contentModulesEntry = findConventionalEntry(sourceRoot, 'content-modules')
-  const gateEntry = findConventionalEntry(sourceRoot, 'gate')
   const worker = packageJson.liteWiki.worker
   let workerSources: LoadedPluginPackage['workerSources']
   if (worker !== undefined) {
@@ -94,13 +94,13 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
-    ...(entryFile ? { entry: toResource(entryFile) } : {}),
+    ...(prepareEntry ? { prepare: toResource(prepareEntry) } : {}),
+    ...(activateEntry ? { activate: toResource(activateEntry) } : {}),
     pluginDependencies: Object.keys(packageJson.dependencies ?? {})
       .filter((id) => classifyPackage(id, packageDirectory) === 'plugin')
       .sort(),
     ...(optionalPluginDependencies.length ? { optionalPluginDependencies } : {}),
     ...(htmlEntry ? { html: toResource(htmlEntry) } : {}),
-    ...(gateEntry ? { gate: toResource(gateEntry) } : {}),
     ...(uiEntry ? { ui: toResource(uiEntry) } : {}),
     ...(workerSources
       ? { worker: { entry: workerId(workerSources.entry), modules: workerSources.modules.map(workerId) } }
@@ -108,16 +108,14 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     ...(contentModulesEntry ? { contentModules: toResource(contentModulesEntry) } : {})
   }
   assertPluginManifest(manifest)
-  const browserEntries = new Set<string>(entryFile ? [entryFile] : [])
+  const browserEntries = new Set<string>()
+  for (const entry of [prepareEntry, activateEntry, htmlEntry, uiEntry]) if (entry) browserEntries.add(entry)
   for (const [specifier, value] of Object.entries(packageJson.exports ?? {})) {
     if (specifier.includes('*')) throw new Error('Plugin exports must be explicit: ' + specifier)
     if (typeof value !== 'string') throw new Error('Plugin export must point to a source file: ' + specifier)
     const file = resolveSource(value)
     if (file !== buildEntry) browserEntries.add(file)
   }
-  if (gateEntry) browserEntries.add(gateEntry)
-  if (htmlEntry) browserEntries.add(htmlEntry)
-  if (uiEntry) browserEntries.add(uiEntry)
   if (workerSources) {
     const occupied = new Set(
       [...browserEntries, buildEntry, contentModulesEntry]
@@ -130,7 +128,8 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   return {
     directory: packageDirectory,
-    ...(entryFile ? { entryFile } : {}),
+    ...(prepareEntry ? { prepareEntry } : {}),
+    ...(activateEntry ? { activateEntry } : {}),
     packageJson,
     packageJsonPath,
     manifest,
@@ -140,8 +139,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
     ...(buildEntry ? { buildEntry } : {}),
     ...(htmlEntry ? { htmlEntry } : {}),
     ...(contentModulesEntry ? { contentModulesEntry } : {}),
-    ...(workerSources ? { workerSources } : {}),
-    ...(gateEntry ? { gateEntry } : {})
+    ...(workerSources ? { workerSources } : {})
   }
 }
 
@@ -171,13 +169,9 @@ function readOptionalPluginDependencies(pkg: LiteWikiPackageJson, directory: str
 
 function findConventionalEntry(
   sourceRoot: string,
-  name: 'build' | 'gate' | 'html' | 'ui' | 'content-modules'
+  name: 'prepare' | 'activate' | 'build' | 'html' | 'ui' | 'content-modules'
 ): string | undefined {
-  return findSourceFile(sourceRoot, [name + '.ts', name + '/index.ts', name + '/index.tsx'])
-}
-
-function findSourceFile(sourceRoot: string, candidates: readonly string[]): string | undefined {
-  return candidates
+  return [`${name}.ts`, `${name}/index.ts`, `${name}/index.tsx`]
     .map((candidate) => path.join(sourceRoot, candidate))
     .find((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
 }
@@ -192,9 +186,9 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
   const compiled = (file: string) => file.replace(/\.(?:tsx?|jsx?)$/, '.js')
   return {
     ...structuredClone(manifest),
-    ...(manifest.entry ? { entry: sourceMode ? manifest.entry : compiled(manifest.entry) } : {}),
+    ...(manifest.prepare ? { prepare: sourceMode ? manifest.prepare : compiled(manifest.prepare) } : {}),
+    ...(manifest.activate ? { activate: sourceMode ? manifest.activate : compiled(manifest.activate) } : {}),
     ...(manifest.contentModules ? { contentModules: compiled(manifest.contentModules) } : {}),
-    ...(manifest.gate ? { gate: sourceMode ? manifest.gate : compiled(manifest.gate) } : {}),
     ...(manifest.html ? { html: sourceMode ? manifest.html : compiled(manifest.html) } : {}),
     ...(manifest.ui ? { ui: sourceMode ? manifest.ui : compiled(manifest.ui) } : {})
   }
@@ -209,47 +203,42 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
       errors.push('Plugins must declare @lite-wiki/plugin-cli in devDependencies.')
     if (!loaded.packageJson.dependencies?.['@lite-wiki/core'])
       errors.push('Plugins must declare @lite-wiki/core in dependencies.')
-    if (loaded.entryFile) await inspectActivationEntry(loaded.entryFile, errors)
+    if (loaded.prepareEntry) await inspectLifecycleEntry(loaded.prepareEntry, 'prepare', errors)
+    if (loaded.activateEntry) await inspectLifecycleEntry(loaded.activateEntry, 'activate', errors)
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error))
   }
   return { errors: [...new Set(errors)], package: loaded }
 }
 
-async function inspectActivationEntry(file: string, errors: string[]): Promise<void> {
+async function inspectLifecycleEntry(file: string, phase: 'prepare' | 'activate', errors: string[]): Promise<void> {
   const source = await fs.readFile(file, 'utf8')
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const declaration = ast.statements.find(ts.isExportAssignment)
   if (!declaration || declaration.isExportEquals) {
-    errors.push('Plugin entry must provide a default export.')
+    errors.push(`Plugin ${phase} entry must provide a default export.`)
     return
   }
-  if (!ts.isCallExpression(declaration.expression)) return
-  const descriptor = declaration.expression.arguments[0]
-  if (!descriptor || !ts.isObjectLiteralExpression(descriptor)) return
-  for (const property of descriptor.properties) {
-    const name = property.name?.getText(ast)
-    if (
-      name &&
-      [
-        'id',
-        'version',
-        'register',
-        'deactivate',
-        'requires',
-        'ui',
-        'assets',
-        'workers',
-        'html',
-        'contentModules',
-        'consumes',
-        'provides',
-        'extensionPoints'
-      ].includes(name.replace(/^['"]|['"]$/g, ''))
-    ) {
-      errors.push('Runtime entry contains package or legacy field: ' + name)
-    }
+  const { expression } = declaration
+  const factory = phase === 'prepare' ? 'definePluginPreparation' : 'definePluginActivation'
+  const descriptor =
+    ts.isCallExpression(expression) && ts.isIdentifier(expression.expression) && expression.expression.text === factory
+      ? expression.arguments[0]
+      : expression
+  if (descriptor && (ts.isArrowFunction(descriptor) || ts.isFunctionExpression(descriptor))) {
+    errors.push(`Plugin ${phase} entry must default-export a descriptor.`)
+    return
   }
+  // 只检查可静态确定的结构，不执行浏览器入口；其余形状在运行时校验。
+  if (!descriptor || !ts.isObjectLiteralExpression(descriptor)) return
+  let mayHavePhase = false
+  for (const property of descriptor.properties) {
+    const name = property.name
+    if (!name || ts.isComputedPropertyName(name)) mayHavePhase = true
+    else if (name.text === phase) mayHavePhase = true
+    else errors.push(`Unsupported plugin ${phase} descriptor field: ${name.text}`)
+  }
+  if (phase === 'prepare' && !mayHavePhase) errors.push('Plugin prepare descriptor must declare prepare(context).')
 }
 
 export async function createPluginPackage(options: {

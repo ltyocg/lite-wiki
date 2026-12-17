@@ -13,7 +13,7 @@ export function createContentCatalog(store: StoreReader) {
   )
   const metadata = new Map<string, { aliases?: Readonly<Record<string, string>>; provider?: [string, string] }>()
   const put = (id: string, bundle: ResourceBundle | null) => {
-    const manifest = bundle && isPluginResourceBundle(bundle) ? bundle.manifest : undefined
+    const manifest = bundle && isPluginResourceBundle(bundle) && bundle.enabled ? bundle.manifest : undefined
     const provider: [string, string] | undefined = manifest?.contentModules
       ? [manifest.id, manifest.contentModules]
       : undefined
@@ -26,7 +26,7 @@ export function createContentCatalog(store: StoreReader) {
     const sources = [...metadata.values()]
     return {
       aliases: mergeModuleAliasRecords(sources.map(({ aliases }) => aliases)),
-      // 提供者只需已安装，不要求其激活入口已执行。
+      // 编译扩展只来自启用的插件，不要求插件声明或执行激活入口。
       providers: Object.fromEntries<string>(sources.flatMap(({ provider }) => (provider ? [provider] : [])))
     }
   }

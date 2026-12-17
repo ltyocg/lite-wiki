@@ -1,15 +1,15 @@
 import type { RuntimeResourceCatalog } from '@lite-wiki/runtime'
+import type { PluginActivationScope } from '../kernel/plugin-lifecycle.ts'
 import type { PluginManifest } from '../kernel/plugin-manifest.ts'
 import type { ResourceStore, StoreItem, StoreReader } from '../kernel/resources.ts'
 import type { Localization } from '../localization.ts'
 
 export interface ApplicationUIContext {
-  host: PluginHostAccess
   application: ApplicationHost
   /** 当前挂载的生命期；热更新重挂载也会中止。 */
   signal: AbortSignal
   /** 与 state 共同跨同一主界面的重挂载保留；切换主界面或停止应用时中止。 */
-  lifetimeSignal: AbortSignal
+  sessionSignal: AbortSignal
   state: Record<string, unknown>
 }
 
@@ -24,8 +24,8 @@ export function defineApplicationUI(ui: IApplicationUI): IApplicationUI {
   return Object.freeze({ ...ui })
 }
 
-/** 门禁先于激活，仅提供资源读取、文档、本地化和模块子作用域。 */
-export interface PluginGateHost {
+/** 启动准备先于激活，仅提供资源读取、文档、本地化和模块子作用域。 */
+export interface ApplicationPreparationHost {
   readonly document: Document
   readonly resourceStore: StoreReader
   readonly moduleLoader: ApplicationModuleLoader
@@ -33,12 +33,16 @@ export interface PluginGateHost {
 }
 
 /** 固定的 Core 公开能力，不是插件自定义服务容器。 */
-export interface ApplicationHost extends PluginGateHost {
+export interface ApplicationHost extends ApplicationPreparationHost {
   readonly resourceStore: ResourceStore
+
+  /** 本轮选定的启用组合。可选依赖未启用时不要导入，即便资源仍然可寻址。 */
+  listEnabledPlugins(): readonly PluginManifest[]
 
   /** 导出完成后才返回；导出或快照改写失败时返回的 Promise 被拒绝。 */
   saveHtml(options?: { title?: string }): Promise<void>
 
+  /** 主界面挂载并同步后通知一次，已就绪时立即调用。不等待返回的 Promise；监听器错误只记录诊断。 */
   onReady(listener: () => void, options?: { signal?: AbortSignal }): void
 }
 
@@ -52,49 +56,56 @@ export interface ApplicationModuleScope {
   close(): Promise<void>
 }
 
-export interface PluginHostAccess {
-  /** 本轮启用的插件。可选依赖未启用时，不应导入，即便对应模块仍安装在 Store 中。 */
-  listPlugins(): readonly PluginManifest[]
-}
-
-/** 启动门禁的输入；可以读取宿主，但此时其他插件尚未激活。 */
-export interface PluginGateContext {
+/** 启动准备的输入；此时还未选择主界面，也没有插件被激活。 */
+export interface PluginPreparationContext {
   readonly pluginId: string
   readonly signal: AbortSignal
-  readonly application: PluginGateHost
+  readonly application: ApplicationPreparationHost
 }
 
-/** 启动门禁：在选择主界面和激活插件之前执行；返回值在本次启动中交给同一插件的 activate。 */
-export type PluginGate = (context: PluginGateContext) => unknown | Promise<unknown>
-
-/** 只声明启动门禁，由 Core 在应用启动时调用。 */
-export function definePluginGate(gate: PluginGate): PluginGate {
-  if (typeof gate !== 'function') throw new Error('Plugin gate must be a function.')
-  return Object.freeze(gate)
+export interface PluginPreparation {
+  /** 完成启动前置条件；返回值只交给同一轮同一插件的 activate。 */
+  prepare(context: PluginPreparationContext): unknown | Promise<unknown>
 }
 
-export interface PluginContext {
-  readonly pluginId: string
-  readonly signal: AbortSignal
+/** 只声明启动准备，由 Core 在应用启动时调用 prepare。 */
+export function definePluginPreparation(preparation: PluginPreparation): PluginPreparation {
+  assertPluginPreparation(preparation)
+  return Object.freeze({ prepare: preparation.prepare })
+}
+
+export function assertPluginPreparation(value: unknown, pluginId?: string): asserts value is PluginPreparation {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    !Object.hasOwn(value, 'prepare') ||
+    typeof (value as Partial<PluginPreparation>).prepare !== 'function' ||
+    Object.keys(value).some((field) => field !== 'prepare')
+  ) {
+    throw new Error(
+      `Invalid plugin preparation${pluginId ? ' for ' + pluginId : ''}: expected a default export with prepare(context).`
+    )
+  }
+}
+
+export interface PluginActivationContext extends PluginActivationScope {
   readonly application: ApplicationHost
-  readonly host: PluginHostAccess
-  /** 启动门禁的返回值；插件没有声明门禁时为 undefined。 */
-  readonly gateResult: unknown
+  /** prepare 的返回值；插件没有声明准备入口时为 undefined。 */
+  readonly prepareResult: unknown
 
-  /** 创建资源后立即登记；停止时先中止信号，再逆序等待清理完成。 */
-  onDispose(cleanup: () => void | Promise<void>): void
-
-  /** 本次激活期间保存 HTML 前改写物理快照；多个插件按激活顺序依次改写，停止时移除。 */
-  transformSavedHtml(transform: SavedHtmlTransform): void
+  /** 登记保存 HTML 前的快照改写。多个插件按激活顺序依次改写，停用时移除。 */
+  registerSavedHtmlTransform(transform: SavedHtmlTransform): void
 }
 
 /** 保存 HTML 前改写物理快照；返回值只写入导出的 HTML，不写回 Store。 */
 export type SavedHtmlTransform = (items: readonly StoreItem[]) => readonly StoreItem[] | Promise<readonly StoreItem[]>
 
-export interface PluginModule {
-  activate?(context: PluginContext): void | Promise<void>
+export interface PluginActivation {
+  activate?(context: PluginActivationContext): void | Promise<void>
 }
 
-export function definePlugin(module: PluginModule): PluginModule {
-  return Object.freeze({ ...module })
+/** 只声明插件激活，由 Core 按依赖顺序调用 activate。 */
+export function definePluginActivation(activation: PluginActivation): PluginActivation {
+  return Object.freeze({ ...activation })
 }

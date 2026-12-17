@@ -62,11 +62,11 @@ async function testWorkerResourceCatalog(): Promise<void> {
     manifest: {
       id: '@lite-wiki/mdx',
       version: 'test',
-      entry: '$:/plugins/@lite-wiki/mdx/index.js',
+      activate: '$:/plugins/@lite-wiki/mdx/activate.js',
       pluginDependencies: [],
       contentModules: compilerProviderId
     },
-    entries: [module('$:/plugins/@lite-wiki/mdx/index.js', ''), module(compilerProviderId, compilerSource)]
+    entries: [module('$:/plugins/@lite-wiki/mdx/activate.js', ''), module(compilerProviderId, compilerSource)]
   }
   const resolverModuleId = '$:/plugins/@lite-wiki/wiki-domain/content-modules.js'
   const wikiDomainPlugin: PluginResourceBundle = {
@@ -77,11 +77,11 @@ async function testWorkerResourceCatalog(): Promise<void> {
     manifest: {
       id: '@lite-wiki/wiki-domain',
       version: 'test',
-      entry: '$:/plugins/@lite-wiki/wiki-domain/index.js',
+      activate: '$:/plugins/@lite-wiki/wiki-domain/activate.js',
       pluginDependencies: [],
       contentModules: resolverModuleId
     },
-    entries: [module('$:/plugins/@lite-wiki/wiki-domain/index.js', ''), module(resolverModuleId, 'resolver')]
+    entries: [module('$:/plugins/@lite-wiki/wiki-domain/activate.js', ''), module(resolverModuleId, 'resolver')]
   }
   const store = new ResourceStore([
     module('$:/plugins/@lite-wiki/worker-executor/worker.js', ''),
@@ -173,7 +173,7 @@ async function testWorkerHotUpdate(): Promise<void> {
   const provider = 'example'
   const initialProviderId = `$:/plugins/${provider}/content-modules.js`
   const nextProviderId = `$:/plugins/${provider}/next-content-modules.js`
-  const providerEntry = `$:/plugins/${provider}/index.js`
+  const providerEntry = `$:/plugins/${provider}/activate.js`
   const bundle: PluginResourceBundle = {
     id: `$:/plugins/${provider}`,
     bundleType: 'plugin',
@@ -182,7 +182,7 @@ async function testWorkerHotUpdate(): Promise<void> {
     manifest: {
       id: provider,
       version: 'test',
-      entry: providerEntry,
+      activate: providerEntry,
       pluginDependencies: [],
       contentModules: initialProviderId
     },

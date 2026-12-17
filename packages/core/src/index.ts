@@ -4,21 +4,24 @@ export {
   type ApplicationHost,
   type ApplicationModuleLoader,
   type ApplicationModuleScope,
+  type ApplicationPreparationHost,
   type ApplicationUIContext,
   defineApplicationUI,
+  definePluginActivation,
+  definePluginPreparation,
   type IApplicationUI,
-  definePlugin,
-  definePluginGate,
-  type PluginContext,
-  type PluginGate,
-  type PluginGateContext,
-  type PluginGateHost,
-  type PluginHostAccess,
-  type PluginModule,
+  type PluginActivation,
+  type PluginActivationContext,
+  type PluginPreparation,
+  type PluginPreparationContext,
   type SavedHtmlTransform
 } from './application/contracts.ts'
 export type { Localization, Translate, TranslationValues } from './localization.ts'
-export { planApplicationUIChoices, type ApplicationUIChoice } from './application/plugins.ts'
+export {
+  createPluginPackageManager,
+  planApplicationUIChoices,
+  type ApplicationUIChoice
+} from './application/plugins.ts'
 export {
   assertPluginId,
   assertPluginManifest,
@@ -35,7 +38,6 @@ export {
   type PluginHtmlDefinition,
   type PluginHtmlRenderer
 } from './platform/html-definition.ts'
-export { createPluginPackageManager } from './platform/plugin-packages.ts'
 export * from './platform/html.ts'
 export {
   type CoreResourceBundle,

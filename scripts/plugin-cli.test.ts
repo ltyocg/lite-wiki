@@ -1,6 +1,5 @@
 import {
   type CoreResourceBundle,
-  createPluginPackageManager,
   dependencyChunksBundleId,
   isPluginResourceBundle,
   isResourceBundle,
@@ -20,6 +19,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test } from 'vitest'
+import { createPluginPackageManager } from '../packages/core/src/platform/plugin-packages.ts'
 import { collectDependencyBuildPlan } from '../tools/plugin-cli/src/build/dependencies.ts'
 import { validatePluginContentModules } from '../tools/plugin-cli/src/build/hooks.ts'
 import { buildSourceModuleResources } from '../tools/plugin-cli/src/build/resources.ts'
@@ -44,7 +44,7 @@ test('可选插件导入保留为公开别名：无本地包也能独立打包�
     optionalDependencies: { [absent]: '^1.0.0', '@lite-wiki/worker-executor': 'workspace:*' }
   }
   await fs.writeFile(pkg.packageJsonPath, JSON.stringify(config))
-  const entry = path.join(pkg.sourceRoot, 'index.ts')
+  const entry = path.join(pkg.sourceRoot, 'activate.ts')
   const source = `import type { WorkerTaskDirectory } from '@lite-wiki/worker-executor'; export { type T } from '${absent}/types';
     export const load = () => import(\`${absent}/api\`); export default {}`
   await fs.writeFile(entry, source)
@@ -57,12 +57,12 @@ test('可选插件导入保留为公开别名：无本地包也能独立打包�
     expect(store.listBundles()).toHaveLength(1)
     expect(bundle.manifest.pluginDependencies).toEqual([])
     expect(bundle.manifest.optionalPluginDependencies).toEqual([absent, '@lite-wiki/worker-executor'])
-    expect(store.getResource(bundle.manifest.entry!)?.content.data).toContain(`${absent}/api`)
+    expect(store.getResource(bundle.manifest.activate!)?.content.data).toContain(`${absent}/api`)
     const loader = new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()), {
       runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
     })
     try {
-      expect((await loader.import(bundle.manifest.entry!)).load).toBeTypeOf('function')
+      expect((await loader.import(bundle.manifest.activate!)).load).toBeTypeOf('function')
     } finally {
       await loader.close()
     }
@@ -123,7 +123,7 @@ test('任意插件可交付私有 Worker，应用和独立包使用相同的地�
     expect(bundle.manifest.worker).toEqual(expected)
     expect(archive.getResource(expected.entry)?.content.mimeType).toBe('application/javascript')
     expect(archive.getResource(expected.modules[0])?.content.mimeType).toBe(precompiledModuleMimeType)
-    expect(bundle.manifest.entry).toBeUndefined()
+    expect(bundle.manifest.activate).toBeUndefined()
     expect(bundle.moduleAliases).toBeUndefined()
     expect(bundle.entries.map(({ id }) => id).sort()).toEqual([expected.entry, ...expected.modules].sort())
     await withBuiltArtifact(
@@ -161,53 +161,54 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   const projectRoot = process.cwd()
   await using temporary = await fs.mkdtempDisposable(path.join(projectRoot, 'plugins', '.plugin-cli-entry-'))
   const created = await createPluginPackage({ directory: temporary.path, pluginId: 'entry-fixture' })
-  const extensions = ['build', 'gate', 'html', 'ui', 'content-modules'] as const
+  const extensions = ['prepare', 'activate', 'build', 'html', 'ui', 'content-modules'] as const
   const source = "throw new Error('发现入口时不能执行源码')\n"
 
   for (const name of extensions) {
     await fs.writeFile(path.join(created.sourceRoot, `${name}.tsx`), source, 'utf8')
     await fs.mkdir(path.join(created.sourceRoot, name))
   }
+  await fs.writeFile(path.join(created.sourceRoot, 'index.ts'), source, 'utf8')
   const withoutEntries = loadPluginPackageSync(temporary.path)
-  expect(withoutEntries.manifest).not.toHaveProperty('entry')
+  expect(withoutEntries.manifest).not.toHaveProperty('activate')
   expect(withoutEntries.buildEntry).toBeUndefined()
   expect(withoutEntries.htmlEntry).toBeUndefined()
   expect(withoutEntries.manifest.html).toBeUndefined()
   expect(withoutEntries.manifest.ui).toBeUndefined()
-  expect(withoutEntries.manifest.gate).toBeUndefined()
+  expect(withoutEntries.manifest.prepare).toBeUndefined()
   expect(withoutEntries.contentModulesEntry).toBeUndefined()
 
   for (const suffix of ['/index.tsx', '/index.ts', '.ts']) {
     const buildFile = path.join(created.sourceRoot, `build${suffix}`)
-    const gateFile = path.join(created.sourceRoot, `gate${suffix}`)
+    const preparationFile = path.join(created.sourceRoot, `prepare${suffix}`)
+    const activationFile = path.join(created.sourceRoot, `activate${suffix}`)
     const htmlFile = path.join(created.sourceRoot, `html${suffix}`)
     const uiFile = path.join(created.sourceRoot, `ui${suffix}`)
     const providerFile = path.join(created.sourceRoot, `content-modules${suffix}`)
     await fs.writeFile(buildFile, source, 'utf8')
-    await fs.writeFile(gateFile, source, 'utf8')
+    await fs.writeFile(preparationFile, source, 'utf8')
+    await fs.writeFile(activationFile, source, 'utf8')
     await fs.writeFile(htmlFile, source, 'utf8')
     await fs.writeFile(uiFile, source, 'utf8')
     await fs.writeFile(providerFile, source, 'utf8')
     const loaded = loadPluginPackageSync(temporary.path)
     expect(loaded.buildEntry).toBe(buildFile)
-    expect(loaded.gateEntry).toBe(gateFile)
+    expect(loaded.prepareEntry).toBe(preparationFile)
+    expect(loaded.activateEntry).toBe(activationFile)
     expect(loaded.htmlEntry).toBe(htmlFile)
     expect(loaded.contentModulesEntry).toBe(providerFile)
-    expect(loaded.manifest.gate).toBe(`$:/plugins/entry-fixture/gate${suffix}`)
+    expect(loaded.manifest.prepare).toBe(`$:/plugins/entry-fixture/prepare${suffix}`)
+    expect(loaded.manifest.activate).toBe(`$:/plugins/entry-fixture/activate${suffix}`)
     expect(loaded.manifest.contentModules).toBe(`$:/plugins/entry-fixture/content-modules${suffix}`)
     expect(loaded.manifest.html).toBe(`$:/plugins/entry-fixture/html${suffix}`)
     expect(loaded.manifest.ui).toBe(`$:/plugins/entry-fixture/ui${suffix}`)
-    expect(loaded.browserEntries).toStrictEqual([gateFile, htmlFile, uiFile])
+    expect(loaded.browserEntries).toStrictEqual([preparationFile, activationFile, htmlFile, uiFile])
   }
 
-  for (const name of ['index.tsx', 'index.ts']) {
-    const entryFile = path.join(created.sourceRoot, name)
-    await fs.writeFile(entryFile, source, 'utf8')
-    const loaded = loadPluginPackageSync(temporary.path)
-    expect(loaded.entryFile).toBe(entryFile)
-    expect(loaded.manifest.entry).toBe(`$:/plugins/entry-fixture/${name}`)
-  }
-  expect((await inspectPluginPackage(temporary.path)).errors).toContain('Plugin entry must provide a default export.')
+  expect((await inspectPluginPackage(temporary.path)).errors).toEqual([
+    'Plugin prepare entry must provide a default export.',
+    'Plugin activate entry must provide a default export.'
+  ])
 })
 
 test('没有包脚本的插件可在包目录检查、打包并安装', async () => {
@@ -232,7 +233,7 @@ test('没有包脚本的插件可在包目录检查、打包并安装', async ()
   const build = await runCli('build', '--output', outputDirectory)
   expect(build.stdout).toContain('Plugin build completed: empty-fixture')
   const output = JSON.parse(await fs.readFile(path.join(outputDirectory, 'manifest.json'), 'utf8'))
-  expect(output).not.toHaveProperty('entry')
+  expect(output).not.toHaveProperty('activate')
   expect(output.files).toEqual([])
   const snapshot = JSON.parse(await fs.readFile(path.join(outputDirectory, 'resource-bundles.json'), 'utf8'))
   const store = new ResourceStore([])
@@ -341,7 +342,7 @@ test('插件脚手架、源码模式构建、exports 别名与约定 UI、HTML �
     const created = loadPluginPackageSync(packageDirectory, projectRoot)
     expect(created.manifest.id).toBe('@acme/plugin-cli-fixture')
     expect(created.sourceDirectory).toBe('plugins/.plugin-cli-fixture/src')
-    expect(created.manifest).not.toHaveProperty('entry')
+    expect(created.manifest).not.toHaveProperty('activate')
     expect(created.manifest.ui).toBe('$:/plugins/@acme/plugin-cli-fixture/ui.ts')
     expect(await fs.readdir(created.sourceRoot)).toEqual(['ui.ts'])
     expect(collectApplicationPlugins([created]), '不在内置目录中的插件也能提供主界面').toEqual([created])
@@ -351,12 +352,19 @@ test('插件脚手架、源码模式构建、exports 别名与约定 UI、HTML �
     const uiSource =
       "if (typeof document === 'undefined') throw new Error('UI entry was evaluated by CLI')\n" + uiTemplate
     await fs.writeFile(uiFile, uiSource, 'utf8')
-    const entryFile = path.join(packageDirectory, 'src', 'index.tsx')
-    const entrySource = `import { definePlugin } from '@lite-wiki/core'
+    const entryFile = path.join(created.sourceRoot, 'activate', 'index.tsx')
+    const entrySource = `import { definePluginActivation } from '@lite-wiki/core'
 export const fixtureEntry = () => <span>entry</span>
-export default definePlugin({})
+export default definePluginActivation({})
 `
+    await fs.mkdir(path.dirname(entryFile))
     await fs.writeFile(entryFile, entrySource, 'utf8')
+    const prepareFile = path.join(created.sourceRoot, 'prepare.ts')
+    const prepareSource = `import { definePluginPreparation } from '@lite-wiki/core'
+if (typeof document === 'undefined') throw new Error('Preparation entry was evaluated by CLI')
+export default definePluginPreparation({ prepare() { return 'prepared' } })
+`
+    await fs.writeFile(prepareFile, prepareSource, 'utf8')
     const jsxSource = 'export const fixtureElement = <span>source</span>\n'
     await fs.writeFile(path.join(packageDirectory, 'src', 'fixture.jsx'), jsxSource, 'utf8')
     const packageJson = JSON.parse(await fs.readFile(path.join(packageDirectory, 'package.json'), 'utf8')) as {
@@ -432,16 +440,23 @@ export default definePluginContentModules((request) =>
     expect(build.fileCount >= 2).toBeTruthy()
 
     const manifest = JSON.parse(await fs.readFile(build.manifestFile, 'utf8')) as {
-      entry: string
+      activate: string
+      prepare: string
       ui: string
       files: readonly { path: string }[]
       resourceBundles: string
       contentModules?: string
     }
-    expect(manifest.entry).toBe('$:/plugins/@acme/plugin-cli-fixture/index.js')
+    expect(manifest.activate).toBe('$:/plugins/@acme/plugin-cli-fixture/activate/index.js')
+    expect(manifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/prepare.js')
     expect(manifest.ui).toBe('$:/plugins/@acme/plugin-cli-fixture/ui.js')
     expect(manifest.resourceBundles).toBe('resource-bundles.json')
-    expect(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/index.js'))).toBeTruthy()
+    expect(manifest.files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: manifest.activate }),
+        expect.objectContaining({ path: manifest.prepare })
+      ])
+    )
     const contentProviderPath = '$:/plugins/@acme/plugin-cli-fixture/content-modules/index.js'
     expect(manifest.contentModules).toBe(contentProviderPath)
     expect(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/fixture-handler.js'))).toBe(false)
@@ -463,6 +478,8 @@ export default definePluginContentModules((request) =>
         pluginDependencies?: readonly string[]
         contentModules?: string
         ui?: string
+        prepare?: string
+        activate?: string
       }
       entries: readonly { id: string }[]
     }[]
@@ -479,8 +496,12 @@ export default definePluginContentModules((request) =>
     expect(resourceBundles[0]?.manifest?.pluginDependencies).toStrictEqual(['@lite-wiki/react'])
     expect(resourceBundles[0]?.manifest?.contentModules).toBe(contentProviderPath)
     expect(resourceBundles[0]?.manifest?.ui).toBe(manifest.ui)
+    expect(resourceBundles[0]?.manifest?.prepare).toBe(manifest.prepare)
+    expect(resourceBundles[0]?.manifest?.activate).toBe(manifest.activate)
     expect(resourceBundles[0]?.entries.some(({ id }) => id === contentProviderPath)).toBe(true)
-    expect(resourceBundles[0]?.entries.some(({ id }) => id.endsWith('/index.js'))).toBeTruthy()
+    expect(resourceBundles[0]?.entries.map(({ id }) => id)).toEqual(
+      expect.arrayContaining([manifest.prepare, manifest.activate])
+    )
 
     const sourceBuild = await buildPluginPackage({
       outputDirectory: sourceOutputDirectory,
@@ -488,11 +509,13 @@ export default definePluginContentModules((request) =>
       source: true
     })
     const sourceManifest = JSON.parse(await fs.readFile(sourceBuild.manifestFile, 'utf8')) as {
-      entry: string
+      activate: string
+      prepare: string
       ui: string
       files: readonly { path: string }[]
     }
-    expect(sourceManifest.entry).toBe('$:/plugins/@acme/plugin-cli-fixture/index.tsx')
+    expect(sourceManifest.activate).toBe('$:/plugins/@acme/plugin-cli-fixture/activate/index.tsx')
+    expect(sourceManifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/prepare.ts')
     expect(sourceManifest.ui).toBe(created.manifest.ui)
     expect(sourceManifest.files).toContainEqual(expect.objectContaining({ path: contentProviderPath }))
     expect(sourceManifest.files).toContainEqual(expect.objectContaining({ path: sourceManifest.ui }))
@@ -506,8 +529,10 @@ export default definePluginContentModules((request) =>
     }[]
     const sourceBundle = sourceBundleSnapshot.find(({ id }) => id === '$:/plugins/@acme/plugin-cli-fixture')
     expect(sourceBundle).toBeTruthy()
-    const sourceEntry = sourceBundle!.entries.find(({ id }) => id === sourceManifest.entry)
+    const sourceEntry = sourceBundle!.entries.find(({ id }) => id === sourceManifest.activate)
     expect(sourceEntry?.content).toStrictEqual({ mimeType: 'text/tsx', data: entrySource })
+    const sourcePreparation = sourceBundle!.entries.find(({ id }) => id === sourceManifest.prepare)
+    expect(sourcePreparation?.content).toEqual({ mimeType: 'text/typescript', data: prepareSource })
     const sourceUI = sourceBundle!.entries.find(({ id }) => id === sourceManifest.ui)
     expect(sourceUI?.content).toEqual({ mimeType: 'text/typescript', data: uiSource })
     const sourceJsx = sourceBundle!.entries.find(({ id }) => id.endsWith('/fixture.jsx'))
@@ -585,11 +610,19 @@ export default definePluginContentModules((request) =>
     expect(htmlManifest.files.some(({ path: resourcePath }) => resourcePath === htmlManifest.html)).toBeTruthy()
 
     const guardedEntry = await fs.readFile(entryFile, 'utf8')
-    await fs.writeFile(entryFile, guardedEntry.replace('definePlugin({', 'definePlugin({ contentModules: {}, '), 'utf8')
+    await fs.writeFile(
+      entryFile,
+      guardedEntry.replace('definePluginActivation({', 'definePluginActivation({ contentModules: {}, '),
+      'utf8'
+    )
     expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
-      /Runtime entry contains package or legacy field/
+      /Unsupported plugin activate descriptor field: contentModules/
     )
     await fs.writeFile(entryFile, guardedEntry, 'utf8')
+    await fs.writeFile(prepareFile, 'export default () => {}', 'utf8')
+    expect((await inspectPluginPackage(packageDirectory)).errors).toContain(
+      'Plugin prepare entry must default-export a descriptor.'
+    )
   } finally {
     expect(path.resolve(packageDirectory)).toBe(path.join(path.resolve(projectRoot), 'plugins', '.plugin-cli-fixture'))
     await fs.rm(packageDirectory, { recursive: true, force: true })
@@ -608,7 +641,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
   const build = async (pluginId: string, exportName: string, version = '1.0.0', worker = false) => {
     const packageDirectory = path.join(temporary.path, pluginId)
     const { sourceRoot } = await createPluginPackage({ directory: packageDirectory, pluginId })
-    const entryFile = path.join(sourceRoot, 'index.ts')
+    const entryFile = path.join(sourceRoot, 'activate.ts')
     const packageFile = path.join(packageDirectory, 'package.json')
     const pkg = JSON.parse(await fs.readFile(packageFile, 'utf8'))
     pkg.dependencies[dependencyName] = version
@@ -683,7 +716,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
       JSON.parse(await fs.readFile(result.resourceBundleFile, 'utf8'))
     ).exportItems()
     const bundle = items.find((item) => isResourceBundle(item) && isPluginResourceBundle(item))!
-    const entryId = bundle.manifest.entry
+    const entryId = bundle.manifest.activate
     if (!entryId) throw new Error('Fixture activation entry is missing: ' + pluginId)
     return { bundle, entryFile, entryId, items }
   }
@@ -743,7 +776,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
     const entry = store.getResource(a.entryId)!
     store.writeResource(entry.id, { content: entry.content, fields: { changed: true } })
     expect(store.getResourceVersions(entry.id)).toHaveLength(2)
-    createPluginPackageManager(store).remove(a.bundle.manifest.id)
+    createPluginPackageManager(store).uninstall(a.bundle.manifest.id)
     await loader.update(catalog())
     expect(store.listResources({ prefix: `${a.bundle.id}/` })).toHaveLength(0)
     expect(store.getBundle(dependencyId)).toStrictEqual(dependency)

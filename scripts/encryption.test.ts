@@ -47,6 +47,13 @@ test('加密构建不包含明文，解锁后才能访问，导出仍是密文',
     ).documents
 
     const store = ResourceStore.fromSnapshot(JSON.parse(snapshotText))
+    const encryption = store.getBundle(`$:/plugins/${encryptionId}`)
+    expect(encryption).toMatchObject({
+      manifest: {
+        prepare: `$:/plugins/${encryptionId}/prepare.js`,
+        activate: `$:/plugins/${encryptionId}/activate.js`
+      }
+    })
     expect(store.getBundle(documentsBundleId), '文档 Bundle 不随产物交付').toBeNull()
     expect(store.listResources({ resourceType: 'asset' }), '图片不以明文交付').toEqual([])
     const vault = store.getResource(vaultResourceId)!

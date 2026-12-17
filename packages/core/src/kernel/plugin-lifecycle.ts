@@ -8,25 +8,26 @@ export interface Diagnostic {
   details?: unknown
 }
 
-export interface PluginStartupContext {
+export interface PluginActivationScope {
   readonly pluginId: string
   readonly signal: AbortSignal
+  /** 创建资源后立即登记；停用时先中止信号，再逆序等待清理完成。 */
   onDispose(cleanup: () => void | Promise<void>): void
 }
 
-type Startup = (context: PluginStartupContext) => void | Promise<void>
+type ActivationHandler = (scope: PluginActivationScope) => void | Promise<void>
 type PluginState = 'registered' | 'activating' | 'active' | 'stopped' | 'failed'
 type LifecycleState = 'created' | 'starting' | 'active' | 'stopping' | 'failed' | 'stopped'
 
 interface Registration {
   identity: PluginIdentity
-  startup?: Startup
+  activate?: ActivationHandler
   state: PluginState
   controller?: AbortController
   cleanups: Array<() => void | Promise<void>>
 }
 
-/** 单轮生命周期。启动回调响应取消，并可在返回前等待不能中断的工作。 */
+/** 单轮生命周期。激活回调响应取消，并可在返回前等待不能中断的工作。 */
 export class PluginLifecycle {
   readonly #diagnostics: Diagnostic[] = []
   readonly diagnostics = {
@@ -51,7 +52,7 @@ export class PluginLifecycle {
     return [...this.#plugins.values()].map(({ identity, state }) => ({ id: identity.id, state }))
   }
 
-  register(identity: PluginIdentity, startup?: Startup): void {
+  register(identity: PluginIdentity, activate?: ActivationHandler): void {
     if (this.#state !== 'created') throw new Error('Cannot register plugins in host state: ' + this.#state)
     assertPluginIdentity(identity)
     const { id, pluginDependencies, optionalPluginDependencies } = identity
@@ -62,7 +63,7 @@ export class PluginLifecycle {
         pluginDependencies: [...pluginDependencies],
         optionalPluginDependencies: optionalPluginDependencies?.slice()
       },
-      startup,
+      activate,
       state: 'registered',
       cleanups: []
     })
@@ -74,7 +75,7 @@ export class PluginLifecycle {
     }
     if (this.#start) return this.#start
     this.#state = 'starting'
-    this.#start = Promise.resolve().then(() => this.#activate())
+    this.#start = Promise.resolve().then(() => this.#activatePlugins())
     return this.#start
   }
 
@@ -84,7 +85,7 @@ export class PluginLifecycle {
     this.#stop = (async () => {
       await this.#start?.catch(() => {})
       try {
-        await this.#deactivate()
+        await this.#deactivatePlugins()
       } finally {
         this.#state = 'stopped'
       }
@@ -94,20 +95,20 @@ export class PluginLifecycle {
     return this.#stop
   }
 
-  async #activate(): Promise<void> {
+  async #activatePlugins(): Promise<void> {
     try {
       this.#order = planPluginActivation([...this.#plugins.values()].map(({ identity }) => identity)).map(({ id }) =>
         this.#plugins.get(id)!
       )
-      if (this.#stop) throw new DOMException('Plugin startup cancelled.', 'AbortError')
+      if (this.#stop) throw new DOMException('Plugin activation cancelled.', 'AbortError')
       for (const item of this.#order) {
-        if (item.startup) {
+        if (item.activate) {
           this.#pending = item
           const controller = (item.controller = new AbortController())
           const { signal } = controller
           const pluginId = item.identity.id
           item.state = 'activating'
-          await item.startup({
+          await item.activate({
             pluginId,
             signal,
             onDispose(cleanup) {
@@ -126,9 +127,9 @@ export class PluginLifecycle {
       const item = this.#pending
       this.#pending = undefined
       if (item) item.state = 'failed'
-      this.#diagnose('plugin-startup-failed', error, item?.identity.id)
+      this.#diagnose('plugin-activation-failed', error, item?.identity.id)
       try {
-        await this.#deactivate()
+        await this.#deactivatePlugins()
       } catch (cleanupError) {
         throw new AggregateError([error, cleanupError], String(error), { cause: error })
       } finally {
@@ -138,7 +139,7 @@ export class PluginLifecycle {
     }
   }
 
-  async #deactivate(): Promise<void> {
+  async #deactivatePlugins(): Promise<void> {
     const errors: unknown[] = []
     for (const item of this.#order.toReversed()) {
       item.controller?.abort()
@@ -153,8 +154,8 @@ export class PluginLifecycle {
       if (item.state !== 'failed') item.state = 'stopped'
     }
     if (errors.length) {
-      const error = new AggregateError(errors, 'Plugin stop failed.')
-      this.#diagnose('plugin-stop-failed', error)
+      const error = new AggregateError(errors, 'Plugin deactivation failed.')
+      this.#diagnose('plugin-deactivation-failed', error)
       throw error
     }
   }

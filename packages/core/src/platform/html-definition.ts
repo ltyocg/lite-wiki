@@ -15,7 +15,7 @@ export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition): void {
   if (typeof plugin.html !== 'function') throw new Error('Plugin ' + plugin.id + ' HTML renderer must be a function.')
 }
 
-/** 包装插件 HTML 渲染器；与 definePlugin 一样是纯描述入口，接入 Core 的校验和挂载发生在同步时。 */
+/** 声明插件的静态 HTML 渲染器；Core 在同步时执行并校验渲染结果。 */
 export function definePluginHtml(render: PluginHtmlRenderer): PluginHtmlRenderer {
   if (typeof render !== 'function') throw new Error('Plugin HTML renderer must be a function.')
   return Object.freeze(render)

@@ -10,7 +10,7 @@ test('从 plugins 的直接子目录发现带插件标记的包，不求值入�
   const projectRoot = temporary.path
   const plugins = path.join(projectRoot, 'plugins')
   const newPlugin = await createPluginPackage({ directory: path.join(plugins, 'z-new'), pluginId: '@example/new' })
-  await fs.writeFile(path.join(newPlugin.sourceRoot, 'index.ts'), "throw new Error('发现时不得求值')\n")
+  await fs.writeFile(path.join(newPlugin.sourceRoot, 'activate.ts'), "throw new Error('发现时不得求值')\n")
   await createPluginPackage({ directory: path.join(plugins, 'a-plugin'), pluginId: 'a-plugin' })
   await fs.mkdir(path.join(plugins, 'empty'))
   const ordinary = path.join(plugins, 'ordinary')
@@ -20,7 +20,7 @@ test('从 plugins 的直接子目录发现带插件标记的包，不求值入�
   const catalog = discoverFirstPartyPlugins(projectRoot)
   expect(catalog.packages.map(({ manifest }) => manifest.id)).toStrictEqual(['a-plugin', '@example/new'])
   expect(catalog.resolve('z-new')).toBe(catalog.resolve('@example/new'))
-  expect(catalog.resolve('z-new').manifest.entry).toBe('$:/plugins/@example/new/index.ts')
+  expect(catalog.resolve('z-new').manifest.activate).toBe('$:/plugins/@example/new/activate.ts')
   expect(() => catalog.resolve('ordinary')).toThrow('未知插件：ordinary')
 })
 

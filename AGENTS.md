@@ -6,6 +6,7 @@ lite-wiki 将平台、插件和内容组装为一个可在浏览器中编辑、�
 
 - Windows 上执行命令优先用 PowerShell 7（`pwsh.exe`）。文本使用 UTF-8（无 BOM），协作回复使用简体中文。
 - 使用 Node.js 和 pnpm，不使用 npm。新增或重构逻辑用 TypeScript / TSX，不新增 JavaScript 源文件。
+- 需要覆盖页面内容的对话框或浮层使用原生模态 `<dialog>` 或 Popover API 进入 top layer；`z-index` 只用于局部层叠，不用超大数值抢占全局层级。
 - 除非用户明确要求，不保留旧 API、兼容层、迁移逻辑、回退路径或双写/双读。改动接口时同步修改调用方。
 - 优先在现有模块内改动；不要为局部需求引入不必要的基础设施、大型依赖或额外状态管理。
 

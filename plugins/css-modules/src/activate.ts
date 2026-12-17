@@ -1,7 +1,7 @@
-import { definePlugin } from '@lite-wiki/core'
+import { definePluginActivation } from '@lite-wiki/core'
 import { installCssModuleRuntime } from './runtime-css-module.ts'
 
-export default definePlugin({
+export default definePluginActivation({
   activate({ signal }) {
     installCssModuleRuntime(signal)
   }

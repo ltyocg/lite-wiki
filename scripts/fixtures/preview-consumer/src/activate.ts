@@ -1,8 +1,8 @@
 import { createContentCompiler } from '@lite-wiki/content-compiler'
-import { definePlugin } from '@lite-wiki/core'
+import { definePluginActivation } from '@lite-wiki/core'
 import { createRecordCatalog } from '@lite-wiki/runtime'
 
-export default definePlugin({
+export default definePluginActivation({
   activate({ pluginId, application, signal }) {
     application.onReady(
       () => {

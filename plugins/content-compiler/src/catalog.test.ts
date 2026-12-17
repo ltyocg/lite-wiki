@@ -13,20 +13,33 @@ const bundle: PluginResourceBundle = {
   manifest: {
     id: providerId,
     version: 'test',
-    entry: `$:/plugins/${providerId}/index.js`,
     pluginDependencies: [],
     contentModules: providerPath
   },
-  entries: [module(`$:/plugins/${providerId}/index.js`), module(providerPath)]
+  moduleAliases: { [`${providerId}/provider`]: providerPath },
+  entries: [module(providerPath)]
 }
 
-test('按 Manifest 精确收集内容模块提供者，不要求插件激活', () => {
+test('启用状态控制内容模块发现，不要求激活入口，也不影响普通模块寻址', () => {
   const store = new ResourceStore([bundle, module('loose-content-modules.js')])
-  expect(createContentCatalog(store).providers).toStrictEqual({ [providerId]: providerPath })
+  const catalog = createContentCatalog(store)
+  store.subscribe(catalog.update)
+  expect(catalog.providers).toStrictEqual({})
+  expect(catalog.aliases[`${providerId}/provider`]).toBe(providerPath)
+  expect(catalog.runtimeModules.has(providerPath)).toBe(true)
+
+  store.writeBundle(bundle.id, { ...bundle, enabled: true })
+  expect(catalog.providers).toStrictEqual({ [providerId]: providerPath })
+  store.writeBundle(bundle.id, bundle)
+  expect(catalog.providers).toStrictEqual({})
+  expect(catalog.aliases[`${providerId}/provider`]).toBe(providerPath)
+  expect(catalog.runtimeModules.has(providerPath)).toBe(true)
+  store.writeBundle(bundle.id, { ...bundle, enabled: true })
+  expect(catalog.providers).toStrictEqual({ [providerId]: providerPath })
 })
 
 test('内容模块地址必须实际存在于插件 Bundle', () => {
-  expect(() => new ResourceStore([{ ...bundle, entries: bundle.entries.slice(0, 1) }])).toThrow(
+  expect(() => new ResourceStore([{ ...bundle, moduleAliases: undefined, entries: [] }])).toThrow(
     /Plugin Manifest resource is missing/
   )
 })

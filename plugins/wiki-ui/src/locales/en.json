@@ -9,8 +9,8 @@
     "install": "Install and enable a local bundle:",
     "enable": "Enable",
     "disable": "Disable",
-    "remove": "Uninstall",
-    "confirmRemove": "Uninstall {{id}} and remove its local overrides?"
+    "uninstall": "Uninstall",
+    "confirmUninstall": "Uninstall {{id}} and remove its local overrides?"
   },
   "find": "Find a page",
   "searchPlaceholder": "Search by title or path",

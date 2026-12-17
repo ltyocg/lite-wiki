@@ -14,14 +14,14 @@ import {
   syncApplicationHtmlDocument,
   syncPluginHtmlNodes
 } from '@lite-wiki/core'
-import loadingModule from '@lite-wiki/loading'
+import loadingActivation from '@lite-wiki/loading'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import { ApplicationPluginHost } from '../packages/core/src/application/plugin-host.ts'
 import loadingHtml from '../plugins/loading/src/html.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
 import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts'
-import { installAdoptedStyleSheetsStub, installAttributeStyleMapStub } from './lib/dom-stubs.ts'
+import { installAdoptedStyleSheetsStub, installAttributeStyleMapStub, installPopoverStub } from './lib/dom-stubs.ts'
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { buildHtml } from './lib/html.ts'
 import { fixtureLocalization } from './lib/localization-fixtures.ts'
@@ -540,9 +540,7 @@ async function testPersistenceAndExport() {
 async function testLoadingLifecycle() {
   const plugins = [loadingPlugin, noscriptPlugin]
   const html = buildHtml(items, bootstrap, plugins)
-  // dangerously 启用 scripting flag，模拟有脚本的浏览器：noscript 内容是 raw text，隐藏样式不生效。
-  // jsdom 不执行 module 脚本，bootstrap 节点不会被运行。
-  const dom = new JSDOM(html, { runScripts: 'dangerously' })
+  const dom = new JSDOM(html)
   const document = dom.window.document
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
@@ -550,6 +548,7 @@ async function testLoadingLifecycle() {
   const controller = new dom.window.AbortController()
   const readyListeners = new Set<() => void>()
   const host = new ApplicationPluginHost({
+    listEnabledPlugins: () => [packageManifest('loading')],
     document,
     resourceStore: store,
     moduleLoader: {
@@ -567,57 +566,66 @@ async function testLoadingLifecycle() {
   })
   // jsdom 未实现 document.adoptedStyleSheets；提供可读写的桩，使隐藏样式表的状态可以被断言。
   installAdoptedStyleSheetsStub(document)
+  const shownPopovers = installPopoverStub(document)
   // loading 节点通过 Core 归属标记定位，持久化同步会重建节点，每次都重新查询。
-  const loadingSelector = `div[data-lite-wiki-plugin="${loadingPlugin.id}"]`
-  const loading = document.querySelector(loadingSelector)!
-  const display = () => dom.window.getComputedStyle(document.querySelector(loadingSelector)!).display
-  const hiddenByAdoptedStyle = () => {
-    const overlay = document.querySelector(loadingSelector)!
-    return document.adoptedStyleSheets.some((sheet) =>
-      Array.from(sheet.cssRules).some(
-        (rule) =>
-          rule instanceof dom.window.CSSStyleRule &&
-          rule.style.getPropertyValue('display') === 'none' &&
-          overlay.matches(rule.selectorText)
-      )
+  const loadingOwner = `[data-lite-wiki-plugin="${loadingPlugin.id}"]`
+  const loadingSelector = `${loadingOwner}[role="status"]`
+  const currentLoading = () => document.querySelector<HTMLElement>(loadingSelector)!
+  const hidesLoading = (rules: CSSRuleList) =>
+    Array.from(rules).some(
+      (rule) =>
+        rule instanceof dom.window.CSSStyleRule &&
+        rule.style.getPropertyValue('display') === 'none' &&
+        currentLoading().matches(rule.selectorText)
     )
-  }
+  const hiddenByAdoptedStyle = () => document.adoptedStyleSheets.some((sheet) => hidesLoading(sheet.cssRules))
   try {
+    const loading = currentLoading()
     expect(loading).toBeTruthy()
-    expect(loading.getAttribute('data-lite-wiki-plugin')).toBe(loadingPlugin.id)
-    expect(loading.getAttribute('role')).toBe('status')
     expect(loading.textContent).toBe('Loading…')
-    expect(display(), '静态 HTML 在运行时启动前显示 loading').toBe('flex')
-    {
-      // 禁用脚本时 noscript 内的隐藏样式生效，loading 不与降级列表混排。
-      const staticDom = new JSDOM(html)
-      try {
-        expect(
-          staticDom.window.getComputedStyle(staticDom.window.document.querySelector(loadingSelector)!).display,
-          '禁用脚本时 loading 由 noscript 样式隐藏'
-        ).toBe('none')
-      } finally {
-        staticDom.window.close()
-      }
-    }
+    expect(loading.hasAttribute('popover')).toBe(false)
+    expect(dom.window.getComputedStyle(loading).display, '静态 HTML 在运行时启动前显示 loading').toBe('flex')
+    // jsdom 不评估 scripting 媒体特性；检查规则确实针对加载遮罩。
+    const style = document.querySelector<HTMLStyleElement>(`style${loadingOwner}`)!
+    const withoutScripts = Array.from(style.sheet!.cssRules).find(
+      (rule): rule is CSSMediaRule =>
+        rule instanceof dom.window.CSSMediaRule && rule.conditionText === '(scripting: none)'
+    )
+    expect(withoutScripts && hidesLoading(withoutScripts.cssRules), '禁用脚本时隐藏 loading').toBe(true)
+
     const persistence = startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
-    host.register(packageManifest('loading'), () => loadingModule)
+    expect(dom.window.getComputedStyle(currentLoading()).display, '重建静态节点不提前隐藏 loading').toBe('flex')
+    host.register(packageManifest('loading'), () => loadingActivation)
     await host.lifecycle.start()
     expect(document.adoptedStyleSheets.length, '插件激活完成时仍需等待主界面挂载').toBe(0)
+    const openedLoading = currentLoading()
+    expect(openedLoading.getAttribute('popover')).toBe('manual')
+    expect(shownPopovers.has(openedLoading), '插件激活后将遮罩送入顶层').toBe(true)
+
+    persistence.flush()
+    await Promise.resolve()
+    const replacedLoading = currentLoading()
+    expect(replacedLoading).not.toBe(openedLoading)
+    expect(shownPopovers.has(replacedLoading), '就绪前重建的遮罩仍进入顶层').toBe(true)
+
     const ui = document.createElement('main')
     document.body.append(ui)
     for (const listener of readyListeners) listener()
+    expect(replacedLoading.hasAttribute('popover'), '应用就绪后退出顶层').toBe(false)
     expect(hiddenByAdoptedStyle(), '应用就绪后通过 adopted stylesheet 隐藏 loading').toBe(true)
     store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
     await Promise.resolve()
     expect(hiddenByAdoptedStyle(), '持久化重新渲染静态节点后隐藏样式表仍然生效').toBe(true)
 
     persistence.flush()
+    await Promise.resolve()
+    expect(shownPopovers.has(currentLoading()), '就绪后重建的遮罩不会再进入顶层').toBe(false)
     const exportedHtml = createApplicationHtmlDocument(store.exportItems(), 'Loading 测试', plugins, document)
-    const exported = new JSDOM(exportedHtml, { runScripts: 'dangerously' })
+    const exported = new JSDOM(exportedHtml)
     try {
       const nextDocument = exported.window.document
       const nextLoading = nextDocument.querySelector(loadingSelector)!
+      expect(nextLoading.hasAttribute('popover')).toBe(false)
       expect(exported.window.getComputedStyle(nextLoading).display, '导出的 HTML 恢复初始 loading').toBe('flex')
       expect(nextDocument.querySelector('main')).toBe(null)
       expect(hiddenByAdoptedStyle(), '导出后当前页面维持隐藏状态').toBe(true)

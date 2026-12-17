@@ -12,14 +12,14 @@ export interface PluginIdentity {
 /** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
 export interface PluginManifest extends PluginIdentity {
   version: string
+  /** 可选的浏览器启动准备入口资源地址。 */
+  prepare?: string
   /** 可选的浏览器激活入口资源地址。 */
-  entry?: string
+  activate?: string
   /** 构建时锁定的共享依赖入口；与 package.json 的版本范围不同。 */
   dependencyRequirements?: PluginDependencyRequirements
   /** 插件私有的 classic Worker 启动脚本，以及通过其 Loader 加载的模块。 */
   worker?: { entry: string; modules: readonly string[] }
-  /** 约定的启动门禁入口在浏览器中的资源地址。 */
-  gate?: string
   html?: string
   /** 约定的应用主界面入口在浏览器中的资源地址。 */
   ui?: string
@@ -105,18 +105,25 @@ function validatePluginManifest(value: unknown) {
   if (typeof manifest.version !== 'string' || !manifest.version.trim()) {
     throw new Error('Plugin Manifest version cannot be empty: ' + manifest.id)
   }
+  // 不能把旧产物当作没有生命周期入口的插件，否则可能跳过必需的启动准备。
+  for (const field of ['entry', 'gate']) {
+    if (Object.hasOwn(manifest, field)) throw new Error(`Unsupported Plugin Manifest field ${field}: ${manifest.id}`)
+  }
   const prefix = '$:/plugins/' + manifest.id + '/'
   const assertPath = (path: unknown) => {
     if (typeof path !== 'string' || !path.startsWith(prefix) || path.includes('/../') || path.includes('/./')) {
       throw new Error('Plugin Manifest resource is outside its namespace: ' + String(path))
     }
   }
-  const paths = [manifest.entry, manifest.gate, manifest.html, manifest.ui, manifest.contentModules].filter(
+  const paths = [manifest.prepare, manifest.activate, manifest.html, manifest.ui, manifest.contentModules].filter(
     (path) => path !== undefined
   )
   for (const path of paths) assertPath(path)
-  if (manifest.entry !== undefined && !/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
-    throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
+  for (const phase of ['prepare', 'activate'] as const) {
+    const path = manifest[phase]?.slice(prefix.length)
+    if (path === undefined) continue
+    if (!new RegExp(`^(?:${phase}\\.(?:js|ts)|${phase}/index\\.(?:js|ts|tsx))$`).test(path))
+      throw new Error(`Invalid Plugin Manifest ${phase} entry: ${manifest[phase]}`)
   }
   const workerScripts: string[] = []
   if (manifest.worker !== undefined) {

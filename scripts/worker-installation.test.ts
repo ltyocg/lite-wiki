@@ -73,11 +73,11 @@ async function openFile(html: string, worker: 'available' | 'absent' | 'blocked'
         })
         input.dispatchEvent(new window.Event('change', { bubbles: true }))
       },
-      async compile(text: string) {
+      async compile(text: string, expected = text.toUpperCase()) {
         const form = document.querySelector('form')!
         form.querySelector('input')!.value = text
         form.querySelector('button')!.click()
-        await vi.waitFor(() => expect(form.querySelector('output')?.value).toBe(text.toUpperCase()))
+        await vi.waitFor(() => expect(form.querySelector('output')?.value).toBe(expected))
       },
       async save(button = document.querySelector<HTMLButtonElement>('main button')!) {
         download = undefined
@@ -125,6 +125,31 @@ test.each([false, true])(
       const compiler = await build('plugins/content-compiler', 'content-compiler')
       const consumer = await build('scripts/fixtures/preview-consumer', 'consumer')
       const page = await openFile(originalHtml)
+      const consumerId = '@example/preview-consumer'
+      const competingId = 'competing-compiler'
+      const competingBundleId = `$:/plugins/${competingId}`
+      const compilerEntry = `${competingBundleId}/content-modules.js`
+      const archive = JSON.stringify([
+        {
+          id: competingBundleId,
+          title: competingId,
+          readonly: true,
+          bundleType: 'plugin',
+          enabled: false,
+          manifest: { id: competingId, version: '1', pluginDependencies: [], contentModules: compilerEntry },
+          entries: [
+            {
+              id: compilerEntry,
+              readonly: true,
+              fields: {},
+              content: {
+                mimeType: 'application/javascript',
+                data: `export default (request) => request.kind === 'compiler' && request.contentType === 'text/x-uppercase' ? () => 'export default 0' : null`
+              }
+            }
+          ]
+        }
+      ])
       let saved: string
       try {
         expect(page.document.querySelector('main h1')?.textContent).toBe('LiteWiki Minimal UI')
@@ -148,6 +173,32 @@ test.each([false, true])(
         expect(page.harness.contexts).toHaveLength(0)
         await page.compile('first offline compile')
         expect(page.harness.contexts).toHaveLength(0)
+        page.install(archive)
+        await vi.waitFor(() => expect(page.document.querySelector('main ul')?.textContent).toContain(competingId))
+        await page.compile(
+          'conflict',
+          `Error: Conflicting content module compilers for $:/example/message (text/x-uppercase): ${consumerId}, ${competingId}`
+        )
+        const api = Reflect.get(page.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
+        const runtimeState = api.getSharedSingletons().get(applicationStateKey)!
+        const context = api
+          .getSharedSingletons()
+          .get(
+            api.defineSharedKey<{ resourceStore: Parameters<typeof createPluginPackageManager>[0] }>(
+              'lite-wiki.application-runtime-context'
+            )
+          )!
+        const { createPluginPackageManager: createBrowserPackageManager } = (await api
+          .readRuntimeLoader()
+          .import('$:/core/index.js')) as { createPluginPackageManager: typeof createPluginPackageManager }
+        const packages = createBrowserPackageManager(context.resourceStore)
+        packages.setEnabled([competingId], false)
+        await vi.waitFor(() => {
+          expect(runtimeState.current?.plugins.map(({ id }) => id)).not.toContain(competingId)
+          expect(page.document.querySelector('form')).not.toBeNull()
+          expect(page.document.querySelector('main ul')?.textContent).not.toContain(competingId)
+        })
+        await page.compile('compile with disabled extension')
         saved = await page.save()
       } finally {
         await page.close()
@@ -162,12 +213,13 @@ test.each([false, true])(
       expect(exported.plugins.find(({ id }) => id === '@example/preview-consumer')?.pluginDependencies).toEqual([
         '@lite-wiki/content-compiler'
       ])
+      expect(exported.store.getBundle(competingBundleId)).toMatchObject({ enabled: false })
       const packages = createPluginPackageManager(exported.store)
-      expect(() => packages.remove('@lite-wiki/content-compiler')).toThrow(/required by @example\/preview-consumer/)
+      expect(() => packages.uninstall('@lite-wiki/content-compiler')).toThrow(/required by @example\/preview-consumer/)
       expect(() => packages.setEnabled(['@lite-wiki/content-compiler'], false)).toThrow(/missing or disabled/)
       expect(exported.store.revision).toBe(0)
-      packages.remove('@example/preview-consumer')
-      packages.remove('@lite-wiki/content-compiler')
+      packages.uninstall('@example/preview-consumer')
+      packages.uninstall('@lite-wiki/content-compiler')
       expect(exported.store.listResources({ prefix: '$:/plugins/@lite-wiki/content-compiler/' })).toEqual([])
       expect(exported.store.getResource(runtimeCompilerResourceId)).not.toBeNull()
       const reopened = await openFile(saved)

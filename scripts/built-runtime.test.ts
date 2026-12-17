@@ -135,10 +135,10 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
     expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
     for (const { manifest } of pluginBundles) {
       if (manifest.id === cssPluginId) {
-        expect(manifest.entry).toBe(`$:/plugins/${cssPluginId}/index.js`)
+        expect(manifest.activate).toBe(`$:/plugins/${cssPluginId}/activate.js`)
       } else {
-        expect(manifest).not.toHaveProperty('entry')
-        expect(store.getResource(`$:/plugins/${manifest.id}/index.js`)).toBeNull()
+        expect(manifest).not.toHaveProperty('activate')
+        expect(store.getResource(`$:/plugins/${manifest.id}/activate.js`)).toBeNull()
       }
       if (manifest.id === uiId || manifest.id === alternateUIId) {
         const entry = manifest.id === uiId ? 'ui/index.js' : 'ui.js'
@@ -213,7 +213,7 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
         checked.push(record.id)
       }
       expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/catalog.js')
-      expect(checked).toContain(`$:/plugins/${cssPluginId}/index.js`)
+      expect(checked).toContain(`$:/plugins/${cssPluginId}/activate.js`)
       expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/wiki-ui.js')
       expect(checked.length > 50).toBeTruthy()
       await testBuiltContentWorker(store, 'http:')
@@ -343,17 +343,25 @@ async function testBuiltApplication(
 
 /** 在独立 realm 中执行真实 Worker 和 bootstrap，避免主进程的编译器掩盖初始化问题。 */
 async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
+  const mdx = store.getBundle('$:/plugins/@lite-wiki/mdx')
+  if (!mdx || !isPluginResourceBundle(mdx)) throw new Error('Missing MDX plugin bundle.')
+  const { contentModules: mdxProvider } = mdx.manifest
   const originalDescriptors = new Map(
     ['Blob', 'Worker', 'location'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
   )
   const originalCreateObjectUrl = URL.createObjectURL
   const originalRevokeObjectUrl = URL.revokeObjectURL
+  let mdxEnabled = true
   const harness = createContentWorkerHarness(globalThis, (message) => {
     if (message.type === 'initialize') {
       const aliases = message.moduleAliases ?? {}
       expect(Object.keys(aliases)).toEqual(
-        expect.arrayContaining(['@mdx-js/mdx', 'remark-gfm', '@lite-wiki/core/content-modules'])
+        expect.arrayContaining([
+          '@lite-wiki/core/content-modules',
+          ...(mdxEnabled ? ['@mdx-js/mdx', 'remark-gfm'] : [])
+        ])
       )
+      expect(message.records.some(({ id }) => id === mdxProvider)).toBe(mdxEnabled)
       for (const browserModule of ['react', 'react-dom/client', 'i18next', '@lite-wiki/core']) {
         expect(Object.hasOwn(aliases, browserModule), browserModule).toBe(false)
       }
@@ -366,12 +374,13 @@ async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 
   URL.createObjectURL = harness.createObjectURL
   URL.revokeObjectURL = harness.revokeObjectURL
   const controller = new AbortController()
+  const loader = new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()))
   let timeout: ReturnType<typeof setTimeout> | undefined
   try {
     const engine = createContentCompiler(
       {
         resourceStore: store,
-        moduleLoader: new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()))
+        moduleLoader: loader
       },
       { signal: controller.signal }
     )
@@ -454,6 +463,20 @@ async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 
     expect(draft.modules[wikiContentModuleId(style)]).toBeDefined()
     // bootstrap 只剩 core 编译器；内容编译 handler 经初始化 records 走模块目录加载。
     expect(harness.importedScripts.length).toBe(protocol === 'http:' ? 1 : 0)
+
+    // 测试目录变化，不改变实际 Wiki UI 对 MDX 的硬依赖约束。
+    const disabledCompilerStore = new ResourceStore(
+      store.exportItems().map((item) => (item.id === mdx.id ? { ...mdx, enabled: false } : item))
+    )
+    mdxEnabled = false
+    const disabledEngine = createContentCompiler(
+      { resourceStore: disabledCompilerStore, moduleLoader: loader },
+      { signal: controller.signal }
+    )
+    await expect(disabledEngine.compile(request)).rejects.toThrow(/No content compiler.*text\/mdx/)
+    expect(harness.contexts).toHaveLength(2)
+    const afterDisable = await engine.compile(request)
+    expect(afterDisable.modules[afterDisable.current].source).toBe(current.source)
   } finally {
     if (timeout) clearTimeout(timeout)
     controller.abort()
@@ -463,5 +486,6 @@ async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 
       if (descriptor) Object.defineProperty(globalThis, name, descriptor)
       else Reflect.deleteProperty(globalThis, name)
     }
+    await loader.close()
   }
 }

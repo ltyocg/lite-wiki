@@ -2,7 +2,8 @@
 import {
   createPluginPackageManager,
   defineApplicationUI,
-  definePlugin,
+  definePluginActivation,
+  definePluginPreparation,
   type DependencyResourceBundle,
   type PluginResourceBundle,
   ResourceStore
@@ -33,7 +34,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   const globals = globalThis as unknown as Record<string, unknown>
   globals.__liteWikiApplicationTest = {
     events,
-    kernel: { defineApplicationUI, definePlugin },
+    kernel: { defineApplicationUI, definePluginActivation, definePluginPreparation },
     start: async () => {
       latest = await startApplication()
       return latest
@@ -52,11 +53,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   const styleId = `${prefix}main.css`
   const uiEntry = `${prefix}ui.js`
   const plugin = resource(
-    `${prefix}index.js`,
+    `${prefix}activate.js`,
     `
   import { version } from 'dep'
-  const {definePlugin} = globalThis.__liteWikiApplicationTest.kernel
-  export default definePlugin({
+  const {definePluginActivation} = globalThis.__liteWikiApplicationTest.kernel
+  export default definePluginActivation({
     activate(context) {
       globalThis.__liteWikiApplicationTest.events.push('activate:' + version)
       const cancelledReady = new AbortController()
@@ -90,9 +91,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   import styleInfo from './styles.js'
   import.meta.hot.accept()
   const { defineApplicationUI } = globalThis.__liteWikiApplicationTest.kernel
-  export default defineApplicationUI({ mount({ signal, lifetimeSignal, state }) {
+  export default defineApplicationUI({ mount({ application, signal, sessionSignal, state }) {
+    if (application.listEnabledPlugins().some(({ id }) => id === 'hot-fixture-alternative-ui'))
+      throw new Error('The unselected UI must not be in the enabled list.')
     if (state.mounts === undefined) {
-      lifetimeSignal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('ui:session-end'), { once: true })
+      sessionSignal.addEventListener('abort', () => globalThis.__liteWikiApplicationTest.events.push('ui:session-end'), { once: true })
     }
     if (sheet && !document.adoptedStyleSheets.includes(sheet)) {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
@@ -159,11 +162,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     manifest: styleProviderManifest,
     entries: [
       resource(
-        styleProviderManifest.entry,
+        styleProviderManifest.activate,
         `
       import { version } from 'dep'
       const fixture = globalThis.__liteWikiApplicationTest
-      export default fixture.kernel.definePlugin({
+      export default fixture.kernel.definePluginActivation({
         async activate({ signal }) {
           await Promise.resolve()
           signal.throwIfAborted()
@@ -184,11 +187,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     manifest: providerManifest,
     entries: [
       resource(
-        providerManifest.entry,
+        providerManifest.activate,
         `
         const { events, kernel } = globalThis.__liteWikiApplicationTest
         export const value = 42
-        export default kernel.definePlugin({
+        export default kernel.definePluginActivation({
           activate({ signal }) {
             events.push('provider:activate')
             signal.addEventListener('abort', () => events.push('provider:stop'), { once: true })
@@ -220,7 +223,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     const main = await loader.import(systemMainPath)
     await (main.default as () => Promise<ApplicationRuntime>)()
     expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([uiId, styleProviderManifest.id])
-    expect((await loader.import(providerManifest.entry)).value).toBe(42)
+    expect((await loader.import(providerManifest.activate)).value).toBe(42)
     expect(events).not.toContain('provider:activate')
     expect(
       events.filter((event) => event.startsWith('ready:')),
@@ -296,7 +299,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(latest?.plugins.map(({ id }) => id)).toStrictEqual([uiId, styleProviderManifest.id])
     expect(providerEvents()).toStrictEqual(['provider:activate', 'provider:stop'])
-    store.writeResource(providerManifest.entry, {
+    store.writeResource(providerManifest.activate, {
       content: { mimeType: 'application/javascript', data: "throw new Error('disabled entry must not be evaluated')" },
       fields: {}
     })
@@ -325,6 +328,16 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
     expect(Number(ui().dataset.mounts)).toBe(mountsBeforeInvalidUI + 1)
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
 
+    const currentUI = ui()
+    const revision = store.revision
+    const packages = createPluginPackageManager(store)
+    expect(() => packages.setEnabled([uiId], false)).toThrow('Expected at least one enabled Application UI.')
+    expect(() => packages.uninstall(uiId)).toThrow('Expected at least one enabled Application UI.')
+    await applicationRuntimeContext.hotUpdates.whenIdle()
+    expect(store.revision).toBe(revision)
+    expect(ui()).toBe(currentUI)
+
+    // 直接编辑快照不是包管理操作；运行时仍能报告并恢复无效组合。
     store.writeBundle(uiBundle.id, { ...uiBundle, enabled: false })
     await expect(applicationRuntimeContext.hotUpdates.whenIdle()).rejects.toThrow(
       'Expected at least one enabled Application UI.'
@@ -348,11 +361,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       manifest: installedManifest,
       entries: [
         resource(
-          installedManifest.entry,
+          installedManifest.activate,
           `
         import { version } from 'dep'
         const { events, kernel } = globalThis.__liteWikiApplicationTest
-        export default kernel.definePlugin({ activate({ onDispose }) {
+        export default kernel.definePluginActivation({ activate({ onDispose }) {
           events.push('installed:' + version)
           onDispose(() => events.push('installed:stop'))
         } })
@@ -362,12 +375,12 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
         )
       ]
     }
-    createPluginPackageManager(store).install([installed], { enabled: true })
+    packages.install([installed], { enabled: true })
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(latest?.plugins.map(({ id }) => id)).toContain(installedManifest.id)
     expect(events).toContain('installed:v5')
-    expect(() => createPluginPackageManager(store).remove(styleProviderManifest.id)).toThrow(/is required by/)
-    createPluginPackageManager(store).remove(installedManifest.id)
+    expect(() => packages.uninstall(styleProviderManifest.id)).toThrow(/is required by/)
+    packages.uninstall(installedManifest.id)
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(latest?.plugins.map(({ id }) => id)).not.toContain(installedManifest.id)
     expect(events.filter((event) => event.startsWith('installed:'))).toEqual(['installed:v5', 'installed:stop'])
@@ -375,7 +388,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
 
     const alternativeId = 'hot-fixture-alternative-ui'
     const alternativeEntry = `$:/plugins/${alternativeId}/ui.js`
-    const alternativeManifest = createPluginManifest(alternativeId, { ui: alternativeEntry })
+    const alternativePrepareEntry = `$:/plugins/${alternativeId}/prepare.js`
+    const alternativeManifest = createPluginManifest(alternativeId, {
+      ui: alternativeEntry,
+      prepare: alternativePrepareEntry
+    })
     const alternative: PluginResourceBundle = {
       id: `$:/plugins/${alternativeId}`,
       bundleType: 'plugin',
@@ -383,12 +400,23 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       readonly: true,
       enabled: false,
       manifest: alternativeManifest,
-      entries: [alternativeManifest.entry, alternativeEntry].map((id) =>
-        resource(id, 'throw new Error("未选择的插件不能求值")', 'application/javascript', true)
-      )
+      entries: [
+        resource(
+          alternativePrepareEntry,
+          `
+          const { events, kernel } = globalThis.__liteWikiApplicationTest
+          export default kernel.definePluginPreparation({ prepare() { events.push('alternative:prepare') } })
+        `,
+          'application/javascript',
+          true
+        ),
+        ...[alternativeManifest.activate, alternativeEntry].map((id) =>
+          resource(id, 'throw new Error("未选择的插件不能求值激活或挂载入口")', 'application/javascript', true)
+        )
+      ]
     }
     const mountsBeforeChoice = events.filter((event) => event === 'activate:v5').length
-    createPluginPackageManager(store).install([alternative], { enabled: true })
+    packages.install([alternative], { enabled: true })
     const choosing = applicationRuntimeContext.hotUpdates.whenIdle()
     const choice = await vi.waitFor(() => {
       const button = document
@@ -399,6 +427,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       return button!
     })
     expect(ui()).toBeNull()
+    expect(events.filter((event) => event === 'alternative:prepare')).toHaveLength(1)
     choice.click()
     await choosing
     await applicationRuntimeContext.hotUpdates.whenIdle()

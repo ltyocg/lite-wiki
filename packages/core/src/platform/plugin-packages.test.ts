@@ -22,13 +22,13 @@ test('可选依赖可在消费方之后安装、停用和卸载；只在启用�
   expect(store.revision).toBe(1)
   manager.install([pkg('addon', [])], { enabled: true })
   manager.setEnabled(['addon'], false)
-  manager.remove('addon')
+  manager.uninstall('addon')
   manager.install([pkg('addon', ['ui'])])
   const before = store.exportItems()
   expect(() => manager.setEnabled(['addon'], true)).toThrow(/dependency cycle/)
   expect(store.revision).toBe(5)
   expect(store.exportItems()).toEqual(before)
-  manager.remove('addon')
+  manager.uninstall('addon')
   expect(store.getBundle('$:/plugins/ui')).toMatchObject({ enabled: true })
 })
 
@@ -62,7 +62,7 @@ test('启用状态可以原子修改只读插件，但不能破坏硬依赖或�
   expect(changes).toEqual([{ changes: [], bundleIds: [one.id, two.id] }])
   expect(store.exportItems()).toEqual([shared, { ...one, enabled: false }, { ...two, enabled: false }])
   packages.setEnabled(['one', 'two'], false)
-  packages.remove('not-installed')
+  packages.uninstall('not-installed')
   expect(store.revision).toBe(1)
   expect(changes).toHaveLength(1)
   expect(() => store.writeBundle(one.id, one)).toThrow(/Readonly ResourceBundle/)
@@ -120,7 +120,7 @@ test('同版共享依赖可原子增加入口；版本和别名冲突不改变�
 
 test('禁用的包也阻止卸载依赖；最后一次卸载同时清除只读资源、覆盖和别名', () => {
   const providerId = '$:/plugins/provider'
-  const id = `${providerId}/index.js`
+  const id = `${providerId}/activate.js`
   const original = {
     id,
     readonly: true,
@@ -133,7 +133,7 @@ test('禁用的包也阻止卸载依赖；最后一次卸载同时清除只读�
     readonly: true,
     bundleType: 'plugin',
     enabled: false,
-    manifest: { id: 'provider', pluginDependencies: [], version: '1', entry: id },
+    manifest: { id: 'provider', pluginDependencies: [], version: '1', activate: id },
     moduleAliases: { provider: id },
     entries: [original]
   }
@@ -155,13 +155,13 @@ test('禁用的包也阻止卸载依赖；最后一次卸载同时清除只读�
   expect(store.exportItems()).toStrictEqual([provider, override])
   expect(observed).toHaveLength(0)
   manager.install([consumer])
-  expect(() => manager.remove('provider')).toThrow('Plugin provider is required by consumer.')
+  expect(() => manager.uninstall('provider')).toThrow('Plugin provider is required by consumer.')
   expect(store.revision).toBe(1)
   expect(observed).toHaveLength(1)
   expect(store.exportItems()).toEqual([provider, override, consumer])
 
-  manager.remove('consumer')
-  manager.remove('provider')
+  manager.uninstall('consumer')
+  manager.uninstall('provider')
   expect(store.getResourceVersions(id)).toEqual([])
   expect(observed).toHaveLength(3)
   expect(observed.at(-1)).toEqual([])

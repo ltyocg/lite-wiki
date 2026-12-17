@@ -9,9 +9,9 @@ import styles from './wiki-ui.module.css'
 import { WikiUI } from './wiki-ui.tsx'
 
 export default defineApplicationUI({
-  mount({ application, host, signal, state, lifetimeSignal }) {
+  mount({ application, signal, state, sessionSignal }) {
     const { document, resourceStore } = application
-    const enabled = host.listPlugins()
+    const enabled = application.listEnabledPlugins()
     const required = collectRequiredPlugins(enabled, ['@lite-wiki/wiki-ui'])
     const declared = new Set(required.flatMap((plugin) => plugin.optionalPluginDependencies ?? []))
     const optionalPlugins: OptionalPlugin[] = [...declared]
@@ -31,7 +31,7 @@ export default defineApplicationUI({
             store: resourceStore,
             url: new URL('/api/v1/wiki', document.URL),
             etag,
-            signal: lifetimeSignal
+            signal: sessionSignal
           })) as ServerSave)
         : undefined
     const container = application.document.createElement('div')

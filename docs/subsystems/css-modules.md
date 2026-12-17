@@ -1,6 +1,6 @@
 # CSS Modules
 
-[`@lite-wiki/css-modules`](../../plugins/css-modules/src/index.ts) 提供类名映射：`.module.css` 编译为构造样式表，并默认导出 CSS 类名到作用域类名的映射。本页定义编译时机、支持范围和范围之外写法的行为；导入方式和样式表的生命周期见[模块运行时](module-runtime.md#寻址与导入)。
+[`@lite-wiki/css-modules`](../../plugins/css-modules/AGENTS.md) 提供类名映射：`.module.css` 编译为构造样式表，并默认导出 CSS 类名到作用域类名的映射。本页定义编译时机、支持范围和范围之外写法的行为；导入方式和样式表的生命周期见[模块运行时](module-runtime.md#寻址与导入)。
 
 ## 编译时机
 

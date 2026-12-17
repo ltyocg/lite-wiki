@@ -35,8 +35,7 @@ test('TXT 按普通正文显示，不解析其中的标记', async () => {
   try {
     ui.mount({
       application: fixtureApplicationHost({ document, resourceStore: resources, localization: i18n }),
-      host: { listPlugins: () => [] },
-      lifetimeSignal: controller.signal,
+      sessionSignal: controller.signal,
       signal: controller.signal,
       state: {}
     })
@@ -68,8 +67,7 @@ test('文档列表随 Bundle 更新，改名保留打开状态，搜索和无关
   try {
     ui.mount({
       application: fixtureApplicationHost({ document, resourceStore: resources, localization: i18n }),
-      host: { listPlugins: () => [] },
-      lifetimeSignal: controller.signal,
+      sessionSignal: controller.signal,
       signal: controller.signal,
       state: {}
     })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { PluginContext } from '@lite-wiki/core'
+import type { PluginActivationContext } from '@lite-wiki/core'
 import { createRecordCatalog, getRuntimeApi, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../../../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
@@ -9,8 +9,8 @@ import path from 'node:path'
 import { assert, expect, test } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
 import { buildResourceComponents } from '../../../tools/plugin-cli/src/build/resources.ts'
+import cssModulesActivation from './activate.ts'
 import provideContentModules from './content-modules.ts'
-import cssModulesPlugin from './index.ts'
 import { compileLocalCssModule } from './runtime-css-module.ts'
 
 test('原生嵌套选择器局部化时保留前后的 CSS 声明', () => {
@@ -114,7 +114,7 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
     })
     try {
       await expect(loader.import(entry.id)).rejects.toThrow(/CSS Module runtime not found/)
-      await cssModulesPlugin.activate?.({ signal: controller.signal } as PluginContext)
+      await cssModulesActivation.activate?.({ signal: controller.signal } as PluginActivationContext)
       const initial = await loader.import(entry.id)
       expect(typeof initial.default).toBe('string')
       expect(adoptedRuleText()).toMatch(/red/)
@@ -181,7 +181,7 @@ test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作�
   const first = createScope(redModule)
   const second = createScope(blueModule)
   try {
-    await cssModulesPlugin.activate?.({ signal: controller.signal } as PluginContext)
+    await cssModulesActivation.activate?.({ signal: controller.signal } as PluginActivationContext)
     const id = '$:/preview/panel.js'
     const firstExports = await first.import(id)
     expect(await first.import(id)).toBe(firstExports)

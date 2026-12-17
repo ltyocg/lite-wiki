@@ -41,15 +41,25 @@ test.each(['html', 'contentModules', 'ui'] as const)('%s 入口地址必须在�
   ).toThrow(/outside its namespace/)
 })
 
-test('激活入口可省略，声明时必须是插件根目录的 index 模块', () => {
-  const manifest = { id: 'library', version: '1', pluginDependencies: [] }
+const libraryManifest = { id: 'library', version: '1', pluginDependencies: [] }
+
+test.each(['prepare', 'activate'] as const)('%s 入口可省略，声明时必须使用约定地址', (phase) => {
+  const manifest = libraryManifest
   expect(() => assertPluginManifest(manifest)).not.toThrow()
-  expect(() => assertPluginManifest({ ...manifest, entry: '$:/plugins/library/index.tsx' })).not.toThrow()
-  expect(() => assertPluginManifest({ ...manifest, entry: '$:/plugins/other/index.js' })).toThrow(
+  for (const path of [`${phase}.js`, `${phase}.ts`, `${phase}/index.js`, `${phase}/index.ts`, `${phase}/index.tsx`]) {
+    expect(() => assertPluginManifest({ ...manifest, [phase]: `$:/plugins/library/${path}` })).not.toThrow()
+  }
+  expect(() => assertPluginManifest({ ...manifest, [phase]: `$:/plugins/other/${phase}.js` })).toThrow(
     /outside its namespace/
   )
-  expect(() => assertPluginManifest({ ...manifest, entry: '$:/plugins/library/ui/index.js' })).toThrow(
-    /entry must be index/
+  expect(() => assertPluginManifest({ ...manifest, [phase]: '$:/plugins/library/index.js' })).toThrow(
+    `Invalid Plugin Manifest ${phase} entry`
+  )
+})
+
+test.each(['entry', 'gate'])('拒绝旧的 %s 字段，不静默跳过生命周期入口', (field) => {
+  expect(() => assertPluginManifest({ ...libraryManifest, [field]: '$:/plugins/library/index.js' })).toThrow(
+    `Unsupported Plugin Manifest field ${field}: library`
   )
 })
 
@@ -61,7 +71,7 @@ test('Worker 的启动脚本及私有模块必须是包内不同的 JavaScript �
     entry,
     { entry },
     { entry, modules: [entry] },
-    { entry: manifest.entry, modules: [] },
+    { entry: manifest.activate, modules: [] },
     { entry, modules: ['$:/plugins/other/module.js'] },
     { entry, modules: ['$:/plugins/consumer/raw.ts'] }
   ]) {

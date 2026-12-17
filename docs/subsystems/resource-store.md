@@ -32,7 +32,7 @@ Kernel 的 [`resources.ts`](../../packages/core/src/kernel/resources.ts) 定义�
 
 Store 在建立索引时把插件 Bundle 交给 [Manifest 校验](../../packages/core/src/kernel/plugin-manifest.ts)，由它检查插件身份、命名空间、各入口及 Worker 脚本。声明的资源必须在本包的物理条目中存在，不能由包外的同名覆盖项补足。快照加载、普通写入和包管理操作共用此校验。
 
-插件的整包安装和卸载使用[插件安装接口](plugin-system.md#运行时安装与卸载)，不使用普通 Bundle 写入与删除；而[应用的启用状态](plugin-system.md#启用与停止)可以单独修改，不影响包内容的只读约束。
+插件的整包安装和卸载使用[包管理接口](plugin-system.md#运行时安装与卸载)，不使用普通 Bundle 写入与删除；而[应用的启用状态](plugin-system.md#插件激活与停用)可以单独修改，不影响包内容的只读约束。
 
 `applyChanges` 将资源写入、删除和 Bundle 写入合在一次提交。每项按提交前的状态解释，不能重复操作同一 ID，也不能同时替换某个 Bundle 又直接编辑其内部的可写条目。整批校验失败时不改变快照、修订号和订阅；成功且有变化时，通知一次，订阅者看到的是完整结果。
 

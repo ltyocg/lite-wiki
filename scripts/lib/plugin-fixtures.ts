@@ -3,9 +3,9 @@ import { loadPluginPackageSync, projectPluginManifest } from '../../tools/plugin
 
 export function createPluginManifest(
   id: string,
-  options: Omit<Partial<PluginManifest>, 'entry'> = {}
-): PluginManifest & { entry: string } {
-  return { id, version: '1.0.0', entry: '$:/plugins/' + id + '/index.js', pluginDependencies: [], ...options }
+  options: Omit<Partial<PluginManifest>, 'activate'> = {}
+): PluginManifest & { activate: string } {
+  return { id, version: '1.0.0', activate: '$:/plugins/' + id + '/activate.js', pluginDependencies: [], ...options }
 }
 
 export function packageManifest(directory: string): PluginManifest {

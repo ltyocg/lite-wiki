@@ -11,8 +11,11 @@ export default definePluginHtml(() => {
 .${loadingClass} {
   position: fixed;
   inset: 0;
-  z-index: 2147483647;
-  display: flex;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -21,6 +24,16 @@ export default definePluginHtml(() => {
   background: light-dark(#f8fafc, #111827);
   color: light-dark(#334155, #e2e8f0);
   font: 14px system-ui, sans-serif;
+}
+
+.${loadingClass}:where(:not([popover]), :popover-open) {
+  display: flex;
+}
+
+@media (scripting: none) {
+  .${loadingClass} {
+    display: none;
+  }
 }
 
 .${spinnerClass} {
@@ -58,11 +71,5 @@ export default definePluginHtml(() => {
   const label = document.createElement('span')
   label.textContent = 'Loading…'
   element.append(spinner, label)
-  // 禁用脚本时用 noscript 样式隐藏覆盖层，不依赖 scripting media query 的支持度；
-  // 启用脚本时 noscript 内容是 raw text，样式不生效，由 activate 后的 adoptedStyleSheets 接管隐藏。
-  const noscriptHide = document.createElement('noscript')
-  const hideStyle = document.createElement('style')
-  hideStyle.textContent = `.${loadingClass} { display: none; }`
-  noscriptHide.append(hideStyle)
-  return [style, element, noscriptHide]
+  return [style, element]
 })

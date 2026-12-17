@@ -1,14 +1,17 @@
 import { getSharedSingletons, type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import type {
-  ApplicationHost,
-  IApplicationUI,
-  PluginGate,
-  PluginGateHost,
-  PluginModule
+import {
+  type ApplicationHost,
+  type ApplicationPreparationHost,
+  assertPluginPreparation,
+  type IApplicationUI
 } from './application/contracts.ts'
 import { createApplicationModuleLoader } from './application/module-loader.ts'
-import { ApplicationPluginHost, createPluginGateHost } from './application/plugin-host.ts'
-import { type ApplicationUIChoice, planApplicationUIChoices } from './application/plugins.ts'
+import { ApplicationPluginHost, createApplicationPreparationHost } from './application/plugin-host.ts'
+import {
+  type ApplicationUIChoice,
+  createPluginPackageManager,
+  planApplicationUIChoices
+} from './application/plugins.ts'
 import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './application/runtime.ts'
 import { chooseApplicationUI, showUIChoiceSaveNotice } from './application/ui-choice.ts'
 import {
@@ -28,7 +31,6 @@ import {
 } from './platform/html-definition.ts'
 import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from './platform/html.ts'
 import { initializeLocalization } from './platform/i18n/localization.ts'
-import { createPluginPackageManager } from './platform/plugin-packages.ts'
 
 export default function startApplication(): Promise<ApplicationRuntime> {
   const sharedSingletons = getSharedSingletons()
@@ -36,15 +38,15 @@ export default function startApplication(): Promise<ApplicationRuntime> {
   sharedSingletons.set(applicationStateKey, state)
   if (state.starting) return state.starting
   state.starting = Promise.resolve()
-    .then(() => mountApplication(state))
+    .then(() => startApplicationRound(state))
     .finally(() => {
       state.starting = undefined
     })
   return state.starting
 }
 
-async function mountApplication(state: ApplicationState): Promise<ApplicationRuntime> {
-  if (state.current) await state.current.unmount(true)
+async function startApplicationRound(state: ApplicationState): Promise<ApplicationRuntime> {
+  if (state.current) await state.current.stopRound(true)
   state.hotUpdateController?.abort()
   const hotUpdateController = (state.hotUpdateController = new AbortController())
   const { resourceStore, runtimeModuleLoader } = prepareApplicationRuntimeContext()
@@ -55,7 +57,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   let localization: Localization
   let selectedUI: ApplicationUIChoice
-  let gateResults: Map<string, unknown>
+  let prepareResults: Map<string, unknown>
   const mountController = new AbortController()
   const moduleLoader = createApplicationModuleLoader(runtimeModuleLoader)
   try {
@@ -66,9 +68,9 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       language: navigator.language,
       signal: mountController.signal
     })
-    // 启动门禁先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
-    const gateHost = createPluginGateHost({ document, resourceStore, moduleLoader, localization })
-    gateResults = await runStartupGates(plugins, gateHost, runtimeModuleLoader, hotUpdateController.signal)
+    // 启动准备先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
+    const preparationHost = createApplicationPreparationHost({ document, resourceStore, moduleLoader, localization })
+    prepareResults = await preparePlugins(plugins, preparationHost, runtimeModuleLoader, hotUpdateController.signal)
     hotUpdateController.signal.throwIfAborted()
     if (choices.length === 1) {
       selectedUI = choices[0]
@@ -103,9 +105,31 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     mountController.abort()
     throw error
   }
-  const readyListeners = new Map<() => void, () => void>()
+  const readyListeners = new Map<() => void, { remove(): void; notify(): void }>()
   const clearReadyListeners = () => {
-    for (const remove of readyListeners.values()) remove()
+    for (const { remove } of readyListeners.values()) remove()
+  }
+  const notifyReady = (listener: () => unknown, signal?: AbortSignal) => {
+    const report = (error: unknown) => {
+      if (
+        (signal?.aborted && error === signal.reason) ||
+        (mountController.signal.aborted && error === mountController.signal.reason)
+      )
+        return
+      host.diagnostics.report({
+        code: 'application-ready-listener-failed',
+        message: 'Application onReady listener failed.',
+        severity: 'error',
+        source: '@lite-wiki/core',
+        details: error
+      })
+      console.error('LiteWiki onReady listener failed:', error)
+    }
+    try {
+      void Promise.resolve(listener()).catch(report)
+    } catch (error) {
+      report(error)
+    }
   }
   let ready = false
   let removeSaveChoiceNotice: (() => void) | undefined
@@ -114,11 +138,12 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     resourceStore,
     moduleLoader,
     localization,
+    listEnabledPlugins: () => structuredClone(plugins),
     onReady(listener, { signal } = {}) {
       signal?.throwIfAborted()
       if (mountController.signal.aborted) return
       if (ready) {
-        listener()
+        notifyReady(listener, signal)
         return
       }
       if (readyListeners.has(listener)) return
@@ -126,7 +151,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         readyListeners.delete(listener)
         signal?.removeEventListener('abort', remove)
       }
-      readyListeners.set(listener, remove)
+      readyListeners.set(listener, { remove, notify: () => notifyReady(listener, signal) })
       signal?.addEventListener('abort', remove, { once: true })
     },
     async saveHtml(options) {
@@ -149,7 +174,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   const pluginsHost = new ApplicationPluginHost(applicationHost)
   const host = pluginsHost.lifecycle
   let htmlPersistence: ReturnType<typeof startHtmlResourceStorePersistence> | undefined
-  let unmounting: Promise<void> | undefined
+  let stoppingRound: Promise<void> | undefined
   let stopping: Promise<void> | undefined
   const runtime: NonNullable<ApplicationState['current']> = {
     host: pluginsHost,
@@ -160,7 +185,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         if (state.current === runtime || state.current === undefined) state.hotUpdateController?.abort()
         const errors: unknown[] = []
         try {
-          await runtime.unmount()
+          await runtime.stopRound()
         } catch (error) {
           errors.push(error)
         }
@@ -176,12 +201,12 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         if (errors.length) throw new AggregateError(errors, 'Application stop failed.')
       }))
     },
-    unmount(preserveState = false) {
-      return (unmounting ??= Promise.resolve().then(async () => {
+    stopRound(preserveUISession = false) {
+      return (stoppingRound ??= Promise.resolve().then(async () => {
         ready = false
         clearReadyListeners()
         mountController.abort()
-        if (!preserveState) endUISession(state)
+        if (!preserveUISession) endUISession(state)
         const errors: unknown[] = []
         try {
           htmlPersistence?.flush()
@@ -193,7 +218,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
         } catch (error) {
           errors.push(error)
         }
-        if (errors.length) throw new AggregateError(errors, 'Application unmount failed.')
+        if (errors.length) throw new AggregateError(errors, 'Application round stop failed.')
       }))
     }
   }
@@ -202,13 +227,11 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   try {
     htmlPersistence = startHtmlResourceStorePersistence(resourceStore, htmlPlugins, document, mountController.signal)
     for (const manifest of plugins) {
-      const { entry } = manifest
+      const { activate } = manifest
       pluginsHost.register(
         manifest,
-        entry
-          ? async () => (await runtimeModuleLoader.import(entry, { reload: 'host' })).default as PluginModule
-          : undefined,
-        gateResults.get(manifest.id)
+        activate ? async () => (await runtimeModuleLoader.import(activate, { reload: 'host' })).default : undefined,
+        prepareResults.get(manifest.id)
       )
     }
     await host.start()
@@ -228,18 +251,17 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     pruneHtmlRuntimeNodes(document)
     await ui.mount({
       application: applicationHost,
-      host: pluginsHost.access,
       signal: mountController.signal,
-      lifetimeSignal: session.controller.signal,
+      sessionSignal: session.controller.signal,
       state: session.state
     })
     mountController.signal.throwIfAborted()
     htmlPersistence.flush()
     state.restarting = false
     ready = true
-    for (const [listener, remove] of readyListeners) {
+    for (const { remove, notify } of readyListeners.values()) {
       remove()
-      listener()
+      notify()
     }
     if (state.unsavedUIChoice) {
       const saveChoiceHtml = () => {
@@ -262,7 +284,7 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
     let cleanupError: unknown
     try {
       // 已存在的主界面会话保留给热更新重试；新建会话的启动失败需要回滚。
-      await runtime.unmount(!createdUISession)
+      await runtime.stopRound(!createdUISession)
     } catch (failure) {
       cleanupError = failure
     }
@@ -278,24 +300,21 @@ function endUISession(state: ApplicationState): void {
   session?.controller.abort()
 }
 
-/** 按激活顺序执行启用插件的启动门禁；任一门禁失败或被取消时，应用不继续启动。 */
-async function runStartupGates(
+/** 按激活顺序完成启动准备；任一准备失败或被取消时，应用不继续启动。 */
+async function preparePlugins(
   manifests: readonly PluginManifest[],
-  application: PluginGateHost,
+  application: ApplicationPreparationHost,
   loader: RuntimeModuleLoader,
   signal: AbortSignal
 ): Promise<Map<string, unknown>> {
   const results = new Map<string, unknown>()
   for (const manifest of planPluginActivation(manifests)) {
-    if (!manifest.gate) continue
+    if (!manifest.prepare) continue
     signal.throwIfAborted()
-    const module = (await loader.import(manifest.gate, { reload: 'host' })).default as unknown
-    if (typeof module !== 'function')
-      throw new Error(
-        `Invalid Plugin gate: ${manifest.id}. Expected a default export with a function: ${manifest.gate}`
-      )
+    const preparation = (await loader.import(manifest.prepare, { reload: 'host' })).default
     signal.throwIfAborted()
-    results.set(manifest.id, await (module as PluginGate)({ pluginId: manifest.id, signal, application }))
+    assertPluginPreparation(preparation, manifest.id)
+    results.set(manifest.id, await preparation.prepare({ pluginId: manifest.id, signal, application }))
   }
   return results
 }

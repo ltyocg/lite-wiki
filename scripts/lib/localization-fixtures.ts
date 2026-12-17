@@ -40,6 +40,7 @@ export function fixtureApplicationHost(
 ): ApplicationHost {
   return {
     ...options,
+    listEnabledPlugins: () => [],
     moduleLoader: {
       createScope() {
         throw new Error('Unexpected test module request')

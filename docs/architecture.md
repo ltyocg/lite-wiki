@@ -6,7 +6,7 @@ lite-wiki 把平台、应用启用的插件和发布内容交付为一个 HTML�
 
 1. [应用构建](../scripts/lib/build-lite-wiki.ts) 在 Build Host 复用[插件构建工具](../tools/plugin-cli/AGENTS.md)，将插件、依赖与发布内容组装进 [HTML 产物](subsystems/html-artifact.md)。选定的根插件及其硬依赖决定交付组合；声明可选依赖不会把它带入 HTML。
 2. [Boot](../packages/boot/src/index.ts) 选择快照源。通用引导读取 HTML 并等待快照源完成，再一次性建立 [Runtime 目录](subsystems/module-runtime.md)，经共享桥接将快照和 Loader 交给 Core。
-3. [应用组合入口](../packages/core/src/main.ts) 使用 Kernel 解析快照、规划插件与激活；浏览器宿主执行门禁、选择主界面，接入持久化与热更新，在挂载完成并同步后发布 Ready。[插件系统](subsystems/plugin-system.md)定义平台接入和生命周期。
+3. [应用组合入口](../packages/core/src/main.ts) 使用 Kernel 解析快照并规划插件。浏览器宿主完成启动准备、选择主界面、按依赖激活插件，挂载并同步后通知应用就绪。[插件系统](subsystems/plugin-system.md)定义平台接入和生命周期。
 4. [Wiki UI](../plugins/wiki-ui/AGENTS.md) 通过[内容编译器](../plugins/content-compiler/AGENTS.md)渲染正文；[Wiki Domain](../plugins/wiki-domain/AGENTS.md) 定义内容的寻址与源码读取。正文和编辑器内置的实时预览共用一套编译任务。默认发行版通过[可选 Worker 执行器](subsystems/content-compilation.md#worker-与主线程)在后台运行；不带执行器则在主线程运行，界面不变。
 
 ## 依赖方向

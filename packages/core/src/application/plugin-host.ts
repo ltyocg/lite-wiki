@@ -1,21 +1,15 @@
 import { PluginLifecycle } from '../kernel/plugin-lifecycle.ts'
 import { assertPluginManifest, type PluginManifest } from '../kernel/plugin-manifest.ts'
 import type { StoreItem, StoreReader } from '../kernel/resources.ts'
-import type {
-  ApplicationHost,
-  PluginGateHost,
-  PluginHostAccess,
-  PluginModule,
-  SavedHtmlTransform
-} from './contracts.ts'
+import type { ApplicationHost, ApplicationPreparationHost, PluginActivation, SavedHtmlTransform } from './contracts.ts'
 
-/** 只投影门禁可用的能力；类型收窄不能隐藏实际 Store 上的写入和导出方法。 */
-export function createPluginGateHost({
+/** 只投影准备阶段的能力；类型收窄不能隐藏实际 Store 上的写入和导出方法。 */
+export function createApplicationPreparationHost({
   document,
   localization,
   moduleLoader,
   resourceStore: store
-}: PluginGateHost): PluginGateHost {
+}: ApplicationPreparationHost): ApplicationPreparationHost {
   const resourceStore: StoreReader = {
     get: store.get.bind(store),
     getResource: store.getResource.bind(store),
@@ -28,45 +22,43 @@ export function createPluginGateHost({
   return Object.freeze({ document, localization, moduleLoader, resourceStore: Object.freeze(resourceStore) })
 }
 
-/** 把浏览器的入口求值、门禁结果和导出改写接到单轮 Kernel 生命周期。 */
+/** 把浏览器的入口求值、准备结果和导出改写接到单轮 Kernel 生命周期。 */
 export class ApplicationPluginHost {
   readonly lifecycle = new PluginLifecycle()
   readonly #application: ApplicationHost
-  readonly #manifests: PluginManifest[] = []
   readonly #transforms = new Map<string, { signal: AbortSignal; transforms: SavedHtmlTransform[] }>()
-  readonly access: PluginHostAccess = { listPlugins: () => structuredClone(this.#manifests) }
 
   constructor(application: ApplicationHost) {
     this.#application = application
   }
 
-  register(manifest: PluginManifest, load?: () => PluginModule | Promise<PluginModule>, gateResult?: unknown): void {
+  register(manifest: PluginManifest, loadActivation?: () => unknown, prepareResult?: unknown): void {
     assertPluginManifest(manifest)
-    const { id, entry } = manifest
-    if (entry !== undefined && !load) throw new Error('Plugin entry requires a loader: ' + id)
-    if (entry === undefined && load) throw new Error('Plugin without an entry cannot have a loader: ' + id)
+    const { id, activate } = manifest
+    if (activate !== undefined && !loadActivation) throw new Error('Plugin activation entry requires a loader: ' + id)
+    if (activate === undefined && loadActivation)
+      throw new Error('Plugin without an activation entry cannot have a loader: ' + id)
     this.lifecycle.register(
       manifest,
-      load &&
+      loadActivation &&
         (async ({ pluginId, signal, onDispose }) => {
           // 入口求值不能中断；取消时仍等求值结束，且不再进入 activate。
-          const module = await load()
+          const activation = await loadActivation()
           signal.throwIfAborted()
-          assertPluginModule(module, pluginId)
+          assertPluginActivation(activation, pluginId)
           const transforms: SavedHtmlTransform[] = []
           onDispose(() => {
             this.#transforms.delete(pluginId)
           })
           const result = await abortable(
             Promise.resolve(
-              module.activate?.({
+              activation.activate?.({
                 pluginId,
                 signal,
                 onDispose,
                 application: this.#application,
-                host: this.access,
-                gateResult,
-                transformSavedHtml(transform) {
+                prepareResult,
+                registerSavedHtmlTransform(transform) {
                   signal.throwIfAborted()
                   if (typeof transform !== 'function')
                     throw new Error('Invalid plugin saved HTML transform: ' + pluginId)
@@ -81,7 +73,6 @@ export class ApplicationPluginHost {
           this.#transforms.set(pluginId, { signal, transforms })
         })
     )
-    this.#manifests.push(structuredClone(manifest))
   }
 
   async transformSavedHtml(items: readonly StoreItem[]): Promise<readonly StoreItem[]> {
@@ -100,13 +91,13 @@ export class ApplicationPluginHost {
   }
 }
 
-function assertPluginModule(module: PluginModule, id: string): void {
-  if (!module || typeof module !== 'object' || Array.isArray(module))
-    throw new Error('Plugin entry must default-export a module: ' + id)
-  for (const field of Object.keys(module))
-    if (field !== 'activate') throw new Error('Unsupported plugin specification field: ' + field)
-  if (module.activate !== undefined && typeof module.activate !== 'function')
-    throw new Error('Invalid plugin activate: ' + id)
+function assertPluginActivation(value: unknown, id: string): asserts value is PluginActivation {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Plugin activation entry must default-export a descriptor: ' + id)
+  for (const field of Object.keys(value))
+    if (field !== 'activate') throw new Error('Unsupported plugin activation field: ' + field)
+  const { activate } = value as Partial<PluginActivation>
+  if (activate !== undefined && typeof activate !== 'function') throw new Error('Invalid plugin activate: ' + id)
 }
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {

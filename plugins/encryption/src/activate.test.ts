@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { type PluginContext, ResourceStore, type StoreItem } from '@lite-wiki/core'
+import { type PluginPreparationContext, ResourceStore, type StoreItem } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
   getRuntimeApi,
@@ -16,12 +16,12 @@ import { applicationStateKey } from '../../../packages/core/src/application/upda
 import '../../../packages/core/src/platform/compiler.ts'
 import startApplication from '../../../packages/core/src/main.ts'
 import { installAttributeStyleMapStub, installDialogStub, installPopoverStub } from '../../../scripts/lib/dom-stubs.ts'
-import { fixtureLocalization } from '../../../scripts/lib/localization-fixtures.ts'
-import encryptionGate from './gate.ts'
-import encryptionPlugin from './index.ts'
+import { fixtureApplicationHost, fixtureLocalization } from '../../../scripts/lib/localization-fixtures.ts'
+import encryptionActivation from './activate.ts'
 import en from './locales/en.json'
 import zhCN from './locales/zh-CN.json'
 import { lockScreenTag } from './lock-screen.ts'
+import encryptionPreparation from './prepare.ts'
 import { sealWikiContent, vaultResourceId, wikiVaultResourceType } from './seal.ts'
 
 const password = '正确口令'
@@ -39,10 +39,10 @@ const documentEntry = {
 
 installDialogStub(document)
 installAttributeStyleMapStub(document)
-installPopoverStub(document)
+const shownPopovers = installPopoverStub(document)
 ;(globalThis as Record<string, unknown>).__encryptionTest = {
-  encryptionGate,
-  encryptionPlugin,
+  encryptionPreparation,
+  encryptionActivation,
   start: startApplication
 }
 
@@ -69,12 +69,18 @@ const plainItems = [
       id: encryptionId,
       version: '0.1.0',
       pluginDependencies: [],
-      entry: `$:/plugins/${encryptionId}/index.js`,
-      gate: `$:/plugins/${encryptionId}/gate.js`
+      activate: `$:/plugins/${encryptionId}/activate.js`,
+      prepare: `$:/plugins/${encryptionId}/prepare.js`
     },
     entries: [
-      resource(`$:/plugins/${encryptionId}/index.js`, 'export default globalThis.__encryptionTest.encryptionPlugin'),
-      resource(`$:/plugins/${encryptionId}/gate.js`, 'export default globalThis.__encryptionTest.encryptionGate'),
+      resource(
+        `$:/plugins/${encryptionId}/activate.js`,
+        'export default globalThis.__encryptionTest.encryptionActivation'
+      ),
+      resource(
+        `$:/plugins/${encryptionId}/prepare.js`,
+        'export default globalThis.__encryptionTest.encryptionPreparation'
+      ),
       resource(`$:/plugins/${encryptionId}/locales/zh-CN.json`, JSON.stringify(zhCN), 'application/json'),
       resource(`$:/plugins/${encryptionId}/locales/en.json`, JSON.stringify(en), 'application/json')
     ]
@@ -124,7 +130,7 @@ const restartApplication = (): Promise<ApplicationRuntime> => {
   state?.hotUpdateController?.abort()
   document.head.querySelector('meta[name="lite-wiki-server"]')?.remove()
   document.body.replaceChildren()
-  return Promise.resolve(state?.current?.unmount()).then(() => {
+  return Promise.resolve(state?.current?.stopRound()).then(() => {
     shared.delete(applicationStateKey, state)
     return startApplication()
   })
@@ -134,7 +140,7 @@ afterEach(async () => {
   const shared = getSharedSingletons()
   const state = shared.get(applicationStateKey)
   state?.hotUpdateController?.abort()
-  await state?.current?.unmount()
+  await state?.current?.stopRound()
   shared.delete(applicationStateKey, state)
   document.head.querySelector('meta[name="lite-wiki-server"]')?.remove()
   document.body.replaceChildren()
@@ -155,20 +161,17 @@ const unlockWith = async (value: string) => {
   await vi.waitFor(() => expect(lockScreen()).toBeNull(), { timeout: 10_000 })
 }
 const alertText = () => lockScreen()!.shadowRoot!.querySelector('[role="alert"]')?.textContent
-const gateContext = (items: StoreItem[]) =>
-  ({
-    pluginId: encryptionId,
-    signal: new AbortController().signal,
-    application: {
-      resourceStore: new ResourceStore(items),
-      document,
-      localization: fixtureLocalization({
-        en: { [`${encryptionId}:invalidVault`]: '加密内容已损坏，或由不支持的版本生成。' }
-      })
-    },
-    onDispose: vi.fn(),
-    transformSavedHtml: vi.fn()
-  }) as unknown as PluginContext
+const preparationContext = (resourceStore: ResourceStore): PluginPreparationContext => ({
+  pluginId: encryptionId,
+  signal: new AbortController().signal,
+  application: fixtureApplicationHost({
+    resourceStore,
+    document,
+    localization: fixtureLocalization({
+      en: { [`${encryptionId}:invalidVault`]: '加密内容已损坏，或由不支持的版本生成。' }
+    })
+  })
+})
 
 test('解锁框先于主界面选择；口令错误可重试，解锁并选定主界面后才还原内容，导出时重新封存', async () => {
   const starting = restartApplication()
@@ -250,28 +253,43 @@ test('自托管服务的页面拒绝解锁', async () => {
 
   expect(lockScreen()).toBeNull()
   expect(choiceDialog()).toBeNull()
-  expect(document.querySelector('body > [role="alert"]')?.textContent).toBe(
-    '加密的 Wiki 不能通过自托管服务打开，请直接打开导出的 HTML 文件。'
-  )
+  const notice = document.querySelector<HTMLElement>('body > [role="alert"]')!
+  expect(notice.textContent).toBe('加密的 Wiki 不能通过自托管服务打开，请直接打开导出的 HTML 文件。')
+  expect(notice.getAttribute('popover')).toBe('manual')
+  expect(shownPopovers.has(notice)).toBe(true)
+
+  getSharedSingletons().get(applicationStateKey)!.hotUpdateController!.abort()
+  expect(notice.isConnected, '启动轮次结束时清理提示').toBe(false)
 })
 
 test('门封无法解读时终止启动，不留下解锁框并说明原因', async () => {
   document.documentElement.lang = 'zh-CN'
-  const context = gateContext([
-    { id: vaultResourceId, readonly: true, content: { mimeType: 'application/json', data: '{}' }, fields: {} }
-  ])
+  const context = preparationContext(
+    new ResourceStore([
+      { id: vaultResourceId, readonly: true, content: { mimeType: 'application/json', data: '{}' }, fields: {} }
+    ])
+  )
 
-  await expect(encryptionGate(context)).rejects.toThrow('加密内容已损坏，或由不支持的版本生成。')
+  await expect(encryptionPreparation.prepare(context)).rejects.toThrow('加密内容已损坏，或由不支持的版本生成。')
 
   expect(lockScreen()).toBeNull()
 })
 
-test('没有门封时门禁放行，激活不改写导出', async () => {
-  const context = gateContext([])
+test('没有门封时不需要启动准备，激活不改写导出', async () => {
+  const resourceStore = new ResourceStore([])
+  const context = preparationContext(resourceStore)
 
-  expect(await encryptionGate(context)).toBeUndefined()
+  expect(await encryptionPreparation.prepare(context)).toBeUndefined()
   expect(lockScreen()).toBeNull()
 
-  await encryptionPlugin.activate?.(context)
-  expect(context.transformSavedHtml).not.toHaveBeenCalled()
+  const registerSavedHtmlTransform = vi.fn()
+  await encryptionActivation.activate?.({
+    pluginId: context.pluginId,
+    signal: context.signal,
+    application: fixtureApplicationHost({ document, resourceStore, localization: context.application.localization }),
+    prepareResult: undefined,
+    onDispose: vi.fn(),
+    registerSavedHtmlTransform
+  })
+  expect(registerSavedHtmlTransform).not.toHaveBeenCalled()
 })

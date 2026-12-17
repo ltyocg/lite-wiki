@@ -80,10 +80,10 @@ export function OptionalPlugins({
                     type="button"
                     disabled={reading}
                     onClick={() => {
-                      if (window.confirm(t('plugins.confirmRemove', { id }))) change(() => packages.remove(id))
+                      if (window.confirm(t('plugins.confirmUninstall', { id }))) change(() => packages.uninstall(id))
                     }}
                   >
-                    {t('plugins.remove')}
+                    {t('plugins.uninstall')}
                   </button>
                 </div>
               )}
