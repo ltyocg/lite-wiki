@@ -63,9 +63,8 @@ const boundaryRules: readonly BoundaryRule[] = [
     name: 'Core 不得依赖 Boot、插件或构建脚本',
     sourcePrefixes: ['packages/core/src/'],
     forbiddenExternal: (specifier) =>
-      (specifier.startsWith('@lite-wiki/') && specifier !== '@lite-wiki/core' && specifier !== '@lite-wiki/runtime') ||
-      specifier === '@lite-wiki/boot' ||
-      specifier.startsWith('@lite-wiki/boot/'),
+      specifier.startsWith('@lite-wiki/') &&
+      !['@lite-wiki/core', '@lite-wiki/runtime', '@lite-wiki/runtime/contracts'].includes(specifier),
     forbiddenTargets: ['packages/boot/src/', 'plugins/', 'scripts/']
   },
   {
@@ -260,13 +259,13 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
     const trace = traceDependency(
       entry,
       graph,
-      (target) => !target.startsWith(kernelPrefix) && !target.startsWith('packages/runtime/src/')
+      (target) => !target.startsWith(kernelPrefix) && target !== 'packages/runtime/src/bridge.ts'
     )
     if (trace)
       violations.push({
         from: entry,
         specifier: trace.slice(1).join(' → '),
-        message: 'Kernel 的类型和运行图只能依赖 Kernel 与 Runtime'
+        message: 'Kernel 的类型和运行图只能依赖 Kernel 与 @lite-wiki/runtime/contracts'
       })
   }
 

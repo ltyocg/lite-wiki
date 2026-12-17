@@ -6,7 +6,7 @@
 
 Wiki UI 硬依赖 `@lite-wiki/content-compiler`，首次需要编译正文时调用 [`createContentCompiler`](../../plugins/content-compiler/src/content-compiler.ts)。Markdown、MDX 和组件总是走相同的渲染路径，包括链接、图片、组件属性与 CSS Modules；TXT 保持原文，样式文件显示 CSS。内容编译失败时显示诊断，不把源码当作渲染结果。
 
-提供者只依赖 `@lite-wiki/core/content-modules`，无需依赖编译器或 Worker 执行器。Minimal UI 和 TiddlyWiki UI 不交付内容编译器；其他需要它的消费方可独立安装，见[离线补装示例](../cookbook/adding-a-plugin.md#5-在已有的-minimal-html-中补装内容编译器)。执行系统和插件代码的 Runtime Compiler 则始终由平台提供。
+提供者只依赖 `@lite-wiki/core/content-modules`，无需依赖编译器或 Worker 执行器。Minimal UI 和 TiddlyWiki UI 不交付内容编译器；其他需要它的消费方可独立安装，见[离线补装示例](../cookbook/adding-a-plugin.md#5-在已有的-minimal-html-中补装内容编译器)。[Runtime Compiler](module-runtime.md#寻址与导入) 仍随平台交付，但启动这两个预编译界面无需执行它。
 
 ## 编辑器实时预览
 

@@ -2,14 +2,13 @@ import { type ContentRequest, createContentCompiler } from '@lite-wiki/content-c
 import { dependencyChunkPrefix, isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
-  iterateModuleRequests,
-  runtimeApi,
+  iterateRuntimeModuleRequests,
+  precompiledModuleMimeType,
   type RuntimeApi,
   runtimeCompilerResourceId,
   runtimeGlobalSymbolDescription,
   RuntimeModuleLoader
 } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { documentsBundleId, wikiContentModuleId, wikiContentModuleProviderId } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
 import { randomUUID } from 'node:crypto'
@@ -29,50 +28,57 @@ import {
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { fixtureComponent, fixtureDocument, fixtureStyle, fixtureWiki } from './lib/wiki-preview-fixtures.ts'
 
-test.each(['minimal-ui', 'tiddlywiki-ui'])('实际 %s 可用、不交付编译器或 Worker', async (name) => {
-  await withBuiltArtifact(`runtime-${name}`, { pluginPackages: [resolveFirstPartyPlugin(name)] }, async (html) => {
-    const { aliases, bootstrap, bytes, plugins, store } = inspectBuiltArtifact(html)
-    expect(aliases.has('@lite-wiki/worker-executor')).toBe(false)
-    expect(bytes.workerExecutor).toBe(0)
-    expect(bytes.contentCompiler).toBe(0)
-    if (name === 'tiddlywiki-ui') {
-      const provider = plugins.find(({ id }) => id === '@lite-wiki/wiki-domain')?.contentModules
-      expect(provider).toBeDefined()
-      expect(store.getResource(provider!)?.content.mimeType).toBe('application/javascript')
-      expect(aliases.get('@lite-wiki/core/content-modules')).toBe('$:/core/content-modules.js')
-    }
-    const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'file:///minimal.html' })
-    const { window } = dom
-    let workers = 0
-    Object.defineProperty(window, 'Worker', {
-      value: class {
-        constructor() {
-          workers++
+test.each(['minimal-ui', 'tiddlywiki-ui'])(
+  '实际 %s 无需执行 Runtime Compiler，也不交付内容编译器或 Worker',
+  async (name) => {
+    await withBuiltArtifact(`runtime-${name}`, { pluginPackages: [resolveFirstPartyPlugin(name)] }, async (html) => {
+      const { aliases, bootstrap, bytes, plugins, store } = inspectBuiltArtifact(html)
+      expect(aliases.has('@lite-wiki/worker-executor')).toBe(false)
+      expect(bytes.workerExecutor).toBe(0)
+      expect(bytes.contentCompiler).toBe(0)
+      if (name === 'tiddlywiki-ui') {
+        const provider = plugins.find(({ id }) => id === '@lite-wiki/wiki-domain')?.contentModules
+        expect(provider).toBeDefined()
+        expect(store.getResource(provider!)?.content.mimeType).toBe(precompiledModuleMimeType)
+        expect(aliases.get('@lite-wiki/core/content-modules')).toBe('$:/core/content-modules.js')
+      }
+      const dom = new JSDOM(html, { runScripts: 'outside-only', url: 'file:///minimal.html' })
+      const { window } = dom
+      let workers = 0
+      Object.defineProperty(window, 'Worker', {
+        value: class {
+          constructor() {
+            workers++
+          }
         }
+      })
+      try {
+        Object.assign(window, { structuredClone })
+        installAttributeStyleMapStub(window.document)
+        const context = dom.getInternalVMContext()
+        // 让任何对编译器的求值直接报错，不能只断言有预编译标记。
+        store.writeResource(runtimeCompilerResourceId, {
+          fields: {},
+          content: { mimeType: 'application/javascript', data: 'throw new Error("Unexpected compiler load")' }
+        })
+        window.document.querySelector('script[data-lite-wiki="store"]')!.textContent = JSON.stringify(
+          store.exportItems()
+        )
+        await vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context)
+        const error = window.document.querySelector('[data-lite-wiki-bootstrap-error]')
+        expect(error, error?.textContent ?? 'Boot 启动成功').toBeNull()
+        const body = window.document.body
+        if (name === 'minimal-ui') expect(body.textContent).toContain('@lite-wiki/minimal-ui')
+        else expect(body.textContent).toContain(store.getBundle(documentsBundleId)!.entries[0].fields.title)
+        expect(workers).toBe(0)
+      } finally {
+        window.close()
       }
     })
-    try {
-      Object.assign(window, { structuredClone })
-      installAttributeStyleMapStub(window.document)
-      const context = dom.getInternalVMContext()
-      vm.runInContext(store.getResource(runtimeCompilerResourceId)!.content.data, context, {
-        filename: runtimeCompilerResourceId
-      })
-      await vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context)
-      const error = window.document.querySelector('[data-lite-wiki-bootstrap-error]')
-      expect(error, error?.textContent ?? 'Boot 启动成功').toBeNull()
-      const body = window.document.body
-      if (name === 'minimal-ui') expect(body.textContent).toContain('@lite-wiki/minimal-ui')
-      else expect(body.textContent).toContain(store.getBundle(documentsBundleId)!.entries[0].fields.title)
-      expect(workers).toBe(0)
-    } finally {
-      window.close()
-    }
-  })
-})
+  }
+)
 
-// 覆盖实际交付的 HTML：压缩模块必须能由同一 HTML 中的编译器再次处理。
-test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () => {
+test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async () => {
   const reactPluginId = '@lite-wiki/react'
   const uiId = '@lite-wiki/wiki-ui'
   const cssPluginId = '@lite-wiki/css-modules'
@@ -121,11 +127,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       store.listResources().some((record) => /\/build\.(?:js|ts)$/.test(record.id)),
       'Build Host 入口不进入应用资源目录'
     ).toBe(false)
-    const compilerRecord = store.getResource(runtimeCompilerResourceId)
-    expect(compilerRecord).toBeTruthy()
-    runtimeInitializationApi.clear()
-    vm.runInThisContext(compilerRecord!.content.data, { filename: runtimeCompilerResourceId })
-    const compiler = runtimeApi.readRuntimeCompiler()
+    expect(store.getResource(runtimeCompilerResourceId)?.content.mimeType).toBe('application/javascript')
     const catalog = createRecordCatalogFrom(store.listResources(), store.listBundles())
     expect(catalog.resolve(`${uiId}/link`)?.id).toBe(`$:/plugins/${uiId}/ui/link.js`)
     const reactBundle = pluginBundles.find(({ manifest }) => manifest.id === reactPluginId)
@@ -141,7 +143,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       if (manifest.id === uiId || manifest.id === alternateUIId) {
         const entry = manifest.id === uiId ? 'ui/index.js' : 'ui.js'
         expect(manifest.ui).toBe(`$:/plugins/${manifest.id}/${entry}`)
-        expect(store.getResource(manifest.ui!)?.content.mimeType).toBe('application/javascript')
+        expect(store.getResource(manifest.ui!)?.content.mimeType).toBe(precompiledModuleMimeType)
         expect(manifest.contentModules).toBeUndefined()
         continue
       }
@@ -165,7 +167,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       const path = `$:/plugins/${manifest.id}/content-modules.js`
       expect(manifest.contentModules).toBe(path)
       const content = store.getResource(path)?.content
-      expect(content?.mimeType).toBe('application/javascript')
+      expect(content?.mimeType).toBe(precompiledModuleMimeType)
       expect(content?.data, `${path} 不应复制宿主本地化依赖`).not.toContain('i18next')
     }
     expect(
@@ -182,7 +184,7 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       const dependency = catalog.resolve(specifier)
       expect(dependency?.id).toMatch(/^\$:\/dependencies\//)
       return new Set(
-        [...iterateModuleRequests(dependency!.content.data)]
+        [...iterateRuntimeModuleRequests(dependency!)]
           .map(({ specifier }) => specifier)
           .filter((id) => id.startsWith(dependencyChunkPrefix))
       )
@@ -191,34 +193,24 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       [...vendorChunks('@mdx-js/mdx')].some((id) => vendorChunks('remark-gfm').has(id)),
       '两个 Worker 依赖共享公共实现，块只在依赖目录中发布一次'
     ).toBe(true)
-    const checked: string[] = []
-    const loader = new RuntimeModuleLoader(catalog, {
-      runtimeCompiler: {
-        transform(source, options) {
-          const compiled = compiler.transform(source, options)
-          // 校验 Loader 真正使用的函数包装语法，不执行模块的 DOM 和全局副作用。
-          new Function(
-            'module',
-            'exports',
-            'require',
-            '__filename',
-            '__dirname',
-            '__liteWikiImport',
-            '__liteWikiMeta',
-            compiled
-          )
-          checked.push(options.filePath)
-          return ''
-        }
-      }
-    })
     try {
-      await testBuiltApplication(dom, compilerRecord!.content.data, [...dependencies, uiId].sort(), uiId, alternateUIId)
+      await testBuiltApplication(dom, [...dependencies, uiId].sort(), uiId, alternateUIId)
       expect(await fs.readFile(outputFile, 'utf8'), '选择和导出不能修改原 HTML').toBe(originalHtml)
-      for (const record of loader.catalog.list()) {
-        if (['application/javascript', 'text/typescript', 'text/tsx', 'text/jsx'].includes(record.content.mimeType)) {
-          await loader.import(record.id)
-        }
+      const checked: string[] = []
+      for (const record of catalog.list()) {
+        if (record.content.mimeType !== precompiledModuleMimeType) continue
+        // 直接校验交付的函数体，不转译，也不执行各入口的副作用。
+        new Function(
+          'module',
+          'exports',
+          'require',
+          '__filename',
+          '__dirname',
+          '__liteWikiImport',
+          '__liteWikiMeta',
+          record.content.data
+        )
+        checked.push(record.id)
       }
       expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/catalog.js')
       expect(checked).toContain(`$:/plugins/${cssPluginId}/index.js`)
@@ -227,7 +219,6 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
       await testBuiltContentWorker(store, 'http:')
       await testBuiltContentWorker(store, 'file:')
     } finally {
-      await loader.close()
       dom.window.close()
     }
   } finally {
@@ -237,7 +228,6 @@ test('实际 HTML 的插件激活、内嵌编译器与函数包装', async () =>
 
 async function testBuiltApplication(
   dom: JSDOM,
-  compilerSource: string,
   pluginIds: readonly string[],
   uiId: string,
   alternateUIId: string
@@ -257,11 +247,11 @@ async function testBuiltApplication(
   dom.window.URL.revokeObjectURL = () => {}
   dom.window.HTMLAnchorElement.prototype.click = () => {}
   const context = dom.getInternalVMContext()
-  // jsdom 不执行 module 脚本，也不能 import 编译器的 Blob URL；在同一 realm 预载产物自带的编译器。
-  vm.runInContext(compilerSource, context, { filename: runtimeCompilerResourceId })
   const bootstrap = document.querySelector('script[data-lite-wiki="bootstrap"]')!.textContent
-  const runtime = Reflect.get(dom.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
-  const state = () => runtime.getSharedSingletons().get(applicationStateKey)
+  const state = () =>
+    (Reflect.get(dom.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi)
+      .getSharedSingletons()
+      .get(applicationStateKey)
   const choiceTag = 'lw-ui-choice'
   const saveTag = 'lw-ui-choice-save'
   const starting = vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context) as Promise<void>

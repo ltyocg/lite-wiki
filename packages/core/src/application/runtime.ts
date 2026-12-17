@@ -1,8 +1,8 @@
 import {
   createRecordCatalogFrom,
   defineSharedKey,
+  getRuntimeApi,
   getSharedSingletons,
-  runtimeApi,
   type RuntimeModuleLoader,
   systemMainPath
 } from '@lite-wiki/runtime'
@@ -101,8 +101,9 @@ function getInitializedApplicationRuntimeContext(): ApplicationRuntimeContext {
   const sharedSingletons = getSharedSingletons()
   const existing = sharedSingletons.get(applicationRuntimeContextKey)
   if (existing) return existing
-  const resourceStore = ResourceStore.fromSnapshot(runtimeApi.readStoreItems())
-  const runtimeModuleLoader = runtimeApi.readRuntimeLoader()
+  const runtime = getRuntimeApi()
+  const resourceStore = ResourceStore.fromSnapshot(runtime.readStoreItems())
+  const runtimeModuleLoader = runtime.readRuntimeLoader()
   const context = { resourceStore, runtimeModuleLoader }
   sharedSingletons.set(applicationRuntimeContextKey, context)
   return context

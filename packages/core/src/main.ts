@@ -1,7 +1,13 @@
 import { getSharedSingletons, type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import type { ApplicationHost, IApplicationUI, PluginGate, PluginModule } from './application/contracts.ts'
+import type {
+  ApplicationHost,
+  IApplicationUI,
+  PluginGate,
+  PluginGateHost,
+  PluginModule
+} from './application/contracts.ts'
 import { createApplicationModuleLoader } from './application/module-loader.ts'
-import { ApplicationPluginHost } from './application/plugin-host.ts'
+import { ApplicationPluginHost, createPluginGateHost } from './application/plugin-host.ts'
 import { type ApplicationUIChoice, planApplicationUIChoices } from './application/plugins.ts'
 import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './application/runtime.ts'
 import { chooseApplicationUI, showUIChoiceSaveNotice } from './application/ui-choice.ts'
@@ -50,20 +56,64 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
   let localization: Localization
   let selectedUI: ApplicationUIChoice
   let gateResults: Map<string, unknown>
+  const mountController = new AbortController()
+  const moduleLoader = createApplicationModuleLoader(runtimeModuleLoader)
+  try {
+    const choices = planApplicationUIChoices(plugins)
+    localization = initializeLocalization({
+      resourceStore,
+      document,
+      language: navigator.language,
+      signal: mountController.signal
+    })
+    // 启动门禁先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
+    const gateHost = createPluginGateHost({ document, resourceStore, moduleLoader, localization })
+    gateResults = await runStartupGates(plugins, gateHost, runtimeModuleLoader, hotUpdateController.signal)
+    hotUpdateController.signal.throwIfAborted()
+    if (choices.length === 1) {
+      selectedUI = choices[0]
+    } else {
+      selectedUI = await chooseApplicationUI(document, choices, localization, hotUpdateController.signal)
+      const disabled = new Set(
+        choices.filter(({ pluginId }) => pluginId !== selectedUI.pluginId).map(({ pluginId }) => pluginId)
+      )
+      createPluginPackageManager(resourceStore).setEnabled([...disabled], false)
+      plugins = plugins.filter(({ id }) => !disabled.has(id))
+      state.unsavedUIChoice = true
+    }
+  } catch (error) {
+    mountController.abort()
+    throw error
+  } finally {
+    // 选择只改变应用的启用标记，模块目录不变。在选定组合后连接，避免启动时触发一次递归热重启。
+    // 规划失败也要连接，以便后续资源变更修复应用。
+    if (!hotUpdateController.signal.aborted) {
+      refreshApplicationRuntimeContext(hotUpdateController.signal)
+      runtimeModuleLoader.subscribe((event) => handleApplicationUpdate(state, runtimeModuleLoader, event), {
+        signal: hotUpdateController.signal
+      })
+    }
+  }
+  const { pluginId: uiId, entry: uiEntry } = selectedUI
+  let htmlPlugins: readonly PluginHtmlDefinition[]
+  try {
+    htmlPlugins = await loadPluginHtml(plugins, runtimeModuleLoader)
+    hotUpdateController.signal.throwIfAborted()
+  } catch (error) {
+    mountController.abort()
+    throw error
+  }
   const readyListeners = new Map<() => void, () => void>()
   const clearReadyListeners = () => {
     for (const remove of readyListeners.values()) remove()
   }
-  const mountController = new AbortController()
   let ready = false
   let removeSaveChoiceNotice: (() => void) | undefined
   const applicationHost: ApplicationHost = {
     document,
     resourceStore,
-    moduleLoader: createApplicationModuleLoader(runtimeModuleLoader),
-    get localization() {
-      return localization
-    },
+    moduleLoader,
+    localization,
     onReady(listener, { signal } = {}) {
       signal?.throwIfAborted()
       if (mountController.signal.aborted) return
@@ -95,52 +145,6 @@ async function mountApplication(state: ApplicationState): Promise<ApplicationRun
       removeSaveChoiceNotice?.()
       removeSaveChoiceNotice = undefined
     }
-  }
-  try {
-    const choices = planApplicationUIChoices(plugins)
-    localization = initializeLocalization({
-      resourceStore,
-      document,
-      language: navigator.language,
-      signal: mountController.signal
-    })
-    // 启动门禁先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
-    gateResults = await runStartupGates(plugins, applicationHost, runtimeModuleLoader, hotUpdateController.signal)
-    hotUpdateController.signal.throwIfAborted()
-    if (choices.length === 1) {
-      selectedUI = choices[0]
-    } else {
-      selectedUI = await chooseApplicationUI(document, choices, localization, hotUpdateController.signal)
-      const disabled = new Set(
-        choices.filter(({ pluginId }) => pluginId !== selectedUI.pluginId).map(({ pluginId }) => pluginId)
-      )
-      createPluginPackageManager(resourceStore).setEnabled([...disabled], false)
-      plugins = plugins.filter(({ id }) => !disabled.has(id))
-      state.unsavedUIChoice = true
-    }
-  } catch (error) {
-    clearReadyListeners()
-    mountController.abort()
-    throw error
-  } finally {
-    // 选择只改变应用的启用标记，模块目录不变。在选定组合后连接，避免启动时触发一次递归热重启。
-    // 规划失败也要连接，以便后续资源变更修复应用。
-    if (!hotUpdateController.signal.aborted) {
-      refreshApplicationRuntimeContext(hotUpdateController.signal)
-      runtimeModuleLoader.subscribe((event) => handleApplicationUpdate(state, runtimeModuleLoader, event), {
-        signal: hotUpdateController.signal
-      })
-    }
-  }
-  const { pluginId: uiId, entry: uiEntry } = selectedUI
-  let htmlPlugins: readonly PluginHtmlDefinition[]
-  try {
-    htmlPlugins = await loadPluginHtml(plugins, runtimeModuleLoader)
-    hotUpdateController.signal.throwIfAborted()
-  } catch (error) {
-    clearReadyListeners()
-    mountController.abort()
-    throw error
   }
   const pluginsHost = new ApplicationPluginHost(applicationHost)
   const host = pluginsHost.lifecycle
@@ -277,7 +281,7 @@ function endUISession(state: ApplicationState): void {
 /** 按激活顺序执行启用插件的启动门禁；任一门禁失败或被取消时，应用不继续启动。 */
 async function runStartupGates(
   manifests: readonly PluginManifest[],
-  application: ApplicationHost,
+  application: PluginGateHost,
   loader: RuntimeModuleLoader,
   signal: AbortSignal
 ): Promise<Map<string, unknown>> {

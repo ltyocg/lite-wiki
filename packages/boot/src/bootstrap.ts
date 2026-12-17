@@ -4,7 +4,7 @@ import {
   type RuntimeResourceCatalog,
   systemMainPath
 } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 
 export type SnapshotSource = (embedded: readonly unknown[]) => readonly unknown[] | Promise<readonly unknown[]>
 
@@ -26,7 +26,7 @@ export async function bootstrap(document: Document, source: SnapshotSource): Pro
   const catalog = prepareRuntimeCatalog(store)
   if (!catalog.read(systemMainPath)) throw new Error(`Entry module not found: ${systemMainPath}`)
   const loader = new RuntimeModuleLoader(catalog)
-  runtimeInitializationApi.set(store, catalog, loader)
+  getRuntimeInitializationApi().set(store, catalog, loader)
 
   const { default: start } = await loader.import(systemMainPath)
   if (typeof start !== 'function')

@@ -1,5 +1,5 @@
 import { RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { JSDOM } from 'jsdom'
 import { afterEach, expect, test, vi } from 'vitest'
 import { bootstrap } from './bootstrap.ts'
@@ -21,7 +21,7 @@ function setup(url: string, connected: boolean) {
   store.textContent = JSON.stringify(embedded)
   document.body.append(store)
   const start = vi.fn()
-  const init = vi.spyOn(runtimeInitializationApi, 'set').mockImplementation(() => {})
+  const init = vi.spyOn(getRuntimeInitializationApi(), 'set').mockImplementation(() => {})
   const load = vi.spyOn(RuntimeModuleLoader.prototype, 'import').mockResolvedValue({ default: start })
   const loadPage = () => bootstrap(document, selectSnapshotSource(document))
   return { dom, marker, embedded, loadPage, init, load, start }

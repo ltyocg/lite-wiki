@@ -1,10 +1,5 @@
 import { flattenStoreItems, isPluginResourceBundle, isResourceBundle, ResourceStore } from '@lite-wiki/core'
-import {
-  createRecordCatalogFrom,
-  isJavaScriptMimeType,
-  iterateModuleRequests,
-  resolveModuleResourceId
-} from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, iterateRuntimeModuleRequests, resolveModuleResourceId } from '@lite-wiki/runtime'
 import { JSDOM } from 'jsdom'
 import { randomUUID } from 'node:crypto'
 import { readFile, unlink } from 'node:fs/promises'
@@ -65,8 +60,8 @@ export function inspectBuiltArtifact(html: string) {
         if (visited.has(id)) return
         visited.add(id)
         const record = catalog.read(id)
-        if (!record || !isJavaScriptMimeType(record.content.mimeType)) return
-        for (const { specifier, attributes } of iterateModuleRequests(record.content.data)) {
+        if (!record) return
+        for (const { specifier, attributes } of iterateRuntimeModuleRequests(record)) {
           const resolved = resolveModuleResourceId(catalog, id, specifier, attributes?.type !== undefined)
           if (!resolved) continue
           const rest = visit(resolved)

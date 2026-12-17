@@ -15,7 +15,7 @@ import { installAdoptedStyleSheetsStub, installAttributeStyleMapStub, installDia
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 
 async function openFile(html: string, worker: 'available' | 'absent' | 'blocked' = 'available') {
-  const { store, bootstrap } = inspectBuiltArtifact(html)
+  const { bootstrap } = inspectBuiltArtifact(html)
   const dom = new JSDOM(html, { url: 'file:///offline.html', runScripts: 'outside-only', pretendToBeVisual: true })
   const { window } = dom
   const { document } = window
@@ -55,11 +55,7 @@ async function openFile(html: string, worker: 'available' | 'absent' | 'blocked'
   }
   installAttributeStyleMapStub(document)
   try {
-    // JSDOM 不能导入 Blob 模块，在同一 realm 运行该 HTML 自带的 Runtime Compiler，再运行其 Boot。
     const context = dom.getInternalVMContext()
-    vm.runInContext(store.getResource(runtimeCompilerResourceId)!.content.data, context, {
-      filename: runtimeCompilerResourceId
-    })
     await vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context)
     expect(document.querySelector('[data-lite-wiki-bootstrap-error]')?.textContent).toBeUndefined()
     return {

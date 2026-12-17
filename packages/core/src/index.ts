@@ -12,6 +12,7 @@ export {
   type PluginContext,
   type PluginGate,
   type PluginGateContext,
+  type PluginGateHost,
   type PluginHostAccess,
   type PluginModule,
   type SavedHtmlTransform
@@ -22,6 +23,7 @@ export {
   assertPluginId,
   assertPluginManifest,
   collectRequiredPlugins,
+  createPluginResourcePath,
   isPluginId,
   planPluginActivation,
   type PluginDependencyRequirements,
@@ -37,7 +39,6 @@ export { createPluginPackageManager } from './platform/plugin-packages.ts'
 export * from './platform/html.ts'
 export {
   type CoreResourceBundle,
-  createPluginResourcePath,
   createResourceBundleSnapshot,
   dependencyChunkPrefix,
   dependencyChunksBundleId,

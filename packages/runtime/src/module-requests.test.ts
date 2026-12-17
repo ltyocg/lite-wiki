@@ -4,6 +4,7 @@ import {
   collectDynamicImportDiagnostics,
   collectModuleRequests,
   collectModuleSpecifiers,
+  iteratePrecompiledRequests,
   rewriteDynamicImportExpressions,
   rewriteImportMetaExpressions,
   rewriteModuleRequests
@@ -67,6 +68,19 @@ test('模块导入收集与改写', () => {
     // resolver 是运行时协议保留 key：任何值都随改写剥离，值的合法性由 Preview 校验。
     `import value from 'blob:data'`
   )
+})
+
+test('函数体只收集 Loader 调用，忽略字符串、注释和同名成员，保留压缩后的导入属性', () => {
+  const source = [
+    'const message = `require("text") ${require("static")}`',
+    '/* __liteWikiImport("comment") */ object.require("method"); object.__liteWikiImport("method")',
+    'const load = () => __liteWikiImport(`lazy`, {with:{type:`text`}})'
+  ].join('\n')
+  expect([...iteratePrecompiledRequests(source)]).toEqual([
+    { specifier: 'static', attributes: {} },
+    { specifier: 'lazy', attributes: { type: 'text' } }
+  ])
+  expect(collectModuleRequests(source)).toEqual([])
 })
 
 test('无分号的导出声明不会吃掉下一条导入，命名列表里的 from 不作分隔符', () => {

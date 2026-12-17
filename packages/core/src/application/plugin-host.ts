@@ -1,7 +1,32 @@
 import { PluginLifecycle } from '../kernel/plugin-lifecycle.ts'
 import { assertPluginManifest, type PluginManifest } from '../kernel/plugin-manifest.ts'
-import type { StoreItem } from '../kernel/resources.ts'
-import type { ApplicationHost, PluginHostAccess, PluginModule, SavedHtmlTransform } from './contracts.ts'
+import type { StoreItem, StoreReader } from '../kernel/resources.ts'
+import type {
+  ApplicationHost,
+  PluginGateHost,
+  PluginHostAccess,
+  PluginModule,
+  SavedHtmlTransform
+} from './contracts.ts'
+
+/** 只投影门禁可用的能力；类型收窄不能隐藏实际 Store 上的写入和导出方法。 */
+export function createPluginGateHost({
+  document,
+  localization,
+  moduleLoader,
+  resourceStore: store
+}: PluginGateHost): PluginGateHost {
+  const resourceStore: StoreReader = {
+    get: store.get.bind(store),
+    getResource: store.getResource.bind(store),
+    getBundle: store.getBundle.bind(store),
+    listResources: store.listResources.bind(store),
+    listBundles: store.listBundles.bind(store),
+    getResourceVersions: store.getResourceVersions.bind(store),
+    subscribe: store.subscribe.bind(store)
+  }
+  return Object.freeze({ document, localization, moduleLoader, resourceStore: Object.freeze(resourceStore) })
+}
 
 /** 把浏览器的入口求值、门禁结果和导出改写接到单轮 Kernel 生命周期。 */
 export class ApplicationPluginHost {

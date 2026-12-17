@@ -1,19 +1,15 @@
 // 插件 CLI 与应用构建共用的代码产物构建器。
+import { precompiledModuleMimeType } from '@lite-wiki/runtime'
 import os from 'node:os'
 import { build, type MinifyOptions, type Plugin, type RolldownLog } from 'rolldown'
 import type { ModuleEntry } from './collect.ts'
 import type { DependencyBuildPlan } from './dependencies.ts'
 import { toDependencyPath, toSourcePath } from './paths.ts'
-import type { BuildResourceEntry } from './resources.ts'
+import { type BuildResourceEntry, precompileModule } from './resources.ts'
 import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
 
 export type BuiltCodeArtifact = BuildResourceEntry & {
   fileName: string
-}
-
-const esmMinifyOptions: MinifyOptions = {
-  compress: true,
-  mangle: { reserved: [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ$_'] }
 }
 
 export function hasRuntimeCode(artifact: BuiltCodeArtifact): boolean {
@@ -53,7 +49,7 @@ export async function buildCodeArtifacts(options: {
   distDir: string
   entries: ModuleEntry[]
   external: string[]
-  format?: 'es' | 'iife'
+  format?: 'runtime' | 'es' | 'iife'
   minify?: boolean | 'dce-only' | MinifyOptions
   pathMapper?: (fileName: string) => string
   plugins: Plugin[]
@@ -64,14 +60,21 @@ export async function buildCodeArtifacts(options: {
     distDir,
     entries,
     external,
-    format = 'es',
+    format: target = 'runtime',
     minify = true,
     pathMapper = toSourcePath,
     plugins,
     rootDir,
     shareDependencyChunks = false
   } = options
-  const outputMinify = format === 'es' && minify === true ? esmMinifyOptions : minify
+  const format = target === 'runtime' ? 'es' : target
+  // 先由构建插件完成资源寻址，再转换为 Loader 函数体，最后交给 Rolldown 压缩、分配块哈希。
+  const compile: Plugin = {
+    name: 'lite-wiki-precompile',
+    renderChunk(code, chunk) {
+      return precompileModule(code, pathMapper(chunk.fileName))
+    }
+  }
   const batches = shareDependencyChunks && entries.length ? [entries] : entries.map((entry) => [entry])
   const buildBatch = async (batch: ModuleEntry[]): Promise<BuiltCodeArtifact[]> => {
     const result = await build({
@@ -87,7 +90,7 @@ export async function buildCodeArtifacts(options: {
           'sucrase/dist/parser/index.js': 'sucrase/dist/esm/parser/index.js'
         }
       },
-      plugins,
+      plugins: target === 'runtime' ? [...plugins, compile] : plugins,
       onLog(level, log, defaultHandler) {
         // 三方包的模块级指令（如 React 生态的 "use client"）在浏览器运行时无意义，相关告警只是噪音。
         if (level === 'warn' && isExternalModuleDirectiveWarning(log)) return
@@ -104,8 +107,7 @@ export async function buildCodeArtifacts(options: {
         ...(format === 'es' ? { minifyInternalExports: false } : {}),
         dir: distDir,
         entryFileNames: '[name].js',
-        // 保留 renderChunk 为共享依赖分配的非遮蔽导入名，供运行时转换。
-        minify: shareDependencyChunks ? { ...esmMinifyOptions, mangle: { toplevel: false } } : outputMinify,
+        minify,
         sourcemap: false,
         // 只允许共享依赖内部形成分块图，不把不同应用层或插件的实现合并进一个块。
         codeSplitting: shareDependencyChunks,
@@ -121,7 +123,7 @@ export async function buildCodeArtifacts(options: {
       batchArtifacts.push({
         fileName: output.fileName,
         path: pathMapper(output.fileName),
-        type: 'application/javascript',
+        type: target === 'runtime' ? precompiledModuleMimeType : 'application/javascript',
         data: output.code
       })
     }

@@ -1,3 +1,6 @@
+import { precompiledModuleMimeType } from '@lite-wiki/runtime/contracts'
+import type { PluginResourceBundle } from './resources.ts'
+
 export interface PluginIdentity {
   id: string
   /** 从 package.json dependencies 投影的直接插件依赖；不包含普通库。 */
@@ -45,6 +48,27 @@ export function assertPluginId(value: unknown): asserts value is string {
     )
 }
 
+export function createPluginResourcePath(pluginId: string, relativePath: string): string {
+  assertPluginId(pluginId)
+  const normalizedPath = relativePath.replaceAll('\\', '/').replace(/^\/+/, '')
+  const throwInvalidPath = (): never => {
+    throw new Error(`Invalid plugin resource relative path: ${relativePath}`)
+  }
+  if (normalizedPath === '' || normalizedPath.includes('?') || normalizedPath.includes('#')) throwInvalidPath()
+  const segments: string[] = []
+  for (const segment of normalizedPath.split('/')) {
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') {
+      if (segments.length === 0) throwInvalidPath()
+      segments.pop()
+      continue
+    }
+    segments.push(segment)
+  }
+  if (segments.length === 0) throwInvalidPath()
+  return `$:/plugins/${pluginId}/${segments.join('/')}`
+}
+
 export function assertPluginIdentity(identity: PluginIdentity): void {
   assertPluginId(identity.id)
   if (identity.id === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin.')
@@ -70,6 +94,11 @@ export function assertPluginIdentity(identity: PluginIdentity): void {
 }
 
 export function assertPluginManifest(value: unknown): asserts value is PluginManifest {
+  validatePluginManifest(value)
+}
+
+/** 入口声明和包内引用共用同一次枚举，Store 无须解释扩展点。 */
+function validatePluginManifest(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Plugin Manifest must be an object.')
   const manifest = value as PluginManifest
   assertPluginIdentity(manifest)
@@ -82,24 +111,23 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
       throw new Error('Plugin Manifest resource is outside its namespace: ' + String(path))
     }
   }
-  if (manifest.entry !== undefined) {
-    assertPath(manifest.entry)
-    if (!/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
-      throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
-    }
+  const paths = [manifest.entry, manifest.gate, manifest.html, manifest.ui, manifest.contentModules].filter(
+    (path) => path !== undefined
+  )
+  for (const path of paths) assertPath(path)
+  if (manifest.entry !== undefined && !/^index\.(?:js|ts|tsx)$/.test(manifest.entry.slice(prefix.length))) {
+    throw new Error('Plugin Manifest entry must be index.js, index.ts or index.tsx: ' + manifest.id)
   }
-  if (manifest.gate !== undefined) assertPath(manifest.gate)
-  if (manifest.html !== undefined) assertPath(manifest.html)
-  if (manifest.ui !== undefined) assertPath(manifest.ui)
-  if (manifest.contentModules !== undefined) assertPath(manifest.contentModules)
+  const workerScripts: string[] = []
   if (manifest.worker !== undefined) {
     const worker = manifest.worker
     if (!isMapping(worker) || !Array.isArray(worker.modules)) throw new Error(`Invalid plugin Worker: ${manifest.id}`)
-    const seen = new Set([manifest.entry, manifest.ui, manifest.gate, manifest.html, manifest.contentModules])
+    const seen = new Set(paths)
     for (const id of [worker.entry, ...worker.modules]) {
       assertPath(id)
       if (!id.endsWith('.js') || seen.has(id)) throw new Error(`Invalid or duplicate plugin Worker resource: ${id}`)
       seen.add(id)
+      workerScripts.push(id)
     }
   }
   if (manifest.dependencyRequirements !== undefined) {
@@ -127,6 +155,35 @@ export function assertPluginManifest(value: unknown): asserts value is PluginMan
       }
     }
   }
+  return { manifest, paths, workerScripts }
+}
+
+/** 包内引用必须指向本包的物理条目，不能由包外的同名覆盖项补足。 */
+export function assertPluginBundle(bundle: PluginResourceBundle): void {
+  if (typeof bundle.enabled !== 'boolean')
+    throw new Error(`Plugin ResourceBundle enabled must be a boolean: ${bundle.id}`)
+  if (typeof bundle.title !== 'string' || bundle.title.trim() === '')
+    throw new Error(`Plugin ResourceBundle title must be a non-empty string: ${bundle.id}`)
+  assertPluginId(bundle.title)
+  const { manifest, paths, workerScripts } = validatePluginManifest(bundle.manifest)
+  if (manifest.id !== bundle.title || bundle.id !== `$:/plugins/${manifest.id}`)
+    throw new Error(`Plugin Bundle identity does not match Manifest: ${bundle.id}`)
+  const missing = new Set(paths)
+  const missingScripts = new Set(workerScripts)
+  for (const { id, content } of bundle.entries) {
+    if (!id.startsWith(`${bundle.id}/`))
+      throw new Error(`Plugin Bundle contains a resource outside its namespace: ${bundle.id}`)
+    missing.delete(id)
+    // classic Worker 入口由浏览器直接执行；私有模块由 Worker 内的 Loader 加载。
+    if (
+      content.mimeType === 'application/javascript' ||
+      (id !== manifest.worker?.entry && content.mimeType === precompiledModuleMimeType)
+    )
+      missingScripts.delete(id)
+  }
+  if (missing.size) throw new Error(`Plugin Manifest resource is missing: ${missing.values().next().value}`)
+  if (missingScripts.size)
+    throw new Error(`Plugin Worker script is missing or not JavaScript: ${missingScripts.values().next().value}`)
 }
 
 function isMapping(value: unknown): value is Record<string, unknown> {

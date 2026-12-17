@@ -50,6 +50,25 @@ export function iterateModuleRequests(source: string): Generator<ModuleRequest> 
   })
 }
 
+/** 只识别 Loader 函数体中的两种字面量调用，不把普通 ESM 里的 require 当成导入。 */
+export function iteratePrecompiledRequests(source: string) {
+  return scanModuleCode(
+    source,
+    (cursor) => {
+      const callee = source[cursor] === 'r' ? 'require' : '__liteWikiImport'
+      if (!hasTokenBoundary(source, cursor, callee)) return null
+      const request = parseDynamicImportRequest(source, cursor, callee)
+      return (
+        request && {
+          end: request.statementEnd,
+          value: { specifier: request.specifier, attributes: request.attributes }
+        }
+      )
+    },
+    'r_'
+  )
+}
+
 export function collectModuleRequests(source: string): ModuleRequest[] {
   return [...iterateModuleRequests(source)]
 }
@@ -234,6 +253,7 @@ export function analyzeTopLevelModuleExports(source: string): {
 function* scanModuleCode<T>(
   source: string,
   matchAt: (cursor: number, inInterpolation: boolean) => { end: number; value: T } | null,
+  initials = 'ie',
   start = 0,
   inInterpolation = false
 ): Generator<T, number> {
@@ -244,7 +264,7 @@ function* scanModuleCode<T>(
     if (source[cursor] === '`') {
       cursor = nextTemplateBoundary(source, cursor + 1)
       while (source[cursor] === '$') {
-        const end = yield* scanModuleCode(source, matchAt, cursor + 2, true)
+        const end = yield* scanModuleCode(source, matchAt, initials, cursor + 2, true)
         cursor = nextTemplateBoundary(source, end)
       }
       if (cursor < source.length) cursor++
@@ -262,7 +282,7 @@ function* scanModuleCode<T>(
       if (character === '{') braces++
       if (character === '}' && --braces === 0) return cursor + 1
     }
-    const match = (character === 'i' || character === 'e') && matchAt(cursor, inInterpolation)
+    const match = initials.includes(character) && matchAt(cursor, inInterpolation)
     if (match) {
       yield match.value
       lastCodePosition = match.end - 1
@@ -354,8 +374,8 @@ function readModuleSpecifier(source: string, quoteIndex: number): ModuleRequest 
   }
 }
 
-function parseDynamicImportRequest(source: string, importStart: number): ModuleRequest | null {
-  const openParenthesis = skipStatementSpacing(source, importStart + 'import'.length)
+function parseDynamicImportRequest(source: string, importStart: number, callee = 'import'): ModuleRequest | null {
+  const openParenthesis = skipStatementSpacing(source, importStart + callee.length)
   if (source[openParenthesis] !== '(') return null
 
   const quoteIndex = skipStatementSpacing(source, openParenthesis + 1)
@@ -386,7 +406,12 @@ function parseDynamicImportRequest(source: string, importStart: number): ModuleR
   if (!hasTokenBoundary(source, withStart, 'with')) return null
   const attributeObjectStart = skipStatementSpacing(source, withStart + 'with'.length)
   if (source[attributeObjectStart] !== ':') return null
-  const attributes = readAttributeObject(source, skipStatementSpacing(source, attributeObjectStart + 1))
+  // 动态调用的属性值经压缩后也可能是无插值的模板字面量。
+  const attributes = readAttributeObject(
+    source,
+    skipStatementSpacing(source, attributeObjectStart + 1),
+    readDynamicModuleSpecifier
+  )
   if (!attributes) return null
   cursor = skipStatementSpacing(source, attributes.end)
   if (source[cursor] !== '}') return null
@@ -539,7 +564,8 @@ function readImportAttributes(
 
 function readAttributeObject(
   source: string,
-  objectStart: number
+  objectStart: number,
+  readValue = readQuotedStringValue
 ): { attributes: Record<string, string>; end: number; entries: ImportAttributeEntry[] } | null {
   const attributes: Record<string, string> = {}
   const entries: ImportAttributeEntry[] = []
@@ -558,7 +584,7 @@ function readAttributeObject(
     const key = source.slice(keyStart, keyEnd)
     cursor = skipStatementSpacing(source, keyEnd)
     if (source[cursor] !== ':') return null
-    const value = readQuotedStringValue(source, skipStatementSpacing(source, cursor + 1))
+    const value = readValue(source, skipStatementSpacing(source, cursor + 1))
     if (!value) return null
     attributes[key] = value.value
     entries.push({ end: value.end, key, start: keyStart, value: value.value })

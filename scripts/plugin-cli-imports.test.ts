@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 
 import { ResourceStore } from '@lite-wiki/core'
-import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import {
+  createRecordCatalogFrom,
+  getRuntimeApi,
+  iterateRuntimeModuleRequests,
+  precompiledModuleMimeType,
+  RuntimeModuleLoader
+} from '@lite-wiki/runtime'
 import '../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -48,12 +54,24 @@ test('插件无需声明扩展即可导入 JS、CSS、JSON 和 TXT', async () =>
       const { entry } = JSON.parse(await fs.readFile(build.manifestFile, 'utf8')) as { entry: string }
       const store = ResourceStore.fromSnapshot(JSON.parse(await fs.readFile(build.resourceBundleFile, 'utf8')))
       if (!source) {
-        const entrySource = store.getResource(entry)!.content.data
-        expect(entrySource).toContain('$:/plugins/@acme/default-imports/note.txt')
-        expect(entrySource).toContain('$:/plugins/@acme/default-imports/later.txt')
+        const record = store.getResource(entry)!
+        expect(record.content.mimeType).toBe(precompiledModuleMimeType)
+        const requests = [...iterateRuntimeModuleRequests(record)]
+        for (const file of ['note.txt', 'later.txt']) {
+          expect(requests).toContainEqual({
+            specifier: `$:/plugins/@acme/default-imports/${file}`,
+            attributes: { type: 'text' }
+          })
+        }
       }
       const loader = new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()), {
-        runtimeCompiler: runtimeApi.readRuntimeCompiler()
+        runtimeCompiler: source
+          ? getRuntimeApi().readRuntimeCompiler()
+          : {
+              transform() {
+                throw new Error('预编译插件不应再次转译')
+              }
+            }
       })
       try {
         const module = await loader.import(entry)

@@ -15,7 +15,7 @@
 
 ### 构建与依赖边界
 
-- Boot 是 HTML 中独立的自启动脚本；Core 和每个插件的模块分别归 `$:/core` 和 `$:/plugins/<plugin-id>`。跨插件值导入必须有依赖声明，使用对方的公开别名，不内联对方实现。硬依赖可静态导入，可选依赖只允许字面量动态 `import()`；静态值导入、再导出和 `require()` 都会在构建时报错，纯类型引用不计入运行图。未交付的可选插件只留下动态说明符，不生成模块、别名或占位实现。Boot 所需的最小 Runtime 与加载模块前必须执行的 Core 编译器分别自包含。
+- Boot 是 HTML 中独立的自启动脚本；Core 和每个插件的模块分别归 `$:/core` 和 `$:/plugins/<plugin-id>`。跨插件值导入必须有依赖声明，使用对方的公开别名，不内联对方实现。硬依赖可静态导入，可选依赖只允许字面量动态 `import()`；静态值导入、再导出和 `require()` 都会在构建时报错，纯类型引用不计入运行图。未交付的可选插件只留下动态说明符，不生成模块、别名或占位实现。Boot 与 Runtime Compiler 各自独立；Core、编译目标插件、共享依赖和 CSS 包装模块交付为 [Loader 可直接执行的函数体](module-runtime.md#寻址与导入)。
 - 应用构建以 Core 和各插件各自的 `package.json.dependencies` 为准，校验外部依赖是否声明且安装版本是否满足范围。应用和独立插件构建都按值导入、再导出和字面量动态导入收集运行图，类型引用不计入。打包源码中的动态 `import()` 必须提供字面量，不能在运行时计算模块说明符。
 - 浏览器和 Worker 的外部包导入进入同一个依赖计划。只有 `$:/dependencies` 下的模块参与共享分块，内部块按内容寻址，不归任何插件所有。两个候选包解析有冲突时不共用同一个别名；本应用对每个依赖包只接受一个版本。MDX 使用的 `decode-named-character-reference` 统一解析到无 DOM 的 `worker` 导出；其他依赖仍按浏览器条件解析。
 - 共享依赖的公开入口由包说明符、精确版本和包内入口生成稳定的资源 ID，与构建目录无关。已交付入口保留完整的运行时导出，不按本轮插件用到的名字裁剪。`manifest.dependencyRequirements` 记录构建时选定的版本、别名和对应资源 ID，由构建器生成，不写入 `package.json`。
@@ -24,7 +24,7 @@
 
 需要独立 Worker 的插件可在 `package.json` 声明 `liteWiki.worker`，例如 `{"entry":"./src/thread.ts","modules":["./src/task.ts"]}`。`entry` 是 classic Worker 启动脚本，只可导入本插件的相对代码或 Runtime；它在 Loader 初始化前执行，不从网络或宿主解析依赖。可选 `modules` 是供 Worker 的 Loader 加载的私有模块，可以使用已声明的共享依赖。两者均使用 `./src/` 下的 JS 或 TS 文件，不得与浏览器入口或公开导出重叠。
 
-[应用构建与独立打包共用实现](../../tools/plugin-cli/src/build/worker-artifacts.ts)：启动脚本为自包含 IIFE，私有模块为 ES 模块；即使浏览器模块使用源码目标，Worker 也交付 `.js`。`manifest.worker` 记录包内产物地址，缺失的 Worker 资源不能安装。启动时机、通信协议和终止由插件负责，Core 不会因为安装插件就创建 Worker。
+[应用构建与独立打包共用实现](../../tools/plugin-cli/src/build/worker-artifacts.ts)：启动脚本为 `application/javascript` 自包含 IIFE，私有模块和内容模块提供者为预编译函数体；即使浏览器模块使用源码目标，Worker 也交付 `.js`。`manifest.worker` 记录包内产物地址，缺失的 Worker 资源不能安装。启动时机、通信协议和终止由插件负责，Core 不会因为安装插件就创建 Worker。
 
 ### 约定入口
 
@@ -72,7 +72,7 @@
 需要口令等前置条件的插件用 `gate` 入口声明启动门禁，让应用在条件满足之前不显示其他界面，例如[内容加密](encryption.md)的解锁框。
 
 - Core 在本地化初始化之后、[选择主界面](#主界面挂载与清理)和激活任何插件之前，按激活顺序执行启用插件的门禁。每个门禁返回后启动才继续；任一门禁抛出或启动被取消时，应用不启动。
-- 门禁通过 [`PluginGateContext`](../../packages/core/src/application/contracts.ts) 读取宿主，包括文档、Store、本地化和模块 Loader。此时没有插件被激活，Store 变更也尚未连接到[热更新](module-runtime.md#热更新)，所以门禁不应写入 Store，也不应调用 `onReady` 或 `saveHtml`；需要写入资源或登记清理的工作留给 `activate`。
+- [`PluginGateContext.application`](../../packages/core/src/application/contracts.ts) 是独立的 `PluginGateHost`，提供文档、本地化、模块子作用域和只读 `StoreReader`，不暴露 Store 写入、物理快照导出、`onReady` 或 `saveHtml`。此时尚未连接[热更新](module-runtime.md#热更新)；需要写入资源、登记清理或监听 Ready 的工作留给 `activate`。
 - 门禁的返回值只保留在本次启动中，同一插件激活时通过 [`PluginContext.gateResult`](../../packages/core/src/application/contracts.ts) 读取；没有声明门禁的插件得到 `undefined`。应用在页面内重建时会重新执行门禁。
 - `gate` 模块属于激活前可加载的模块，不应导入运行时插件入口或在求值时读取活动服务。Core 以 `reload: 'host'` 导入它，模块失效时由 Core 重建应用。
 

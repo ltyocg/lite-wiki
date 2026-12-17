@@ -1,11 +1,11 @@
-import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { createRecordCatalog, getRuntimeApi, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test } from 'vitest'
 import { ResourceStore } from '../kernel/resources.ts'
 import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './runtime.ts'
 import '../platform/compiler.ts'
 
-const compiler = runtimeApi.readRuntimeCompiler()
+const compiler = getRuntimeApi().readRuntimeCompiler()
 const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
   id,
   content: { mimeType, data }
@@ -27,7 +27,7 @@ test('Runtime Resource Store 连接的资源同步与别名更新', async () => 
   }
   const initialStore = new ResourceStore([bundle, { ...entry, fields: {} }])
   const loader = makeLoader([entry, dep, other], bundle.moduleAliases)
-  runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)
+  getRuntimeInitializationApi().set(initialStore.exportItems(), loader.catalog, loader)
   const controller = new AbortController()
   refreshApplicationRuntimeContext(controller.signal)
   const store = applicationRuntimeContext.resourceStore

@@ -65,7 +65,6 @@ export async function buildPluginWorkerArtifacts(
       pathMapper,
       entries: modules,
       external: specifiers,
-      format: 'es',
       plugins: [
         createLiteWikiBuildPlugin(rootDir, pathMapper, { ...externalOptions, externalizeInternalModules: false })
       ]

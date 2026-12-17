@@ -205,6 +205,49 @@ test('仅有主界面入口的插件不需要激活资源，但声明的入口�
   expect(store.getBundle(id)).toMatchObject({ manifest: { ui: ui.id }, enabled: false })
 })
 
+test.each(['entry', 'gate', 'html', 'ui', 'contentModules'] as const)('插件的 %s 不能由包外同名资源补足', (field) => {
+  const id = '$:/plugins/fixture'
+  const path = `${id}/index.js`
+  const store = new ResourceStore([resource(path, '', 'application/javascript')])
+  const write: ResourceBundleWrite = {
+    bundleType: 'plugin',
+    title: 'fixture',
+    enabled: true,
+    entries: [],
+    manifest: { id: 'fixture', version: '1', pluginDependencies: [], [field]: path }
+  }
+  expect(() => store.writeBundle(id, write)).toThrow(`Plugin Manifest resource is missing: ${path}`)
+  expect(store.getBundle(id)).toBeNull()
+  expect(store.revision).toBe(0)
+})
+
+test('插件 Worker 的脚本类型在普通提交时也会校验，失败不发布整批改动', () => {
+  const id = '$:/plugins/fixture'
+  const worker = { entry: `${id}/worker.js`, modules: [`${id}/task.js`] }
+  const bundle: PluginResourceBundle = {
+    id,
+    bundleType: 'plugin',
+    title: 'fixture',
+    enabled: true,
+    entries: [worker.entry, ...worker.modules].map((path) => resource(path, '', 'application/javascript', false)),
+    manifest: { id: 'fixture', version: '1', pluginDependencies: [], worker }
+  }
+  const store = new ResourceStore([bundle])
+  const events: unknown[] = []
+  store.subscribe((event) => events.push(event))
+  for (const path of [worker.entry, ...worker.modules]) {
+    expect(() =>
+      store.applyChanges([
+        { type: 'write-resource', id: 'other', write: resource('other', 'changed') },
+        { type: 'write-resource', id: path, write: resource(path, 'invalid') }
+      ])
+    ).toThrow(`Plugin Worker script is missing or not JavaScript: ${path}`)
+  }
+  expect(store.exportItems()).toStrictEqual([bundle])
+  expect(store.revision).toBe(0)
+  expect(events).toEqual([])
+})
+
 test('Resource Store 的全局 ID 覆盖、Bundle 读取、Bundle 写入和直接 StoreItem[] 导出', () => {
   const originalBundle: CoreResourceBundle = {
     id: '$:/core',

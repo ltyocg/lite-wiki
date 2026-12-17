@@ -1,8 +1,7 @@
 import type { StoreReader } from '@lite-wiki/core'
 import {
-  isJavaScriptModule,
   isTextMimeType,
-  iterateModuleRequests,
+  iterateRuntimeModuleRequests,
   type ModuleResource,
   resolveModuleResourceId,
   runtimeCompilerResourceId,
@@ -36,9 +35,7 @@ export function collectTaskGraph(resourceStore: StoreReader, directory: WorkerTa
     const record = catalog.read(id)
     if (!record || !isTextMimeType(record.content.mimeType)) return
     records.push({ id, content: record.content })
-    const { data, mimeType } = record.content
-    if (!isJavaScriptModule(mimeType)) return
-    for (const { attributes, specifier } of iterateModuleRequests(data)) {
+    for (const { attributes, specifier } of iterateRuntimeModuleRequests(record)) {
       const target =
         attributes[runtimeResolverAttributeKey] === undefined
           ? resolveModuleResourceId(catalog, id, specifier, attributes.type !== undefined)

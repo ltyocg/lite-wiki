@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import '../../core/src/platform/compiler.ts'
-import { type ModuleResource, runtimeApi, systemMainPath } from '@lite-wiki/runtime'
+import { getRuntimeApi, type ModuleResource, systemMainPath } from '@lite-wiki/runtime'
 import { expect, test, vi } from 'vitest'
 import { installAttributeStyleMapStub } from '../../../scripts/lib/dom-stubs.ts'
 import { applicationRuntimeContext } from '../../core/src/application/runtime.ts'
@@ -32,22 +32,24 @@ test('Boot 入口从快照初始化 Runtime Bridge、最小资源目录与应用
     { id: 'runtime-text', content: { mimeType: 'text/plain', data: 'text without fields' } }
   ]
   await initializeBootBridge(bridgeItems)
-  expect(runtimeApi.readStoreItems()).toStrictEqual(bridgeItems)
-  expect((await runtimeApi.readRuntimeLoader().import(systemMainPath)).value).toBe(11)
-  for (const record of runtimeApi.readRuntimeRecords())
+  expect(getRuntimeApi().readStoreItems()).toStrictEqual(bridgeItems)
+  expect((await getRuntimeApi().readRuntimeLoader().import(systemMainPath)).value).toBe(11)
+  for (const record of getRuntimeApi().readRuntimeRecords())
     expect(Object.keys(record).sort()).toStrictEqual(['content', 'id'])
   const { resourceStore } = applicationRuntimeContext
   expect(resourceStore.getResource('$:/core/value.js')?.fields).toStrictEqual({})
   expect(resourceStore.getResource('runtime-text')?.fields).toStrictEqual({})
   expect(resourceStore.getResource('$:/core/metadata.js')?.fields).toStrictEqual({ resourceType: 'module' })
   expect(resourceStore.getResource('$:/dependencies/dep.js')?.content.data).toBe('export default 11')
-  expect(runtimeApi.readStoreItems()).toStrictEqual(bridgeItems)
+  expect(getRuntimeApi().readStoreItems()).toStrictEqual(bridgeItems)
 
   // 准备完成后改动快照不影响 Runtime 拿到的资源目录（content 浅拷贝）
   ;(bridgeItems[3] as ModuleResource).content.data = 'mutated after preparation'
-  expect(runtimeApi.readRuntimeRecords().find((record) => record.id === 'runtime-text')?.content.data).toBe(
-    'text without fields'
-  )
+  expect(
+    getRuntimeApi()
+      .readRuntimeRecords()
+      .find((record) => record.id === 'runtime-text')?.content.data
+  ).toBe('text without fields')
 })
 
 test('非数组快照渲染启动错误而不是静默失败', async () => {

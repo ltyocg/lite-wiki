@@ -7,8 +7,8 @@
  * - 同一个 ResourceId 的 readonly: false 记录覆盖 readonly: true 记录；
  * - ResourceBundle 不存在 shadow。
  */
-import { mergeModuleAliasRecords } from '@lite-wiki/runtime'
-import { assertPluginId, assertPluginManifest, type PluginManifest } from './plugin-manifest.ts'
+import { mergeModuleAliasRecords } from '@lite-wiki/runtime/contracts'
+import { assertPluginBundle, type PluginManifest } from './plugin-manifest.ts'
 import { registerInternalStore } from './store-internal.ts'
 
 export interface ResourceBase {
@@ -64,27 +64,6 @@ export const dependencyChunksBundleId = '$:/dependencies'
 export const dependencyChunkPrefix = `${dependencyChunksBundleId}/_chunks/`
 
 export type StoreItem = Resource | ResourceBundle
-
-export function createPluginResourcePath(pluginId: string, relativePath: string): string {
-  assertPluginId(pluginId)
-  const normalizedPath = relativePath.replaceAll('\\', '/').replace(/^\/+/, '')
-  const throwInvalidPath = (): never => {
-    throw new Error(`Invalid plugin resource relative path: ${relativePath}`)
-  }
-  if (normalizedPath === '' || normalizedPath.includes('?') || normalizedPath.includes('#')) throwInvalidPath()
-  const segments: string[] = []
-  for (const segment of normalizedPath.split('/')) {
-    if (segment === '' || segment === '.') continue
-    if (segment === '..') {
-      if (segments.length === 0) throwInvalidPath()
-      segments.pop()
-      continue
-    }
-    segments.push(segment)
-  }
-  if (segments.length === 0) throwInvalidPath()
-  return `$:/plugins/${pluginId}/${segments.join('/')}`
-}
 
 export interface ResourceWrite {
   content: ResourceContent
@@ -644,30 +623,7 @@ function assertResourceBundle(bundle: ResourceBundle): void {
     }
   }
 
-  if (bundle.bundleType === 'plugin') {
-    const pluginBundle = bundle as PluginResourceBundle
-    if (typeof pluginBundle.enabled !== 'boolean')
-      throw new Error(`Plugin ResourceBundle enabled must be a boolean: ${bundle.id}`)
-    if (typeof pluginBundle.title !== 'string' || pluginBundle.title.trim() === '')
-      throw new Error(`Plugin ResourceBundle title must be a non-empty string: ${bundle.id}`)
-    assertPluginId(pluginBundle.title)
-    const { manifest } = pluginBundle
-    assertPluginManifest(manifest)
-    if (manifest.id !== pluginBundle.title || bundle.id !== `$:/plugins/${manifest.id}`)
-      throw new Error(`Plugin Bundle identity does not match Manifest: ${bundle.id}`)
-    if (bundle.entries.some(({ id }) => !id.startsWith(`$:/plugins/${manifest.id}/`)))
-      throw new Error(`Plugin Bundle contains a resource outside its namespace: ${bundle.id}`)
-    const ids = new Set(bundle.entries.map((entry) => entry.id))
-    for (const path of [manifest.entry, manifest.gate, manifest.html, manifest.ui, manifest.contentModules])
-      if (path && !ids.has(path)) throw new Error(`Plugin Manifest resource is missing: ${path}`)
-    if (manifest.worker) {
-      const scripts = new Set(
-        bundle.entries.filter(({ content }) => content.mimeType === 'application/javascript').map(({ id }) => id)
-      )
-      for (const id of [manifest.worker.entry, ...manifest.worker.modules])
-        if (!scripts.has(id)) throw new Error(`Plugin Worker script is missing or not JavaScript: ${id}`)
-    }
-  }
+  if (isPluginResourceBundle(bundle)) assertPluginBundle(bundle)
 
   if (bundle.bundleType === 'dependency') {
     const dependencyBundle = bundle as DependencyResourceBundle

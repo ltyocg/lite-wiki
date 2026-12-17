@@ -12,7 +12,7 @@ lite-wiki 把平台、应用启用的插件和发布内容交付为一个 HTML�
 ## 依赖方向
 
 - Boot 与 Core 不直接依赖彼此，启动快照类型留在 Boot，Core 按自己的资源契约解析原始输入。Runtime 不依赖 Boot、Core、插件或构建脚本。
-- [Kernel](../packages/core/src/kernel/) 只依赖自身和 Runtime，类型依赖也相同；不读取启动桥接或浏览器环境。Application 负责组合 Kernel 与 Platform；Platform 不回读应用状态。内容编译器只使用公开的只读 Store 和模块作用域，不依赖具体 UI。
+- [Kernel](../packages/core/src/kernel/) 只依赖自身和 [Runtime 纯契约](../packages/runtime/src/bridge.ts) `@lite-wiki/runtime/contracts`，类型依赖也相同。导入 Core 公开入口或使用 Store 不发布全局桥接。Application 负责组合 Kernel 与 Platform；Platform 不回读应用状态。内容编译器只使用公开的只读 Store 和模块作用域，不依赖具体 UI。
 - Core 不依赖插件或 `scripts/`；Core 和 Runtime 不依赖 React 或其刷新插桩。
 - 插件通过 Core 的公开 `exports` 访问平台；内容模块提供者使用 `@lite-wiki/core/content-modules`。跨插件也只使用对方公开 `exports`。Build Host 模块不进入 Browser 或 Worker。
 - 内容模块提供者和编译 handler 不依赖 Wiki UI 或 `scripts/`。Wiki UI 通过 Core 公开 API 和 `ApplicationHost` 访问平台，不直接依赖 Core Platform、Persistence、编译实现或 `scripts/`。

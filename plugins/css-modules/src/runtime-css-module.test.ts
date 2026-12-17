@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PluginContext } from '@lite-wiki/core'
-import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { createRecordCatalog, getRuntimeApi, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../../../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -110,7 +110,7 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
     }
     records.push(entry)
     const loader = new RuntimeModuleLoader(createRecordCatalog(records), {
-      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+      runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
     })
     try {
       await expect(loader.import(entry.id)).rejects.toThrow(/CSS Module runtime not found/)
@@ -166,7 +166,9 @@ test('预览 CSS Modules 随各自的模块实例清理，不误删另一个作�
 
   installAdoptedStyleSheetsStub(document)
   const controller = new AbortController()
-  const parent = new RuntimeModuleLoader(createRecordCatalog([]), { runtimeCompiler: runtimeApi.readRuntimeCompiler() })
+  const parent = new RuntimeModuleLoader(createRecordCatalog([]), {
+    runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
+  })
   const createScope = (data: string) =>
     parent.createScope(
       createRecordCatalog([

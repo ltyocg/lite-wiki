@@ -3,12 +3,12 @@
 import { type PluginContext, ResourceStore, type StoreItem } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
+  getRuntimeApi,
   getSharedSingletons,
-  runtimeApi,
   RuntimeModuleLoader,
   systemMainPath
 } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { afterAll, afterEach, expect, test, vi } from 'vitest'
 import { applicationRuntimeContext } from '../../../packages/core/src/application/runtime.ts'
 import type { ApplicationRuntime } from '../../../packages/core/src/application/update.ts'
@@ -112,10 +112,10 @@ const initialStore = new ResourceStore(sealedItems)
 const loader = new RuntimeModuleLoader(
   createRecordCatalogFrom(initialStore.listResources(), initialStore.listBundles()),
   {
-    runtimeCompiler: runtimeApi.readRuntimeCompiler()
+    runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
   }
 )
-runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)
+getRuntimeInitializationApi().set(initialStore.exportItems(), loader.catalog, loader)
 
 /** 卸载上一轮应用后重新启动；Store 与 Loader 在同一页面内共享，与真实打开的页面一致。 */
 const restartApplication = (): Promise<ApplicationRuntime> => {

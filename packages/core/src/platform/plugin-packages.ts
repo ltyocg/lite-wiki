@@ -1,4 +1,9 @@
-import { isJavaScriptMimeType, iterateModuleRequests, mergeModuleAliasRecords } from '@lite-wiki/runtime'
+import {
+  isJavaScriptMimeType,
+  iterateRuntimeModuleRequests,
+  mergeModuleAliasRecords,
+  precompiledModuleMimeType
+} from '@lite-wiki/runtime'
 import {
   assertPluginId,
   collectRequiredPlugins,
@@ -165,7 +170,9 @@ function assertInstallableDependency(bundle: DependencyResourceBundle): void {
   }
   if (
     new Set(bundle.entries.map(({ id }) => id)).size !== bundle.entries.length ||
-    bundle.entries.some(({ content }) => !isJavaScriptMimeType(content.mimeType))
+    bundle.entries.some(
+      ({ content }) => content.mimeType !== precompiledModuleMimeType && !isJavaScriptMimeType(content.mimeType)
+    )
   )
     throw invalid()
 }
@@ -225,7 +232,7 @@ function retainDependencyChunks(
   )
   const reachable = new Set<string>()
   const visit = (resource: Resource) => {
-    for (const { specifier } of iterateModuleRequests(resource.content.data)) {
+    for (const { specifier } of iterateRuntimeModuleRequests(resource)) {
       if (!specifier.startsWith('$:/dependencies/') || modules.has(specifier) || reachable.has(specifier)) continue
       const chunk = chunks.get(specifier)
       if (!chunk) throw new Error(`Missing dependency resource ${specifier} (from ${resource.id}).`)

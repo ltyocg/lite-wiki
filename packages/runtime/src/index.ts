@@ -1,12 +1,14 @@
 import {
   isJavaScriptMimeType,
   isTextMimeType,
+  mergeModuleAliasRecords,
   type ModuleResource,
+  precompiledModuleMimeType,
   type RuntimeCompiler,
   runtimeCompilerResourceId,
   type RuntimeCompilerTransformOptions
 } from './bridge.ts'
-import { runtimeApi, runtimeInitializationApi } from './global.ts'
+import { getRuntimeApi, getRuntimeInitializationApi } from './global.ts'
 import {
   type ModuleHotState,
   type ModuleReloadMode,
@@ -16,7 +18,10 @@ import {
   type RuntimeModuleUpdateEvent
 } from './hot.ts'
 import {
+  iterateModuleRequests,
+  iteratePrecompiledRequests,
   type ModuleRequest,
+  type ModuleRequestAttributes,
   rewriteDynamicImportExpressions,
   rewriteImportMetaExpressions,
   rewriteModuleRequests,
@@ -27,7 +32,7 @@ export * from './bridge.ts'
 export {
   defineSharedKey,
   getSharedSingletons,
-  runtimeApi,
+  getRuntimeApi,
   runtimeGlobalSymbolDescription,
   type RuntimeApi,
   type SharedKey,
@@ -96,13 +101,10 @@ export class RuntimeModuleLoader {
   #updateQueue: Promise<unknown> = Promise.resolve()
   #notifyDepth = 0
   #closing: Promise<void> | undefined
-  #runtimeCompiler: RuntimeCompiler | undefined
-  #runtimeCompilerPromise: Promise<void> | undefined
 
   constructor(catalog: RuntimeResourceCatalog, options: RuntimeModuleLoaderOptions = {}) {
     this.#catalog = catalog
     this.#options = options
-    this.#runtimeCompiler = options.runtimeCompiler
   }
 
   get catalog(): RuntimeResourceCatalog {
@@ -164,7 +166,6 @@ export class RuntimeModuleLoader {
     this.#assertActive()
     const key = moduleKey(id)
     if (options?.reload === 'host' || !this.#roots.has(key)) this.#roots.set(key, options?.reload ?? 'auto')
-    await this.#ensureRuntimeCompiler()
     try {
       const exports = this.#executeModule(id)
       await this.#finishFailedCleanups()
@@ -299,13 +300,18 @@ export class RuntimeModuleLoader {
       if (before?.data !== after?.data || before?.mimeType !== after?.mimeType) changed.add(id)
     }
     const previousStates = new Map([...this.#failedHotStates, ...this.#hotStates])
-    const activeKeys = new Set([...previousStates.keys(), ...this.#roots.keys()])
+    const compilerChanged = changed.has(runtimeCompilerResourceId) && !this.#parent && !this.#options.runtimeCompiler
     // 从已执行的请求重建依赖边；同一资源的 stylesheet 自接收不能截断其原文依赖的失效传播。
     const dependencies = new Map<string, Set<string>>()
-    const knownKeys = new Set(activeKeys)
+    const knownKeys = new Set([...previousStates.keys(), ...this.#roots.keys()])
     for (const [originKey, entries] of this.#requests) {
-      const [originId] = readModuleKey(originKey)
+      const [originId, type] = readModuleKey(originKey)
       const targets = new Set<string>()
+      // 只有按源码求值的实例隐式依赖编译器；预编译的导入方仍按实际依赖边接收更新。
+      if (compilerChanged && type === undefined) {
+        const mimeType = this.#catalog.read(originId)?.content.mimeType
+        if (mimeType && isModuleSource(mimeType)) targets.add(runtimeCompilerResourceId)
+      }
       for (const { request, target } of entries.values()) {
         if (target !== null) {
           const key = moduleKey(target, request.type)
@@ -319,9 +325,6 @@ export class RuntimeModuleLoader {
       }
       dependencies.set(originKey, targets)
     }
-    const compilerChanged = changed.has(runtimeCompilerResourceId) && !this.#options.runtimeCompiler
-    if (compilerChanged) for (const key of activeKeys) changed.add(readModuleKey(key)[0])
-
     const hotStates = new Map(previousStates)
     for (const [key, state] of previousStates) {
       if (state.dependencies.length === 0) continue
@@ -350,13 +353,7 @@ export class RuntimeModuleLoader {
       if (this.#closing) return update
       await this.#cleanupModuleInstances([...plan.invalidated].reverse())
       if (this.#closing) return update
-      if (compilerChanged) {
-        runtimeInitializationApi.clear()
-        this.#runtimeCompiler = undefined
-        this.#runtimeCompilerPromise = undefined
-      }
-      if (plan.invalidated.some((key) => activeKeys.has(key))) await this.#ensureRuntimeCompiler()
-      if (this.#closing) return update
+      if (compilerChanged) getRuntimeInitializationApi().clear()
       await this.#notify({ ...update, phase: 'reload' })
       if (this.#closing) return update
       // 从入口重新求值依赖图，未使用的资源只更新目录，不执行源码。
@@ -398,49 +395,9 @@ export class RuntimeModuleLoader {
     }
   }
 
-  async #ensureRuntimeCompiler(): Promise<void> {
-    if (this.#runtimeCompiler) return
-    if (this.#parent) {
-      await this.#parent.#ensureRuntimeCompiler()
-      this.#runtimeCompiler = this.#parent.#runtimeCompiler
-      return
-    }
-    try {
-      this.#runtimeCompiler = runtimeApi.readRuntimeCompiler()
-      return
-    } catch {
-      // Core 资源可能已在同一页面发布过编译器；读不到才需要从 Resource Bundle 拉取并执行。
-    }
-
-    // 并发 import 共享同一次加载，避免重复执行编译器模块。
-    if (this.#runtimeCompilerPromise) return this.#runtimeCompilerPromise
-    this.#runtimeCompilerPromise = (async () => {
-      try {
-        const record = this.#catalog.read(runtimeCompilerResourceId)
-        if (!record || !isTextMimeType(record.content.mimeType)) {
-          throw new Error(`LiteWiki Runtime Compiler not found: ${runtimeCompilerResourceId}`)
-        }
-
-        const url = createBlobUrl(record.content.data, record.content.mimeType)
-        try {
-          await import(url)
-        } catch (error) {
-          throw new Error(`Failed to load LiteWiki Runtime Compiler: ${runtimeCompilerResourceId}`, { cause: error })
-        } finally {
-          URL.revokeObjectURL(url)
-        }
-
-        try {
-          this.#runtimeCompiler = runtimeApi.readRuntimeCompiler()
-        } catch (error) {
-          throw new Error(`LiteWiki Runtime Compiler is not registered: ${runtimeCompilerResourceId}`, { cause: error })
-        }
-      } catch (error) {
-        this.#runtimeCompilerPromise = undefined
-        throw error
-      }
-    })()
-    return this.#runtimeCompilerPromise
+  #compiler(): RuntimeCompiler {
+    if (this.#parent) return this.#parent.#compiler()
+    return this.#options.runtimeCompiler ?? getRuntimeApi().readRuntimeCompiler(this.#catalog)
   }
 
   #executeModule(id: string, type?: string): Record<string, unknown> {
@@ -484,7 +441,11 @@ export class RuntimeModuleLoader {
         instance.state = 'loaded'
         return instance.exports
       }
-      const source = prepareRuntimeModuleSource(record.content.data, id, this.#runtimeCompiler!)
+      // ESM 压缩器可能移除本来隐含的严格模式；函数体在脚本环境执行时需要显式保留。
+      const source =
+        record.content.mimeType === precompiledModuleMimeType
+          ? '"use strict";\n' + record.content.data
+          : prepareRuntimeModuleSource(record.content.data, id, this.#compiler())
       const module = { exports: instance.exports }
       const require = (specifier: unknown, options?: unknown) =>
         this.#requireModule(decodeModuleRequest(specifier, options), id, key)
@@ -630,20 +591,6 @@ export function createRecordCatalog(
 /** 目录候选资源：最小资源形状上携带可选 readonly 标记，按“可写覆盖只读”选择生效版本。 */
 export type RecordCatalogCandidate = ModuleResource & { readonly?: boolean }
 
-/** 合并多份模块别名声明；同一别名指向不同资源时抛出冲突错误。 */
-export function mergeModuleAliasRecords(
-  sources: Iterable<Readonly<Record<string, string>> | undefined>
-): Record<string, string> {
-  const moduleAliases = new Map<string, string>()
-  for (const source of sources)
-    for (const [alias, id] of Object.entries(source ?? {})) {
-      if (moduleAliases.has(alias) && moduleAliases.get(alias) !== id)
-        throw new Error('Module alias conflict: ' + alias)
-      moduleAliases.set(alias, id)
-    }
-  return Object.fromEntries(moduleAliases)
-}
-
 /** 模块别名来源：携带可选 moduleAliases 的条目，通常是已展开的 Bundle。 */
 export type ModuleAliasSource = { moduleAliases?: Readonly<Record<string, string>> }
 
@@ -681,25 +628,40 @@ function setRecordSpecifier(
   recordsBySpecifier.set(specifier, record)
 }
 
-function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): DecodedModuleRequest {
-  let specifier = String(specifierValue)
-  let attributes: Readonly<Record<string, unknown>>
-  if (specifier.startsWith(encodedRequestPrefix)) {
-    try {
-      const request = JSON.parse(decodeURIComponent(specifier.slice(encodedRequestPrefix.length))) as {
-        attributes?: unknown
-        specifier?: unknown
-      }
-      if (typeof request.specifier !== 'string') throw new TypeError('Expected a string specifier.')
-      specifier = request.specifier
-      attributes = isRecord(request.attributes) ? request.attributes : {}
-    } catch {
-      throw new Error(`Invalid LiteWiki module request encoding: ${specifier}`)
-    }
-  } else {
-    attributes = readImportAttributes(optionsValue)
+/** 安装、构建校验和 Worker 收集按交付格式读取实际请求，不依赖另一份依赖清单。 */
+export function* iterateRuntimeModuleRequests({
+  content
+}: ModuleResource): Generator<Pick<ModuleRequest, 'specifier' | 'attributes'>> {
+  if (content.mimeType !== precompiledModuleMimeType) {
+    if (isJavaScriptModule(content.mimeType)) yield* iterateModuleRequests(content.data)
+    return
   }
+  for (const request of iteratePrecompiledRequests(content.data)) {
+    yield request.specifier.startsWith(encodedRequestPrefix) ? decodeEncodedRequest(request.specifier) : request
+  }
+}
 
+function decodeEncodedRequest(specifier: string): { specifier: string; attributes: ModuleRequestAttributes } {
+  try {
+    const request: unknown = JSON.parse(decodeURIComponent(specifier.slice(encodedRequestPrefix.length)))
+    if (
+      !isRecord(request) ||
+      typeof request.specifier !== 'string' ||
+      !isRecord(request.attributes) ||
+      Object.values(request.attributes).some((value) => typeof value !== 'string')
+    )
+      throw new TypeError()
+    return { specifier: request.specifier, attributes: request.attributes as ModuleRequestAttributes }
+  } catch {
+    throw new Error(`Invalid LiteWiki module request encoding: ${specifier}`)
+  }
+}
+
+function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): DecodedModuleRequest {
+  const raw = String(specifierValue)
+  const { specifier, attributes } = raw.startsWith(encodedRequestPrefix)
+    ? decodeEncodedRequest(raw)
+    : { specifier: raw, attributes: readImportAttributes(optionsValue) }
   const type = attributes.type
   if (type !== undefined && typeof type !== 'string') throw new TypeError('Runtime import type must be a string.')
   return {
@@ -709,12 +671,13 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
   }
 }
 
-function prepareRuntimeModuleSource(source: string, originId: string, compiler: RuntimeCompiler): string {
+/** Build Host 与动态源码共用同一套模块包装协议。 */
+export function prepareRuntimeModuleSource(source: string, originId: string, compiler: RuntimeCompiler): string {
   const dynamicSource = rewriteDynamicImportExpressions(
     rewriteImportMetaExpressions(source, '__liteWikiMeta'),
     (expression) => {
-      const options = expression.optionsSource ?? 'undefined'
-      return `__liteWikiImport(${expression.argumentSource}, ${options})`
+      const options = expression.optionsSource ? `, ${expression.optionsSource}` : ''
+      return `__liteWikiImport(${expression.argumentSource}${options})`
     }
   )
   const normalizedAttributes = rewriteModuleRequests(
@@ -824,8 +787,12 @@ function isNativeModuleUrl(specifier: string): boolean {
   return /^(?:blob|data|file|http|https):/i.test(specifier)
 }
 
-/** JS 模块 MIME 判定（含 TypeScript/TSX/JSX 方言）；Runtime 与内容编译器共用。 */
+/** Loader 可执行的模块既可能是源码，也可能是预编译函数体。 */
 export function isJavaScriptModule(mimeType: string): boolean {
+  return mimeType === precompiledModuleMimeType || isModuleSource(mimeType)
+}
+
+function isModuleSource(mimeType: string): boolean {
   return (
     isJavaScriptMimeType(mimeType) ||
     mimeType === 'text/typescript' ||

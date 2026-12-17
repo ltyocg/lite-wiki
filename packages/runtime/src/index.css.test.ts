@@ -3,7 +3,7 @@
 import '../../core/src/platform/compiler.ts'
 import { expect, test } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
-import { createRecordCatalog, type ModuleResource, runtimeApi, RuntimeModuleLoader } from './index.ts'
+import { createRecordCatalog, getRuntimeApi, type ModuleResource, RuntimeModuleLoader } from './index.ts'
 
 const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
   id,
@@ -36,7 +36,7 @@ export default sheet`
     )
   ]
   const cssLoader = new RuntimeModuleLoader(createRecordCatalog(cssRecords), {
-    runtimeCompiler: runtimeApi.readRuntimeCompiler()
+    runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
   })
   installAdoptedStyleSheetsStub(document)
   try {

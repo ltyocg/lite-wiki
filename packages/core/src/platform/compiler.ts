@@ -1,7 +1,7 @@
-import { runtimeApi } from '@lite-wiki/runtime'
+import { getRuntimeApi } from '@lite-wiki/runtime'
 import { transform } from 'sucrase/dist/index.js'
 
-runtimeApi.publishRuntimeCompiler({
+getRuntimeApi().publishRuntimeCompiler({
   transform(source, options) {
     return transform(source, {
       disableESTransforms: true,

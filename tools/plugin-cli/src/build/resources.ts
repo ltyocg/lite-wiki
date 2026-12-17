@@ -1,10 +1,15 @@
 // 插件 CLI 与应用构建共用的资源构建器。
 import type { ResourceFields } from '@lite-wiki/core'
-import { runtimeGlobalSymbolDescription } from '@lite-wiki/runtime'
+import {
+  precompiledModuleMimeType,
+  prepareRuntimeModuleSource,
+  runtimeGlobalSymbolDescription
+} from '@lite-wiki/runtime'
 import { bundleAsync } from 'lightningcss'
 import fs from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { transform } from 'sucrase'
 import type { ModuleEntry } from './collect.ts'
 import { normalizePath, toSourcePath } from './paths.ts'
 
@@ -21,6 +26,15 @@ export type BuildResourceEntry = {
   writable?: boolean
   /** 条目显式声明所属的 ResourceBundle；构建器按此归组，不解释领域分类。 */
   bundle?: { id: string; bundleType: string }
+}
+
+/** 和浏览器源码目标共用同一套模块转换，不依赖启动桥接。 */
+export function precompileModule(source: string, id: string): string {
+  return prepareRuntimeModuleSource(source, id, {
+    transform(code, options) {
+      return transform(code, { ...options, disableESTransforms: true, transforms: [...options.transforms] }).code
+    }
+  })
 }
 
 /**
@@ -117,6 +131,7 @@ async function buildCssModuleResources(
       const sourcePath = pathMapper(relativePath)
       const source = await fs.readFile(absolutePath, 'utf8')
       // 同一份 CSS 产出两条资源：原始文本供导出和回显，.js 包装模块让 import 拿到类名映射。
+      const runtimePath = `${sourcePath}.js`
       return {
         source: {
           path: sourcePath,
@@ -124,10 +139,10 @@ async function buildCssModuleResources(
           type: 'text/css'
         } satisfies BuildResourceEntry,
         runtime: {
-          fields: { resourceType: 'module', cssModuleSource: sourcePath },
-          path: `${sourcePath}.js`,
-          data: createCssModuleRuntimeModuleSource(sourcePath),
-          type: 'application/javascript'
+          path: runtimePath,
+          type: precompiledModuleMimeType,
+          data: precompileModule(createCssModuleRuntimeModuleSource(sourcePath), runtimePath),
+          fields: { resourceType: 'module', cssModuleSource: sourcePath }
         } satisfies BuildResourceEntry
       }
     })

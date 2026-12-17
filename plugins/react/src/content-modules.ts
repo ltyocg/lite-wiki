@@ -1,5 +1,5 @@
 import { type ContentModuleCompileOptions, definePluginContentModules } from '@lite-wiki/core/content-modules'
-import { analyzeTopLevelModuleExports, runtimeApi } from '@lite-wiki/runtime'
+import { analyzeTopLevelModuleExports, getRuntimeApi } from '@lite-wiki/runtime'
 
 export default definePluginContentModules((request) =>
   request.kind === 'compiler' && (request.contentType === 'text/jsx' || request.contentType === 'text/tsx')
@@ -11,12 +11,14 @@ export default definePluginContentModules((request) =>
 function compile(source: string, options: ContentModuleCompileOptions): string {
   if (options.purpose === 'entity') validateJsxModuleSource(source)
   try {
-    return runtimeApi.readRuntimeCompiler().transform(source, {
-      filePath: options.purpose === 'preview' ? `${options.path}.preview` : options.path,
-      jsxRuntime: 'automatic',
-      production: true,
-      transforms: options.contentType === 'text/tsx' ? ['typescript', 'jsx'] : ['jsx']
-    })
+    return getRuntimeApi()
+      .readRuntimeCompiler()
+      .transform(source, {
+        filePath: options.purpose === 'preview' ? `${options.path}.preview` : options.path,
+        jsxRuntime: 'automatic',
+        production: true,
+        transforms: options.contentType === 'text/tsx' ? ['typescript', 'jsx'] : ['jsx']
+      })
   } catch (error) {
     throw createJsxTranspileError(error)
   }

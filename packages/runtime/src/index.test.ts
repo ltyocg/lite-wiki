@@ -1,23 +1,80 @@
 import '../../core/src/platform/compiler.ts'
-import { expect, test } from 'vitest'
-import { runtimeCompilerResourceId } from './bridge.ts'
-import { runtimeInitializationApi } from './global.ts'
+import { expect, test, vi } from 'vitest'
+import { precompiledModuleMimeType, runtimeCompilerResourceId } from './bridge.ts'
+import { getRuntimeInitializationApi } from './global.ts'
 import {
   createRecordCatalog,
   createRecordCatalogFrom,
+  getRuntimeApi,
+  iterateRuntimeModuleRequests,
   type ModuleResource,
+  prepareRuntimeModuleSource,
   type RecordCatalogCandidate,
-  runtimeApi,
   RuntimeModuleLoader
 } from './index.ts'
 
-const compiler = runtimeApi.readRuntimeCompiler()
+const compiler = getRuntimeApi().readRuntimeCompiler()
 const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
   id,
   content: { mimeType, data }
 })
 const makeLoader = (records: ModuleResource[], moduleAliases?: Record<string, string>) =>
   new RuntimeModuleLoader(createRecordCatalog(records, moduleAliases), { runtimeCompiler: compiler })
+
+test('预编译与源码共用同一依赖图，只转译实际执行的源码，热更新可切换格式', async () => {
+  const compiled = (id: string, source: string) =>
+    resource(id, prepareRuntimeModuleSource(source, id, compiler), precompiledModuleMimeType)
+  const entry = compiled(
+    '$:/entry.js',
+    `
+    import value from 'dep'
+    import note from './note.txt' with { type: 'text' }
+    export default [value, note, import.meta.url]
+    export const load = () => import('./lazy.ts')
+  `
+  )
+  const dep = compiled('$:/dep.js', 'export default 1')
+  const note = resource('$:/note.txt', 'hello', 'text/plain')
+  const lazy = resource('$:/lazy.ts', 'const v: number = 3; export default v', 'text/typescript')
+  const catalog = (current: ModuleResource) => createRecordCatalog([entry, current, note, lazy], { dep: dep.id })
+  const transform = vi.fn(compiler.transform)
+  const loader = new RuntimeModuleLoader(catalog(dep), { runtimeCompiler: { transform } })
+  try {
+    expect([...iterateRuntimeModuleRequests(entry)]).toEqual([
+      { specifier: 'dep', attributes: {} },
+      { specifier: './note.txt', attributes: { type: 'text' } },
+      { specifier: './lazy.ts', attributes: {} }
+    ])
+    const first = await loader.import(entry.id)
+    expect(first.default).toEqual([1, 'hello', entry.id])
+    expect(transform).not.toHaveBeenCalled()
+    expect(await (first.load as () => Promise<unknown>)()).toMatchObject({ default: 3 })
+    const update = await loader.update(catalog(resource(dep.id, 'export default 2')))
+    expect(update.invalidated).toContain(entry.id)
+    expect((await loader.import(entry.id)).default).toEqual([2, 'hello', entry.id])
+    await loader.update(catalog(dep))
+    expect((await loader.import(entry.id)).default).toEqual(first.default)
+    expect(transform.mock.calls.map(([, options]) => options.filePath)).toEqual([lazy.id, dep.id])
+  } finally {
+    await loader.close()
+  }
+})
+
+test('只有显式标记的函数体跳过转译；语法错误不再按源码重试', async () => {
+  const source = 'export default 1'
+  const invalid = resource('invalid.js', source, precompiledModuleMimeType)
+  const transform = vi.fn(compiler.transform)
+  const loader = new RuntimeModuleLoader(createRecordCatalog([invalid]), { runtimeCompiler: { transform } })
+  try {
+    await expect(loader.import(invalid.id)).rejects.toThrow(SyntaxError)
+    expect(transform).not.toHaveBeenCalled()
+    await loader.update(createRecordCatalog([resource(invalid.id, source)]))
+    expect((await loader.import(invalid.id)).default).toBe(1)
+    expect(transform).toHaveBeenCalledTimes(1)
+  } finally {
+    await loader.close()
+  }
+})
 
 test('无分号声明后的副作用导入和模板插值中的动态导入都保留 type', async () => {
   const id = '$:/main.js'
@@ -202,7 +259,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
         '@lite-wiki/core': '$:/core/index.js'
       }),
       {
-        runtimeCompiler: runtimeApi.readRuntimeCompiler()
+        runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
       }
     )
 
@@ -491,27 +548,7 @@ async function testQueuedUpdatesAndClose() {
 }
 
 async function testCompilerReplacement() {
-  const originalBlob = Blob
-  const originalCreateUrl = URL.createObjectURL
-  const originalRevokeUrl = URL.revokeObjectURL
-  Object.defineProperty(globalThis, 'Blob', {
-    configurable: true,
-    value: class {
-      source: string
-
-      constructor(parts: string[]) {
-        this.source = parts.join('')
-      }
-    }
-  })
-  Object.defineProperty(URL, 'createObjectURL', {
-    configurable: true,
-    value: (blob: { source: string }) => `data:application/javascript,${encodeURIComponent(blob.source)}`
-  })
-  Object.defineProperty(URL, 'revokeObjectURL', {
-    configurable: true,
-    value: () => {}
-  })
+  getRuntimeInitializationApi().clear()
   const compilerId = runtimeCompilerResourceId
   const id = '$:/core/compiler-consumer.js'
   const consumer = resource(id, 'export default 1')
@@ -521,23 +558,29 @@ async function testCompilerReplacement() {
       return source.replace('export default 1', 'module.exports.default = ${value}')
     } })
   `
-  const loader = new RuntimeModuleLoader(createRecordCatalog([resource(compilerId, source(1)), consumer]))
+  const pure = resource('$:/pure.js', 'exports.value = {}', precompiledModuleMimeType)
+  const mixed = resource('$:/mixed.js', `exports.default = require('${id}').default`, precompiledModuleMimeType)
+  const catalog = (script: string) => createRecordCatalog([resource(compilerId, script), consumer, pure, mixed])
+  const loader = new RuntimeModuleLoader(catalog(source(1)))
   try {
-    expect((await loader.import(id)).default).toBe(1)
-    await loader.update(createRecordCatalog([resource(compilerId, source(2)), consumer]))
-    expect((await loader.import(id)).default, '编译器变更会重新编译已经加载的模块').toBe(2)
-    await expect(
-      loader.update(createRecordCatalog([resource(compilerId, "throw new Error('compiler failed')"), consumer]))
-    ).rejects.toThrow(/Failed to load/)
-    await loader.update(createRecordCatalog([resource(compilerId, source(3)), consumer]))
-    expect((await loader.import(id)).default, '编译器修复后重建之前失败的入口').toBe(3)
+    const stable = await loader.import(pure.id)
+    expect((await loader.import(mixed.id)).default).toBe(1)
+    const update = await loader.update(catalog(source(2)))
+    expect(update.invalidated).toContain(id)
+    expect(update.invalidated).toContain(mixed.id)
+    expect(update.invalidated).not.toContain(pure.id)
+    expect((await loader.import(mixed.id)).default, '源码依赖变化向预编译入口传播').toBe(2)
+    await expect(loader.update(catalog(`${source(99)};throw new Error('compiler failed')`))).rejects.toThrow(
+      /Failed to load/
+    )
+    await expect(loader.import(mixed.id)).rejects.toThrow(/Failed to load/)
+    await loader.update(catalog(source(3)))
+    expect((await loader.import(mixed.id)).default, '编译器修复后重建之前失败的入口').toBe(3)
+    expect(await loader.import(pure.id)).toBe(stable)
   } finally {
     await loader.close()
-    runtimeInitializationApi.clear()
-    runtimeApi.publishRuntimeCompiler(compiler)
-    Object.defineProperty(globalThis, 'Blob', { configurable: true, value: originalBlob })
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: originalCreateUrl })
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: originalRevokeUrl })
+    getRuntimeInitializationApi().clear()
+    getRuntimeApi().publishRuntimeCompiler(compiler)
   }
 }
 

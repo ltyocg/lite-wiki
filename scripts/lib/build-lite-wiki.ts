@@ -172,6 +172,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
       distDir,
       entries: [{ absolutePath: bootFile, name: 'index' }],
       external: [],
+      format: 'es',
       pathMapper: toBootPath,
       plugins: [
         createLiteWikiBuildPlugin(sourceRootDir, sourcePathMapper, {

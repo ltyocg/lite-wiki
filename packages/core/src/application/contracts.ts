@@ -1,6 +1,6 @@
 import type { RuntimeResourceCatalog } from '@lite-wiki/runtime'
 import type { PluginManifest } from '../kernel/plugin-manifest.ts'
-import type { ResourceStore, StoreItem } from '../kernel/resources.ts'
+import type { ResourceStore, StoreItem, StoreReader } from '../kernel/resources.ts'
 import type { Localization } from '../localization.ts'
 
 export interface ApplicationUIContext {
@@ -24,12 +24,17 @@ export function defineApplicationUI(ui: IApplicationUI): IApplicationUI {
   return Object.freeze({ ...ui })
 }
 
-/** 固定的 Core 公开能力，不是插件自定义服务容器。 */
-export interface ApplicationHost {
+/** 门禁先于激活，仅提供资源读取、文档、本地化和模块子作用域。 */
+export interface PluginGateHost {
   readonly document: Document
-  readonly resourceStore: ResourceStore
+  readonly resourceStore: StoreReader
   readonly moduleLoader: ApplicationModuleLoader
   readonly localization: Localization
+}
+
+/** 固定的 Core 公开能力，不是插件自定义服务容器。 */
+export interface ApplicationHost extends PluginGateHost {
+  readonly resourceStore: ResourceStore
 
   /** 导出完成后才返回；导出或快照改写失败时返回的 Promise 被拒绝。 */
   saveHtml(options?: { title?: string }): Promise<void>
@@ -56,7 +61,7 @@ export interface PluginHostAccess {
 export interface PluginGateContext {
   readonly pluginId: string
   readonly signal: AbortSignal
-  readonly application: ApplicationHost
+  readonly application: PluginGateHost
 }
 
 /** 启动门禁：在选择主界面和激活插件之前执行；返回值在本次启动中交给同一插件的 activate。 */

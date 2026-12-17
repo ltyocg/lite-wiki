@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 
-import { createRecordCatalog, getSharedSingletons, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { createRecordCatalog, getRuntimeApi, getSharedSingletons, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { afterAll, expect, test, vi } from 'vitest'
 import './platform/compiler.ts'
-import { defineApplicationUI, type IApplicationUI } from './application/contracts.ts'
+import {
+  defineApplicationUI,
+  type IApplicationUI,
+  type PluginContext,
+  type PluginGateContext
+} from './application/contracts.ts'
 import { applicationStateKey } from './application/update.ts'
 import type { PluginResourceBundle } from './kernel/resources.ts'
 import startApplication from './main.ts'
@@ -34,9 +39,9 @@ const uiBundle: PluginResourceBundle = {
   }))
 }
 const loader = new RuntimeModuleLoader(createRecordCatalog(uiBundle.entries), {
-  runtimeCompiler: runtimeApi.readRuntimeCompiler()
+  runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
 })
-runtimeInitializationApi.set([uiBundle], loader.catalog, loader)
+getRuntimeInitializationApi().set([uiBundle], loader.catalog, loader)
 afterAll(() => loader.close())
 
 test.each(['加载 UI 入口', '等待异步 mount'] as const)('%s期间取消不会完成应用启动', async (phase) => {
@@ -88,9 +93,24 @@ test.each(['成功', '门禁失败', '挂载失败'])('启动顺序及回滚：%
     switch (id) {
       case gateEntry:
         return {
-          default: ({ application }: { application: import('./application/contracts.ts').ApplicationHost }) => {
+          default: ({ application }: PluginGateContext) => {
             events.push('gate')
-            application.onReady(() => events.push('ready'))
+            expect(application.document).toBe(document)
+            expect(application.localization.language).toBeTruthy()
+            expect(application.moduleLoader.createScope).toBeTypeOf('function')
+            expect(application.resourceStore.getResource(gateEntry)?.id).toBe(gateEntry)
+            expect(application.resourceStore.getBundle(uiBundle.id)?.entries).toHaveLength(uiBundle.entries.length)
+            expect(application).not.toHaveProperty('onReady')
+            expect(application).not.toHaveProperty('saveHtml')
+            for (const key of [
+              'applyChanges',
+              'writeResource',
+              'deleteResource',
+              'writeBundle',
+              'deleteBundle',
+              'exportItems'
+            ])
+              expect(application.resourceStore).not.toHaveProperty(key)
             if (outcome === '门禁失败') throw failure
             return 'unlocked'
           }
@@ -107,8 +127,11 @@ test.each(['成功', '门禁失败', '挂载失败'])('启动顺序及回滚：%
         events.push('load-plugin')
         return {
           default: {
-            activate({ gateResult, signal, onDispose }: import('./application/contracts.ts').PluginContext) {
+            activate({ application, gateResult, signal, onDispose }: PluginContext) {
               expect(gateResult).toBe('unlocked')
+              expect(application.resourceStore.applyChanges).toBeTypeOf('function')
+              expect(application.saveHtml).toBeTypeOf('function')
+              application.onReady(() => events.push('ready'))
               events.push('activate')
               onDispose(() => {
                 expect(signal.aborted).toBe(true)

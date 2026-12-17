@@ -5,7 +5,12 @@ import {
   type StoreItem
 } from '@lite-wiki/core'
 import { compileLocalCssModule } from '@lite-wiki/css-modules/api'
-import { collectModuleRequests, createRecordCatalog, createRecordCatalogFrom } from '@lite-wiki/runtime'
+import {
+  collectModuleRequests,
+  createRecordCatalog,
+  createRecordCatalogFrom,
+  precompiledModuleMimeType
+} from '@lite-wiki/runtime'
 import {
   type LiteWikiDocument,
   type LiteWikiUserComponentEntity,
@@ -237,12 +242,12 @@ async function testCssModuleMatrix() {
     expect(builtModule).toStrictEqual({ path: 'Panel.module.css', type: 'text/css', data: source })
     const builtRuntimeModule = builtResources.find((resource) => resource.path === 'Panel.module.css.js')
     expect(builtRuntimeModule).toBeTruthy()
-    expect(builtRuntimeModule!.type).toBe('application/javascript')
+    expect(builtRuntimeModule!.type).toBe(precompiledModuleMimeType)
     expect(builtRuntimeModule!.fields).toStrictEqual({
       cssModuleSource: 'Panel.module.css',
       resourceType: 'module'
     })
-    expect(builtRuntimeModule!.data).toMatch(/Symbol\.for\("lite-wiki\.runtime"\)/)
+    expect(builtRuntimeModule!.data).toMatch(/Symbol\.for\((["'`])lite-wiki\.runtime\1\)/)
   } finally {
     await fs.rm(temporaryRoot, { recursive: true, force: true })
   }

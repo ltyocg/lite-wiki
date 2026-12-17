@@ -1,5 +1,5 @@
 import { isPluginResourceBundle, isResourceBundle, type ResourceBundle, ResourceStore } from '@lite-wiki/core'
-import { type RuntimeApi, runtimeCompilerResourceId, runtimeGlobalSymbolDescription } from '@lite-wiki/runtime'
+import { type RuntimeApi, runtimeGlobalSymbolDescription } from '@lite-wiki/runtime'
 import { documentsBundleId } from '@lite-wiki/wiki-domain/helpers'
 import { JSDOM } from 'jsdom'
 import { webcrypto } from 'node:crypto'
@@ -76,12 +76,6 @@ test('加密构建不包含明文，解锁后才能访问，导出仍是密文',
       installDialogStub(document)
       installPopoverStub(document)
       const context = dom.getInternalVMContext()
-      // jsdom 不执行 module 脚本；在同一 realm 预载产物自带的编译器。
-      vm.runInContext(store.getResource(runtimeCompilerResourceId)!.content.data, context, {
-        filename: runtimeCompilerResourceId
-      })
-      const runtime = Reflect.get(dom.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
-      const state = () => runtime.getSharedSingletons().get(applicationStateKey)
       const lockScreen = () => document.querySelector('lite-wiki-encryption-lock')
       const submitPassword = (value: string) => {
         const shadow = lockScreen()!.shadowRoot!
@@ -92,6 +86,8 @@ test('加密构建不包含明文，解锁后才能访问，导出仍是密文',
       const starting = vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context) as Promise<void>
 
       await vi.waitFor(() => expect(lockScreen()).not.toBeNull(), { timeout: 10_000 })
+      const runtime = Reflect.get(dom.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
+      const state = () => runtime.getSharedSingletons().get(applicationStateKey)
       expect(document.querySelector('[data-wiki-ui]'), '解锁前不挂载主界面').toBeNull()
       expect(document.querySelector('lw-ui-choice'), '解锁前不显示主界面选择').toBeNull()
       expect(state()?.current, '解锁前不激活任何插件').toBeUndefined()

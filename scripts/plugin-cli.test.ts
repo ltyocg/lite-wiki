@@ -7,7 +7,12 @@ import {
   ResourceStore
 } from '@lite-wiki/core'
 import { assertPluginContentModules } from '@lite-wiki/core/content-modules'
-import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import {
+  createRecordCatalogFrom,
+  getRuntimeApi,
+  precompiledModuleMimeType,
+  RuntimeModuleLoader
+} from '@lite-wiki/runtime'
 import '../packages/core/src/platform/compiler.ts'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
@@ -54,7 +59,7 @@ test('可选插件导入保留为公开别名：无本地包也能独立打包�
     expect(bundle.manifest.optionalPluginDependencies).toEqual([absent, '@lite-wiki/worker-executor'])
     expect(store.getResource(bundle.manifest.entry!)?.content.data).toContain(`${absent}/api`)
     const loader = new RuntimeModuleLoader(createRecordCatalogFrom(store.listResources(), store.listBundles()), {
-      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+      runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
     })
     try {
       expect((await loader.import(bundle.manifest.entry!)).load).toBeTypeOf('function')
@@ -116,6 +121,8 @@ test('任意插件可交付私有 Worker，应用和独立包使用相同的地�
     const archive = ResourceStore.fromSnapshot(JSON.parse(await fs.readFile(built.resourceBundleFile, 'utf8')))
     const [bundle] = archive.listBundles().filter(isPluginResourceBundle)
     expect(bundle.manifest.worker).toEqual(expected)
+    expect(archive.getResource(expected.entry)?.content.mimeType).toBe('application/javascript')
+    expect(archive.getResource(expected.modules[0])?.content.mimeType).toBe(precompiledModuleMimeType)
     expect(bundle.manifest.entry).toBeUndefined()
     expect(bundle.moduleAliases).toBeUndefined()
     expect(bundle.entries.map(({ id }) => id).sort()).toEqual([expected.entry, ...expected.modules].sort())
@@ -520,7 +527,7 @@ export default definePluginContentModules((request) =>
     expect(storeCatalog.resolve(alias)?.id, 'exports 别名不必与源码路径同名').toBe(providerId)
     expect(storeCatalog.resolve('@acme/plugin-cli-fixture/nested/preview-provider'), '内部路径不自动公开').toBe(null)
     const sourceLoader = new RuntimeModuleLoader(storeCatalog, {
-      runtimeCompiler: runtimeApi.readRuntimeCompiler()
+      runtimeCompiler: getRuntimeApi().readRuntimeCompiler()
     })
 
     try {
@@ -721,7 +728,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
   expect(store.getBundle(incompatible.bundle.id)).toBeNull()
 
   const catalog = () => createRecordCatalogFrom(store.listResources(), store.listBundles())
-  const loader = new RuntimeModuleLoader(catalog(), { runtimeCompiler: runtimeApi.readRuntimeCompiler() })
+  const loader = new RuntimeModuleLoader(catalog(), { runtimeCompiler: getRuntimeApi().readRuntimeCompiler() })
   try {
     const bExports = await loader.import(b.entryId)
     expect(bExports.value).toBe((await loader.import(a.entryId)).value)

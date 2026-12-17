@@ -7,8 +7,8 @@ import {
   type PluginResourceBundle,
   ResourceStore
 } from '@lite-wiki/core'
-import { createRecordCatalogFrom, runtimeApi, RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
-import { runtimeInitializationApi } from '@lite-wiki/runtime/initialization'
+import { createRecordCatalogFrom, getRuntimeApi, RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
+import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { expect, test, vi } from 'vitest'
 import '../packages/core/src/platform/compiler.ts'
 import { applicationRuntimeContext } from '../packages/core/src/application/runtime.ts'
@@ -208,9 +208,9 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   ])
   const loader = new RuntimeModuleLoader(
     createRecordCatalogFrom(initialStore.listResources(), initialStore.listBundles()),
-    { runtimeCompiler: runtimeApi.readRuntimeCompiler() }
+    { runtimeCompiler: getRuntimeApi().readRuntimeCompiler() }
   )
-  runtimeInitializationApi.set(initialStore.exportItems(), loader.catalog, loader)
+  getRuntimeInitializationApi().set(initialStore.exportItems(), loader.catalog, loader)
   const originalError = console.error
   const diagnostics: unknown[][] = []
   console.error = (...args) => {
