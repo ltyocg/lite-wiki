@@ -1,8 +1,4 @@
-import {
-  type ContentModule,
-  type ContentModuleSourceRequest,
-  definePluginContentModules
-} from '@lite-wiki/core/content-modules'
+import { type ContentModuleSourceRequest, definePluginContentModules } from '@lite-wiki/core/content-modules'
 import { expect, test, vi } from 'vitest'
 import {
   compileContentRequest,
@@ -46,7 +42,7 @@ const baseRequest: ContentCompileRequest = {
   runtimeModules: [],
   runtimeAliases: []
 }
-const js = (id: string, source: string): ContentModule => ({ id, contentType: 'text/javascript', source })
+const js = (id: string, source: string) => ({ id, contentType: 'text/javascript', source })
 
 test('同一函数处理入口或导入；命名导入和快照由各提供者解释，转译缓存不缓存寻址', async () => {
   const source = [

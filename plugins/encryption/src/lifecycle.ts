@@ -1,6 +1,6 @@
 import { definePluginLifecycle, type Resource, serverConnectionMetaName, type StoreItem } from '@lite-wiki/core'
 import { assertVaultCanOpen, VaultError } from './crypto.ts'
-import { createLockScreen, type LockScreen, type Translate } from './lock-screen.ts'
+import { createLockScreen, type LockScreen } from './lock-screen.ts'
 import { encryptionPluginId, openWikiVault, restoreWikiContent, sealWikiContent, vaultResourceId } from './seal.ts'
 
 /** 解锁结果：还原出的内容和导出时重新封存所用的口令。 */
@@ -11,11 +11,11 @@ type UnlockResult = {
 
 export default definePluginLifecycle({
   /** 在选择主界面和激活插件之前解锁；没有门封时返回 undefined。 */
-  async prepare({ application, signal }): Promise<UnlockResult | undefined> {
+  async prepare({ application, signal }) {
     const { document: targetDocument, resourceStore: store } = application
     const vault = store.getResource(vaultResourceId)
     if (!vault) return undefined
-    const t: Translate = application.localization.forNamespace(encryptionPluginId)
+    const t = application.localization.forNamespace(encryptionPluginId)
     // 自托管服务没有口令，在线内容也不经本插件加解密；拒绝解锁，避免明文被写入服务端。
     if (targetDocument.querySelector(`head > meta[name="${serverConnectionMetaName}"]`)) {
       const message = t('serverRefused')
@@ -46,7 +46,7 @@ export default definePluginLifecycle({
 })
 
 /** 等待用户输入正确口令；口令错误时留在解锁框重试，其他错误直接终止启动。 */
-const readUnlockPassword = async (lock: LockScreen, vault: Resource): Promise<UnlockResult> => {
+const readUnlockPassword = async (lock: LockScreen, vault: Resource) => {
   for (;;) {
     const password = await lock.read()
     try {
@@ -58,11 +58,11 @@ const readUnlockPassword = async (lock: LockScreen, vault: Resource): Promise<Un
   }
 }
 
-const vaultFailureKey = (error: unknown): string =>
+const vaultFailureKey = (error: unknown) =>
   error instanceof VaultError && error.code === 'unsupported' ? 'unsupported' : 'invalidVault'
 
 /** 用顶层非模态提示说明拒绝启动的原因；下一轮启动时移除。 */
-const showRefusal = (targetDocument: Document, message: string, signal: AbortSignal): void => {
+const showRefusal = (targetDocument: Document, message: string, signal: AbortSignal) => {
   const notice = targetDocument.createElement('p')
   notice.setAttribute('role', 'alert')
   notice.setAttribute('popover', 'manual')

@@ -88,10 +88,7 @@ export function createContentCompilerCache(maxEntries = 128): ContentCompilerCac
   return { sources: new Map(), maxEntries }
 }
 
-export async function compileContentRequest(
-  request: ContentCompileRequest,
-  options: ContentCompilerOptions = {}
-): Promise<ContentCompileResult> {
+export async function compileContentRequest(request: ContentCompileRequest, options: ContentCompilerOptions = {}) {
   const cache = options.cache ?? createContentCompilerCache()
   const stats = { hits: 0, misses: 0 }
   const moduleIds = new Set(request.runtimeModules)
@@ -124,7 +121,7 @@ export async function compileContentRequest(
     provider: string,
     provide: PluginContentModules,
     moduleRequest: ContentModuleSourceRequest
-  ): ProvidedContentModule | null => {
+  ) => {
     const module = askProvider(provider, provide, moduleRequest)
     if (module === null) return null
     if (
@@ -139,7 +136,7 @@ export async function compileContentRequest(
     return { provider, module }
   }
 
-  const getCompiler = (contentType: string, path: string): ContentModuleCompiler => {
+  const getCompiler = (contentType: string, path: string) => {
     const key = JSON.stringify([contentType, path])
     const existing = compilers.get(key)
     if (existing) return existing
@@ -343,7 +340,7 @@ function contentModuleNotFound(id: string) {
   })
 }
 
-export function serializeContentDiagnostic(error: unknown): ContentDiagnostic {
+export function serializeContentDiagnostic(error: unknown) {
   const record = isRecord(error) ? error : null
   const message = getString(record, 'message') ?? (error instanceof Error ? error.message : String(error))
   const diagnostic: ContentDiagnostic = { message }
@@ -395,11 +392,7 @@ function validatePreviewModuleSource(source: string) {
   }
 }
 
-function createContentCompileError(
-  message: string,
-  origin: string,
-  translation?: ContentErrorTranslation
-): Error & ContentDiagnostic {
+function createContentCompileError(message: string, origin: string, translation?: ContentErrorTranslation) {
   const error = new Error(message) as Error & ContentDiagnostic
   error.message = message
   error.origin = origin
@@ -412,12 +405,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object'
 }
 
-function getString(record: Record<string, unknown> | null, key: string): string | undefined {
+function getString(record: Record<string, unknown> | null, key: string) {
   const value = record?.[key]
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-function getNumber(record: Record<string, unknown> | null, key: string): number | undefined {
+function getNumber(record: Record<string, unknown> | null, key: string) {
   const value = record?.[key]
   return typeof value === 'number' ? value : undefined
 }

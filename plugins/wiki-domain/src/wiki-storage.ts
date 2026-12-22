@@ -14,15 +14,7 @@ import {
 } from './local-store.ts'
 import { assertUniqueContentPaths } from './wiki-paths.ts'
 
-type OrganizationWorkspaceState = {
-  activeEntityPath: string | null
-  documents: LiteWikiDocument[]
-  openEntityPaths: string[]
-  userComponents: LiteWikiUserComponentEntity[]
-  userStyles: LiteWikiUserStyleEntity[]
-}
-
-export function createInitialWorkspace(resourceStore: StoreReader): OrganizationWorkspaceState {
+export function createInitialWorkspace(resourceStore: StoreReader) {
   const workspace = readWikiContent(resourceStore)
   const initialActiveEntityPath =
     workspace.documents[0]?.canonicalPath ?? workspace.userComponents[0]?.path ?? workspace.userStyles[0]?.path ?? null
@@ -42,7 +34,7 @@ export function createInitialWorkspace(resourceStore: StoreReader): Organization
   }
 }
 /** 读取文档集合：记录过滤 + 校验 + canonicalPath 派生。 */
-function readWorkspaceDocuments(resources: readonly Resource[]): LiteWikiDocument[] {
+function readWorkspaceDocuments(resources: readonly Resource[]) {
   const documentResources = resources
     .map((record, index) => readDocumentResourceRecord(record, index))
     .filter((resource): resource is NonNullable<ReturnType<typeof readDocumentResourceRecord>> => resource !== null)
@@ -53,7 +45,7 @@ function readWorkspaceDocuments(resources: readonly Resource[]): LiteWikiDocumen
   }))
 }
 
-export function readWikiDocuments(resourceStore: StoreReader): LiteWikiDocument[] {
+export function readWikiDocuments(resourceStore: StoreReader) {
   return readWorkspaceDocuments(resourceStore.getBundle(documentsBundleId)?.entries ?? [])
 }
 
@@ -64,7 +56,7 @@ export type WikiContent = {
   userDirectories: LiteWikiDirectory[]
 }
 
-export function readWikiContent(resourceStore: StoreReader): WikiContent {
+export function readWikiContent(resourceStore: StoreReader) {
   const { documentResources, fileResources } = readWorkspaceResourceGroups(resourceStore)
   const userComponents: LiteWikiUserComponentEntity[] = []
   const userStyles: LiteWikiUserStyleEntity[] = []
@@ -108,7 +100,7 @@ function getInitialOpenEntityPaths(
   userComponents: LiteWikiUserComponentEntity[],
   userStyles: LiteWikiUserStyleEntity[],
   initialActiveEntityPath: string | null
-): string[] {
+) {
   const recentEntityPaths = [...documents, ...userComponents, ...userStyles]
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
     .slice(0, 2)

@@ -13,7 +13,7 @@ type VaultEnvelope = VaultHeader & { ciphertext: string }
 export type VaultErrorCode = 'unsupported' | 'invalid' | 'wrongPassword'
 
 /** 打开门封前检查门封格式和当前页面的 Web Crypto；不合格时抛出对应的 VaultError。 */
-export const assertVaultCanOpen = (envelopeText: string): void => {
+export const assertVaultCanOpen = (envelopeText: string) => {
   parseEnvelope(envelopeText)
   requireSubtle()
 }
@@ -37,7 +37,7 @@ const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
 /** 用口令加密一段文本，返回可写入资源的门封 JSON。 */
-export const encryptVault = async (plaintext: string, password: string): Promise<string> => {
+export const encryptVault = async (plaintext: string, password: string) => {
   const subtle = requireSubtle()
   const salt = crypto.getRandomValues(new Uint8Array(saltLength))
   const iv = crypto.getRandomValues(new Uint8Array(ivLength))
@@ -60,7 +60,7 @@ export const encryptVault = async (plaintext: string, password: string): Promise
 }
 
 /** 用口令打开门封；口令错误或内容被改动时抛出 `wrongPassword`。 */
-export const decryptVault = async (envelopeText: string, password: string): Promise<string> => {
+export const decryptVault = async (envelopeText: string, password: string) => {
   const envelope = parseEnvelope(envelopeText)
   const subtle = requireSubtle()
   const key = await deriveKey(subtle, password, base64ToBytes(envelope.salt), envelope.iterations)
@@ -81,19 +81,14 @@ export const decryptVault = async (envelopeText: string, password: string): Prom
   return decoder.decode(plaintext)
 }
 
-function requireSubtle(): SubtleCrypto {
+function requireSubtle() {
   // Web Crypto 只在安全上下文提供：HTTPS 或直接打开本地文件。
   const subtle = globalThis.crypto?.subtle
   if (!subtle) throw new VaultError('unsupported')
   return subtle
 }
 
-async function deriveKey(
-  subtle: SubtleCrypto,
-  password: string,
-  salt: Uint8Array<ArrayBuffer>,
-  iterations: number
-): Promise<CryptoKey> {
+async function deriveKey(subtle: SubtleCrypto, password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {
   const material = await subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey'])
   return subtle.deriveKey(
     { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
@@ -104,7 +99,7 @@ async function deriveKey(
   )
 }
 
-function parseEnvelope(value: string): VaultEnvelope {
+function parseEnvelope(value: string) {
   const envelope = tryParseJson(value) as Partial<VaultEnvelope> | null
   const { iterations, salt, iv, ciphertext } = envelope ?? {}
   if (
@@ -135,12 +130,12 @@ function isBase64(value: unknown): value is string {
   return typeof value === 'string' && value.length % 4 === 0 && base64Pattern.test(value)
 }
 
-function headerText(header: VaultHeader): string {
+function headerText(header: VaultHeader) {
   // 用数组序列化，不依赖对象属性的书写顺序。
   return JSON.stringify([header.version, header.kdf, header.iterations, header.cipher, header.salt, header.iv])
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
+function bytesToBase64(bytes: Uint8Array) {
   let binary = ''
   // 分块转换，避免展开大数组超出调用栈。
   for (let offset = 0; offset < bytes.length; offset += 0x8000)
@@ -148,7 +143,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
+function base64ToBytes(value: string) {
   const binary = atob(value)
   return Uint8Array.from(binary, (character) => character.charCodeAt(0))
 }

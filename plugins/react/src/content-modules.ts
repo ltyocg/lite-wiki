@@ -8,7 +8,7 @@ export default definePluginContentModules((request) =>
 )
 
 /** 实体（组件本体）必须显式 default export；组件 previewSource 的格式校验由内容编译器执行。 */
-function compile(source: string, options: ContentModuleCompileOptions): string {
+function compile(source: string, options: ContentModuleCompileOptions) {
   if (options.purpose === 'entity') validateJsxModuleSource(source)
   try {
     return getRuntimeApi()
@@ -47,7 +47,7 @@ function createJsxModuleError(
     translationKey: string
     translationTitleKey?: string
   }
-): Error {
+) {
   const error = new Error(message) as Error & {
     origin?: string
     reason?: string
@@ -61,7 +61,7 @@ function createJsxModuleError(
   return error
 }
 
-function createJsxTranspileError(cause: unknown): Error {
+function createJsxTranspileError(cause: unknown) {
   const sucraseError = cause as {
     column?: number
     line?: number

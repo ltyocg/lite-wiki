@@ -52,7 +52,7 @@ export class PluginLifecycle {
     return [...this.#plugins.values()].map(({ identity, state }) => ({ id: identity.id, state }))
   }
 
-  register(identity: PluginIdentity, activate?: ActivationHandler): void {
+  register(identity: PluginIdentity, activate?: ActivationHandler) {
     if (this.#state !== 'created') throw new Error('Cannot register plugins in host state: ' + this.#state)
     assertPluginIdentity(identity)
     const { id, pluginDependencies, optionalPluginDependencies } = identity
@@ -69,7 +69,7 @@ export class PluginLifecycle {
     })
   }
 
-  start(): Promise<void> {
+  start() {
     if (this.#stop || this.#state === 'failed' || this.#state === 'stopped') {
       return Promise.reject(new Error('Cannot start host in state: ' + this.#state))
     }
@@ -79,7 +79,7 @@ export class PluginLifecycle {
     return this.#start
   }
 
-  stop(): Promise<void> {
+  stop() {
     if (this.#stop) return this.#stop
     this.#state = 'stopping'
     this.#stop = (async () => {
@@ -95,7 +95,7 @@ export class PluginLifecycle {
     return this.#stop
   }
 
-  async #activatePlugins(): Promise<void> {
+  async #activatePlugins() {
     try {
       this.#order = planPluginActivation([...this.#plugins.values()].map(({ identity }) => identity)).map(({ id }) =>
         this.#plugins.get(id)!
@@ -139,7 +139,7 @@ export class PluginLifecycle {
     }
   }
 
-  async #deactivatePlugins(): Promise<void> {
+  async #deactivatePlugins() {
     const errors: unknown[] = []
     for (const item of this.#order.toReversed()) {
       item.controller?.abort()
@@ -160,7 +160,7 @@ export class PluginLifecycle {
     }
   }
 
-  #diagnose(code: string, error: unknown, source = '@lite-wiki/core'): void {
+  #diagnose(code: string, error: unknown, source = '@lite-wiki/core') {
     this.diagnostics.report({ code, message: String(error), severity: 'error', source, details: error })
   }
 }

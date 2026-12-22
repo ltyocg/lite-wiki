@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { type PluginPreparationContext, ResourceStore, type StoreItem } from '@lite-wiki/core'
+import { ResourceStore, type StoreItem } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
   getRuntimeApi,
@@ -11,7 +11,6 @@ import {
 import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 import { afterAll, afterEach, expect, test, vi } from 'vitest'
 import { applicationRuntimeContext } from '../../../packages/core/src/application/runtime.ts'
-import type { ApplicationRuntime } from '../../../packages/core/src/application/update.ts'
 import { applicationStateKey } from '../../../packages/core/src/application/update.ts'
 import '../../../packages/core/src/platform/compiler.ts'
 import startApplication from '../../../packages/core/src/main.ts'
@@ -116,7 +115,7 @@ const loader = new RuntimeModuleLoader(
 getRuntimeInitializationApi().set(initialStore.exportItems(), loader.catalog, loader)
 
 /** 卸载上一轮应用后重新启动；Store 与 Loader 在同一页面内共享，与真实打开的页面一致。 */
-const restartApplication = (): Promise<ApplicationRuntime> => {
+const restartApplication = () => {
   const shared = getSharedSingletons()
   const state = shared.get(applicationStateKey)
   state?.hotUpdateController?.abort()
@@ -153,7 +152,7 @@ const unlockWith = async (value: string) => {
   await vi.waitFor(() => expect(lockScreen()).toBeNull(), { timeout: 10_000 })
 }
 const alertText = () => lockScreen()!.shadowRoot!.querySelector('[role="alert"]')?.textContent
-const preparationContext = (resourceStore: ResourceStore): PluginPreparationContext => ({
+const preparationContext = (resourceStore: ResourceStore) => ({
   pluginId: encryptionId,
   signal: new AbortController().signal,
   application: fixtureApplicationHost({

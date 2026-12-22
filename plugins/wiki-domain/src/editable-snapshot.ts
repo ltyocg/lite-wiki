@@ -4,17 +4,17 @@ import { isDocumentContentType } from './wiki-content.ts'
 import { componentResourcePrefix, createComponentResourceId } from './wiki-paths.ts'
 import { readWikiContent } from './wiki-storage.ts'
 
-function isEditableWikiItem(item: StoreItem): boolean {
+function isEditableWikiItem(item: StoreItem) {
   return item.id === documentsBundle.id || item.id.startsWith(componentResourcePrefix)
 }
 
 /** 选取物理记录，保留文档 Bundle 中的顺序，不把生效视图作为保存格式。 */
-export function selectEditableWikiItems(items: readonly StoreItem[]): StoreItem[] {
+export function selectEditableWikiItems(items: readonly StoreItem[]) {
   return items.filter(isEditableWikiItem)
 }
 
 /** 服务端写入边界。合并到应用快照之前，不允许相同 ID 的只读版本、模块别名或平台资源。 */
-export function validateEditableWikiItems(snapshot: unknown): StoreItem[] {
+export function validateEditableWikiItems(snapshot: unknown) {
   const store = ResourceStore.fromSnapshot(snapshot)
   const items = store.exportItems()
   for (const item of items) {

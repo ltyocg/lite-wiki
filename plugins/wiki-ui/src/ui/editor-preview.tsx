@@ -71,7 +71,7 @@ export function EditorPreview({ draft, original, wiki, load, t }: EditorPreviewP
   )
 }
 
-function previewName(draft: PageDraft, wiki: WikiContent, id: string, t: Translate): string {
+function previewName(draft: PageDraft, wiki: WikiContent, id: string, t: Translate) {
   const type = draft.contentType
   if (isDocumentContentType(type))
     return createUniqueDocumentPath(

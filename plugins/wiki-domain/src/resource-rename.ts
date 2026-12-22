@@ -17,10 +17,7 @@ export function renameComponentResourceReferences({
   documents: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   pathChanges: ReadonlyMap<string, string>
-}): {
-  documents: LiteWikiDocument[]
-  userComponents: LiteWikiUserComponentEntity[]
-} {
+}) {
   if (pathChanges.size === 0) return { documents, userComponents }
 
   const previousPaths = new Map(Array.from(pathChanges, ([from, to]) => [to, from]))
@@ -48,7 +45,7 @@ export function rewriteResourceImports(
   previousPath?: string,
   nextPath = previousPath,
   options?: { mdx?: boolean }
-): string {
+) {
   if (pathChanges.size === 0) return source
 
   const rewriteBlock = (block: string) =>

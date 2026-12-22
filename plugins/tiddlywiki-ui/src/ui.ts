@@ -46,13 +46,13 @@ type SidebarView = {
 
 export default defineApplicationUI({ mount })
 
-function mount({ application: { resourceStore, localization }, signal, state: session }: ApplicationUIContext): void {
+function mount({ application: { resourceStore, localization }, signal, state: session }: ApplicationUIContext) {
   adoptStyleSheet(document, sheet, signal)
   const container = document.createElement('div')
   document.body.append(container)
   signal.addEventListener('abort', () => container.remove(), { once: true })
   let catalog = readTiddlers(resourceStore)
-  const state: UIState = (session.tiddlyWiki as UIState | undefined) ?? {
+  const state = (session.tiddlyWiki as UIState | undefined) ?? {
     filter: '',
     openIds: []
   }
@@ -189,7 +189,7 @@ function createSidebarView(
   openTiddler: (path: string) => void,
   resetFilter: () => void,
   updateFilter: (value: string) => void
-): SidebarView {
+) {
   const sidebar = document.createElement('aside')
   sidebar.className = 'lw-tiddly-sidebar'
 
@@ -275,7 +275,7 @@ function createStoryRiver(
   openTiddler: (path: string) => void,
   closeTiddler: (id: string) => void,
   collapseAll: () => void
-): HTMLElement {
+) {
   const story = document.createElement('main')
   story.className = 'lw-tiddly-story'
 
@@ -307,7 +307,7 @@ function createTiddlerCard(
   labels: UILabels,
   openTiddler: (path: string) => void,
   closeTiddler: (id: string) => void
-): HTMLElement {
+) {
   const card = document.createElement('article')
   card.className = 'lw-tiddly-tiddler'
   card.dataset.tiddlerPath = tiddler.path
@@ -361,7 +361,7 @@ function renderMarkdown(
   currentPath: string,
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
   openTiddler: (path: string) => void
-): void {
+) {
   const lines = source.replaceAll('\r\n', '\n').split('\n')
   let paragraph: string[] = []
   let list: HTMLUListElement | null = null
@@ -470,7 +470,7 @@ function appendInlineMarkdown(
   currentPath: string,
   tiddlersByPath: ReadonlyMap<string, Tiddler>,
   openTiddler: (path: string) => void
-): void {
+) {
   const tokenPattern = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|~~([^~]+)~~/g
   let lastIndex = 0
   let match: RegExpExecArray | null
@@ -523,7 +523,7 @@ function appendInlineMarkdown(
 
 function readTiddlers(resourceStore: StoreReader) {
   const tiddlers = readWikiDocuments(resourceStore)
-    .map(({ id, canonicalPath, contentType, source, title, updatedAt }): Tiddler => ({
+    .map(({ id, canonicalPath, contentType, source, title, updatedAt }) => ({
       id,
       path: canonicalPath,
       contentType,
@@ -540,11 +540,7 @@ function readTiddlers(resourceStore: StoreReader) {
   }
 }
 
-function resolveDocumentPath(
-  reference: string,
-  currentPath: string,
-  tiddlersByPath: ReadonlyMap<string, Tiddler>
-): string | null {
+function resolveDocumentPath(reference: string, currentPath: string, tiddlersByPath: ReadonlyMap<string, Tiddler>) {
   if (reference.startsWith('#')) return tiddlersByPath.has(currentPath) ? currentPath : null
   const parsed = parseDocumentReference(reference)
   if (!parsed || reference.startsWith('/')) return null
@@ -555,7 +551,7 @@ function resolveDocumentPath(
   return tiddlersByPath.has(relativePath) ? relativePath : null
 }
 
-function filterTiddlers(tiddlers: readonly Tiddler[], filter: string): Tiddler[] {
+function filterTiddlers(tiddlers: readonly Tiddler[], filter: string) {
   const normalized = filter.trim().toLocaleLowerCase()
   if (!normalized) return [...tiddlers]
   return tiddlers.filter((tiddler) => tiddler.searchText.includes(normalized))
@@ -578,7 +574,7 @@ function createLabels(localization: Localization): UILabels {
   }
 }
 
-function createNavButton(label: string, count: string, onClick: () => void): HTMLElement {
+function createNavButton(label: string, count: string, onClick: () => void) {
   const button = document.createElement('button')
   button.className = 'lw-tiddly-nav-button'
   button.type = 'button'
@@ -595,7 +591,7 @@ function createNavButton(label: string, count: string, onClick: () => void): HTM
   return button
 }
 
-function createActionButton(text: string, label: string, onClick: () => void): HTMLButtonElement {
+function createActionButton(text: string, label: string, onClick: () => void) {
   const button = document.createElement('button')
   button.className = 'lw-tiddly-action-button'
   button.type = 'button'
@@ -606,29 +602,29 @@ function createActionButton(text: string, label: string, onClick: () => void): H
   return button
 }
 
-function createBadge(text: string): HTMLElement {
+function createBadge(text: string) {
   const badge = document.createElement('span')
   badge.className = 'lw-tiddly-badge'
   badge.textContent = text
   return badge
 }
 
-function createEmptyStory(text: string): HTMLElement {
+function createEmptyStory(text: string) {
   const empty = document.createElement('div')
   empty.className = 'lw-tiddly-empty'
   empty.textContent = text
   return empty
 }
 
-function appendText(container: HTMLElement, text: string): void {
+function appendText(container: HTMLElement, text: string) {
   if (text) container.append(document.createTextNode(text))
 }
 
-function compareTiddlers(left: Tiddler, right: Tiddler): number {
+function compareTiddlers(left: Tiddler, right: Tiddler) {
   return left.path.localeCompare(right.path, 'zh-CN')
 }
 
-function formatDate(value: string): string {
+function formatDate(value: string) {
   const timestamp = Date.parse(value)
   if (!Number.isFinite(timestamp)) return value
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(timestamp)

@@ -6,7 +6,7 @@ const fileLikeSegmentPattern = /\.(jsx|tsx|module\.css)$/i
 export const wikiContentModuleProviderId = '@lite-wiki/wiki-domain'
 export const documentsImportResolverName = 'documents'
 
-export function wikiContentModuleId(entity: { id: string; kind: 'document' | 'component' | 'style' }): string {
+export function wikiContentModuleId(entity: { id: string; kind: 'document' | 'component' | 'style' }) {
   return entity.kind === 'document' ? `$:/wiki-content/documents/${entity.id}.js` : `${entity.id}.js`
 }
 
@@ -17,14 +17,14 @@ export const componentResourcePrefix = '$:/components/'
  * 创建组件路径；路径即条目 title，层级由路径段派生。
  * 任何父路径段都不能是文件（.jsx/.tsx/.module.css 结尾），文件不能当目录。
  */
-export function createComponentPath(path: string): string {
+export function createComponentPath(path: string) {
   const value = path.trim()
   assertComponentResourceId(value)
   return value
 }
 
 /** 组件/样式资源的 id 由内容路径派生：`$:/components/<路径>`。 */
-export function createComponentResourceId(path: string): string {
+export function createComponentResourceId(path: string) {
   return componentResourcePrefix + path
 }
 
@@ -44,13 +44,13 @@ export function parseComponentResourceId(id: string): ComponentResourceReference
 }
 
 /** 创建 CSS Module 路径；路径即条目 title，层级由路径段派生。 */
-export function createLocalStylePath(path: string): string {
+export function createLocalStylePath(path: string) {
   const value = path.trim()
   assertStyleResourceId(value)
   return value
 }
 
-export function createDirectoryPath(path: string): string {
+export function createDirectoryPath(path: string) {
   const value = path.trim()
   if (
     /[\r\n\0]/.test(value) ||
@@ -63,7 +63,7 @@ export function createDirectoryPath(path: string): string {
   return value
 }
 
-export function parseComponentReference(value: string): { path: string; relativePath: string } | null {
+export function parseComponentReference(value: string) {
   try {
     const path = createComponentPath(value)
     return { path, relativePath: path }
@@ -72,7 +72,7 @@ export function parseComponentReference(value: string): { path: string; relative
   }
 }
 
-export function parseStyleReference(value: string): { path: string; relativePath: string } | null {
+export function parseStyleReference(value: string) {
   try {
     const path = createLocalStylePath(value)
     return { path, relativePath: path }
@@ -81,13 +81,13 @@ export function parseStyleReference(value: string): { path: string; relativePath
   }
 }
 
-export function getComponentRelativePath(path: string): string {
+export function getComponentRelativePath(path: string) {
   assertComponentResourceId(path)
   return path
 }
 
 /** 组件/样式路径全局唯一；文档 title 不参与（唯一性由 canonicalPath 体系保证）。 */
-export function assertUniqueContentPaths(paths: Iterable<string>): void {
+export function assertUniqueContentPaths(paths: Iterable<string>) {
   const seenPaths = new Set<string>()
   for (const path of paths) {
     if (seenPaths.has(path)) {
@@ -97,7 +97,7 @@ export function assertUniqueContentPaths(paths: Iterable<string>): void {
   }
 }
 
-function assertComponentResourceId(value: string): void {
+function assertComponentResourceId(value: string) {
   if (value === '') {
     throw createWikiDomainError('Component resource name cannot be empty.', 'componentNameEmpty')
   }
@@ -120,7 +120,7 @@ function assertComponentResourceId(value: string): void {
   assertParentSegmentsAreDirectories(value)
 }
 
-function assertStyleResourceId(value: string): void {
+function assertStyleResourceId(value: string) {
   if (value === '') {
     throw createWikiDomainError('Style resource name cannot be empty.', 'styleNameEmpty')
   }
@@ -137,7 +137,7 @@ function assertStyleResourceId(value: string): void {
   assertParentSegmentsAreDirectories(value)
 }
 
-function assertParentSegmentsAreDirectories(value: string): void {
+function assertParentSegmentsAreDirectories(value: string) {
   const segments = value.split('/')
   if (segments.some((segment) => segment === '')) {
     throw new Error(`Resource path cannot contain empty segments: ${value}`)
@@ -149,7 +149,7 @@ function assertParentSegmentsAreDirectories(value: string): void {
   }
 }
 
-function hasValidParentSegments(value: string): boolean {
+function hasValidParentSegments(value: string) {
   const segments = value.split('/')
   if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) return false
   for (let index = 0; index < segments.length - 1; index += 1) {
@@ -158,12 +158,12 @@ function hasValidParentSegments(value: string): boolean {
   return true
 }
 
-function isComponentFilePath(path: string): boolean {
+function isComponentFilePath(path: string) {
   const value = path.trim()
   return value !== '' && !/[\r\n]/.test(value) && /\.(jsx|tsx)$/i.test(value) && hasValidParentSegments(value)
 }
 
-function isValidStylePath(path: string): boolean {
+function isValidStylePath(path: string) {
   const value = path.trim()
   return value !== '' && !/[\r\n]/.test(value) && value.endsWith(localStyleSuffix) && hasValidParentSegments(value)
 }

@@ -13,13 +13,7 @@ import {
   ResourceStore
 } from './resources.ts'
 
-function resource(
-  id: string,
-  data: string,
-  mimeType = 'text/plain',
-  readonly = true,
-  fields: Resource['fields'] = {}
-): Resource {
+function resource(id: string, data: string, mimeType = 'text/plain', readonly = true, fields: Resource['fields'] = {}) {
   return {
     id,
     readonly,
@@ -144,7 +138,7 @@ test('只读基础版本的物理变化也通知 Bundle，撤销覆盖后读取�
 
 test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套数据', () => {
   const store = new ResourceStore([])
-  const write: ResourceBundleWrite & { readonly: boolean; extra: string } = {
+  const write = {
     bundleType: 'dependency',
     title: 'fixture',
     version: '1',

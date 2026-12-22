@@ -22,7 +22,7 @@ class RuntimeResourceConnection {
   readonly #store: StoreReader
   readonly #loader: RuntimeModuleLoader
   #scheduled = false
-  #pending: Promise<unknown> = Promise.resolve()
+  #pending = Promise.resolve()
   #pluginBundleMetadata: string
 
   constructor(store: StoreReader, loader: RuntimeModuleLoader, signal: AbortSignal) {
@@ -34,7 +34,7 @@ class RuntimeResourceConnection {
   }
 
   /** 等待本轮资源变更及对应模块更新完成；失败会向调用方抛出。 */
-  async whenIdle(): Promise<void> {
+  async whenIdle() {
     let current: Promise<unknown>
     do {
       current = this.#pending
@@ -51,7 +51,7 @@ class RuntimeResourceConnection {
     void this.#pending.catch(() => {})
   }
 
-  async #applyScheduledUpdate(): Promise<void> {
+  async #applyScheduledUpdate() {
     try {
       await this.#pending
     } catch {
@@ -71,7 +71,7 @@ class RuntimeResourceConnection {
     )
   }
 
-  #readPluginBundleMetadata(): string {
+  #readPluginBundleMetadata() {
     return JSON.stringify(
       listStoreBundlesRaw(this.#store)
         .filter((bundle) => bundle.bundleType === 'plugin')
@@ -118,7 +118,7 @@ export function prepareApplicationRuntimeContext() {
 }
 
 /** 调用方先中止上一轮信号，再用当前 Store 状态作为本轮热更新的基线。 */
-export function refreshApplicationRuntimeContext(signal: AbortSignal): void {
+export function refreshApplicationRuntimeContext(signal: AbortSignal) {
   signal.throwIfAborted()
   const context = prepareApplicationRuntimeContext()
   context.hotUpdates = new RuntimeResourceConnection(context.resourceStore, context.runtimeModuleLoader, signal)

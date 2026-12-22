@@ -72,9 +72,7 @@ export async function importPluginHostModule(entry: URL): Promise<{ default?: un
   }
 }
 
-export async function loadPluginBuildHooks(
-  packages: readonly LoadedPluginPackage[]
-): Promise<readonly PluginBuildHook[]> {
+export async function loadPluginBuildHooks(packages: readonly LoadedPluginPackage[]) {
   const hooks: PluginBuildHook[] = []
   for (const pkg of packages) {
     if (!pkg.buildEntry) continue
@@ -95,7 +93,7 @@ export async function loadPluginBuildHooks(
 }
 
 /** 只检查默认导出，不调用内容模块提供函数。 */
-export async function validatePluginContentModules(packages: readonly LoadedPluginPackage[]): Promise<void> {
+export async function validatePluginContentModules(packages: readonly LoadedPluginPackage[]) {
   for (const pkg of packages) {
     if (!pkg.contentModulesEntry) continue
     const module = await importPluginHostModule(pathToFileURL(pkg.contentModulesEntry))
@@ -106,7 +104,7 @@ export async function validatePluginContentModules(packages: readonly LoadedPlug
 export function collectImplicitDependencyPlan(
   hooks: readonly PluginBuildHook[],
   plugins: readonly PluginDependencyPlanInput[]
-): { compilerRuntimeByPlugin: Record<string, string>; jsxImportSourceByPlugin: Record<string, string> } {
+) {
   const plan = {
     compilerRuntimeByPlugin: {} as Record<string, string>,
     jsxImportSourceByPlugin: {} as Record<string, string>
@@ -129,9 +127,6 @@ export function collectImplicitDependencyPlan(
   return plan
 }
 
-export function collectModuleBuildPlugins(
-  hooks: readonly PluginBuildHook[],
-  options: PluginModulePluginOptions
-): readonly Plugin[] {
+export function collectModuleBuildPlugins(hooks: readonly PluginBuildHook[], options: PluginModulePluginOptions) {
   return hooks.flatMap((hook) => (hook.createModulePlugins ? hook.createModulePlugins(options) : []))
 }

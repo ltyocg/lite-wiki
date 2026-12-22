@@ -1,5 +1,5 @@
 /** jsdom 缺少可写的 document.adoptedStyleSheets；提供桩使样式表挂载状态可被断言。 */
-export function installAdoptedStyleSheetsStub(document: Document): void {
+export function installAdoptedStyleSheetsStub(document: Document) {
   const adoptedStyleSheets: CSSStyleSheet[] = []
   Object.defineProperty(document, 'adoptedStyleSheets', {
     configurable: true,
@@ -12,7 +12,7 @@ export function installAdoptedStyleSheetsStub(document: Document): void {
 }
 
 /** jsdom 没有实现原生模态框的顶层机制；测试只需要观察 open 状态。 */
-export function installDialogStub(document: Document): void {
+export function installDialogStub(document: Document) {
   const dialog = document.defaultView?.HTMLDialogElement
   if (!dialog) return
   Object.defineProperty(dialog.prototype, 'showModal', {
@@ -24,7 +24,7 @@ export function installDialogStub(document: Document): void {
 }
 
 /** jsdom 不实现 Popover；记录挂载后请求进入顶层的元素。 */
-export function installPopoverStub(document: Document): WeakSet<HTMLElement> {
+export function installPopoverStub(document: Document) {
   const shown = new WeakSet<HTMLElement>()
   const element = document.defaultView?.HTMLElement
   if (!element) return shown
@@ -40,15 +40,15 @@ export function installPopoverStub(document: Document): WeakSet<HTMLElement> {
 }
 
 /** jsdom 缺少 CSS Typed OM 的 attributeStyleMap；提供最小桩，把 set 写入内联 style，序列化结果与浏览器一致。 */
-export function installAttributeStyleMapStub(document: Document): void {
+export function installAttributeStyleMapStub(document: Document) {
   const elementConstructor = document.defaultView?.Element
   if (!elementConstructor) return
   Object.defineProperty(elementConstructor.prototype, 'attributeStyleMap', {
     configurable: true,
-    get(this: Element): StylePropertyMap {
+    get(this: Element) {
       const style = (this as HTMLElement & { style: CSSStyleDeclaration }).style
       return {
-        set(property: string, value: string): void {
+        set(property, value: string) {
           style.setProperty(property, value)
         }
       } as StylePropertyMap

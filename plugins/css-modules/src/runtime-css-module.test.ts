@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { PluginActivationContext } from '@lite-wiki/core'
-import { createRecordCatalog, getRuntimeApi, type ModuleResource, RuntimeModuleLoader } from '@lite-wiki/runtime'
+import { createRecordCatalog, getRuntimeApi, RuntimeModuleLoader } from '@lite-wiki/runtime'
 import '../../../packages/core/src/platform/compiler.ts'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -96,7 +96,7 @@ test('真实生成的 CSS Module 的依赖追踪、样式替换、删除修复�
       preserveSource: true,
       pathMapper: (relative) => prefix + relative
     })
-    const records: ModuleResource[] = entries.map((entry) => ({
+    const records = entries.map((entry) => ({
       id: entry.path,
       content: { mimeType: entry.type, data: entry.data }
     }))

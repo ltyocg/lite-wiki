@@ -10,13 +10,13 @@ export interface PluginHtmlDefinition {
   html: PluginHtmlRenderer
 }
 
-export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition): void {
+export function assertPluginHtmlDefinition(plugin: PluginHtmlDefinition) {
   assertPluginId(plugin.id)
   if (typeof plugin.html !== 'function') throw new Error('Plugin ' + plugin.id + ' HTML renderer must be a function.')
 }
 
 /** 声明插件的静态 HTML 渲染器；Core 在同步时执行并校验渲染结果。 */
-export function definePluginHtml(render: PluginHtmlRenderer): PluginHtmlRenderer {
+export function definePluginHtml(render: PluginHtmlRenderer) {
   if (typeof render !== 'function') throw new Error('Plugin HTML renderer must be a function.')
   return Object.freeze(render)
 }

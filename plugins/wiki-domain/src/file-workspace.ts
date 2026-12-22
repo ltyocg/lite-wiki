@@ -11,11 +11,11 @@ type DirectoryNode = { kind: 'directory'; path: string; name: string; entry?: Li
 export type FileTreeNode = DirectoryNode | { kind: 'file'; path: string; name: string; entry: LiteWikiFile }
 export type FileDropTarget = { targetPath: string; position: 'before' | 'inside' | 'after' }
 
-export function fileParentPath(path: string): string {
+export function fileParentPath(path: string) {
   return path.slice(0, Math.max(0, path.lastIndexOf('/')))
 }
 
-export function buildFileTree(entries: readonly FileTreeEntry[], locale?: string): Map<string, FileTreeNode[]> {
+export function buildFileTree(entries: readonly FileTreeEntry[], locale?: string) {
   const branches = new Map<string, FileTreeNode[]>([['', []]])
   const directories = new Map<string, DirectoryNode>()
   const ordered = entries.toSorted(
@@ -45,7 +45,7 @@ export function buildFileTree(entries: readonly FileTreeEntry[], locale?: string
   return branches
 }
 
-export function createFileTreeDirectory(store: StoreReader & StoreWriter, parent: string, name: string): string {
+export function createFileTreeDirectory(store: StoreReader & StoreWriter, parent: string, name: string) {
   if (name.includes('/')) throw createWikiDomainError('Enter a single directory name.', 'directoryNameInvalid')
   const path = createDirectoryPath(joinFilePath(parent, name.trim()))
   const id = createComponentResourceId(path)
@@ -74,7 +74,7 @@ export function moveFileInWorkspace({
   drop: FileDropTarget
   locale?: string
   updatedAt: string
-}): { wiki: WikiContent; movedPath: string; pathChanges: Map<string, string> } | null {
+}) {
   const { targetPath, position } = drop
   if (sourcePath === targetPath) return null
   const destination = position === 'inside' ? targetPath : fileParentPath(targetPath)
@@ -115,7 +115,7 @@ export function moveFileInWorkspace({
   }
   visit('', '')
 
-  const relocate = <T extends FileTreeEntry>(entry: T): T => {
+  const relocate = <T extends FileTreeEntry>(entry: T) => {
     const path = pathChanges.get(entry.path)
     const order = positions.get(entry.path)!
     if (!path && entry.order === order) return entry
@@ -136,6 +136,6 @@ export function moveFileInWorkspace({
   return { wiki: { ...references, userStyles, userDirectories }, movedPath, pathChanges }
 }
 
-function joinFilePath(parent: string, name: string): string {
+function joinFilePath(parent: string, name: string) {
   return parent ? parent + '/' + name : name
 }

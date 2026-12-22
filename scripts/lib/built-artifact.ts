@@ -81,7 +81,7 @@ export async function withBuiltArtifact<T>(
   label: string,
   options: Omit<LiteWikiBuildOptions, 'outputFileName'>,
   run: (html: string) => T | Promise<T>
-): Promise<T> {
+) {
   const file = await buildLiteWiki({ ...options, outputFileName: `${label}-${randomUUID()}.html` })
   try {
     return await run(await readFile(file, 'utf8'))

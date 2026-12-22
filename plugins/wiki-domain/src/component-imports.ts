@@ -13,7 +13,7 @@ const localCssModuleSuffix = '.module.css'
 
 export { collectModuleRequests, rewriteModuleRequests }
 
-export function resolveComponentDependencyPath(specifier: string, originPath?: string): string | null {
+export function resolveComponentDependencyPath(specifier: string, originPath?: string) {
   const resource = parseComponentResourceId(specifier)
   if (resource?.kind === 'component') return resource.path
   const relativePath = resolveRelativeLocalComponentPath(specifier, originPath)
@@ -26,7 +26,7 @@ export function resolveComponentDependencyPath(specifier: string, originPath?: s
   return parseComponentReference(specifier)?.path ?? null
 }
 
-export function resolveLocalCssModuleFilePath(specifier: string, originPath?: string): string | null {
+export function resolveLocalCssModuleFilePath(specifier: string, originPath?: string) {
   const resource = parseComponentResourceId(specifier)
   if (resource?.kind === 'style') return resource.path
   if (isAbsoluteStyleSpecifier(specifier)) return parseStyleReference(specifier)?.path ?? null
@@ -39,12 +39,12 @@ export function resolveLocalCssModuleFilePath(specifier: string, originPath?: st
   }
 }
 
-export function isRelativeImportSpecifier(specifier: string): boolean {
+export function isRelativeImportSpecifier(specifier: string) {
   return specifier.startsWith('./') || specifier.startsWith('../')
 }
 
 /** 声明式 Wiki 资源或组件相对导入；文档 ID 不是文件地址。 */
-export function resolveWikiResourceImport(specifier: string, importerId: string): string | null {
+export function resolveWikiResourceImport(specifier: string, importerId: string) {
   const resource = parseComponentResourceId(specifier)
   if (resource) return createComponentResourceId(resource.path)
   const importer = parseComponentResourceId(importerId)
@@ -58,7 +58,7 @@ export function rewriteComponentImportSpecifier(options: {
   nextPath: string
   originPath: string | undefined
   specifier: string
-}): string {
+}) {
   if (parseComponentResourceId(options.specifier) !== null) return createComponentResourceId(options.nextPath)
   if (isRelativeImportSpecifier(options.specifier)) {
     if (!options.originPath) return options.specifier
@@ -67,7 +67,7 @@ export function rewriteComponentImportSpecifier(options: {
   return options.nextPath
 }
 
-export function createRelativeImportSpecifier(fromFilePath: string, toFilePath: string): string {
+export function createRelativeImportSpecifier(fromFilePath: string, toFilePath: string) {
   const fromSegments = splitPathSegments(fromFilePath)
   const toSegments = splitPathSegments(toFilePath)
   fromSegments.pop()
@@ -83,16 +83,16 @@ export function createRelativeImportSpecifier(fromFilePath: string, toFilePath: 
   return relativePath.startsWith('.') ? relativePath : `./${relativePath}`
 }
 
-function splitPathSegments(value: string): string[] {
+function splitPathSegments(value: string) {
   return value.split('/').filter(Boolean)
 }
 
-function resolveRelativeLocalComponentPath(specifier: string, originPath?: string): string | null {
+function resolveRelativeLocalComponentPath(specifier: string, originPath?: string) {
   if (!originPath || !isRelativeImportSpecifier(specifier)) return null
   return resolveLocalComponentRelativePath(getComponentRelativePath(originPath), specifier)
 }
 
-function isAbsoluteStyleSpecifier(specifier: string): boolean {
+function isAbsoluteStyleSpecifier(specifier: string) {
   return (
     !isRelativeImportSpecifier(specifier) &&
     specifier.endsWith(localCssModuleSuffix) &&
@@ -100,7 +100,7 @@ function isAbsoluteStyleSpecifier(specifier: string): boolean {
   )
 }
 
-function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string): string | null {
+function resolveLocalComponentRelativePath(fromFilePath: string, specifier: string) {
   const resolvedSegments = splitPathSegments(fromFilePath)
   resolvedSegments.pop()
   for (const segment of specifier.split('/')) {

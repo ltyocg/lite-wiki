@@ -27,7 +27,7 @@ export function insertDocumentInOrder(
   documents: LiteWikiDocument[],
   document: LiteWikiDocument,
   drop?: DocumentDropTarget
-): LiteWikiDocument[] {
+) {
   const siblings = documents.filter((entry) => entry.parentId === document.parentId)
   return insertAtSiblingIndex(documents, document, siblings, getDocumentInsertionIndex(siblings, drop))
 }
@@ -44,7 +44,7 @@ export function moveDocumentInWorkspace({
   drop: DocumentDropTarget
   updatedAt: string
   userComponents: LiteWikiUserComponentEntity[]
-}): DocumentWorkspaceMutationResult | null {
+}) {
   const source = documents.find(({ id }) => id === sourceId)
   const target = documents.find(({ id }) => id === drop.targetId)
   if (!source || !target || source === target) return null
@@ -80,7 +80,7 @@ function insertAtSiblingIndex(
   document: LiteWikiDocument,
   siblings: LiteWikiDocument[],
   index: number
-): LiteWikiDocument[] {
+) {
   const next = siblings[index]
   const previous = siblings[index - 1]
   const position = next ? documents.indexOf(next) : previous ? documents.indexOf(previous) + 1 : documents.length
@@ -92,7 +92,7 @@ export function commitDocumentWorkspaceMutation(options: {
   previousDocuments: LiteWikiDocument[]
   updatedAt: string
   userComponents: LiteWikiUserComponentEntity[]
-}): DocumentWorkspaceMutationResult {
+}) {
   const canonicalPathById = buildDocumentCanonicalPathMap(options.nextDocuments)
   const previousById = new Map(options.previousDocuments.map((document) => [document.id, document]))
   const documents = updateEntities(options.nextDocuments, (document) => {
@@ -131,7 +131,7 @@ export function commitDocumentWorkspaceMutation(options: {
   }
 }
 
-export function deleteDocumentFromWorkspace(documents: LiteWikiDocument[], documentId: string): LiteWikiDocument[] {
+export function deleteDocumentFromWorkspace(documents: LiteWikiDocument[], documentId: string) {
   const targetDocument = documents.find((document) => document.id === documentId)
   if (!targetDocument) {
     throw new Error(`Document to delete not found: ${documentId}`)

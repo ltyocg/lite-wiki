@@ -23,7 +23,7 @@ const maxHtmlBytes = 64 * 1024 * 1024
 
 export type WikiSeed = { items: StoreItem[]; assets: Resource[] }
 
-export function readHtmlFile(path: string | URL): string {
+export function readHtmlFile(path: string | URL) {
   const file = openSync(path, 'r')
   try {
     const stat = fstatSync(file)
@@ -36,18 +36,18 @@ export function readHtmlFile(path: string | URL): string {
   }
 }
 
-export function readWikiSeed(html: string): WikiSeed {
+export function readWikiSeed(html: string) {
   return withWikiHtml(html, (_document, _script, items) => extractWikiSeed(items))
 }
 
-export function extractWikiSeed(items: StoreItem[]): WikiSeed {
+export function extractWikiSeed(items: StoreItem[]) {
   return {
     items: validateEditableWikiItems(selectEditableWikiItems(items)),
     assets: validateWikiAssets(items.filter(isAssetItem))
   }
 }
 
-export function validateWikiAssets(snapshot: unknown): Resource[] {
+export function validateWikiAssets(snapshot: unknown) {
   return ResourceStore.fromSnapshot(snapshot)
     .exportItems()
     .map((item) => {
@@ -65,11 +65,7 @@ export function validateWikiAssets(snapshot: unknown): Resource[] {
 }
 
 /** Derive the served shell from the trusted build, never from imported HTML. */
-export function createServerPage(
-  html: string,
-  assets: readonly Resource[],
-  editableItems: readonly StoreItem[]
-): string {
+export function createServerPage(html: string, assets: readonly Resource[], editableItems: readonly StoreItem[]) {
   return withWikiHtml(html, (document, script, items) =>
     buildServerPage(document, script, items, assets, editableItems)
   )
@@ -81,7 +77,7 @@ export function withTrustedServerHtml<T>(
     seed(): WikiSeed
     buildPage(assets: readonly Resource[], editableItems: readonly StoreItem[]): string
   }) => T
-): T {
+) {
   return withWikiHtml(html, (document, script, items) =>
     run({
       seed: () => extractWikiSeed(items),
@@ -96,7 +92,7 @@ function buildServerPage(
   items: StoreItem[],
   assets: readonly Resource[],
   editableItems: readonly StoreItem[]
-): string {
+) {
   const editableIds = new Set(selectEditableWikiItems(items).map((item) => item.id))
   const locked = [...items.filter((item) => !editableIds.has(item.id) && !isAssetItem(item)), ...assets]
   ResourceStore.fromSnapshot([...locked, ...editableItems])
@@ -120,10 +116,7 @@ function buildServerPage(
   return serializeApplicationHtmlDocument(document)
 }
 
-function withWikiHtml<T>(
-  html: string,
-  run: (document: Document, script: HTMLScriptElement, items: StoreItem[]) => T
-): T {
+function withWikiHtml<T>(html: string, run: (document: Document, script: HTMLScriptElement, items: StoreItem[]) => T) {
   // JSDOM 默认既不执行脚本，也不加载子资源；只读 Store 节点的文本。
   const dom = new JSDOM(html)
   try {
@@ -143,11 +136,11 @@ function withWikiHtml<T>(
   }
 }
 
-function isAssetItem(item: StoreItem): boolean {
+function isAssetItem(item: StoreItem) {
   return item.id.startsWith('assets/')
 }
 
-function isValidAssetId(id: string): boolean {
+function isValidAssetId(id: string) {
   if (!id.startsWith('assets/') || /[\\?#\r\n\0]/.test(id)) return false
   const relativePath = id.slice('assets/'.length)
   if (relativePath === '') return false
@@ -156,6 +149,6 @@ function isValidAssetId(id: string): boolean {
 
 const canonicalBase64Pattern = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=|[A-Za-z0-9+/][AQgw]==)?$/
 
-function isCanonicalBase64(value: string): boolean {
+function isCanonicalBase64(value: string) {
   return value.length % 4 === 0 && canonicalBase64Pattern.test(value)
 }

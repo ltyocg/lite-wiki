@@ -167,7 +167,7 @@ function ArticleImage({ src, ...props }: ComponentPropsWithoutRef<'img'>) {
   return <img {...props} src={src ? resolveSource(src) : src} />
 }
 
-function decode(value: string): string {
+function decode(value: string) {
   try {
     return decodeURIComponent(value)
   } catch {

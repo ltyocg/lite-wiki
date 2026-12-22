@@ -15,10 +15,10 @@ type RuntimeModuleRequests = {
   computedImportLine?: number
 }
 
-export function createSourceTextCache(): SourceTextCache {
+export function createSourceTextCache() {
   const texts = new Map<string, Promise<string>>()
   const requests = new Map<string, Promise<RuntimeModuleRequests>>()
-  const read = (file: string): Promise<string> => {
+  const read = (file: string) => {
     let text = texts.get(file)
     if (text === undefined) {
       text = fs.readFile(file, 'utf8')
@@ -37,23 +37,23 @@ export function createSourceTextCache(): SourceTextCache {
   return {
     read,
     readModuleRequests,
-    async collectBareModuleSpecifiers(file: string): Promise<Set<string>> {
+    async collectBareModuleSpecifiers(file: string) {
       return bareSpecifiers((await readModuleRequests(file)).specifiers)
     }
   }
 }
 
 /** 解析源码中的运行时裸导入说明符（跳过 type-only 导入）。 */
-export function collectBareModuleSpecifiers(sourceText: string, fileName: string): Set<string> {
+export function collectBareModuleSpecifiers(sourceText: string, fileName: string) {
   return bareSpecifiers(parseRuntimeModuleRequests(sourceText, fileName).specifiers)
 }
 
-function bareSpecifiers(specifiers: ReadonlySet<string>): Set<string> {
+function bareSpecifiers(specifiers: ReadonlySet<string>) {
   return new Set([...specifiers].filter((specifier) => getBarePackageName(specifier) !== null))
 }
 
 /** 浏览器图和共享依赖计划对值导入、再导出、字面量动态导入使用同一份分析。 */
-function parseRuntimeModuleRequests(sourceText: string, fileName: string): RuntimeModuleRequests {
+function parseRuntimeModuleRequests(sourceText: string, fileName: string) {
   const sourceFile = ts.createSourceFile(fileName, sourceText, ts.ScriptTarget.ESNext, true)
   const specifiers = new Set<string>()
   const staticSpecifiers = new Set<string>()
@@ -113,7 +113,7 @@ function parseRuntimeModuleRequests(sourceText: string, fileName: string): Runti
 }
 
 /** 裸导入说明符（如 react、@scope/name）的包名；相对、绝对或带协议的说明符返回 null。 */
-export function getBarePackageName(specifier: string): string | null {
+export function getBarePackageName(specifier: string) {
   if (/^(?:[./#]|\$:\/|[\w+.-]+:)/.test(specifier) || path.isAbsolute(specifier)) return null
 
   if (specifier.startsWith('@')) {

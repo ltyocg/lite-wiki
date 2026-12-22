@@ -1,9 +1,9 @@
-export function createCssModuleClassName(modulePath: string, localName: string): string {
+export function createCssModuleClassName(modulePath: string, localName: string) {
   const normalizedName = localName.replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'class'
   return `lw_${normalizedName}_${createCssModuleScopeHash(modulePath)}`
 }
 
-export function createCssModuleScopeHash(modulePath: string): string {
+export function createCssModuleScopeHash(modulePath: string) {
   let hash = 2166136261
   for (let index = 0; index < modulePath.length; index += 1) {
     hash ^= modulePath.charCodeAt(index)

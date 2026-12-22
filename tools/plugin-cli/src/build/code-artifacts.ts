@@ -12,7 +12,7 @@ export type BuiltCodeArtifact = BuildResourceEntry & {
   fileName: string
 }
 
-export function hasRuntimeCode(artifact: BuiltCodeArtifact): boolean {
+export function hasRuntimeCode(artifact: BuiltCodeArtifact) {
   // rolldown 对无副作用的入口仍会产出 chunk，剥掉 sourceURL 注释后为空说明没有运行时代码。
   return artifact.data.replace(/\n?\/\/# sourceURL=.*\n?$/, '').trim() !== ''
 }
@@ -76,7 +76,7 @@ export async function buildCodeArtifacts(options: {
     }
   }
   const batches = shareDependencyChunks && entries.length ? [entries] : entries.map((entry) => [entry])
-  const buildBatch = async (batch: ModuleEntry[]): Promise<BuiltCodeArtifact[]> => {
+  const buildBatch = async (batch: ModuleEntry[]) => {
     const result = await build({
       input: Object.fromEntries(batch.map(({ name, absolutePath }) => [name, absolutePath])),
       cwd: rootDir,
@@ -144,7 +144,7 @@ export async function buildCodeArtifacts(options: {
   return results.flat()
 }
 
-function isExternalModuleDirectiveWarning(log: RolldownLog): boolean {
+function isExternalModuleDirectiveWarning(log: RolldownLog) {
   return (
     log.code === 'MODULE_LEVEL_DIRECTIVE' &&
     typeof log.id === 'string' &&

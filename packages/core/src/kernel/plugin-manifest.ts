@@ -48,10 +48,10 @@ export function assertPluginId(value: unknown): asserts value is string {
     )
 }
 
-export function createPluginResourcePath(pluginId: string, relativePath: string): string {
+export function createPluginResourcePath(pluginId: string, relativePath: string) {
   assertPluginId(pluginId)
   const normalizedPath = relativePath.replaceAll('\\', '/').replace(/^\/+/, '')
-  const throwInvalidPath = (): never => {
+  const throwInvalidPath = () => {
     throw new Error(`Invalid plugin resource relative path: ${relativePath}`)
   }
   if (normalizedPath === '' || normalizedPath.includes('?') || normalizedPath.includes('#')) throwInvalidPath()
@@ -69,7 +69,7 @@ export function createPluginResourcePath(pluginId: string, relativePath: string)
   return `$:/plugins/${pluginId}/${segments.join('/')}`
 }
 
-export function assertPluginIdentity(identity: PluginIdentity): void {
+export function assertPluginIdentity(identity: PluginIdentity) {
   assertPluginId(identity.id)
   if (identity.id === '@lite-wiki/core') throw new Error('@lite-wiki/core cannot be a Plugin.')
   if (!Array.isArray(identity.pluginDependencies))
@@ -165,7 +165,7 @@ function validatePluginManifest(value: unknown) {
 }
 
 /** 包内引用必须指向本包的物理条目，不能由包外的同名覆盖项补足。 */
-export function assertPluginBundle(bundle: PluginResourceBundle): void {
+export function assertPluginBundle(bundle: PluginResourceBundle) {
   if (typeof bundle.enabled !== 'boolean')
     throw new Error(`Plugin ResourceBundle enabled must be a boolean: ${bundle.id}`)
   if (typeof bundle.title !== 'string' || bundle.title.trim() === '')
@@ -197,15 +197,12 @@ function isMapping(value: unknown): value is Record<string, unknown> {
 }
 
 /** 构建选包及安装完整性只沿硬依赖遍历，即使可选包在候选目录里也不选入。 */
-export function collectRequiredPlugins<T extends PluginIdentity>(
-  available: readonly T[],
-  roots: readonly string[]
-): readonly T[] {
+export function collectRequiredPlugins<T extends PluginIdentity>(available: readonly T[], roots: readonly string[]) {
   return orderPlugins(available, roots, (plugin) => plugin.pluginDependencies)
 }
 
 /** 输入是最终启用集合，不自动补包。已启用的可选提供方与硬依赖一样先激活、后停止。 */
-export function planPluginActivation<T extends PluginIdentity>(enabled: readonly T[]): readonly T[] {
+export function planPluginActivation<T extends PluginIdentity>(enabled: readonly T[]) {
   const ids = enabled.map(({ id }) => id)
   const active = new Set(ids)
   return orderPlugins(enabled, ids, (plugin) => [
@@ -218,7 +215,7 @@ function orderPlugins<T extends PluginIdentity>(
   manifests: readonly T[],
   roots: readonly string[],
   dependencies: (plugin: T) => readonly string[]
-): readonly T[] {
+) {
   const byId = new Map<string, T>()
   for (const manifest of manifests) {
     if (byId.has(manifest.id)) throw new Error('Duplicate Plugin ID: ' + manifest.id)

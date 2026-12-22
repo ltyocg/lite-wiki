@@ -17,7 +17,7 @@ export class RuntimeHotContext {
 
   accept(callback?: (module: RuntimeModuleExports | undefined) => void | Promise<void>): void
   accept(dependency: string, callback: (module: RuntimeModuleExports | undefined) => void | Promise<void>): void
-  accept(dependency?: unknown, callback?: unknown): void {
+  accept(dependency?: unknown, callback?: unknown) {
     const state = this.#state
     if (state.controller.signal.aborted) throw new Error('Cannot accept updates from a stopped module.')
     if (dependency === undefined || typeof dependency === 'function') {
@@ -34,7 +34,7 @@ export class RuntimeHotContext {
     })
   }
 
-  onDispose(callback: (data: Record<string, unknown>) => void | Promise<void>): void {
+  onDispose(callback: (data: Record<string, unknown>) => void | Promise<void>) {
     if (this.#state.controller.signal.aborted) throw new Error('Cannot register cleanup on a stopped module.')
     this.#state.cleanups.push(callback)
   }
@@ -75,7 +75,7 @@ export function planModuleUpdate(
   dependencies: ReadonlyMap<string, ReadonlySet<string>>,
   states: ReadonlyMap<string, ModuleHotState>,
   roots: ReadonlyMap<string, ModuleReloadMode>
-): RuntimeModuleUpdate {
+) {
   const importers = new Map<string, Set<string>>()
   for (const [origin, targets] of dependencies) {
     for (const target of targets) {

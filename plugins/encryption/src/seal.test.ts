@@ -1,30 +1,24 @@
-import {
-  type PluginResourceBundle,
-  type Resource,
-  type ResourceBundle,
-  ResourceStore,
-  type StoreItem
-} from '@lite-wiki/core'
+import { type PluginResourceBundle, type ResourceBundle, ResourceStore, type StoreItem } from '@lite-wiki/core'
 import { componentResourcePrefix, documentsBundleId } from '@lite-wiki/wiki-domain/helpers'
 import { expect, test } from 'vitest'
 import { openWikiVault, restoreWikiContent, sealWikiContent, vaultResourceId, wikiVaultResourceType } from './seal.ts'
 
-const documentEntry: Resource = {
+const documentEntry = {
   id: 'AbCdEfGhIjKlMnOpQrStUv',
   content: { mimeType: 'text/markdown', data: '# 机密文档\n\n正文' },
   fields: { resourceType: 'document', title: '机密标题', slug: 'secret', parentId: null },
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-02T00:00:00.000Z'
 }
-const documents: ResourceBundle = { id: documentsBundleId, bundleType: 'documents', entries: [documentEntry] }
-const component: Resource = {
+const documents = { id: documentsBundleId, bundleType: 'documents', entries: [documentEntry] }
+const component = {
   id: `${componentResourcePrefix}Panel.tsx`,
   content: { mimeType: 'text/tsx', data: 'export default () => <p>机密组件</p>' },
   fields: { resourceType: 'component', title: 'Panel.tsx' },
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-02T00:00:00.000Z'
 }
-const asset: Resource = {
+const asset = {
   id: 'assets/机密图片.png',
   readonly: true,
   content: { mimeType: 'image/png', data: 'AAECAw==' },
@@ -57,7 +51,7 @@ const encryptionBundle: PluginResourceBundle = {
 }
 const password = '正确口令'
 
-const findVault = (items: readonly StoreItem[]): Resource => {
+const findVault = (items: readonly StoreItem[]) => {
   const vault = items
     .filter((item): item is ResourceBundle => 'entries' in item)
     .flatMap(({ entries }) => entries)
@@ -80,11 +74,11 @@ test('封存后快照不含明文，用口令还原出相同的内容条目', as
 
 test('再次封存时用当前内容替换旧门封，旧口令不再有效', async () => {
   const sealed = await sealWikiContent([documents, encryptionBundle], password)
-  const edited: ResourceBundle = {
+  const edited = {
     ...documents,
     entries: [{ ...documentEntry, content: { mimeType: 'text/markdown', data: '# 修改后的文档' } }]
   }
-  const restored: StoreItem[] = [...sealed, edited]
+  const restored = [...sealed, edited]
 
   const resealed = await sealWikiContent(restored, '新口令')
 
@@ -112,7 +106,7 @@ test('还原内容时写回文档、组件和图片，并保留已有的可写�
   expect(store.getResource(asset.id)).toStrictEqual(writableAsset)
   expect(store.listResources()).toHaveLength(6)
 
-  const edited: ResourceBundle = {
+  const edited = {
     ...documents,
     entries: [{ ...documentEntry, fields: { ...documentEntry.fields, title: '新标题' } }]
   }

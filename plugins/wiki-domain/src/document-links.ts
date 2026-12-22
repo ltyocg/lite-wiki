@@ -3,7 +3,7 @@ import type { LiteWikiDocument } from './local-store.ts'
 
 type DocumentPathNode = Pick<LiteWikiDocument, 'canonicalPath' | 'id' | 'parentId' | 'slug'>
 
-export function resolveDocumentReferencePath(referencePath: string, documents: DocumentPathNode[]): string | null {
+export function resolveDocumentReferencePath(referencePath: string, documents: DocumentPathNode[]) {
   let normalizedReferencePath: string
   try {
     normalizedReferencePath = createDocumentPath(referencePath.split('#', 2)[0] ?? '')

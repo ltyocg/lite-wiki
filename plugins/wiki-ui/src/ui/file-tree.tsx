@@ -103,7 +103,7 @@ export function FileTree({
     )
   }
 
-  const branch = (path: string): ReactNode => {
+  const branch = (path: string) => {
     const nodes = tree.get(path) ?? []
     const draft = directoryDraft?.parent === path ? directoryDraft : undefined
     if (!nodes.length && !draft) return null
@@ -391,7 +391,7 @@ function FolderButton({
   )
 }
 
-function parentPaths(path: string): string[] {
+function parentPaths(path: string) {
   let parent = fileParentPath(path)
   const paths = ['']
   while (parent) {

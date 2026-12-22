@@ -28,8 +28,8 @@ import { fixtureLocalization } from './lib/localization-fixtures.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
-const loadingPlugin: PluginHtmlDefinition = { id: packageManifest('loading').id, html: loadingHtml }
-const noscriptPlugin: PluginHtmlDefinition = { id: packageManifest('noscript').id, html: noscriptHtml }
+const loadingPlugin = { id: packageManifest('loading').id, html: loadingHtml }
+const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
 
 const specialId = `文档 & <标签> "双引号" '单引号' </noscript><script>bad()</script>`
 const items: readonly StoreItem[] = Object.freeze([
@@ -61,7 +61,7 @@ const summaryPlugin: PluginHtmlDefinition = {
 }
 
 // 渲染器通过全局 document 创建节点；测试提供一个独立的渲染文档，同步时由 Core 收养进目标文档。
-async function withRendererDocument(run: () => void | Promise<void>): Promise<void> {
+async function withRendererDocument(run: () => void | Promise<void>) {
   const rendererDom = new JSDOM()
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: rendererDom.window.document })
@@ -188,7 +188,7 @@ function testBuildAndReparse() {
   } finally {
     empty.window.close()
   }
-  const image: PluginHtmlDefinition = {
+  const image = {
     id: '@example/image',
     html() {
       const img = globalThis.document.createElement('img')
@@ -215,7 +215,7 @@ function testMultiplePluginNodes() {
       return [first, second]
     }
   }
-  const otherPlugin: PluginHtmlDefinition = {
+  const otherPlugin = {
     id: '@example/other',
     html() {
       const section = globalThis.document.createElement('section')
@@ -664,7 +664,7 @@ function testPluginSelection() {
   ])
 }
 
-function resourceIds(root: ParentNode): string[] {
+function resourceIds(root: ParentNode) {
   return [...root.querySelectorAll('noscript li')].map((node) => node.textContent ?? '')
 }
 

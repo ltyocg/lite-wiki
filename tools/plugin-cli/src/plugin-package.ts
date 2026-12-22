@@ -40,7 +40,7 @@ export type PluginCheckResult = {
 }
 
 /** 只读取包声明和源码文本，绝不求值浏览器入口。 */
-export function loadPluginPackageSync(directory: string, projectRoot = process.cwd()): LoadedPluginPackage {
+export function loadPluginPackageSync(directory: string, projectRoot = process.cwd()) {
   const packageDirectory = resolvePluginDirectory(directory, projectRoot)
   const packageJsonPath = path.join(packageDirectory, 'package.json')
   const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as LiteWikiPackageJson
@@ -51,7 +51,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   if (typeof packageJson.version !== 'string' || !packageJson.version.trim())
     throw new Error('Package version is missing.')
   const sourceRoot = path.join(packageDirectory, 'src')
-  const resolveSource = (value: unknown): string => {
+  const resolveSource = (value: unknown) => {
     if (typeof value !== 'string' || !value.startsWith('./src/') || value.split(/[\\/]/).includes('..'))
       throw new Error(`Plugin source must be inside ./src/: ${value}`)
     const file = path.resolve(packageDirectory, value)
@@ -91,7 +91,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   const workerId = (source: string) => toResource(source).replace(/\.[jt]s$/, '.js')
   const optionalPluginDependencies = readOptionalPluginDependencies(packageJson, packageDirectory)
-  const manifest: PluginManifest = {
+  const manifest = {
     id: packageJson.name,
     version: packageJson.version,
     ...(lifecycleHooks.includes('prepare') ? { prepare: toResource(lifecycleFile) } : {}),
@@ -143,7 +143,7 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
 }
 
 /** 插件包用 optionalDependencies 声明可后装的插件。缺包时保留声明，不解析其源码或按 scope 猜身份。 */
-function readOptionalPluginDependencies(pkg: LiteWikiPackageJson, directory: string): string[] {
+function readOptionalPluginDependencies(pkg: LiteWikiPackageJson, directory: string) {
   if (pkg.optionalDependencies === undefined) return []
   if (
     !pkg.optionalDependencies ||
@@ -166,22 +166,19 @@ function readOptionalPluginDependencies(pkg: LiteWikiPackageJson, directory: str
   return Object.keys(pkg.optionalDependencies).sort()
 }
 
-function findConventionalEntry(
-  sourceRoot: string,
-  name: 'build' | 'html' | 'ui' | 'content-modules'
-): string | undefined {
+function findConventionalEntry(sourceRoot: string, name: 'build' | 'html' | 'ui' | 'content-modules') {
   return [`${name}.ts`, `${name}/index.ts`, `${name}/index.tsx`]
     .map((candidate) => path.join(sourceRoot, candidate))
     .find((file) => statSync(file, { throwIfNoEntry: false })?.isFile())
 }
 
-export async function loadPluginPackage(directory: string, projectRoot = process.cwd()): Promise<LoadedPluginPackage> {
+export async function loadPluginPackage(directory: string, projectRoot = process.cwd()) {
   const packageDirectory = resolvePluginDirectory(directory, projectRoot)
   const root = await resolvePluginProjectRoot(packageDirectory, projectRoot)
   return loadPluginPackageSync(packageDirectory, root)
 }
 
-export function projectPluginManifest(manifest: PluginManifest, sourceMode = false): PluginManifest {
+export function projectPluginManifest(manifest: PluginManifest, sourceMode = false) {
   const compiled = (file: string) => file.replace(/\.(?:tsx?|jsx?)$/, '.js')
   return {
     ...structuredClone(manifest),
@@ -193,7 +190,7 @@ export function projectPluginManifest(manifest: PluginManifest, sourceMode = fal
   }
 }
 
-export async function inspectPluginPackage(directory: string, projectRoot = process.cwd()): Promise<PluginCheckResult> {
+export async function inspectPluginPackage(directory: string, projectRoot = process.cwd()) {
   const errors: string[] = []
   let loaded: LoadedPluginPackage | null = null
   try {
@@ -250,7 +247,7 @@ export async function createPluginPackage(options: {
   pluginId: string
   projectRoot?: string
   ui?: boolean
-}): Promise<LoadedPluginPackage> {
+}) {
   const projectRoot = options.projectRoot ?? process.cwd()
   assertPluginId(options.pluginId)
   const directory = path.resolve(
@@ -290,16 +287,13 @@ export default defineApplicationUI({
   return loadPluginPackage(directory, projectRoot)
 }
 
-export function resolvePluginDirectory(directory: string, projectRoot = process.cwd()): string {
+export function resolvePluginDirectory(directory: string, projectRoot = process.cwd()) {
   const candidate = directory.trim() ? directory : '.'
   const isPath = candidate === '.' || candidate === '..' || candidate.includes('/') || candidate.includes('\\')
   return path.resolve(projectRoot, isPath ? candidate : path.join('plugins', candidate))
 }
 
-export async function resolvePluginProjectRoot(
-  packageDirectory: string,
-  fallbackRoot = process.cwd()
-): Promise<string> {
+export async function resolvePluginProjectRoot(packageDirectory: string, fallbackRoot = process.cwd()) {
   let current = path.resolve(packageDirectory)
   while (true) {
     if (existsSync(path.join(current, 'pnpm-workspace.yaml'))) return current
@@ -309,7 +303,7 @@ export async function resolvePluginProjectRoot(
   }
 }
 
-export function getPluginName(id: string): string {
+export function getPluginName(id: string) {
   const separator = id.indexOf('/')
   return separator < 0 ? id : id.slice(separator + 1)
 }

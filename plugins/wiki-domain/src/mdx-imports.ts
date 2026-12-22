@@ -5,7 +5,7 @@ const esmLineStartPattern = /^[ \t]*(?:import|export)\b/
  * 仅对 MDX 中的非围栏代码块且以 import/export 开头的顶层语句块运行改写，
  * 避免 Markdown 正文中的英文撇号（如 It's）被 JS 词法器误判为未闭合字符串。
  */
-export function rewriteMdxModuleStatements(source: string, rewriteBlock: (block: string) => string): string {
+export function rewriteMdxModuleStatements(source: string, rewriteBlock: (block: string) => string) {
   let cursor = 0
   let result = ''
   for (const match of source.matchAll(fencedCodePattern)) {
@@ -15,7 +15,7 @@ export function rewriteMdxModuleStatements(source: string, rewriteBlock: (block:
   return result + rewriteNonFencedMdx(source.slice(cursor), rewriteBlock)
 }
 
-function rewriteNonFencedMdx(text: string, rewriteBlock: (block: string) => string): string {
+function rewriteNonFencedMdx(text: string, rewriteBlock: (block: string) => string) {
   if (!text) return text
   const lines = text.match(/[^\r\n]*(?:\r?\n|$)/g)?.filter((line) => line.length > 0) ?? []
   const out: string[] = []
@@ -55,7 +55,7 @@ function rewriteNonFencedMdx(text: string, rewriteBlock: (block: string) => stri
   return out.join('')
 }
 
-function countBraceBalance(line: string): number {
+function countBraceBalance(line: string) {
   let balance = 0
   let quote: string | null = null
   for (let index = 0; index < line.length; index += 1) {

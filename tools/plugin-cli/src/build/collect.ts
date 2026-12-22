@@ -18,7 +18,7 @@ export type GraphOptions = {
   sourceCache?: SourceTextCache
 }
 
-export const sourceModuleExtensions: ReadonlySet<string> = new Set(['.js', '.jsx', '.ts', '.tsx'])
+export const sourceModuleExtensions = new Set(['.js', '.jsx', '.ts', '.tsx'])
 
 export async function collectModuleEntries(
   srcDir: string,
@@ -86,10 +86,10 @@ async function* walkSourceFiles(
 export async function collectModuleGraph(
   roots: readonly string[],
   options: GraphOptions & { standaloneWorker?: boolean }
-): Promise<ModuleEntry[]> {
+) {
   const files = new Set<string>()
   const sourceCache = options.sourceCache ?? createSourceTextCache()
-  const visit = async (input: string): Promise<void> => {
+  const visit = async (input: string) => {
     const file = path.normalize(input)
     if (files.has(file)) return
     if (options.excludedFiles?.has(file)) throw new Error('Source belongs to a different build target: ' + file)
@@ -140,7 +140,7 @@ export async function collectModuleGraph(
   }))
 }
 
-function isWithinDirectory(file: string, directory: string): boolean {
+function isWithinDirectory(file: string, directory: string) {
   const relative = path.relative(directory, file)
   return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`)
 }

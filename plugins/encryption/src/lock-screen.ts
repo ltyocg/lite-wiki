@@ -13,7 +13,7 @@ export type LockScreen = {
 }
 
 /** 覆盖整个页面的解锁框；原生模态框位于顶层，不会被加载遮罩挡住，也不能被 Esc 关闭。 */
-export function createLockScreen(targetDocument: Document, t: Translate, signal: AbortSignal): LockScreen {
+export function createLockScreen(targetDocument: Document, t: Translate, signal: AbortSignal) {
   const view = targetDocument.defaultView
   if (!view) throw new Error('The lock screen requires a document with a window.')
   // 注册表随窗口保留；宿主只提供 Shadow DOM，没有生命周期。

@@ -38,7 +38,7 @@ type ImportAttributeEntry = {
   value: string
 }
 
-export function iterateModuleRequests(source: string): Generator<ModuleRequest> {
+export function iterateModuleRequests(source: string) {
   return scanModuleCode(source, (cursor, inInterpolation) => {
     let request: ModuleRequest | null = null
     if (hasTokenBoundary(source, cursor, 'import')) {
@@ -81,7 +81,7 @@ export function collectStaticImportStatements(source: string): StaticImportState
   return statements
 }
 
-export function collectModuleSpecifiers(source: string): string[] {
+export function collectModuleSpecifiers(source: string) {
   const specifiers = new Set<string>()
   for (const request of iterateModuleRequests(source)) {
     if (request.kind === 'static') specifiers.add(request.specifier)
@@ -89,7 +89,7 @@ export function collectModuleSpecifiers(source: string): string[] {
   return [...specifiers]
 }
 
-export function iterateDynamicImportExpressions(source: string): Generator<DynamicImportExpression> {
+export function iterateDynamicImportExpressions(source: string) {
   return scanModuleCode(source, (cursor) => {
     if (!hasTokenBoundary(source, cursor, 'import')) return null
     const expression = parseDynamicImportExpression(source, cursor)
@@ -108,7 +108,7 @@ export function collectDynamicImportDiagnostics(source: string): number[] {
 export function rewriteDynamicImportExpressions(
   source: string,
   resolve: (expression: DynamicImportExpression) => string | null
-): string {
+) {
   const edits: SourceEdit[] = []
   for (const expression of iterateDynamicImportExpressions(source)) {
     const replacement = resolve(expression)
@@ -119,7 +119,7 @@ export function rewriteDynamicImportExpressions(
 }
 
 /** 与 import 请求使用同一词法扫描，避免改写字符串和注释中的 import.meta。 */
-export function rewriteImportMetaExpressions(source: string, replacement: string): string {
+export function rewriteImportMetaExpressions(source: string, replacement: string) {
   const edits = scanModuleCode(source, (cursor) => {
     if (!hasTokenBoundary(source, cursor, 'import')) return null
     const dot = skipStatementSpacing(source, cursor + 'import'.length)
@@ -138,7 +138,7 @@ export function rewriteModuleRequests(
     removeAllAttributes?: boolean
     removeAttribute?: string | ((request: ModuleRequest) => string | undefined)
   }
-): string {
+) {
   const edits: SourceEdit[] = []
 
   for (const request of iterateModuleRequests(source)) {
@@ -179,7 +179,7 @@ export function rewriteModuleRequests(
   return applySourceEdits(source, edits)
 }
 
-export function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>): string {
+export function rewriteModuleSpecifiers(source: string, replacements: Record<string, string>) {
   const edits: SourceEdit[] = []
   for (const request of iterateModuleRequests(source)) {
     if (request.kind !== 'static') continue
@@ -192,7 +192,7 @@ export function rewriteModuleSpecifiers(source: string, replacements: Record<str
 
 export type SourceEdit = { start: number; end: number; replacement: string }
 
-export function applySourceEdits(source: string, edits: SourceEdit[]): string {
+export function applySourceEdits(source: string, edits: SourceEdit[]) {
   if (edits.length === 0) return source
   const ordered = edits.toSorted((left, right) => left.start - right.start || left.end - right.end)
   const parts: string[] = []
@@ -206,10 +206,7 @@ export function applySourceEdits(source: string, edits: SourceEdit[]): string {
 }
 
 /** 跳过注释、字符串和模板字面量，统计顶层是否具有默认导出或具名导出。 */
-export function analyzeTopLevelModuleExports(source: string): {
-  hasDefaultExport: boolean
-  hasNamedExport: boolean
-} {
+export function analyzeTopLevelModuleExports(source: string) {
   let hasDefaultExport = false
   let hasNamedExport = false
   let cursor = 0
@@ -316,7 +313,7 @@ function parseExportRequest(source: string, statementStart: number): ModuleReque
   return null
 }
 
-function readImportClauseEnd(source: string, start: number): number | null {
+function readImportClauseEnd(source: string, start: number) {
   let cursor = start
   if (source[cursor] !== '{' && source[cursor] !== '*') {
     const bindingEnd = readIdentifierEnd(source, cursor)
@@ -330,7 +327,7 @@ function readImportClauseEnd(source: string, start: number): number | null {
   return null
 }
 
-function readNamedBindingsEnd(source: string, start: number): number | null {
+function readNamedBindingsEnd(source: string, start: number) {
   let cursor = start + 1
   while (cursor < source.length) {
     if (source[cursor] === '}') return cursor + 1
@@ -341,7 +338,7 @@ function readNamedBindingsEnd(source: string, start: number): number | null {
   return null
 }
 
-function readStarBindingEnd(source: string, star: number, requireAlias: boolean): number | null {
+function readStarBindingEnd(source: string, star: number, requireAlias: boolean) {
   const as = skipStatementSpacing(source, star + 1)
   if (!hasTokenBoundary(source, as, 'as')) return requireAlias ? null : star + 1
   const alias = skipStatementSpacing(source, as + 2)
@@ -433,7 +430,7 @@ function parseDynamicImportRequest(source: string, importStart: number, callee =
   }
 }
 
-function parseDynamicImportExpression(source: string, importStart: number): DynamicImportExpression | null {
+function parseDynamicImportExpression(source: string, importStart: number) {
   const openParenthesis = skipStatementSpacing(source, importStart + 'import'.length)
   if (source[openParenthesis] !== '(') return null
 
@@ -465,7 +462,7 @@ function parseDynamicImportExpression(source: string, importStart: number): Dyna
 }
 
 // import(...) 后面紧跟 { 或 : 说明它是「名为 import 的方法」声明，不是动态导入调用。
-function isImportMethodDeclaration(source: string, closeParenthesis: number): boolean {
+function isImportMethodDeclaration(source: string, closeParenthesis: number) {
   let cursor = skipStatementSpacing(source, closeParenthesis + 1)
   if (source[cursor] === '{') return true
   if (source[cursor] !== ':') return false
@@ -498,14 +495,14 @@ function isImportMethodDeclaration(source: string, closeParenthesis: number): bo
   return false
 }
 
-function readStaticDynamicSpecifier(source: string, start: number, end: number): string | null {
+function readStaticDynamicSpecifier(source: string, start: number, end: number) {
   const specifier = readDynamicModuleSpecifier(source, start)
   if (!specifier) return null
   if (skipStatementSpacing(source, specifier.end) !== end) return null
   return specifier.value
 }
 
-function findMatchingParenthesis(source: string, openParenthesis: number): number | null {
+function findMatchingParenthesis(source: string, openParenthesis: number) {
   let depth = 1
   let cursor = openParenthesis + 1
   while (cursor < source.length) {
@@ -524,7 +521,7 @@ function findMatchingParenthesis(source: string, openParenthesis: number): numbe
   return null
 }
 
-function findTopLevelComma(source: string, start: number, end: number): number | null {
+function findTopLevelComma(source: string, start: number, end: number) {
   let parentheses = 0
   let brackets = 0
   let braces = 0
@@ -595,12 +592,12 @@ function readAttributeObject(
 
 const identifier = /(?:[$\u200C\u200D\p{ID_Continue}]|\\u(?:[\dA-Fa-f]{4}|\{[\dA-Fa-f]+\}))+/uy
 
-function readIdentifierEnd(source: string, start: number): number {
+function readIdentifierEnd(source: string, start: number) {
   identifier.lastIndex = start
   return identifier.test(source) ? identifier.lastIndex : start
 }
 
-function readQuotedStringValue(source: string, quoteIndex: number): { end: number; value: string } | null {
+function readQuotedStringValue(source: string, quoteIndex: number) {
   const quote = source[quoteIndex]
   if (quote !== "'" && quote !== '"') return null
   let cursor = quoteIndex + 1
@@ -618,7 +615,7 @@ function readQuotedStringValue(source: string, quoteIndex: number): { end: numbe
   return null
 }
 
-function readDynamicModuleSpecifier(source: string, quoteIndex: number): { end: number; value: string } | null {
+function readDynamicModuleSpecifier(source: string, quoteIndex: number) {
   if (source[quoteIndex] !== '`') return readQuotedStringValue(source, quoteIndex)
 
   let cursor = quoteIndex + 1
@@ -638,7 +635,7 @@ function readDynamicModuleSpecifier(source: string, quoteIndex: number): { end: 
   return null
 }
 
-function skipNonCodeSegment(source: string, index: number, lastCodePosition?: number): number {
+function skipNonCodeSegment(source: string, index: number, lastCodePosition?: number) {
   if (source[index] === "'" || source[index] === '"') return skipQuotedString(source, index)
   if (source[index] === '`') return skipTemplateString(source, index)
   if (isLineCommentStart(source, index)) return skipLineComment(source, index)
@@ -648,11 +645,11 @@ function skipNonCodeSegment(source: string, index: number, lastCodePosition?: nu
   return index
 }
 
-function isCommentSegment(source: string, index: number): boolean {
+function isCommentSegment(source: string, index: number) {
   return isLineCommentStart(source, index) || isBlockCommentStart(source, index)
 }
 
-function isRegexLiteralStart(source: string, index: number, lastCodePosition?: number): boolean {
+function isRegexLiteralStart(source: string, index: number, lastCodePosition?: number) {
   let previous: number
   if (lastCodePosition !== undefined) {
     if (lastCodePosition === -2) return false
@@ -667,7 +664,7 @@ function isRegexLiteralStart(source: string, index: number, lastCodePosition?: n
   return /^(?:return|throw|case|void|typeof|delete|yield|await)$/.test(source.slice(previous + 1, end))
 }
 
-function skipRegexLiteral(source: string, start: number): number {
+function skipRegexLiteral(source: string, start: number) {
   let cursor = start + 1
   let characterClass = false
   while (cursor < source.length) {
@@ -689,7 +686,7 @@ function skipRegexLiteral(source: string, start: number): number {
   return start
 }
 
-function skipQuotedString(source: string, quoteIndex: number): number {
+function skipQuotedString(source: string, quoteIndex: number) {
   const quote = source[quoteIndex]
   let cursor = quoteIndex + 1
   while (cursor < source.length) {
@@ -703,7 +700,7 @@ function skipQuotedString(source: string, quoteIndex: number): number {
   return source.length
 }
 
-function nextTemplateBoundary(source: string, start: number): number {
+function nextTemplateBoundary(source: string, start: number) {
   let cursor = start
   while (cursor < source.length) {
     if (source[cursor] === '\\') {
@@ -716,13 +713,13 @@ function nextTemplateBoundary(source: string, start: number): number {
   return source.length
 }
 
-function skipTemplateString(source: string, templateStart: number): number {
+function skipTemplateString(source: string, templateStart: number) {
   let cursor = nextTemplateBoundary(source, templateStart + 1)
   while (source[cursor] === '$') cursor = nextTemplateBoundary(source, skipTemplateExpression(source, cursor + 2))
   return cursor < source.length ? cursor + 1 : cursor
 }
 
-function skipTemplateExpression(source: string, expressionStart: number): number {
+function skipTemplateExpression(source: string, expressionStart: number) {
   let cursor = expressionStart
   let depth = 1
   let lastCodePosition = -1
@@ -741,7 +738,7 @@ function skipTemplateExpression(source: string, expressionStart: number): number
   return cursor
 }
 
-function skipStatementSpacing(source: string, index: number): number {
+function skipStatementSpacing(source: string, index: number) {
   let cursor = index
   while (cursor < source.length) {
     while (
@@ -762,31 +759,31 @@ function skipStatementSpacing(source: string, index: number): number {
   return cursor
 }
 
-function hasTokenBoundary(source: string, start: number, token: string): boolean {
+function hasTokenBoundary(source: string, start: number, token: string) {
   if (!source.startsWith(token, start)) return false
   // 前导点排除「obj.import」这类成员访问，确保只匹配独立的关键字。
   if (source[start - 1] === '.') return false
   return !isIdentifierCharacter(source[start - 1]) && !isIdentifierCharacter(source[start + token.length])
 }
 
-function isIdentifierCharacter(value: string | undefined): boolean {
+function isIdentifierCharacter(value: string | undefined) {
   return value !== undefined && /[$\u200C\u200D\p{ID_Continue}]/u.test(value)
 }
 
-function isLineCommentStart(source: string, index: number): boolean {
+function isLineCommentStart(source: string, index: number) {
   return source[index] === '/' && source[index + 1] === '/'
 }
 
-function isBlockCommentStart(source: string, index: number): boolean {
+function isBlockCommentStart(source: string, index: number) {
   return source[index] === '/' && source[index + 1] === '*'
 }
 
-function skipLineComment(source: string, commentStart: number): number {
+function skipLineComment(source: string, commentStart: number) {
   const lineBreakIndex = source.indexOf('\n', commentStart + 2)
   return lineBreakIndex === -1 ? source.length : lineBreakIndex + 1
 }
 
-function skipBlockComment(source: string, commentStart: number): number {
+function skipBlockComment(source: string, commentStart: number) {
   const commentEnd = source.indexOf('*/', commentStart + 2)
   return commentEnd === -1 ? source.length : commentEnd + 2
 }

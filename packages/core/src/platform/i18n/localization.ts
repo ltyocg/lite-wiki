@@ -148,7 +148,7 @@ function readLocaleResources(resourceStore: StoreReader, localeRegistry: LocaleR
   return resources
 }
 
-function parseLocaleResourceId(resourceId: string): { locale: string; namespace: string } | null {
+function parseLocaleResourceId(resourceId: string) {
   const prefix = '$:/plugins/'
   const marker = '/locales/'
   // 插件 ID 或资源路径可能包含同名目录，所以取最后一个 /locales/。
@@ -166,7 +166,7 @@ function parseLocaleResourceId(resourceId: string): { locale: string; namespace:
   }
 }
 
-function parseLocaleMessages(componentPath: string, source: string): LocaleMessages | null {
+function parseLocaleMessages(componentPath: string, source: string) {
   try {
     const value = JSON.parse(source) as unknown
     if (!isRecord(value)) return null

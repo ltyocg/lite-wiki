@@ -1,6 +1,6 @@
 import { PluginLifecycle } from '../kernel/plugin-lifecycle.ts'
 import { assertPluginManifest, type PluginManifest } from '../kernel/plugin-manifest.ts'
-import type { StoreItem, StoreReader } from '../kernel/resources.ts'
+import type { StoreItem } from '../kernel/resources.ts'
 import {
   type ApplicationHost,
   type ApplicationPreparationHost,
@@ -14,8 +14,8 @@ export function createApplicationPreparationHost({
   localization,
   moduleLoader,
   resourceStore: store
-}: ApplicationPreparationHost): ApplicationPreparationHost {
-  const resourceStore: StoreReader = {
+}: ApplicationPreparationHost) {
+  const resourceStore = {
     get: store.get.bind(store),
     getResource: store.getResource.bind(store),
     getBundle: store.getBundle.bind(store),
@@ -37,7 +37,7 @@ export class ApplicationPluginHost {
     this.#application = application
   }
 
-  register(manifest: PluginManifest, loadActivation?: () => unknown, prepareResult?: unknown): void {
+  register(manifest: PluginManifest, loadActivation?: () => unknown, prepareResult?: unknown) {
     assertPluginManifest(manifest)
     const { id, activate } = manifest
     if (activate !== undefined && !loadActivation) throw new Error('Plugin activation entry requires a loader: ' + id)
@@ -80,7 +80,7 @@ export class ApplicationPluginHost {
     )
   }
 
-  async transformSavedHtml(items: readonly StoreItem[]): Promise<readonly StoreItem[]> {
+  async transformSavedHtml(items: readonly StoreItem[]) {
     let transformed = items
     for (const [id, { signal, transforms }] of this.#transforms) {
       signal.throwIfAborted()
@@ -96,7 +96,7 @@ export class ApplicationPluginHost {
   }
 }
 
-function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+function abortable<T>(promise: Promise<T>, signal: AbortSignal) {
   return new Promise<T>((resolve, reject) => {
     const abort = () => reject(signal.reason)
     if (signal.aborted) abort()

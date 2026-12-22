@@ -1,4 +1,4 @@
-import { flattenStoreItems, type PluginManifest, type StoreItem } from '@lite-wiki/core'
+import { flattenStoreItems, type PluginManifest } from '@lite-wiki/core'
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -26,11 +26,7 @@ import {
   buildResourceBundleItems,
   collectPackageModuleAliases
 } from '../../tools/plugin-cli/src/build/resource-bundles.ts'
-import {
-  buildResourceComponents,
-  type BuildResourceEntry,
-  buildSourceModuleResources
-} from '../../tools/plugin-cli/src/build/resources.ts'
+import { buildResourceComponents, buildSourceModuleResources } from '../../tools/plugin-cli/src/build/resources.ts'
 import { createLiteWikiBuildPlugin } from '../../tools/plugin-cli/src/build/rolldown-plugin.ts'
 import { createSourceTextCache } from '../../tools/plugin-cli/src/build/source-cache.ts'
 import { buildPluginWorkerArtifacts, collectPluginTargets } from '../../tools/plugin-cli/src/build/worker-artifacts.ts'
@@ -56,7 +52,7 @@ export type LiteWikiBuildOptions = {
   sourcePlugins?: readonly string[]
 }
 
-export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<string> {
+export async function buildLiteWiki(options?: LiteWikiBuildOptions) {
   const rootDir = options?.rootDir ?? process.cwd()
   const outputFileName = normalizeOutputFileName(options?.outputFileName)
   const packages = collectApplicationPlugins(options?.pluginPackages ?? defaultFirstPartyPluginRoots)
@@ -267,7 +263,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
     ...applicationEntries.filter((entry) => entry.bundle)
   ]
   const bundledEntries = [...allApplicationResourceEntries, ...dependencyEntries]
-  let resourceItems: readonly StoreItem[] = buildResourceBundleItems(bundledEntries, {
+  let resourceItems = buildResourceBundleItems(bundledEntries, {
     dependencyVersions: dependencyBuildPlan.versions,
     plugins: plugins.map(({ enabled, manifest }) => ({
       enabled,
@@ -295,7 +291,7 @@ export async function buildLiteWiki(options?: LiteWikiBuildOptions): Promise<str
   return outputFile
 }
 
-function normalizeOutputFileName(value: string | undefined): string {
+function normalizeOutputFileName(value: string | undefined) {
   const fileName = value?.trim() || 'lite-wiki.html'
   if (fileName.includes('/') || fileName.includes('\\') || fileName === '.' || fileName === '..') {
     throw new Error(`构建产物名称必须是单个 HTML 文件名：${fileName}`)
@@ -310,7 +306,7 @@ function isSelectedModuleEntry(
   entryName: string,
   selectedPluginSourceDirectories: ReadonlySet<string>,
   coreSourceDirectory: string
-): boolean {
+) {
   const normalizedName = normalizePath(entryName)
   if (normalizedName === coreSourceDirectory || normalizedName.startsWith(`${coreSourceDirectory}/`)) return true
   for (const directory of selectedPluginSourceDirectories) {
@@ -324,7 +320,7 @@ function isSourcePluginEntry(
   pluginDefinitions: readonly (PluginManifest & { sourceDirectory: string })[],
   sourcePluginIds: ReadonlySet<string>,
   rootDir: string
-): boolean {
+) {
   if (sourcePluginIds.size === 0) return false
   const entryName = normalizePath(path.relative(rootDir, entry.absolutePath))
   return pluginDefinitions
@@ -336,11 +332,11 @@ function isSourcePluginEntry(
     )
 }
 
-function toResourceEntries(artifacts: BuiltCodeArtifact[]): BuildResourceEntry[] {
+function toResourceEntries(artifacts: BuiltCodeArtifact[]) {
   return artifacts.map(({ fileName: _, ...component }) => component)
 }
 
-function extractBootScript(artifacts: BuiltCodeArtifact[]): string {
+function extractBootScript(artifacts: BuiltCodeArtifact[]) {
   const bootArtifact = artifacts.find((artifact) => artifact.fileName === 'index.js')
   if (!bootArtifact) throw new Error('无法生成 boot 脚本。')
   const extraArtifacts = artifacts.filter((artifact) => artifact.fileName !== bootArtifact.fileName)

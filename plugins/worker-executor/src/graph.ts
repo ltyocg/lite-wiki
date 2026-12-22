@@ -54,7 +54,7 @@ export function collectTaskGraph(resourceStore: StoreReader, directory: WorkerTa
   }
 }
 
-export function requireTextResource(resourceStore: StoreReader, id: string): string {
+export function requireTextResource(resourceStore: StoreReader, id: string) {
   const resource = resourceStore.getResource(id)
   if (!resource || !isTextMimeType(resource.content.mimeType)) {
     throw new Error(`Worker resource not found: ${id}`)

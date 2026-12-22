@@ -14,7 +14,6 @@ import {
   type ModuleReloadMode,
   planModuleUpdate,
   RuntimeHotContext,
-  type RuntimeModuleUpdate,
   type RuntimeModuleUpdateEvent
 } from './hot.ts'
 import {
@@ -68,7 +67,7 @@ type RecordedModuleRequest = { request: DecodedModuleRequest; target: string | n
 // 键用 NUL 分隔符拼接：资源 ID 和 MIME 类型都不含 NUL，纯字符串拆分比 JSON 编解码廉价。
 const moduleKeySeparator = '\0'
 
-function moduleKey(id: string, type?: string): string {
+function moduleKey(id: string, type?: string) {
   return type === undefined ? id : id + moduleKeySeparator + type
 }
 
@@ -77,7 +76,7 @@ function readModuleKey(key: string): [id: string, type?: string] {
   return separatorIndex < 0 ? [key] : [key.slice(0, separatorIndex), key.slice(separatorIndex + 1)]
 }
 
-function moduleResourceIds(keys: readonly string[]): string[] {
+function moduleResourceIds(keys: readonly string[]) {
   return [...new Set(keys.map((key) => readModuleKey(key)[0]))]
 }
 
@@ -107,12 +106,12 @@ export class RuntimeModuleLoader {
     this.#options = options
   }
 
-  get catalog(): RuntimeResourceCatalog {
+  get catalog() {
     return this.#catalog
   }
 
   /** 本地资源独立求值。外部模块复用父加载器中的实例，释放作用域时仍由父加载器持有。 */
-  createScope(catalog: RuntimeResourceCatalog): RuntimeModuleLoader {
+  createScope(catalog: RuntimeResourceCatalog) {
     this.#assertActive()
     const scope = new RuntimeModuleLoader(catalog)
     scope.#parent = this
@@ -131,11 +130,11 @@ export class RuntimeModuleLoader {
   }
 
   /** 关闭 Loader 并等待本地模块清理；多次关闭共享结果。 */
-  close(): Promise<void> {
+  close() {
     return (this.#closing ??= Promise.resolve().then(() => this.#close()))
   }
 
-  async #close(): Promise<void> {
+  async #close() {
     if (this.#notifyDepth === 0) await this.#updateQueue.catch(() => {})
     for (const url of this.#resourceUrls.values()) URL.revokeObjectURL(url)
     this.#resourceUrls.clear()
@@ -182,30 +181,24 @@ export class RuntimeModuleLoader {
     }
   }
 
-  update(
-    nextCatalog: RuntimeResourceCatalog,
-    options?: { invalidate?: readonly string[] }
-  ): Promise<RuntimeModuleUpdate> {
+  update(nextCatalog: RuntimeResourceCatalog, options?: { invalidate?: readonly string[] }) {
     const result = this.#updateQueue.then(() => this.#applyUpdate(nextCatalog, options?.invalidate))
     this.#updateQueue = result.catch(() => {})
     return result
   }
 
-  subscribe(
-    listener: (event: RuntimeModuleUpdateEvent) => void | Promise<void>,
-    options?: { signal?: AbortSignal }
-  ): void {
+  subscribe(listener: (event: RuntimeModuleUpdateEvent) => void | Promise<void>, options?: { signal?: AbortSignal }) {
     this.#assertActive()
     if (options?.signal?.aborted) return
     this.#listeners.add(listener)
     options?.signal?.addEventListener('abort', () => this.#listeners.delete(listener), { once: true })
   }
 
-  #assertActive(): void {
+  #assertActive() {
     if (this.#closing) throw new Error('LiteWiki Runtime Module Loader is closed.')
   }
 
-  async #notify(event: RuntimeModuleUpdateEvent): Promise<void> {
+  async #notify(event: RuntimeModuleUpdateEvent) {
     this.#notifyDepth += 1
     try {
       for (const listener of Array.from(this.#listeners)) await listener(event)
@@ -214,7 +207,7 @@ export class RuntimeModuleLoader {
     }
   }
 
-  async #finishFailedCleanups(): Promise<void> {
+  async #finishFailedCleanups() {
     const errors: unknown[] = []
     while (this.#failedCleanups.length > 0) {
       const settled = await Promise.allSettled(this.#failedCleanups.splice(0))
@@ -224,7 +217,7 @@ export class RuntimeModuleLoader {
   }
 
   /** 拆除模块实例：中止热更新信号、注销实例与热状态，返回延迟执行的清理 Promise。 */
-  #teardownModuleInstance(key: string): Promise<void>[] {
+  #teardownModuleInstance(key: string) {
     const state = this.#hotStates.get(key)
     this.#moduleInstances.delete(key)
     if (!state) return []
@@ -233,7 +226,7 @@ export class RuntimeModuleLoader {
     return state.cleanups.map((cleanup) => Promise.resolve().then(() => cleanup(state.data)))
   }
 
-  async #cleanupModuleInstances(keys: readonly string[]): Promise<void> {
+  async #cleanupModuleInstances(keys: readonly string[]) {
     const errors: unknown[] = []
     for (const key of keys) {
       const settled = await Promise.allSettled(this.#teardownModuleInstance(key))
@@ -258,10 +251,7 @@ export class RuntimeModuleLoader {
     }
   }
 
-  #resolveHotDependencies(
-    originKey: string,
-    dependencies: ModuleHotState['dependencies']
-  ): ModuleHotState['dependencies'] {
+  #resolveHotDependencies(originKey: string, dependencies: ModuleHotState['dependencies']) {
     const requests = this.#requests.get(originKey)
     return dependencies.flatMap((dependency) => {
       const bySpecifier = new Set<string>()
@@ -285,10 +275,7 @@ export class RuntimeModuleLoader {
     return this.#catalog.read(id) ? this.#executeModule(id, type) : undefined
   }
 
-  async #applyUpdate(
-    nextCatalog: RuntimeResourceCatalog,
-    invalidate: readonly string[] = []
-  ): Promise<RuntimeModuleUpdate> {
+  async #applyUpdate(nextCatalog: RuntimeResourceCatalog, invalidate: readonly string[] = []) {
     this.#assertActive()
     const changed = new Set(invalidate)
     for (const id of new Set([
@@ -335,7 +322,7 @@ export class RuntimeModuleLoader {
     const plan = planModuleUpdate([...changedKeys], dependencies, hotStates, this.#roots)
     const invalidated = new Set(plan.invalidated)
     // 传播按模块键走，公开事件仍按资源 ID 去重。
-    const update: RuntimeModuleUpdate = {
+    const update = {
       changed: [...changed],
       invalidated: moduleResourceIds(plan.invalidated),
       unaccepted: moduleResourceIds(plan.unaccepted)
@@ -490,7 +477,7 @@ export class RuntimeModuleLoader {
   }
 
   /** text/css 资源以 with { type: 'css' } 导入时作为样式表模块执行；同一资源始终复用同一份样式表，由使用方以 adoptedStyleSheets 挂载。 */
-  #createStylesheetModule(id: string, cssText: string): CSSStyleSheet {
+  #createStylesheetModule(id: string, cssText: string) {
     let stylesheet = this.#stylesheetModules.get(id)
     if (!(stylesheet instanceof CSSStyleSheet)) {
       stylesheet = new CSSStyleSheet()
@@ -501,7 +488,7 @@ export class RuntimeModuleLoader {
   }
 
   /** 失效或删除时清空内容，使用方挂载的引用随之失去样式；对象身份保持稳定，热更新重执行时原地刷新。 */
-  #blankStylesheetModule(id: string): void {
+  #blankStylesheetModule(id: string) {
     const stylesheet = this.#stylesheetModules.get(id)
     if (stylesheet instanceof CSSStyleSheet) stylesheet.replaceSync('')
   }
@@ -549,7 +536,7 @@ export function resolveModuleResourceId(
   originId: string,
   specifier: string,
   hasTypeAttribute = false
-): string | null {
+) {
   if (specifier.startsWith('$:/')) return specifier
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
     return resolveRelativeResourceId(catalog, originId, specifier, hasTypeAttribute)
@@ -620,7 +607,7 @@ function setRecordSpecifier(
   recordsBySpecifier: Map<string, ModuleResource>,
   specifier: string,
   record: ModuleResource
-): void {
+) {
   const existing = recordsBySpecifier.get(specifier)
   if (existing && existing.id !== record.id) {
     throw new Error(`Runtime module specifier conflict: ${specifier} points to both ${existing.id} and ${record.id}`)
@@ -629,9 +616,7 @@ function setRecordSpecifier(
 }
 
 /** 安装、构建校验和 Worker 收集按交付格式读取实际请求，不依赖另一份依赖清单。 */
-export function* iterateRuntimeModuleRequests({
-  content
-}: ModuleResource): Generator<Pick<ModuleRequest, 'specifier' | 'attributes'>> {
+export function* iterateRuntimeModuleRequests({ content }: ModuleResource) {
   if (content.mimeType !== precompiledModuleMimeType) {
     if (isJavaScriptModule(content.mimeType)) yield* iterateModuleRequests(content.data)
     return
@@ -641,7 +626,7 @@ export function* iterateRuntimeModuleRequests({
   }
 }
 
-function decodeEncodedRequest(specifier: string): { specifier: string; attributes: ModuleRequestAttributes } {
+function decodeEncodedRequest(specifier: string) {
   try {
     const request: unknown = JSON.parse(decodeURIComponent(specifier.slice(encodedRequestPrefix.length)))
     if (
@@ -657,7 +642,7 @@ function decodeEncodedRequest(specifier: string): { specifier: string; attribute
   }
 }
 
-function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): DecodedModuleRequest {
+function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown) {
   const raw = String(specifierValue)
   const { specifier, attributes } = raw.startsWith(encodedRequestPrefix)
     ? decodeEncodedRequest(raw)
@@ -672,7 +657,7 @@ function decodeModuleRequest(specifierValue: unknown, optionsValue: unknown): De
 }
 
 /** Build Host 与动态源码共用同一套模块包装协议。 */
-export function prepareRuntimeModuleSource(source: string, originId: string, compiler: RuntimeCompiler): string {
+export function prepareRuntimeModuleSource(source: string, originId: string, compiler: RuntimeCompiler) {
   const dynamicSource = rewriteDynamicImportExpressions(
     rewriteImportMetaExpressions(source, '__liteWikiMeta'),
     (expression) => {
@@ -699,7 +684,7 @@ export function prepareRuntimeModuleSource(source: string, originId: string, com
   }
 }
 
-function encodeModuleRequest(request: ModuleRequest): string {
+function encodeModuleRequest(request: ModuleRequest) {
   return `${encodedRequestPrefix}${encodeURIComponent(
     JSON.stringify({
       attributes: Object.fromEntries(request.attributeEntries.map((entry) => [entry.key, entry.value])),
@@ -708,7 +693,7 @@ function encodeModuleRequest(request: ModuleRequest): string {
   )}`
 }
 
-function readImportAttributes(options: unknown): Readonly<Record<string, unknown>> {
+function readImportAttributes(options: unknown) {
   if (!isRecord(options) || !isRecord(options.with)) return {}
   return options.with
 }
@@ -717,7 +702,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function readTextResource(catalog: RuntimeResourceCatalog, id: string): ModuleResource {
+function readTextResource(catalog: RuntimeResourceCatalog, id: string) {
   const record = catalog.read(id)
   if (!record) throw new Error(`Runtime resource not found: ${id}`)
   if (!isTextMimeType(record.content.mimeType)) throw new Error(`Runtime resource is not a text resource: ${id}`)
@@ -744,7 +729,7 @@ function resolveRelativeResourceId(
   originId: string,
   specifier: string,
   hasTypeAttribute: boolean
-): string | null {
+) {
   const explicitExtension = specifier.match(/\.(?:js|jsx|mjs|ts|tsx)$/)?.[0]
   const normalizedSpecifier = specifier.replace(/\.(?:js|jsx|mjs|ts|tsx)$/, '')
   const normalizedSegments = normalizedSpecifier.split('/').filter(Boolean)
@@ -777,22 +762,22 @@ function resolveRelativeResourceId(
   return candidates.find((candidate) => catalog.read(candidate) !== null) ?? null
 }
 
-function getResourceDirectory(id: string): string {
+function getResourceDirectory(id: string) {
   const slash = id.lastIndexOf('/')
   return slash === -1 ? '' : id.slice(0, slash)
 }
 
 // blob/data/网络 URL 属于浏览器原生模块，不在 Resource Layer 里，直接交给原生 import。
-function isNativeModuleUrl(specifier: string): boolean {
+function isNativeModuleUrl(specifier: string) {
   return /^(?:blob|data|file|http|https):/i.test(specifier)
 }
 
 /** Loader 可执行的模块既可能是源码，也可能是预编译函数体。 */
-export function isJavaScriptModule(mimeType: string): boolean {
+export function isJavaScriptModule(mimeType: string) {
   return mimeType === precompiledModuleMimeType || isModuleSource(mimeType)
 }
 
-function isModuleSource(mimeType: string): boolean {
+function isModuleSource(mimeType: string) {
   return (
     isJavaScriptMimeType(mimeType) ||
     mimeType === 'text/typescript' ||
@@ -801,6 +786,6 @@ function isModuleSource(mimeType: string): boolean {
   )
 }
 
-export function createBlobUrl(source: string, mimeType: string): string {
+export function createBlobUrl(source: string, mimeType: string) {
   return URL.createObjectURL(new Blob([source], { type: mimeType }))
 }

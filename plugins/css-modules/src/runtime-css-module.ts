@@ -14,7 +14,7 @@ interface CssModuleRuntime {
   createModule(cssText: string, modulePath: string, signal: AbortSignal): Record<string, string>
 }
 
-export function installCssModuleRuntime(signal: AbortSignal): void {
+export function installCssModuleRuntime(signal: AbortSignal) {
   signal.throwIfAborted()
   const sharedSingletons = getSharedSingletons()
   const active: CssModuleRuntime = {
@@ -33,7 +33,7 @@ export function installCssModuleRuntime(signal: AbortSignal): void {
   signal.addEventListener('abort', () => sharedSingletons.delete(cssModuleRuntimeKey, active), { once: true })
 }
 
-export function compileLocalCssModule(source: string, modulePath: string): CompiledLocalCssModule {
+export function compileLocalCssModule(source: string, modulePath: string) {
   const scopedClassNames = new Map<string, string>()
   const cssText = transformCssBlocks(source, modulePath, scopedClassNames, collectAnimationNames(source, modulePath))
   // 类名映射在 transformCssBlocks 改写选择器的过程中收集，必须在改写完成后生成。
@@ -45,7 +45,7 @@ function transformCssBlocks(
   modulePath: string,
   scopedClassNames: Map<string, string>,
   scopedAnimationNames: Map<string, string>
-): string {
+) {
   let cursor = 0
   let segmentStart = 0
   let parenthesisDepth = 0
@@ -100,11 +100,7 @@ function transformCssBlocks(
   return `${result}${source.slice(segmentStart)}`
 }
 
-function transformSelectorPrelude(
-  selectorText: string,
-  modulePath: string,
-  scopedClassNames: Map<string, string>
-): string {
+function transformSelectorPrelude(selectorText: string, modulePath: string, scopedClassNames: Map<string, string>) {
   let cursor = 0
   let result = ''
   let attributeDepth = 0
@@ -161,7 +157,7 @@ function transformSelectorPrelude(
   return result
 }
 
-function isAtRulePrelude(prelude: string): boolean {
+function isAtRulePrelude(prelude: string) {
   return prelude.trimStart().startsWith('@')
 }
 
@@ -171,11 +167,7 @@ const globalScopePrefix = ':global('
 /** @keyframes 声明及其名称；名称只使用 ASCII 字母、数字、下划线和连字符。 */
 const keyframesDeclaration = /(?<=^|\s)@keyframes\s+([A-Za-z_][A-Za-z0-9_-]*)/g
 
-function transformAtRulePrelude(
-  prelude: string,
-  modulePath: string,
-  scopedAnimationNames: Map<string, string>
-): string {
+function transformAtRulePrelude(prelude: string, modulePath: string, scopedAnimationNames: Map<string, string>) {
   return prelude.replace(keyframesDeclaration, (_declaration, name: string) => {
     const scopedName = scopedAnimationNames.get(name) ?? createCssModuleClassName(modulePath, name)
     scopedAnimationNames.set(name, scopedName)
@@ -183,7 +175,7 @@ function transformAtRulePrelude(
   })
 }
 
-function collectAnimationNames(source: string, modulePath: string): Map<string, string> {
+function collectAnimationNames(source: string, modulePath: string) {
   const names = new Map<string, string>()
   for (const [, name] of source.matchAll(keyframesDeclaration))
     names.set(name, createCssModuleClassName(modulePath, name))
@@ -215,7 +207,7 @@ const animationShorthandKeywords = new Set([
 /** 动画声明里独立的标识符或整个函数调用，如 steps(4, end)。 */
 const animationValueTokens = /(?<![\p{L}\p{N}_-])[A-Za-z_][A-Za-z0-9_-]*(?![\p{L}\p{N}_-])(?:\([^()]*\))?/gu
 
-function replaceAnimationNames(source: string, scopedAnimationNames: Map<string, string>): string {
+function replaceAnimationNames(source: string, scopedAnimationNames: Map<string, string>) {
   if (scopedAnimationNames.size === 0) return source
   return source.replace(
     /(^\s*|[;{]\s*|[\r\n]\s*)(animation(?:-name)?\s*:\s*)([^;{}]+)/gi,
@@ -232,7 +224,7 @@ function replaceAnimationNames(source: string, scopedAnimationNames: Map<string,
   )
 }
 
-function getScopedClassName(localName: string, modulePath: string, scopedClassNames: Map<string, string>): string {
+function getScopedClassName(localName: string, modulePath: string, scopedClassNames: Map<string, string>) {
   const existingClassName = scopedClassNames.get(localName)
   if (existingClassName) return existingClassName
 
@@ -241,14 +233,14 @@ function getScopedClassName(localName: string, modulePath: string, scopedClassNa
   return nextClassName
 }
 
-function readCssIdentifier(source: string, start: number): string {
+function readCssIdentifier(source: string, start: number) {
   let cursor = start
   while (cursor < source.length && /[A-Za-z0-9_-]/.test(source[cursor] ?? '')) cursor += 1
   return cursor === start ? '' : source.slice(start, cursor)
 }
 
 /** 从 open 所在位置起找到与它配对的 close，字符串和块注释不计入；找不到时返回 -1。 */
-function findMatchingDelimiter(source: string, openIndex: number, open: string, close: string): number {
+function findMatchingDelimiter(source: string, openIndex: number, open: string, close: string) {
   let cursor = openIndex
   let depth = 0
 
@@ -272,11 +264,11 @@ function findMatchingDelimiter(source: string, openIndex: number, open: string, 
   return -1
 }
 
-function isQuote(character: string | undefined): boolean {
+function isQuote(character: string | undefined) {
   return character === "'" || character === '"'
 }
 
-function skipQuotedString(source: string, quoteIndex: number): number {
+function skipQuotedString(source: string, quoteIndex: number) {
   const quote = source[quoteIndex]
   let cursor = quoteIndex + 1
 
@@ -292,11 +284,11 @@ function skipQuotedString(source: string, quoteIndex: number): number {
   return source.length
 }
 
-function isBlockCommentStart(source: string, index: number): boolean {
+function isBlockCommentStart(source: string, index: number) {
   return source[index] === '/' && source[index + 1] === '*'
 }
 
-function skipBlockComment(source: string, commentStart: number): number {
+function skipBlockComment(source: string, commentStart: number) {
   const commentEnd = source.indexOf('*/', commentStart + 2)
   return commentEnd === -1 ? source.length : commentEnd + 2
 }

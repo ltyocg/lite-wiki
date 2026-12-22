@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { buildCodeArtifacts } from './code-artifacts.ts'
-import { collectModuleGraph, type GraphOptions, type ModuleEntry } from './collect.ts'
+import { collectModuleGraph, type GraphOptions } from './collect.ts'
 import { type BuildPluginDefinition, normalizePath } from './paths.ts'
 import { createLiteWikiBuildPlugin } from './rolldown-plugin.ts'
 
@@ -24,7 +24,7 @@ export async function collectPluginTargets(
       excludedFiles: excluded(...providers, ...modules)
     })
   ])
-  const toEntry = (absolutePath: string): ModuleEntry => ({
+  const toEntry = (absolutePath: string) => ({
     absolutePath,
     name: normalizePath(path.relative(options.rootDirectory, absolutePath)).replace(/\.[^.]+$/, '')
   })

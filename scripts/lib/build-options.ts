@@ -1,12 +1,7 @@
 import type { LoadedPluginPackage } from '../../tools/plugin-cli/src/plugin-package.ts'
 import { resolveFirstPartyPlugin } from './first-party-plugin-catalog.ts'
 
-export function parseBuildOptions(args: readonly string[]): {
-  outputFileName?: string
-  pluginNames?: string[]
-  source?: boolean
-  sourcePluginNames?: string[]
-} {
+export function parseBuildOptions(args: readonly string[]) {
   const normalizedArgs = args[0] === '--' ? args.slice(1) : args
   if (normalizedArgs.length === 0) return {}
 
@@ -18,7 +13,7 @@ export function parseBuildOptions(args: readonly string[]): {
   let source = false
   let index: number
 
-  const parseNameList = (argument: string, target: 'plugins' | 'source-plugins'): string[] => {
+  const parseNameList = (argument: string, target: 'plugins' | 'source-plugins') => {
     if (argument === `--${target}`) {
       const value = normalizedArgs[index + 1]
       if (!value || value.startsWith('--')) throw new Error(`--${target} 后面必须提供插件名称。`)
@@ -83,10 +78,7 @@ export function parseBuildOptions(args: readonly string[]): {
   }
 }
 
-export function resolveSourcePluginIds(
-  names: readonly string[] | undefined,
-  packages: readonly LoadedPluginPackage[]
-): string[] {
+export function resolveSourcePluginIds(names: readonly string[] | undefined, packages: readonly LoadedPluginPackage[]) {
   if (!names?.length) return []
   const selected = new Set<string>()
   const enabledIds = new Set(packages.map(({ manifest }) => manifest.id))

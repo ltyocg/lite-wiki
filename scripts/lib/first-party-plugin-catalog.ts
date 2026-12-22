@@ -32,7 +32,7 @@ export function discoverFirstPartyPlugins(projectRoot: string) {
 
   return {
     packages,
-    resolve(name: string): LoadedPluginPackage {
+    resolve(name: string) {
       const pkg = byName.get(name.trim())
       if (!pkg) throw new Error(`未知插件：${name}`)
       return pkg
@@ -40,7 +40,7 @@ export function discoverFirstPartyPlugins(projectRoot: string) {
   }
 }
 
-function declaresPlugin(directory: string): boolean {
+function declaresPlugin(directory: string) {
   const packageJsonPath = path.join(directory, 'package.json')
   try {
     const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as LiteWikiPackageJson | null
@@ -53,7 +53,7 @@ function declaresPlugin(directory: string): boolean {
 
 const catalog = discoverFirstPartyPlugins(fileURLToPath(new URL('../../', import.meta.url)))
 
-export const availableFirstPartyPlugins: readonly LoadedPluginPackage[] = catalog.packages
+export const availableFirstPartyPlugins = catalog.packages
 export const resolveFirstPartyPlugin = catalog.resolve
 export const defaultFirstPartyPluginRoots = [
   '@lite-wiki/loading',

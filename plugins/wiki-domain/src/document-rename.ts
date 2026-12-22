@@ -20,10 +20,7 @@ export function renameDocumentReferencesInWorkspace(options: {
   previousDocuments: LiteWikiDocument[]
   userComponents: LiteWikiUserComponentEntity[]
   updatedAt: string
-}): {
-  documents: LiteWikiDocument[]
-  userComponents: LiteWikiUserComponentEntity[]
-} {
+}) {
   const nextPathById = new Map(options.documents.map((document) => [document.id, document.canonicalPath] as const))
   const changedPaths = new Map<string, string>()
 
@@ -69,8 +66,8 @@ function rewriteDocumentReferences(
   source: string,
   changedPaths: ReadonlyMap<string, string>,
   contentType?: LiteWikiDocument['contentType']
-): string {
-  const rewriteImports = (text: string): string => {
+) {
+  const rewriteImports = (text: string) => {
     return rewriteModuleRequests(text, (request) => {
       if (request.attributes.resolver !== documentsImportResolverName) return null
       const next = changedPaths.get(request.specifier)
@@ -79,7 +76,7 @@ function rewriteDocumentReferences(
     })
   }
 
-  const rewriteJsxAttributes = (tag: string): string => {
+  const rewriteJsxAttributes = (tag: string) => {
     return tag.replace(
       /(\s(?:href|path)\s*=\s*)(['"])(.*?)\2/g,
       (match, prefix: string, quote: string, value: string) => {
@@ -120,7 +117,7 @@ function rewriteDocumentReferences(
   return result + rewriteMarkup(source.slice(cursor))
 }
 
-function movedTarget(target: string, changedPaths: ReadonlyMap<string, string>): string | null {
+function movedTarget(target: string, changedPaths: ReadonlyMap<string, string>) {
   const hash = target.indexOf('#')
   const path = hash === -1 ? target : target.slice(0, hash)
   let next = changedPaths.get(path)

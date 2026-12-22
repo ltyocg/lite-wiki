@@ -18,7 +18,7 @@ export function isDocumentContentType(value: unknown): value is LiteWikiDocument
   return DOCUMENT_CONTENT_TYPE_OPTIONS.some((option) => option.value === value)
 }
 
-export function getContentTypeLabel(t: ContentLabelTranslate, contentType: LiteWikiEntityContentType): string {
+export function getContentTypeLabel(t: ContentLabelTranslate, contentType: LiteWikiEntityContentType) {
   if (contentType === 'text/markdown') return t('@lite-wiki/wiki-domain:contentTypeMarkdown')
   if (contentType === 'text/plain') return t('@lite-wiki/wiki-domain:contentTypePlainText')
   if (contentType === 'text/css') return t('@lite-wiki/wiki-domain:contentTypeCss')
@@ -27,6 +27,6 @@ export function getContentTypeLabel(t: ContentLabelTranslate, contentType: LiteW
   return t('@lite-wiki/wiki-domain:contentTypeMdx')
 }
 
-export function normalizeTitle(title: string): string {
+export function normalizeTitle(title: string) {
   return title.trim()
 }

@@ -2,7 +2,7 @@ import type { Resource } from '@lite-wiki/core'
 import { iterateRuntimeModuleRequests } from '@lite-wiki/runtime'
 
 /** 构建阶段检查 JavaScript 资源的静态运行时模块引用是否都能被 Resource Bundle 解析。 */
-export function assertRuntimeResourceReferences(records: readonly Resource[]): void {
+export function assertRuntimeResourceReferences(records: readonly Resource[]) {
   const recordsById = new Set(records.map((record) => record.id))
 
   for (const record of records) {

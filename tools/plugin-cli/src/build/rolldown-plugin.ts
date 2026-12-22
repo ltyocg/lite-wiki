@@ -23,7 +23,7 @@ const dependencyAliasPrefix = '\0lite-wiki-dependency-alias:'
 
 export function createLiteWikiBuildPlugin(
   srcDir: string,
-  outputPathMapper: (relativePath: string) => string = toSourcePath,
+  outputPathMapper = toSourcePath,
   options?: {
     dependencyResourceIds?: Readonly<Record<string, string>>
     dependencyResolutions?: DependencyBuildPlan['resolutions']
@@ -121,7 +121,7 @@ export function createLiteWikiBuildPlugin(
   }
 }
 
-function createDependencyAliasModuleSource(resourceId: string, commonJs: boolean): string {
+function createDependencyAliasModuleSource(resourceId: string, commonJs: boolean) {
   const serializedResourceId = JSON.stringify(resourceId)
   // "module.exports" 具名导出兼容把依赖当 CJS 使用的消费方。
   return `import * as dependencyNamespace from ${serializedResourceId}
@@ -136,7 +136,7 @@ function resolveInternalResourceId(
   importer: string,
   srcDir: string,
   outputPathMapper: (relativePath: string) => string
-): string | null {
+) {
   if (!path.isAbsolute(importer) || specifier.startsWith(systemResourcePrefix)) return null
 
   const resolvedPath = resolveModulePath(specifier, importer)
@@ -145,7 +145,7 @@ function resolveInternalResourceId(
   return outputPathMapper(normalizePath(path.relative(srcDir, resolvedPath)))
 }
 
-function resolveModulePath(specifier: string, importer: string): string | null {
+function resolveModulePath(specifier: string, importer: string) {
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
     return resolveRelativeModuleFilePath(path.resolve(path.dirname(importer), specifier))
   }
@@ -159,12 +159,12 @@ function resolveModulePath(specifier: string, importer: string): string | null {
   }
 }
 
-function isInternalSourcePath(filePath: string, srcDir: string): boolean {
+function isInternalSourcePath(filePath: string, srcDir: string) {
   if (!isWithinDirectory(filePath, srcDir)) return false
   return /\.(?:css|json|txt|js|jsx|mjs|ts|tsx)$/.test(filePath)
 }
 
-function isWithinDirectory(filePath: string, srcDir: string): boolean {
+function isWithinDirectory(filePath: string, srcDir: string) {
   const relativePath = path.relative(srcDir, filePath)
   if (
     relativePath === '' ||
@@ -183,7 +183,7 @@ function rewriteChunkImportSpecifiers(
   srcDir: string,
   outputPathMapper: (relativePath: string) => string,
   protectLinkedBindings: boolean
-): string {
+) {
   if (!protectLinkedBindings) {
     return rewriteModuleRequests(sourceText, ({ attributes, specifier, specifierStart }) => {
       const resolved = resolveOutputSpecifier(specifier, importerFileName, srcDir, outputPathMapper)
@@ -203,7 +203,7 @@ function rewriteChunkImportSpecifiers(
   const sourceFile = ts.createSourceFile(importerFileName, sourceText, ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS)
   const rewriteBinding = createLinkedBindingRewriter(sourceFile)
   const result = ts.transform(sourceFile, [
-    (context: ts.TransformationContext) => {
+    (context) => {
       const { factory } = context
       const visit = (node: ts.Node): ts.Node => {
         const binding = rewriteBinding?.(node, factory)
@@ -265,7 +265,7 @@ function createLinkedBindingRewriter(source: ts.SourceFile) {
   )
   if (!clauses.length) return undefined
   // Sucrase 会重写导入引用。给跨块绑定分配不可能和内部声明重名的局部名，保留诸如循环引用的实时绑定语义。
-  const options: ts.CompilerOptions = { allowJs: true, noLib: true, noResolve: true }
+  const options = { allowJs: true, noLib: true, noResolve: true }
   const host = ts.createCompilerHost(options)
   host.getSourceFile = () => source
   const checker = ts.createProgram([source.fileName], options, host).getTypeChecker()
@@ -288,7 +288,7 @@ function createLinkedBindingRewriter(source: ts.SourceFile) {
     const name = symbol && renames.get(symbol)
     return name ? factory.createIdentifier(name) : undefined
   }
-  return (node: ts.Node, factory: ts.NodeFactory): ts.Node | undefined => {
+  return (node: ts.Node, factory: ts.NodeFactory) => {
     if (ts.isImportSpecifier(node)) {
       const name = rename(checker.getSymbolAtLocation(node.name), factory)
       if (name) return factory.updateImportSpecifier(node, node.isTypeOnly, node.propertyName ?? node.name, name)
@@ -310,7 +310,7 @@ function resolveOutputSpecifier(
   importerFileName: string,
   srcDir: string,
   outputPathMapper: (relativePath: string) => string
-): string {
+) {
   if (specifier.startsWith(systemResourcePrefix)) return specifier
   if (specifier.startsWith('./') || specifier.startsWith('../'))
     return outputPathMapper(
@@ -323,11 +323,11 @@ function resolveOutputSpecifier(
   return specifier
 }
 
-function isAbsoluteModulePath(specifier: string): boolean {
+function isAbsoluteModulePath(specifier: string) {
   return path.isAbsolute(specifier) || /^[A-Za-z]:[\\/]/.test(specifier)
 }
 
-function stripRegionComments(sourceText: string): string {
+function stripRegionComments(sourceText: string) {
   // #region 是编辑器折叠标记，留在产物里只会浪费体积。
   return sourceText.replace(/^[ \t]*\/\/#(?:end)?region[^\n]*(?:\r?\n)?/gm, '')
 }
@@ -338,7 +338,7 @@ function createDependencyEntryModule(
     specifier: string
   },
   dependencyResourceIds: Readonly<Record<string, string>>
-): string {
+) {
   const commonJsResourceModule = createKnownCommonJsResourceModule(request, dependencyResourceIds)
   if (commonJsResourceModule) return commonJsResourceModule
 
@@ -363,7 +363,7 @@ function createKnownCommonJsResourceModule(
     specifier: string
   },
   dependencyResourceIds: Readonly<Record<string, string>>
-): string | null {
+) {
   // React 系 CJS 构建内联为 Resource 模块，并把 require 指向共享的 Resource，
   // 保证 react-dom 的 require('react') 与 ESM import 拿到同一实例。
   const runtimePath = resolveKnownRuntimePath(request.specifier, request.resolvedPath)
@@ -407,7 +407,7 @@ ${exports}
 export default cjsModule.exports`
 }
 
-function resolveKnownRuntimePath(specifier: string, resolvedPath: string): string | null {
+function resolveKnownRuntimePath(specifier: string, resolvedPath: string) {
   const packageDirectory = path.dirname(resolvedPath)
   if (specifier === 'react') return path.join(packageDirectory, 'cjs', 'react.production.js')
   if (specifier === 'react/compiler-runtime') {
@@ -420,7 +420,7 @@ function resolveKnownRuntimePath(specifier: string, resolvedPath: string): strin
   return null
 }
 
-function isSafeExportName(name: string): boolean {
+function isSafeExportName(name: string) {
   // default 和 __esModule 携带 CJS interop 语义，不能当普通命名导出生成。
   return name !== '__esModule' && name !== 'default' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
 }

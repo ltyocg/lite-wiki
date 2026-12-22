@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { type Resource, ResourceStore } from '@lite-wiki/core'
+import { ResourceStore } from '@lite-wiki/core'
 import { documentsBundle } from '@lite-wiki/wiki-domain/helpers'
 import { expect, test, vi } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
@@ -49,7 +49,7 @@ test('TXT 按普通正文显示，不解析其中的标记', async () => {
 })
 
 test('文档列表随 Bundle 更新，改名保留打开状态，搜索和无关资源变化不重读', async () => {
-  const tiddler = (id: string, title: string, source: string, mimeType = 'text/plain'): Resource => ({
+  const tiddler = (id: string, title: string, source: string, mimeType = 'text/plain') => ({
     id,
     content: { mimeType, data: source },
     fields: { resourceType: 'document', parentId: null, slug: title, title }

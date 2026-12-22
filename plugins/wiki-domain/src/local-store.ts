@@ -68,10 +68,7 @@ export type LiteWikiDirectory = Pick<LiteWikiFileEntity, 'id' | 'order' | 'creat
 
 const managedFileResourceTypes = new Set(['component', 'style', 'directory'])
 
-export function readWorkspaceResourceGroups(resourceStore: StoreReader): {
-  documentResources: Resource[]
-  fileResources: Resource[]
-} {
+export function readWorkspaceResourceGroups(resourceStore: StoreReader) {
   const documentResources =
     resourceStore
       .getBundle(documentsBundle.id)
@@ -89,7 +86,7 @@ export function readWorkspaceResourceGroups(resourceStore: StoreReader): {
   return { documentResources, fileResources }
 }
 
-export function readWorkspaceResources(resourceStore: StoreReader): Resource[] {
+export function readWorkspaceResources(resourceStore: StoreReader) {
   const { documentResources, fileResources } = readWorkspaceResourceGroups(resourceStore)
   return [...documentResources, ...fileResources]
 }
@@ -98,7 +95,7 @@ export function syncWorkspaceResources(
   resourceStore: StoreReader & StoreWriter,
   previous: WikiContent,
   next: WikiContent
-): void {
+) {
   const files = [...next.userComponents, ...next.userStyles, ...next.userDirectories]
   assertUniqueContentPaths(files.map(({ path }) => path))
 
@@ -164,7 +161,7 @@ function writeChange({ id, ...write }: Resource): StoreChange {
   return { type: 'write-resource', id, write }
 }
 
-function createDirectoryResourceRecord(directory: LiteWikiDirectory): Resource {
+function createDirectoryResourceRecord(directory: LiteWikiDirectory) {
   return {
     id: createComponentResourceId(directory.path),
     content: { mimeType: 'text/plain', data: '' },
@@ -178,12 +175,12 @@ function createDirectoryResourceRecord(directory: LiteWikiDirectory): Resource {
   }
 }
 
-export function writeComponentDirectory(store: StoreWriter, directory: LiteWikiDirectory): void {
+export function writeComponentDirectory(store: StoreWriter, directory: LiteWikiDirectory) {
   const { id, ...record } = createDirectoryResourceRecord(directory)
   store.writeResource(id, record)
 }
 
-function normalizeOrder(value: unknown): number | undefined {
+function normalizeOrder(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
 }
 
@@ -202,7 +199,7 @@ export function readDirectoryResourceRecord(record: Resource): LiteWikiDirectory
   }
 }
 
-function createDocumentResourceRecord(document: LiteWikiDocument): Resource {
+function createDocumentResourceRecord(document: LiteWikiDocument) {
   return {
     id: document.id,
     content: { mimeType: document.contentType, data: document.source },
@@ -218,7 +215,7 @@ function createDocumentResourceRecord(document: LiteWikiDocument): Resource {
   }
 }
 
-function createComponentResourceRecord(component: LiteWikiUserComponentEntity): Resource {
+function createComponentResourceRecord(component: LiteWikiUserComponentEntity) {
   return {
     id: createComponentResourceId(component.path),
     content: { mimeType: component.contentType, data: component.source },
@@ -233,7 +230,7 @@ function createComponentResourceRecord(component: LiteWikiUserComponentEntity): 
   }
 }
 
-function createStyleResourceRecord(style: LiteWikiUserStyleEntity): Resource {
+function createStyleResourceRecord(style: LiteWikiUserStyleEntity) {
   return {
     id: createComponentResourceId(style.path),
     content: { mimeType: style.contentType, data: style.source },
@@ -318,7 +315,7 @@ export function readStyleResourceRecord(record: Resource): LiteWikiUserStyleEnti
   }
 }
 
-function parseValidPath(value: string, create: (path: string) => string): string | null {
+function parseValidPath(value: string, create: (path: string) => string) {
   try {
     return create(value)
   } catch {

@@ -23,22 +23,22 @@ import { createServerPage, readWikiSeed } from './wiki-html.ts'
 const root = documentResource('1', 'Root', null)
 const child = documentResource('2', 'Child', root.id)
 const other = documentResource('3', 'Other', null)
-const component: Resource = {
+const component = {
   id: '$:/components/Card.tsx',
   content: { mimeType: 'text/tsx', data: 'export default function Card() { return <p>Card</p> }' },
   fields: { title: 'Card.tsx', resourceType: 'component' }
 }
-const style: Resource = {
+const style = {
   id: '$:/components/Card.module.css',
   content: { mimeType: 'text/css', data: '.card {}' },
   fields: { title: 'Card.module.css', resourceType: 'style' }
 }
-const directory: Resource = {
+const directory = {
   id: '$:/components/examples',
   content: { mimeType: 'text/plain', data: '' },
   fields: { title: 'examples', resourceType: 'directory' }
 }
-const image: Resource = {
+const image = {
   id: 'assets/imported.png',
   readonly: true,
   content: { mimeType: 'image/png', data: 'AA==' },
@@ -153,9 +153,9 @@ test('invalid HTML or content cannot initialize a database', async () => {
   await withDataFile(async (file) => {
     expect(() => openWikiDatabase(file, () => readWikiSeed('<h1>Not a Wiki</h1>'), true)).toThrow(/standalone/)
     expect(() => openWikiDatabase(file, () => readWikiSeed(wikiHtml([documents([child])])), true)).toThrow(/parentId/)
-    const badAssetPath: Resource = { ...image, id: 'assets/../escape.png' }
+    const badAssetPath = { ...image, id: 'assets/../escape.png' }
     expect(() => openWikiDatabase(file, () => ({ items: [], assets: [badAssetPath] }))).toThrow(/Invalid Wiki image/)
-    const nonCanonicalBase64: Resource = { ...image, content: { ...image.content, data: 'AB==' } }
+    const nonCanonicalBase64 = { ...image, content: { ...image.content, data: 'AB==' } }
     expect(() => openWikiDatabase(file, () => ({ items: [], assets: [nonCanonicalBase64] }))).toThrow(
       /Invalid Wiki image/
     )
@@ -182,7 +182,7 @@ test('initialization does not replace a file created while the seed is being rea
 
 test('a failed initialization removes the placeholder database file', async () => {
   await withDataFile(async (file) => {
-    const corruptAsset: Resource = {
+    const corruptAsset = {
       id: 'assets/broken.png',
       readonly: true,
       content: { mimeType: 'image/png', data: 'not base64' },
@@ -193,7 +193,7 @@ test('a failed initialization removes the placeholder database file', async () =
   })
 })
 
-async function withDataFile(run: (file: string) => Promise<void>): Promise<void> {
+async function withDataFile(run: (file: string) => Promise<void>) {
   const directory = await mkdtemp(path.join(tmpdir(), 'lite-wiki-server-'))
   const file = path.join(directory, 'wiki.sqlite')
   try {
@@ -242,7 +242,7 @@ function rawStatus(api: URL, headers: Record<string, string>, body?: Buffer): Pr
   })
 }
 
-function documentResource(id: string, title: string, parentId: string | null): Resource {
+function documentResource(id: string, title: string, parentId: string | null) {
   return {
     id: id.padStart(22, '0'),
     content: { mimeType: 'text/markdown', data: `# ${title}\n\n</script> 与正文` },
@@ -250,7 +250,7 @@ function documentResource(id: string, title: string, parentId: string | null): R
   }
 }
 
-function documents(entries: Resource[]): StoreItem {
+function documents(entries: Resource[]) {
   return { id: '$:/documents', bundleType: 'documents', entries }
 }
 
@@ -268,7 +268,7 @@ function ui(id: string): PluginResourceBundle {
   }
 }
 
-function wikiHtml(items: StoreItem[], extra = ''): string {
+function wikiHtml(items: StoreItem[], extra = '') {
   return `<!doctype html><html><head><title>Wiki</title></head><body>
     <script type="application/json" data-lite-wiki="store">${JSON.stringify(items).replaceAll('<', '\\u003C')}</script>
     <script type="module" data-lite-wiki="bootstrap"></script>${extra}

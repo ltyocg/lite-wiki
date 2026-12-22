@@ -52,7 +52,7 @@ function rehypeHeadingIds() {
   }
 }
 
-function slugifyHeading(text: string): string {
+function slugifyHeading(text: string) {
   return text
     .trim()
     .toLowerCase()

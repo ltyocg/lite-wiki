@@ -5,7 +5,7 @@ const normalizedLocaleCache = new Map<string, string>()
 const baseLanguageCache = new Map<string, string>()
 
 /** 使用浏览器 Intl 实现 BCP 47 的解析和规范化。 */
-export function normalizeLocale(locale: string): string {
+export function normalizeLocale(locale: string) {
   const value = locale.trim()
   if (!value) throw new RangeError('Locale cannot be empty.')
   const cached = normalizedLocaleCache.get(value)
@@ -15,7 +15,7 @@ export function normalizeLocale(locale: string): string {
   return normalized
 }
 
-function localeBaseLanguage(locale: string): string {
+function localeBaseLanguage(locale: string) {
   const cached = baseLanguageCache.get(locale)
   if (cached !== undefined) return cached
   const language = new Intl.Locale(locale).language
@@ -24,7 +24,7 @@ function localeBaseLanguage(locale: string): string {
 }
 
 /** 规范化并去重 Locale 列表，同时保留首次出现的顺序。 */
-function normalizeLocaleOrder(locales: readonly string[]): readonly string[] {
+function normalizeLocaleOrder(locales: readonly string[]) {
   const normalized: string[] = []
   const seen = new Set<string>()
   for (const locale of locales) {
@@ -37,10 +37,7 @@ function normalizeLocaleOrder(locales: readonly string[]): readonly string[] {
 }
 
 /** 按显式顺序排列可用 Locale；未显式指定的 Locale 按规范化字符串排序追加。 */
-export function orderLocales(
-  preferredLocales: readonly string[],
-  availableLocales: readonly string[]
-): readonly string[] {
+export function orderLocales(preferredLocales: readonly string[], availableLocales: readonly string[]) {
   const normalizedPreferred = normalizeLocaleOrder(preferredLocales)
   const normalizedAvailable = normalizeLocaleOrder(availableLocales).toSorted((left, right) =>
     left.localeCompare(right)
@@ -66,24 +63,24 @@ export class LocaleRegistry {
   #bundles = new Map<string, LocaleBundle>()
 
   /** 按规范化 Locale 和命名空间获取消息包。 */
-  getBundle(locale: string, namespace: string): LocaleBundle | undefined {
+  getBundle(locale: string, namespace: string) {
     return this.#bundles.get(this.#bundleKey(normalizeLocale(locale), namespace))
   }
 
   /** 返回当前已注册消息包的快照。 */
-  listBundles(): readonly LocaleBundle[] {
+  listBundles() {
     return [...this.#bundles.values()]
   }
 
   /** 返回当前所有 Locale，并按字符串排序。 */
-  listLocales(): readonly string[] {
+  listLocales() {
     return [...new Set([...this.#bundles.values()].map((bundle) => bundle.locale))].toSorted((left, right) =>
       left.localeCompare(right)
     )
   }
 
   /** 注册 bundle；signal 终止时自动移除该 bundle。 */
-  register(bundle: LocaleBundle, options?: { signal?: AbortSignal }): void {
+  register(bundle: LocaleBundle, options?: { signal?: AbortSignal }) {
     options?.signal?.throwIfAborted()
     if (!bundle.namespace) throw new Error('Locale bundle namespace cannot be empty.')
     const normalizedBundle = { ...bundle, locale: normalizeLocale(bundle.locale) }
@@ -103,7 +100,7 @@ export class LocaleRegistry {
   }
 
   /** 组合 Locale 和命名空间，形成 Registry 内部唯一键。 */
-  #bundleKey(locale: string, namespace: string): string {
+  #bundleKey(locale: string, namespace: string) {
     return `${locale}/${namespace}`
   }
 }
@@ -113,7 +110,7 @@ export function resolveSupportedLocale(
   language: string | null | undefined,
   supportedLocales: readonly string[],
   preferredLocales: readonly string[] = supportedLocales
-): string | null {
+) {
   if (!language?.trim()) return null
 
   let normalizedLanguage: string
@@ -139,7 +136,7 @@ export function selectInitialLocale(
   documentLanguage: string | null | undefined,
   navigatorLanguage: string | null | undefined,
   orderedLocales: readonly string[]
-): string | null {
+) {
   return (
     resolveSupportedLocale(documentLanguage, orderedLocales, orderedLocales) ??
     resolveSupportedLocale(navigatorLanguage, orderedLocales, orderedLocales) ??

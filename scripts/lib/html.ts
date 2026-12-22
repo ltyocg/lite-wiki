@@ -13,7 +13,7 @@ export function buildHtml(
   bootScript: string,
   plugins: readonly PluginHtmlDefinition[],
   title = 'LiteWiki MVP'
-): string {
+) {
   const dom = new JSDOM()
   try {
     const document = dom.window.document

@@ -10,16 +10,16 @@ const firstResult = { text: 'DRAFT' }
 test('Worker 资源目录初始化', testWorkerResourceCatalog)
 test('Worker 热更新、元数据变更与取消', testWorkerHotUpdate)
 
-async function testWorkerResourceCatalog(): Promise<void> {
+async function testWorkerResourceCatalog() {
   const messages: TaskRequest[] = []
   let terminated = false
 
   class TestWorker extends EventTarget {
-    postMessage(message: TaskRequest): void {
+    postMessage(message: TaskRequest) {
       messages.push(message)
     }
 
-    terminate(): void {
+    terminate() {
       terminated = true
     }
   }
@@ -28,7 +28,7 @@ async function testWorkerResourceCatalog(): Promise<void> {
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location')
   Object.defineProperty(globalThis, 'Worker', { configurable: true, value: TestWorker })
   Object.defineProperty(globalThis, 'location', { configurable: true, value: { protocol: 'file:' } })
-  const module = (id: string, data: string, readonly = true): Resource => ({
+  const module = (id: string, data: string, readonly = true) => ({
     id,
     readonly,
     content: { mimeType: 'application/javascript', data },
@@ -140,7 +140,7 @@ async function testWorkerResourceCatalog(): Promise<void> {
   }
 }
 
-async function testWorkerHotUpdate(): Promise<void> {
+async function testWorkerHotUpdate() {
   class TestWorker extends EventTarget {
     static instances: TestWorker[] = []
     messages: TaskRequest[] = []

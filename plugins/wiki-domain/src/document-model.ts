@@ -7,7 +7,7 @@ export type DocumentPathNode = {
   slug: string
 }
 
-export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNode[]): Map<string, string> {
+export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNode[]) {
   const documentById = new Map<string, DocumentPathNode>()
   for (const document of documents) {
     if (documentById.has(document.id)) {
@@ -20,7 +20,7 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
   const idsByPath = new Map<string, string>()
   const visiting = new Set<string>()
 
-  const resolvePath = (id: string): string => {
+  const resolvePath = (id: string) => {
     const cachedPath = pathsById.get(id)
     if (cachedPath) return cachedPath
 
@@ -56,7 +56,7 @@ export function buildDocumentCanonicalPathMap(documents: readonly DocumentPathNo
   return pathsById
 }
 
-export function getDocumentDescendantIds(documents: readonly DocumentPathNode[], documentId: string): Set<string> {
+export function getDocumentDescendantIds(documents: readonly DocumentPathNode[], documentId: string) {
   const childrenByParentId = new Map<string, string[]>()
   for (const document of documents) {
     if (document.parentId === null) continue

@@ -14,12 +14,7 @@ import {
 } from './application/plugins.ts'
 import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './application/runtime.ts'
 import { chooseApplicationUI, showUIChoiceSaveNotice } from './application/ui-choice.ts'
-import {
-  type ApplicationRuntime,
-  type ApplicationState,
-  applicationStateKey,
-  handleApplicationUpdate
-} from './application/update.ts'
+import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './application/update.ts'
 import { planPluginActivation, type PluginManifest } from './kernel/plugin-manifest.ts'
 import { isPluginResourceBundle } from './kernel/resources.ts'
 import { listStoreBundlesRaw } from './kernel/store-internal.ts'
@@ -32,9 +27,9 @@ import {
 import { pruneHtmlRuntimeNodes, saveApplicationHtml, startHtmlResourceStorePersistence } from './platform/html.ts'
 import { initializeLocalization } from './platform/i18n/localization.ts'
 
-export default function startApplication(): Promise<ApplicationRuntime> {
+export default function startApplication() {
   const sharedSingletons = getSharedSingletons()
-  const state: ApplicationState = sharedSingletons.get(applicationStateKey) ?? { restarting: false }
+  const state = sharedSingletons.get(applicationStateKey) ?? { restarting: false }
   sharedSingletons.set(applicationStateKey, state)
   if (state.starting) return state.starting
   state.starting = Promise.resolve()
@@ -45,7 +40,7 @@ export default function startApplication(): Promise<ApplicationRuntime> {
   return state.starting
 }
 
-async function startApplicationRound(state: ApplicationState): Promise<ApplicationRuntime> {
+async function startApplicationRound(state: ApplicationState) {
   if (state.current) await state.current.stopRound(true)
   state.hotUpdateController?.abort()
   const hotUpdateController = (state.hotUpdateController = new AbortController())
@@ -176,7 +171,7 @@ async function startApplicationRound(state: ApplicationState): Promise<Applicati
   let htmlPersistence: ReturnType<typeof startHtmlResourceStorePersistence> | undefined
   let stoppingRound: Promise<void> | undefined
   let stopping: Promise<void> | undefined
-  const runtime: NonNullable<ApplicationState['current']> = {
+  const runtime = {
     host: pluginsHost,
     plugins,
     stop() {
@@ -294,7 +289,7 @@ async function startApplicationRound(state: ApplicationState): Promise<Applicati
   }
 }
 
-function endUISession(state: ApplicationState): void {
+function endUISession(state: ApplicationState) {
   const session = state.uiSession
   state.uiSession = undefined
   session?.controller.abort()
@@ -306,7 +301,7 @@ async function preparePlugins(
   application: ApplicationPreparationHost,
   loader: RuntimeModuleLoader,
   signal: AbortSignal
-): Promise<Map<string, unknown>> {
+) {
   const results = new Map<string, unknown>()
   for (const manifest of planPluginActivation(manifests)) {
     if (!manifest.prepare) continue
@@ -319,10 +314,7 @@ async function preparePlugins(
   return results
 }
 
-async function loadPluginHtml(
-  manifests: readonly PluginManifest[],
-  loader: RuntimeModuleLoader
-): Promise<readonly PluginHtmlDefinition[]> {
+async function loadPluginHtml(manifests: readonly PluginManifest[], loader: RuntimeModuleLoader) {
   const definitions: PluginHtmlDefinition[] = []
   for (const manifest of manifests) {
     if (!manifest.html) continue

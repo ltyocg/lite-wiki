@@ -1,11 +1,11 @@
-import { type Resource, ResourceStore } from '@lite-wiki/core'
+import { ResourceStore } from '@lite-wiki/core'
 import { createComponentResourceId, documentsBundle, readWikiContent } from '@lite-wiki/wiki-domain/helpers'
 import { expect, test, vi } from 'vitest'
 import { savePage, type Translate } from './content.ts'
 
-const t = ((key: string) => key) as Translate
+const t = ((key) => key) as Translate
 
-function document(id: string, source: string, contentType = 'text/mdx'): Resource {
+function document(id: string, source: string, contentType = 'text/mdx') {
   return {
     id,
     content: { mimeType: contentType, data: source },
@@ -13,7 +13,7 @@ function document(id: string, source: string, contentType = 'text/mdx'): Resourc
   }
 }
 
-function component(path: string, readonly?: boolean): Resource {
+function component(path: string, readonly?: boolean) {
   return {
     id: createComponentResourceId(path),
     readonly,

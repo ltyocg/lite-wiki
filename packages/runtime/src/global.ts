@@ -63,19 +63,16 @@ const runtimeInitializationGlobalSymbolDescription = 'lite-wiki.runtime.initiali
 let runtimeApis: ReturnType<typeof initializeRuntimeApis> | undefined
 
 /** 只有宿主或模块实际使用桥接时才发布它，导入目录工具不访问全局状态。 */
-export function getRuntimeApi(): RuntimeApi {
+export function getRuntimeApi() {
   return (runtimeApis ??= initializeRuntimeApis()).global
 }
 
 /** Runtime 在初始化阶段使用的内部写入 API，不属于公共全局 API。 */
-export function getRuntimeInitializationApi(): RuntimeInitializationApi {
+export function getRuntimeInitializationApi() {
   return (runtimeApis ??= initializeRuntimeApis()).initialization
 }
 
-function initializeRuntimeApis(): {
-  global: RuntimeApi
-  initialization: RuntimeInitializationApi
-} {
+function initializeRuntimeApis() {
   const globalRecord = globalThis as Record<PropertyKey, unknown>
   const globalSymbol = Symbol.for(runtimeGlobalSymbolDescription)
   const initializationSymbol = Symbol.for(runtimeInitializationGlobalSymbolDescription)
@@ -153,24 +150,24 @@ function createRuntimeApi(state: RuntimeGlobalState): RuntimeApi {
       if (state.sharedSingletons) return state.sharedSingletons
 
       const values = new Map<string, unknown>()
-      const singletons: SharedSingletons = {
-        delete<T>(key: SharedKey<T>, expectedValue?: T): boolean {
+      const singletons = {
+        delete<T>(key: SharedKey<T>, expectedValue?: T) {
           if (!values.has(key)) return false
           if (arguments.length > 1 && values.get(key) !== expectedValue) return false
           return values.delete(key)
         },
-        get<T>(key: SharedKey<T>): T | undefined {
+        get<T>(key: SharedKey<T>) {
           return values.get(key) as T | undefined
         },
-        has<T>(key: SharedKey<T>): boolean {
+        has<T>(key: SharedKey<T>) {
           return values.has(key)
         },
-        require<T>(key: SharedKey<T>): T {
+        require<T>(key: SharedKey<T>) {
           const value = values.get(key)
           if (value === undefined) throw new Error(`Shared value not found: ${key}`)
           return value as T
         },
-        set<T>(key: SharedKey<T>, value: T): void {
+        set<T>(key: SharedKey<T>, value: T) {
           values.set(key, value)
         }
       }
@@ -196,12 +193,12 @@ function createRuntimeInitializationApi(state: RuntimeGlobalState): RuntimeIniti
   }
 }
 
-export function defineSharedKey<T>(id: string): SharedKey<T> {
+export function defineSharedKey<T>(id: string) {
   if (!id.trim()) throw new Error('Shared key cannot be empty.')
   return id as SharedKey<T>
 }
 
-export function getSharedSingletons(): SharedSingletons {
+export function getSharedSingletons() {
   return getRuntimeApi().getSharedSingletons()
 }
 

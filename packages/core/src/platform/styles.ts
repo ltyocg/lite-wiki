@@ -1,5 +1,5 @@
 /** 同一文档只挂载一次样式表，由首次挂载的信号负责移除。 */
-export function adoptStyleSheet(targetDocument: Document, stylesheet: CSSStyleSheet, signal: AbortSignal): void {
+export function adoptStyleSheet(targetDocument: Document, stylesheet: CSSStyleSheet, signal: AbortSignal) {
   if (signal.aborted) return
   const sheets = targetDocument.adoptedStyleSheets
   if (sheets.includes(stylesheet)) return

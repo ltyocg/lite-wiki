@@ -113,6 +113,6 @@ test('a stale version pauses all further writes without reverting local edits', 
   }
 })
 
-function saved(etag: string): Response {
+function saved(etag: string) {
   return new Response(null, { status: 204, headers: { ETag: etag } })
 }

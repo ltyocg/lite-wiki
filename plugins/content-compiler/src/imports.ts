@@ -7,7 +7,7 @@ import { applySourceEdits, iterateModuleRequests, rewriteModuleRequests, type So
 const compilerAttributeSpecifierPrefix = 'litewiki-attributes:'
 
 /** 将标准 import attributes 暂时编码为模块 specifier，绕过当前 MDX/JSX 编译器的语法限制。 */
-export function normalizeModuleAttributesForCompiler(source: string): string {
+export function normalizeModuleAttributesForCompiler(source: string) {
   return rewriteModuleRequests(
     source,
     (request) =>
@@ -24,7 +24,7 @@ export function normalizeModuleAttributesForCompiler(source: string): string {
 }
 
 /** 恢复编译器阶段暂存的标准 import attributes；LiteWiki 专用 attribute 不会在这里重新出现。 */
-export function restoreModuleAttributesAfterCompiler(source: string): string {
+export function restoreModuleAttributesAfterCompiler(source: string) {
   const edits: SourceEdit[] = []
   for (const request of iterateModuleRequests(source)) {
     if (!request.specifier.startsWith(compilerAttributeSpecifierPrefix)) continue

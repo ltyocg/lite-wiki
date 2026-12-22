@@ -156,7 +156,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   #listeners = new Set<ResourceListener>()
 
   /** 按 Core 资源契约解析原始快照，省略的 fields 视为空元数据。 */
-  static fromSnapshot(snapshot: unknown): ResourceStore {
+  static fromSnapshot(snapshot: unknown) {
     const store = new ResourceStore([])
     store.#replaceInitialItems(normalizeStoreSnapshot(snapshot))
     return store
@@ -187,33 +187,33 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     const storeItems = () => this.#items
   }
 
-  #replaceInitialItems(items: StoreItem[]): void {
+  #replaceInitialItems(items: StoreItem[]) {
     this.#items = items
     this.#index = indexStoreItems(items)
   }
 
   /** 生效资源或 Bundle 变化时，在通知订阅者前递增。 */
-  get revision(): number {
+  get revision() {
     return this.#revision
   }
 
-  get(id: string): Resource | ResourceBundle | null {
+  get(id: string) {
     return this.getResource(id) ?? this.getBundle(id)
   }
 
-  getResource(id: string): Resource | null {
+  getResource(id: string) {
     assertResourceId(id)
     const selected = effectiveResource(this.#index.resources.get(id))
     return selected ? structuredClone(selected) : null
   }
 
-  getBundle(id: string): ResourceBundle | null {
+  getBundle(id: string) {
     assertResourceId(id)
     const bundle = this.#findBundle(id)
     return bundle ? structuredClone(this.#resolveBundle(bundle)) : null
   }
 
-  listResources(query?: ResourceQuery): readonly Resource[] {
+  listResources(query?: ResourceQuery) {
     const resources: Resource[] = []
     for (const versions of this.#index.resources.values()) {
       const resource = effectiveResource(versions)
@@ -224,11 +224,11 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
       .map((resource) => structuredClone(resource))
   }
 
-  listBundles(): readonly ResourceBundle[] {
+  listBundles() {
     return Array.from(this.#index.bundles.values(), ({ bundle }) => structuredClone(this.#resolveBundle(bundle)))
   }
 
-  getResourceVersions(id: string): readonly Resource[] {
+  getResourceVersions(id: string) {
     assertResourceId(id)
     const versions = this.#index.resources.get(id)
     const resources: Resource[] = []
@@ -237,7 +237,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     return resources
   }
 
-  subscribe(listener: ResourceListener, { signal }: ResourceSubscriptionOptions = {}): void {
+  subscribe(listener: ResourceListener, { signal }: ResourceSubscriptionOptions = {}) {
     if (signal?.aborted) return
     const subscription: ResourceListener = (event) => listener(event)
     this.#listeners.add(subscription)
@@ -245,25 +245,25 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
   }
 
   /** 按同一份提交前的状态规划，整批校验通过后才发布。 */
-  applyChanges(changes: readonly StoreChange[]): void {
+  applyChanges(changes: readonly StoreChange[]) {
     this.#applyChanges(changes)
   }
 
-  writeResource(id: string, write: ResourceWrite): Resource {
+  writeResource(id: string, write: ResourceWrite) {
     const [written] = this.#applyChanges([{ type: 'write-resource', id, write }])
     return structuredClone(written as Resource)
   }
 
-  deleteResource(id: string): void {
+  deleteResource(id: string) {
     this.applyChanges([{ type: 'delete-resource', id }])
   }
 
-  writeBundle(id: string, write: ResourceBundleWrite): ResourceBundle {
+  writeBundle(id: string, write: ResourceBundleWrite) {
     const [written] = this.#applyChanges([{ type: 'write-bundle', id, write }])
     return structuredClone(this.#resolveBundle(written as ResourceBundle))
   }
 
-  addResourceToBundle(bundleId: string, resource: ResourceWrite & { id: string }): Resource {
+  addResourceToBundle(bundleId: string, resource: ResourceWrite & { id: string }) {
     assertResourceId(bundleId)
     assertResourceId(resource.id)
     assertResourceWrite(resource)
@@ -281,7 +281,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     return structuredClone(nextResource)
   }
 
-  removeResourceFromBundle(bundleId: string, resourceId: string): void {
+  removeResourceFromBundle(bundleId: string, resourceId: string) {
     assertResourceId(bundleId)
     assertResourceId(resourceId)
 
@@ -293,7 +293,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     this.#commit(this.#items.with(index, { ...bundle, entries: nextEntries }))
   }
 
-  deleteBundle(id: string): void {
+  deleteBundle(id: string) {
     assertResourceId(id)
     const location = this.#findBundleLocation(id)
     if (!location) return
@@ -305,19 +305,19 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     this.#commit(this.#items.toSpliced(location.index, 1))
   }
 
-  exportItems(): StoreItem[] {
+  exportItems() {
     return cloneStoreItems(this.#items)
   }
 
-  #findBundle(id: string): ResourceBundle | null {
+  #findBundle(id: string) {
     return this.#findBundleLocation(id)?.bundle ?? null
   }
 
-  #findBundleLocation(id: string): BundleLocation | null {
+  #findBundleLocation(id: string) {
     return this.#index.bundles.get(id) ?? null
   }
 
-  #requireWritableBundleLocation(id: string): BundleLocation {
+  #requireWritableBundleLocation(id: string) {
     const location = this.#findBundleLocation(id)
     if (!location) throw new Error(`ResourceBundle not found: ${id}`)
     if (location.bundle.readonly) throw new Error(`Readonly ResourceBundle cannot be modified: ${id}`)
@@ -331,13 +331,13 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     }
   }
 
-  #applyChanges(changes: readonly StoreChange[]): (StoreItem | null)[] {
+  #applyChanges(changes: readonly StoreChange[]) {
     const targeted = new Set<string>()
     const resources = new Map<Resource, Resource | null>()
     const bundles = new Map<ResourceBundle, ResourceBundle>()
     const modifiedMembers = new Set<ResourceBundle>()
     const added: StoreItem[] = []
-    const written = changes.map((change): StoreItem | null => {
+    const written = changes.map((change) => {
       const { id } = change
       assertResourceId(id)
       if (targeted.has(id)) throw new Error(`Duplicate Store change: ${id}`)
@@ -395,7 +395,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
     return written
   }
 
-  #commit(nextItems: StoreItem[]): void {
+  #commit(nextItems: StoreItem[]) {
     const previous = this.#index
     const next = indexStoreItems(nextItems, previous)
     const changes: ResourceChange[] = []
@@ -434,10 +434,7 @@ export class ResourceStore implements StoreReader, StoreWriter, StorePersistence
 
 export type ResourceBundleResolver = (resource: Resource) => ResourceBundle | null
 
-export function createResourceBundleSnapshot(
-  resources: readonly Resource[],
-  resolveBundle: ResourceBundleResolver
-): StoreItem[] {
+export function createResourceBundleSnapshot(resources: readonly Resource[], resolveBundle: ResourceBundleResolver) {
   const looseResources: Resource[] = []
   const bundles = new Map<string, ResourceBundle>()
 
@@ -465,7 +462,7 @@ export function createResourceBundleSnapshot(
   return [...looseResources, ...bundles.values()]
 }
 
-export function flattenStoreItems(items: readonly StoreItem[]): Resource[] {
+export function flattenStoreItems(items: readonly StoreItem[]) {
   indexStoreItems(items)
   return items.flatMap((item) =>
     isResourceBundle(item) ? item.entries.map((resource) => structuredClone(resource)) : [structuredClone(item)]
@@ -473,15 +470,15 @@ export function flattenStoreItems(items: readonly StoreItem[]): Resource[] {
 }
 
 /** 供包内验证独立快照；返回脱离原对象的物理条目，不创建可写 Store。 */
-export function parseStoreSnapshot(input: unknown): StoreItem[] {
+export function parseStoreSnapshot(input: unknown) {
   const items = normalizeStoreSnapshot(input)
   indexStoreItems(items)
   return items
 }
 
-function normalizeStoreSnapshot(snapshot: unknown): StoreItem[] {
+function normalizeStoreSnapshot(snapshot: unknown) {
   assertStoreItemsArray(snapshot)
-  return snapshot.map((item: unknown): StoreItem => {
+  return snapshot.map((item) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) throw new Error('Invalid Store item.')
     if ('bundleType' in item) {
       const bundle = item as ResourceBundle
@@ -510,11 +507,11 @@ function assertStoreItemsArray(items: unknown): asserts items is readonly unknow
   if (!Array.isArray(items)) throw new Error('Store items must be an array.')
 }
 
-function createInvalidResourceBundleError(id: unknown): Error {
+function createInvalidResourceBundleError(id: unknown) {
   return new Error(`Invalid ResourceBundle: ${typeof id === 'string' ? id : ''}`)
 }
 
-function createResourceIdBundleConflictError(id: string): Error {
+function createResourceIdBundleConflictError(id: string) {
   return new Error(`Resource id is occupied by a ResourceBundle: ${id}`)
 }
 
@@ -553,11 +550,11 @@ function indexStoreItems(items: readonly StoreItem[], previous?: StoreIndex): St
   return { bundles, resources }
 }
 
-function effectiveResource(versions: ResourceVersions | undefined): Resource | undefined {
+function effectiveResource(versions: ResourceVersions | undefined) {
   return (versions?.writable ?? versions?.readonly)?.resource
 }
 
-function assertResource(resource: Resource): void {
+function assertResource(resource: Resource) {
   if (
     !resource ||
     typeof resource !== 'object' ||
@@ -578,18 +575,18 @@ function assertResource(resource: Resource): void {
   }
 }
 
-function parseSnapshotResource(value: unknown): Resource {
+function parseSnapshotResource(value: unknown) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Resource.')
   const resource = value as Resource
   assertNotNestedBundle(resource)
   return { ...resource, fields: resource.fields === undefined ? {} : resource.fields }
 }
 
-function assertNotNestedBundle(entry: StoreItem): void {
+function assertNotNestedBundle(entry: StoreItem) {
   if (isResourceBundle(entry)) throw new Error('ResourceBundle entries cannot be nested.')
 }
 
-function assertResourceBundle(bundle: ResourceBundle): void {
+function assertResourceBundle(bundle: ResourceBundle) {
   if (
     !bundle ||
     typeof bundle !== 'object' ||
@@ -640,7 +637,7 @@ function assertResourceBundle(bundle: ResourceBundle): void {
   }
 }
 
-function assertResourceWrite(write: ResourceWrite): void {
+function assertResourceWrite(write: ResourceWrite) {
   if (!write || typeof write !== 'object') throw new Error('Invalid Resource write.')
   assertResource({
     id: 'write',
@@ -650,8 +647,8 @@ function assertResourceWrite(write: ResourceWrite): void {
 }
 
 /** 只采纳 Bundle 写入契约声明的字段。 */
-function projectBundleWrite(id: string, write: ResourceBundleWrite): ResourceBundle {
-  const bundle: ResourceBundle = {
+function projectBundleWrite(id: string, write: ResourceBundleWrite) {
+  const bundle = {
     id,
     bundleType: write.bundleType,
     entries: write.entries
@@ -663,7 +660,7 @@ function projectBundleWrite(id: string, write: ResourceBundleWrite): ResourceBun
   return bundle
 }
 
-function createWrittenResource(id: string, write: ResourceWrite, previous: Resource | null): Resource {
+function createWrittenResource(id: string, write: ResourceWrite, previous: Resource | null) {
   const now = new Date().toISOString()
   return {
     id,
@@ -674,7 +671,7 @@ function createWrittenResource(id: string, write: ResourceWrite, previous: Resou
   }
 }
 
-function sameBundle(left: ResourceBundle, right: ResourceBundle): boolean {
+function sameBundle(left: ResourceBundle, right: ResourceBundle) {
   if (left === right) return true
   return (
     left.entries.length === right.entries.length &&
@@ -683,7 +680,7 @@ function sameBundle(left: ResourceBundle, right: ResourceBundle): boolean {
   )
 }
 
-function sameBundleMetadata(left: ResourceBundle, right: ResourceBundle, compareAliases: boolean): boolean {
+function sameBundleMetadata(left: ResourceBundle, right: ResourceBundle, compareAliases: boolean) {
   const leftKeys = Object.keys(left).filter(
     (key) =>
       key !== 'entries' &&
@@ -732,17 +729,17 @@ function deepEqual(left: unknown, right: unknown): boolean {
   return leftKeys.every((key) => Object.hasOwn(rightRecord, key) && deepEqual(leftRecord[key], rightRecord[key]))
 }
 
-function compareResourceIds(left: string, right: string): number {
+function compareResourceIds(left: string, right: string) {
   return left < right ? -1 : left > right ? 1 : 0
 }
 
-function matchesResourceQuery(resource: Resource, query?: ResourceQuery): boolean {
+function matchesResourceQuery(resource: Resource, query?: ResourceQuery) {
   if (!query) return true
   if (query.prefix && !resource.id.startsWith(query.prefix)) return false
   if (query.resourceType && resource.fields.resourceType !== query.resourceType) return false
   return true
 }
 
-function cloneStoreItems(items: readonly StoreItem[]): StoreItem[] {
+function cloneStoreItems(items: readonly StoreItem[]) {
   return items.map((item) => structuredClone(item))
 }

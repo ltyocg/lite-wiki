@@ -4,7 +4,7 @@ import { createPluginPackage, inspectPluginPackage, resolvePluginDirectory } fro
 
 await main()
 
-async function main(): Promise<void> {
+async function main() {
   const args = process.argv.slice(2)
   if (args[0] === '--') args.shift()
   const command = args.shift() ?? 'help'
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   throw new Error(`Unknown command: ${command}. Run pnpm plugin -- help for usage.`)
 }
 
-async function runCreate(args: string[]): Promise<void> {
+async function runCreate(args: string[]) {
   const directory = takeOption(args, '--directory')
   const ui = takeBooleanOption(args, '--ui')
   const pluginId = takePositional(args)
@@ -41,7 +41,7 @@ async function runCreate(args: string[]): Promise<void> {
   console.log('Next step: pnpm plugin -- check ' + plugin.directory)
 }
 
-async function runCheck(args: string[]): Promise<void> {
+async function runCheck(args: string[]) {
   const directory = takePositional(args) ?? '.'
   assertNoArguments(args)
   const result = await inspectPluginPackage(directory)
@@ -56,7 +56,7 @@ async function runCheck(args: string[]): Promise<void> {
   console.log(`Source directory: ${result.package?.sourceDirectory}`)
 }
 
-async function runBuild(args: string[]): Promise<void> {
+async function runBuild(args: string[]) {
   const outputDirectory = takeOption(args, '--output')
   const source = takeBooleanOption(args, '--source')
   const directory = takePositional(args) ?? '.'
@@ -69,12 +69,12 @@ async function runBuild(args: string[]): Promise<void> {
   console.log(`Resource file count: ${result.fileCount}`)
 }
 
-function takePositional(args: string[]): string | undefined {
+function takePositional(args: string[]) {
   const index = args.findIndex((argument) => !argument.startsWith('--'))
   return index < 0 ? undefined : args.splice(index, 1)[0]
 }
 
-function takeOption(args: string[], name: string): string | undefined {
+function takeOption(args: string[], name: string) {
   const index = args.indexOf(name)
   if (index < 0) return undefined
   const value = args[index + 1]
@@ -83,18 +83,18 @@ function takeOption(args: string[], name: string): string | undefined {
   return value
 }
 
-function takeBooleanOption(args: string[], name: string): boolean {
+function takeBooleanOption(args: string[], name: string) {
   const index = args.indexOf(name)
   if (index < 0) return false
   args.splice(index, 1)
   return true
 }
 
-function assertNoArguments(args: readonly string[]): void {
+function assertNoArguments(args: readonly string[]) {
   if (args.length > 0) throw new Error(`Unknown arguments: ${args.join(' ')}`)
 }
 
-function printHelp(): void {
+function printHelp() {
   console.log(
     `LiteWiki Plugin CLI\n\nCommands:\n  create <name|@scope/name> [--directory <path>] [--ui]\n  check [<package-directory>]\n  build [<package-directory>] [--output <directory>] [--source]\n\nThe package directory defaults to the current working directory.\n\nExamples:\n  pnpm plugin -- create reading-mode\n  pnpm plugin -- create @acme/reading-ui --ui\n  pnpm plugin -- check plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode\n  pnpm plugin -- build plugins/reading-mode --source\n`
   )

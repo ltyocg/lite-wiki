@@ -2,7 +2,7 @@ import type { Localization, Translate } from '../localization.ts'
 import { createCoreUIElement } from './core-ui-element.ts'
 import type { ApplicationUIChoice } from './plugins.ts'
 
-function bindLocalization(localization: Localization, render: (t: Translate) => void): () => void {
+function bindLocalization(localization: Localization, render: (t: Translate) => void) {
   const t = localization.forNamespace('@lite-wiki/core')
   const update = () => render(t)
   update()
@@ -14,7 +14,7 @@ export async function chooseApplicationUI(
   choices: readonly ApplicationUIChoice[],
   localization: Localization,
   signal: AbortSignal
-): Promise<ApplicationUIChoice> {
+) {
   signal.throwIfAborted()
   const { element, shadow } = createCoreUIElement(targetDocument, 'lw-ui-choice')
   shadow.innerHTML = `
@@ -84,7 +84,7 @@ export function showUIChoiceSaveNotice(
   saveHtml: () => void,
   localization: Localization,
   signal: AbortSignal
-): () => void {
+) {
   signal.throwIfAborted()
   const { element, shadow } = createCoreUIElement(targetDocument, 'lw-ui-choice-save')
   shadow.innerHTML = `

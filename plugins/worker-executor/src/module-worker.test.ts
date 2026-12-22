@@ -1,7 +1,7 @@
 import { getRuntimeApi } from '@lite-wiki/runtime'
 import vm from 'node:vm'
 import { expect, test, vi } from 'vitest'
-import { createRuntimeModuleWorker, ModuleReadiness, type RuntimeModuleWorkerInitialization } from './module-worker.ts'
+import { createRuntimeModuleWorker, ModuleReadiness } from './module-worker.ts'
 
 type TestBlob = {
   mimeType: string
@@ -21,11 +21,11 @@ class TestWorker {
     TestWorker.instances.push(this)
   }
 
-  postMessage(message: unknown): void {
+  postMessage(message: unknown) {
     this.messages.push(message)
   }
 
-  terminate(): void {
+  terminate() {
     this.terminated = true
   }
 }
@@ -181,7 +181,7 @@ test('Module Worker 协议与生命周期', async () => {
       value: { protocol: 'file:' }
     })
 
-    const initialization: RuntimeModuleWorkerInitialization = {
+    const initialization = {
       entry: 'task',
       moduleAliases: { dep: '$:/dep.js' },
       records: [

@@ -12,6 +12,6 @@ export const MdxComponentsContext = createContext<MdxComponents>({})
  * `@mdx-js/mdx` 的 `providerImportSource` 只指定模块路径。
  * 编译产物固定导入 `useMDXComponents`，并在渲染时无参调用，因此必须保留此命名导出。
  */
-export function useMDXComponents(): MdxComponents {
+export function useMDXComponents() {
   return use(MdxComponentsContext)
 }

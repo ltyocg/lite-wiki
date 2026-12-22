@@ -15,7 +15,7 @@ export function fixtureLocalization(messages: Readonly<Record<string, Readonly<R
     },
     t: translator(),
     forNamespace: translator,
-    async changeLanguage(next: string) {
+    async changeLanguage(next) {
       if (language === next) return
       language = next
       for (const listener of listeners) listener()

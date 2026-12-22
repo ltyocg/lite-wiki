@@ -51,7 +51,7 @@ function createReactCompilerPlugin(srcDir: string, sourceDirectories: readonly s
   }
 }
 
-function shouldCompileWithReactCompiler(id: string, srcDir: string, sourceDirectories: readonly string[]): boolean {
+function shouldCompileWithReactCompiler(id: string, srcDir: string, sourceDirectories: readonly string[]) {
   // 虚拟模块没有对应源文件，不能进 Babel。
   if (id.startsWith('\0')) return false
   const normalizedId = normalizePath(id)
@@ -66,6 +66,6 @@ function shouldCompileWithReactCompiler(id: string, srcDir: string, sourceDirect
   )
 }
 
-function normalizePath(filePath: string): string {
+function normalizePath(filePath: string) {
   return filePath.split(path.sep).join('/')
 }

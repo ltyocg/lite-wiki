@@ -66,21 +66,21 @@ test('非数组快照渲染启动错误而不是静默失败', async () => {
   }
 })
 
-function createModuleRecord(id: string, text: string): ModuleResource {
+function createModuleRecord(id: string, text: string) {
   return {
     id,
     content: { mimeType: 'application/javascript', data: text }
   }
 }
 
-async function initializeBootBridge(items: unknown): Promise<void> {
+async function initializeBootBridge(items: unknown) {
   await withStoreSnapshot(items, async () => {
     await import('./index.ts')
     expect(document.querySelector('pre')).toBe(null)
   })
 }
 
-async function withStoreSnapshot(items: unknown, run: () => Promise<void>): Promise<void> {
+async function withStoreSnapshot(items: unknown, run: () => Promise<void>) {
   const store = document.createElement('script')
   store.setAttribute('data-lite-wiki', 'store')
   store.type = 'application/json'

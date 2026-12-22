@@ -17,11 +17,11 @@ const dependencyPrefix = '$:/dependencies/'
 const sourcePrefix = '$:/core/'
 const bootPrefix = '$:/boot/'
 
-export function normalizePath(filePath: string): string {
+export function normalizePath(filePath: string) {
   return filePath.split(path.sep).join('/')
 }
 
-export function toSourcePath(relativePath: string): string {
+export function toSourcePath(relativePath: string) {
   return `${sourcePrefix}${normalizePath(relativePath).replace(/\.(?:tsx?|jsx?)$/, '.js')}`
 }
 
@@ -78,22 +78,22 @@ export function createPluginSourcePathMapper(
   }
 }
 
-export function toBootPath(relativePath: string): string {
+export function toBootPath(relativePath: string) {
   const normalizedPath = normalizePath(relativePath).replace(/\.(?:tsx?|jsx?)$/, '.js')
   const bootRelativePath = normalizedPath === 'boot.js' || normalizedPath === 'index.js' ? 'index.js' : normalizedPath
   return `${bootPrefix}${bootRelativePath}`
 }
 
-export function toDependencyPath(relativePath: string): string {
+export function toDependencyPath(relativePath: string) {
   return `${dependencyPrefix}${normalizePath(relativePath).replace(/\.(?:tsx?|jsx?)$/, '.js')}`
 }
 
-export function toCssModuleRuntimePath(resourcePath: string): string {
+export function toCssModuleRuntimePath(resourcePath: string) {
   if (!resourcePath.endsWith('.module.css')) throw new Error(`Not a CSS Module resource path: ${resourcePath}`)
   return `${resourcePath}.js`
 }
 
-export function resolveRelativeModuleFilePath(basePath: string): string | null {
+export function resolveRelativeModuleFilePath(basePath: string) {
   const candidates = [
     basePath,
     `${basePath}.js`,

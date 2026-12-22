@@ -43,6 +43,6 @@ export function fixtureStyle(path: string, source: string): LiteWikiUserStyleEnt
   }
 }
 
-export function fixtureWiki(overrides: Partial<WikiContent> = {}): WikiContent {
+export function fixtureWiki(overrides: Partial<WikiContent> = {}) {
   return { documents: [], userComponents: [], userStyles: [], userDirectories: [], ...overrides }
 }

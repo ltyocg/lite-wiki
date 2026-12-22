@@ -18,7 +18,7 @@ export type ReactModuleSupply = {
 let scopeCounter = 0
 
 /** 为预览编译产物创建 React Blob URL；信号中止时释放 URL 和注册表条目。 */
-export function createReactModuleSupply(signal: AbortSignal): ReactModuleSupply {
+export function createReactModuleSupply(signal: AbortSignal) {
   signal.throwIfAborted()
   const scopeId = `react-modules-${Date.now().toString(36)}-${scopeCounter}`
   scopeCounter += 1
@@ -48,7 +48,7 @@ export function createReactModuleSupply(signal: AbortSignal): ReactModuleSupply 
   return { reactModuleUrl, jsxRuntimeModuleUrl }
 }
 
-function createImportableModuleUrl(source: string): string {
+function createImportableModuleUrl(source: string) {
   return URL.createObjectURL(new Blob([source], { type: 'application/javascript' }))
 }
 
@@ -56,7 +56,7 @@ function createRegistryBackedModuleSource(
   scopeId: string,
   registryField: keyof ReactModuleScope,
   exportsObject: Record<string, unknown>
-): string {
+) {
   const exportNames = Object.keys(exportsObject).filter(
     (name) => name !== 'default' && name !== '__esModule' && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)
   )

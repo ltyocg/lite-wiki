@@ -6,7 +6,6 @@ import {
   type DocumentDropTarget,
   type FileDropTarget,
   isDocumentContentType,
-  type LiteWikiDocument,
   type LiteWikiEntity,
   type LiteWikiEntityContentType,
   moveDocumentInWorkspace,
@@ -25,7 +24,7 @@ export const contentTypes: readonly LiteWikiEntityContentType[] = [
   'text/css'
 ]
 
-export function readPageDraft(form: FormData, draft: PageDraft): PageDraft {
+export function readPageDraft(form: FormData, draft: PageDraft) {
   return {
     contentType: form.get('format') as LiteWikiEntityContentType,
     title: String(form.get('title') ?? '').trim(),
@@ -35,16 +34,16 @@ export function readPageDraft(form: FormData, draft: PageDraft): PageDraft {
   }
 }
 
-export function entityKind(contentType: LiteWikiEntityContentType): LiteWikiEntity['kind'] {
+export function entityKind(contentType: LiteWikiEntityContentType) {
   if (isDocumentContentType(contentType)) return 'document'
   return contentType === 'text/css' ? 'style' : 'component'
 }
 
-export function entityPath(entity: LiteWikiEntity): string {
+export function entityPath(entity: LiteWikiEntity) {
   return entity.kind === 'document' ? entity.canonicalPath : entity.path
 }
 
-export function formatError(error: unknown, t: Translate): string {
+export function formatError(error: unknown, t: Translate) {
   if (error instanceof Error) {
     const diagnostic = error as Error & { translationKey?: string; values?: Record<string, string | number> }
     return diagnostic.translationKey
@@ -60,7 +59,7 @@ export function savePage(
   draft: PageDraft,
   t: Translate,
   drop?: DocumentDropTarget
-): string {
+) {
   const wiki = readWikiContent(store)
   let current = original
   if (original) {
@@ -77,7 +76,7 @@ export function savePage(
   return page.id
 }
 
-export function sameEditablePage(left: LiteWikiEntity, right: LiteWikiEntity): boolean {
+export function sameEditablePage(left: LiteWikiEntity, right: LiteWikiEntity) {
   if (left === right) return true
   if (
     left.id !== right.id ||
@@ -110,11 +109,7 @@ export function moveFile(store: ResourceStore, sourcePath: string, drop: FileDro
   return { ...result, previous }
 }
 
-export function moveDocument(
-  store: ResourceStore,
-  sourceId: string,
-  drop: DocumentDropTarget
-): LiteWikiDocument | undefined {
+export function moveDocument(store: ResourceStore, sourceId: string, drop: DocumentDropTarget) {
   const wiki = readWikiContent(store)
   const result = moveDocumentInWorkspace({ ...wiki, sourceId, drop, updatedAt: new Date().toISOString() })
   if (!result) return
@@ -122,7 +117,7 @@ export function moveDocument(
   return result.documents.find(({ id }) => id === sourceId)
 }
 
-export function deletePage(store: ResourceStore, entity: LiteWikiEntity): void {
+export function deletePage(store: ResourceStore, entity: LiteWikiEntity) {
   if (entity.kind === 'document') deleteDocumentFromWorkspace(readWikiContent(store).documents, entity.id)
   store.deleteResource(entity.id)
 }

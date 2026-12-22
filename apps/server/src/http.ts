@@ -29,7 +29,7 @@ export function createWikiServer(options: {
     })
   })
 
-  async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  async function handleRequest(request: IncomingMessage, response: ServerResponse) {
     if (normalizeHost(request.headers.host, origin.protocol) !== origin.host) {
       return send(response, 403, 'Host not allowed.')
     }
@@ -85,7 +85,7 @@ export function createWikiServer(options: {
   }
 }
 
-async function readBody(request: IncomingMessage, contentLengthHeader?: string): Promise<Buffer | null> {
+async function readBody(request: IncomingMessage, contentLengthHeader?: string) {
   if (contentLengthHeader !== undefined && Number(contentLengthHeader) > maxEditableBytes) return null
   const chunks: Buffer[] = []
   let size = 0
@@ -97,22 +97,22 @@ async function readBody(request: IncomingMessage, contentLengthHeader?: string):
   return Buffer.concat(chunks, size)
 }
 
-function normalizeHost(value: string | undefined, protocol: string): string | undefined {
+function normalizeHost(value: string | undefined, protocol: string) {
   if (!value) return undefined
   const lower = value.toLowerCase()
   const defaultPort = protocol === 'https:' ? ':443' : protocol === 'http:' ? ':80' : ''
   return defaultPort && lower.endsWith(defaultPort) ? lower.slice(0, -defaultPort.length) : lower
 }
 
-function sendBuffer(response: ServerResponse, status: number, body: Buffer, contentType: string): void {
+function sendBuffer(response: ServerResponse, status: number, body: Buffer, contentType: string) {
   response.writeHead(status, { 'Content-Type': contentType, 'Content-Length': body.byteLength }).end(body)
 }
 
-function send(response: ServerResponse, status: number, body: string, contentType = 'text/plain; charset=utf-8'): void {
+function send(response: ServerResponse, status: number, body: string, contentType = 'text/plain; charset=utf-8') {
   sendBuffer(response, status, Buffer.from(body, 'utf8'), contentType)
 }
 
-function methodNotAllowed(response: ServerResponse, methods: string): void {
+function methodNotAllowed(response: ServerResponse, methods: string) {
   response.setHeader('Allow', methods)
   send(response, 405, 'Method not allowed.')
 }

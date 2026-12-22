@@ -20,7 +20,7 @@ export interface IApplicationUI {
 }
 
 /** 只声明主界面，由 Core 在启动时调用 mount。 */
-export function defineApplicationUI(ui: IApplicationUI): IApplicationUI {
+export function defineApplicationUI(ui: IApplicationUI) {
   return Object.freeze({ ...ui })
 }
 

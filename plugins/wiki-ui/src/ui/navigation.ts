@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 
-export function pageHref(id: string, section?: string | null): string {
+export function pageHref(id: string, section?: string | null) {
   const params = new URLSearchParams({ page: id })
   if (section) params.set('section', section)
   return '#' + params.toString()

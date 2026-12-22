@@ -88,19 +88,13 @@ export async function loadApplicationContent(rootDir: string): Promise<BuildReso
     })
   )
 
-  files.push(
-    ...componentEntries.filter((entry: BuildResourceEntry | null): entry is BuildResourceEntry => entry !== null)
-  )
+  files.push(...componentEntries.filter((entry): entry is BuildResourceEntry => entry !== null))
   files.push(...cssModuleEntries)
   files.push(...(await loadAssetEntries(contentDirectory)))
   return files
 }
 
-function loadDocumentEntries(
-  documentsText: string,
-  defaultCreatedAt: string,
-  defaultUpdatedAt: string
-): BuildResourceEntry[] {
+function loadDocumentEntries(documentsText: string, defaultCreatedAt: string, defaultUpdatedAt: string) {
   const value = JSON.parse(documentsText) as {
     documents?: unknown
     format?: unknown
@@ -161,12 +155,12 @@ function loadDocumentEntries(
 }
 
 /** 收集 content/assets 下的二进制资源；字节在构建期转成 base64，与 ResourceContent 的 data 约定一致。 */
-async function loadAssetEntries(contentDirectory: string): Promise<BuildResourceEntry[]> {
+async function loadAssetEntries(contentDirectory: string) {
   const assetsDirectory = path.join(contentDirectory, assetsDirectoryName)
   const assetFiles = await collectOptionalSourceFiles(assetsDirectory, new Set(wikiAssetContentTypeByExtension.keys()))
 
   return Promise.all(
-    assetFiles.map(async (absolutePath): Promise<BuildResourceEntry> => {
+    assetFiles.map(async (absolutePath) => {
       const [stats, bytes] = await Promise.all([fs.stat(absolutePath), fs.readFile(absolutePath)])
       const extension = path.extname(absolutePath).toLowerCase()
       const type = wikiAssetContentTypeByExtension.get(extension)
@@ -208,7 +202,7 @@ async function* walkSourceFiles(directory: string, allowedExtensions: Set<string
   }
 }
 
-async function isExistingDirectory(directory: string): Promise<boolean> {
+async function isExistingDirectory(directory: string) {
   try {
     return (await fs.stat(directory)).isDirectory()
   } catch (error) {

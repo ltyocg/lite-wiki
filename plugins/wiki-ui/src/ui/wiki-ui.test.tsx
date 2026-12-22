@@ -11,7 +11,7 @@ import { moveDocument, savePage } from './content.ts'
 import type { LoadPage } from './page-loader.ts'
 import { WikiUI } from './wiki-ui.tsx'
 
-function documentResource(id: string, title: string, parentId: string | null = null): Resource {
+function documentResource(id: string, title: string, parentId: string | null = null) {
   return {
     id,
     content: { mimeType: 'text/markdown', data: '' },

@@ -9,11 +9,16 @@
     "correctness": "error"
   },
   "rules": {
-    "typescript/no-unused-vars": [
+    "typescript/no-inferrable-types": "error",
+    "eslint/no-unused-vars": [
       "error",
       {
         "argsIgnorePattern": "^_",
-        "varsIgnorePattern": "^_"
+        "varsIgnorePattern": "^_",
+        "fix": {
+          "imports": "safe-fix",
+          "variables": "off"
+        }
       }
     ],
     "react-hooks/rules-of-hooks": "error",

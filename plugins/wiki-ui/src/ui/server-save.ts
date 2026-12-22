@@ -51,7 +51,7 @@ export function startServerSave(options: {
     })
   }
 
-  const request = (init: RequestInit = {}): Promise<Response> =>
+  const request = (init: RequestInit = {}) =>
     fetch(url, {
       credentials: 'same-origin',
       redirect: 'error',
@@ -60,7 +60,7 @@ export function startServerSave(options: {
       signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
     })
 
-  const flush = async (): Promise<void> => {
+  const flush = async () => {
     inFlight = true
     try {
       if (unconfirmed !== undefined) {
@@ -126,7 +126,7 @@ export function startServerSave(options: {
 
   return {
     getStatus: () => status,
-    subscribe(listener: () => void): () => void {
+    subscribe(listener: () => void) {
       if (!signal.aborted) listeners.add(listener)
       return () => {
         listeners.delete(listener)

@@ -6,7 +6,7 @@ import { applicationRuntimeContext, refreshApplicationRuntimeContext } from './r
 import '../platform/compiler.ts'
 
 const compiler = getRuntimeApi().readRuntimeCompiler()
-const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
+const resource = (id: string, data: string, mimeType = 'application/javascript') => ({
   id,
   content: { mimeType, data }
 })

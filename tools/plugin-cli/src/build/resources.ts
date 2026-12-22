@@ -29,7 +29,7 @@ export type BuildResourceEntry = {
 }
 
 /** 和浏览器源码目标共用同一套模块转换，不依赖启动桥接。 */
-export function precompileModule(source: string, id: string): string {
+export function precompileModule(source: string, id: string) {
   return prepareRuntimeModuleSource(source, id, {
     transform(code, options) {
       return transform(code, { ...options, disableESTransforms: true, transforms: [...options.transforms] }).code
@@ -44,7 +44,7 @@ export function precompileModule(source: string, id: string): string {
 export async function buildSourceModuleResources(
   entries: readonly ModuleEntry[],
   srcDir: string,
-  pathMapper: (relativePath: string) => string = toSourcePath
+  pathMapper = toSourcePath
 ): Promise<BuildResourceEntry[]> {
   return Promise.all(
     entries.map(async (entry) => {
@@ -61,7 +61,7 @@ export async function buildSourceModuleResources(
   )
 }
 
-function getSourceModuleMimeType(extension: string): string {
+function getSourceModuleMimeType(extension: string) {
   if (extension === '.tsx') return 'text/tsx'
   if (extension === '.jsx') return 'text/jsx'
   if (extension === '.ts') return 'text/typescript'
@@ -106,7 +106,7 @@ export async function buildResourceComponents(
   return components
 }
 
-async function bundleCssResource(absolutePath: string, srcDir: string, minify: boolean): Promise<string> {
+async function bundleCssResource(absolutePath: string, srcDir: string, minify: boolean) {
   const result = await bundleAsync({
     filename: absolutePath,
     minify,
@@ -125,7 +125,7 @@ async function bundleCssResource(absolutePath: string, srcDir: string, minify: b
 async function buildCssModuleResources(
   files: Array<{ absolutePath: string; relativePath: string }>,
   pathMapper: (relativePath: string) => string
-): Promise<BuildResourceEntry[]> {
+) {
   const components = await Promise.all(
     files.map(async ({ absolutePath, relativePath }) => {
       const sourcePath = pathMapper(relativePath)
@@ -152,7 +152,7 @@ async function buildCssModuleResources(
     .toSorted((left, right) => left.path.localeCompare(right.path))
 }
 
-function createCssModuleRuntimeModuleSource(sourcePath: string): string {
+function createCssModuleRuntimeModuleSource(sourcePath: string) {
   // 生成的模块会被 new Function 执行，不能依赖 import 或打包器辅助函数，
   // 所以资源查找逻辑只能内联，Runtime 也只能通过 Symbol.for 全局入口访问。
   return `import cssText from ${JSON.stringify(sourcePath)} with { type: 'text' }
@@ -164,7 +164,7 @@ if (!cssRuntime) throw new Error('LiteWiki CSS Module runtime not found.')
 export default cssRuntime.createModule(cssText, ${JSON.stringify(sourcePath)}, import.meta.hot.signal)`
 }
 
-function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string): string {
+function resolveCssImportPath(specifier: string, originatingFile: string, srcDir: string) {
   if (isExternalCssImport(specifier)) throw new Error(`External CSS @import is not supported yet: ${specifier}`)
   if (isBareCssImport(specifier)) return resolvePackageCssImport(specifier, originatingFile)
   const resolvedPath = specifier.startsWith('$:/core/')
@@ -175,7 +175,7 @@ function resolveCssImportPath(specifier: string, originatingFile: string, srcDir
   return resolvedPath
 }
 
-function resolvePackageCssImport(specifier: string, originatingFile: string): string {
+function resolvePackageCssImport(specifier: string, originatingFile: string) {
   try {
     return createRequire(originatingFile).resolve(specifier)
   } catch (e) {
@@ -192,11 +192,11 @@ function assertPathInSourceTree(resolvedPath: string, srcDir: string, specifier:
   throw new Error(`CSS @import is outside the src directory: ${specifier}`)
 }
 
-function isExternalCssImport(specifier: string): boolean {
+function isExternalCssImport(specifier: string) {
   // 协议 URL 和协议相对地址（//cdn/...）都指向包外资源，构建期无法内联。
   return /^[a-z]+:/i.test(specifier) || specifier.startsWith('//')
 }
 
-function isBareCssImport(specifier: string): boolean {
+function isBareCssImport(specifier: string) {
   return !specifier.startsWith('.') && !specifier.startsWith('/')
 }

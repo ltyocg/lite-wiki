@@ -69,7 +69,7 @@ export function openWikiDatabase(file: string, seed: () => WikiSeed, importing =
       startingItems: startingItems ?? validateEditableWikiItems(JSON.parse(read().json)),
       assets: initialAssets ?? validateWikiAssets(JSON.parse(assetsJson as string)),
       read,
-      write(expectedEtag: string, json: string): string | null {
+      write(expectedEtag: string, json: string) {
         // Keep the exact validated JSON so the strong validator also describes the GET representation.
         const etag = newEtag()
         return update.run(etag, json, expectedEtag).changes === 1 ? etag : null
@@ -89,6 +89,6 @@ export function openWikiDatabase(file: string, seed: () => WikiSeed, importing =
   }
 }
 
-function newEtag(): string {
+function newEtag() {
   return `"${randomUUID()}"`
 }

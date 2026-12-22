@@ -3,14 +3,10 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { importPluginHostModule } from '../../tools/plugin-cli/src/build/hooks.ts'
-import { type BuildPluginDefinition } from '../../tools/plugin-cli/src/build/paths.ts'
 import { createBuildDefinition } from '../../tools/plugin-cli/src/plugin-build.ts'
 import type { LoadedPluginPackage } from '../../tools/plugin-cli/src/plugin-package.ts'
 
-export function resolveBuildPluginDefinitions(
-  packages: readonly LoadedPluginPackage[],
-  _root: string
-): readonly BuildPluginDefinition[] {
+export function resolveBuildPluginDefinitions(packages: readonly LoadedPluginPackage[], _root: string) {
   const ids = new Set<string>()
   return packages.map((pkg) => {
     if (ids.has(pkg.manifest.id)) throw new Error('Duplicate Plugin ID: ' + pkg.manifest.id)
@@ -22,9 +18,7 @@ export function resolveBuildPluginDefinitions(
   })
 }
 
-export async function loadBuildHtmlDefinitions(
-  packages: readonly LoadedPluginPackage[]
-): Promise<readonly PluginHtmlDefinition[]> {
+export async function loadBuildHtmlDefinitions(packages: readonly LoadedPluginPackage[]) {
   const definitions: PluginHtmlDefinition[] = []
   for (const { htmlEntry, manifest } of packages) {
     if (!htmlEntry) continue

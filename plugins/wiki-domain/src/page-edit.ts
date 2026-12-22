@@ -25,7 +25,7 @@ export function planPageEdit(
   original: LiteWikiEntity | null,
   { contentType, title, parentId: draftParentId, source, previewSource }: PageDraft,
   { documentId, updatedAt, drop }: { documentId: string; updatedAt: string; drop?: DocumentDropTarget }
-): { wiki: WikiContent; page: LiteWikiEntity } {
+) {
   if (!title) throw createWikiDomainError('Enter a title or file path.', 'titleRequired')
   const fields = {
     title,

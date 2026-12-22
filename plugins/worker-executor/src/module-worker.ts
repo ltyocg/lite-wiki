@@ -14,7 +14,7 @@ export type RuntimeWorkerOptions = {
   workerSource: string
 }
 
-function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker: Worker) => void): Worker {
+function createRuntimeWorker(options: RuntimeWorkerOptions, initialize?: (worker: Worker) => void) {
   options.signal.throwIfAborted()
   const resourceUrls: string[] = []
   const revokeUrls = () => {
@@ -73,7 +73,7 @@ export type RuntimeModuleWorkerInitializeMessage = RuntimeModuleWorkerInitializa
 /** 主线程使用：创建模块 Worker 并在入口执行前原子地下发初始化消息，失败时清理已创建的 Worker。 */
 export function createRuntimeModuleWorker(
   options: RuntimeWorkerOptions & { initialization: RuntimeModuleWorkerInitialization }
-): Worker {
+) {
   return createRuntimeWorker(options, (worker) => {
     worker.postMessage({ ...options.initialization, type: 'initialize' } satisfies RuntimeModuleWorkerInitializeMessage)
   })
@@ -88,7 +88,7 @@ export class ModuleReadiness {
   startInitialization(
     initialization: RuntimeModuleWorkerInitialization,
     setup: (loader: RuntimeModuleLoader) => Promise<void> | void
-  ): void {
+  ) {
     if (this.#ready) return
     this.#ready = (async () => {
       try {

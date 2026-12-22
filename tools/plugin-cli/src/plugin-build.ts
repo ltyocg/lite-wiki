@@ -24,7 +24,7 @@ import {
   loadPluginBuildHooks,
   validatePluginContentModules
 } from './build/hooks.ts'
-import { type BuildPluginDefinition, createPluginSourcePathMapper, normalizePath } from './build/paths.ts'
+import { createPluginSourcePathMapper, normalizePath } from './build/paths.ts'
 import { buildResourceBundleItems, collectPackageModuleAliases } from './build/resource-bundles.ts'
 import { buildResourceComponents, type BuildResourceEntry, buildSourceModuleResources } from './build/resources.ts'
 import { createLiteWikiBuildPlugin } from './build/rolldown-plugin.ts'
@@ -72,7 +72,7 @@ export async function buildPluginPackage(options: {
   packageDirectory: string
   projectRoot?: string
   source?: boolean
-}): Promise<PluginBuildResult> {
+}) {
   const initialProjectRoot = options.projectRoot ?? process.cwd()
   const packageDirectory = resolvePluginDirectory(options.packageDirectory, initialProjectRoot)
   const projectRoot = await resolvePluginProjectRoot(packageDirectory, initialProjectRoot)
@@ -157,7 +157,7 @@ export async function buildPluginPackage(options: {
   const sourceModuleResources = options.source
     ? await buildSourceModuleResources(moduleEntries, sourceRootDirectory, sourcePathMapper)
     : []
-  const moduleArtifacts: BuiltCodeArtifact[] = options.source
+  const moduleArtifacts = options.source
     ? []
     : await buildCodeArtifacts({
         distDir: outputDirectory,
@@ -213,7 +213,7 @@ export async function buildPluginPackage(options: {
   }
 }
 
-export function createBuildDefinition(pluginPackage: LoadedPluginPackage): BuildPluginDefinition {
+export function createBuildDefinition(pluginPackage: LoadedPluginPackage) {
   const plugin = pluginPackage.manifest
   return {
     ...plugin,
@@ -228,7 +228,7 @@ export function createBuildDefinition(pluginPackage: LoadedPluginPackage): Build
   }
 }
 
-async function collectPluginPackages(pkg: LoadedPluginPackage, root: string): Promise<LoadedPluginPackage[]> {
+async function collectPluginPackages(pkg: LoadedPluginPackage, root: string) {
   const packages = new Map<string, LoadedPluginPackage>()
   const visit = async (current: LoadedPluginPackage) => {
     if (packages.has(current.manifest.id)) return
@@ -247,7 +247,7 @@ function createPluginBuildManifest(
   plugin: PluginManifest,
   dependencies: Readonly<Record<string, string>>,
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[]
-): PluginBuildManifest {
+) {
   return {
     ...plugin,
     ...(Object.keys(dependencies).length > 0 ? { dependencies } : {}),
@@ -267,7 +267,7 @@ async function writePluginArtifacts(
   artifacts: readonly (BuiltCodeArtifact | BuildResourceEntry)[],
   manifest: PluginBuildManifest,
   pluginId: string
-): Promise<void> {
+) {
   await fs.rm(outputDirectory, { recursive: true, force: true })
   await fs.mkdir(outputDirectory, { recursive: true })
   await Promise.all(
@@ -281,7 +281,7 @@ async function writePluginArtifacts(
   await fs.writeFile(path.join(outputDirectory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 }
 
-function toOutputPath(resourcePath: string, pluginId: string): string {
+function toOutputPath(resourcePath: string, pluginId: string) {
   const pluginPrefix = `$:/plugins/${pluginId}/`
   if (resourcePath.startsWith(pluginPrefix))
     return `system/plugins/${pluginId}/${resourcePath.slice(pluginPrefix.length)}`

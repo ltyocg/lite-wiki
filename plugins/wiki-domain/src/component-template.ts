@@ -1,4 +1,4 @@
-export function createInitialComponentSource(title: string): string {
+export function createInitialComponentSource(title: string) {
   return `export default function ${getComponentExportName(title)}() {
   return (
     <div />
@@ -6,7 +6,7 @@ export function createInitialComponentSource(title: string): string {
 }`
 }
 
-function getComponentExportName(title: string): string {
+function getComponentExportName(title: string) {
   const name = title.trim()
   if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) || reservedComponentNames.has(name))
     throw new Error(`Component title cannot produce a valid function name: ${title}`)

@@ -20,10 +20,10 @@ export const wikiVaultResourceType = 'encrypted-vault'
 const vaultBundleId = `$:/plugins/${encryptionPluginId}`
 
 /** 随应用发布、由用户产生的 Wiki 内容：文档、组件、样式、目录和图片。 */
-const isWikiContent = (item: StoreItem): boolean =>
+const isWikiContent = (item: StoreItem) =>
   item.id === documentsBundleId || item.id.startsWith(componentResourcePrefix) || isWikiAsset(item)
 
-const isWikiAsset = (item: StoreItem): boolean => !isResourceBundle(item) && item.fields.resourceType === 'asset'
+const isWikiAsset = (item: StoreItem) => !isResourceBundle(item) && item.fields.resourceType === 'asset'
 
 const isVaultBundle = (item: StoreItem): item is ResourceBundle => isResourceBundle(item) && item.id === vaultBundleId
 
@@ -31,13 +31,13 @@ const isVaultBundle = (item: StoreItem): item is ResourceBundle => isResourceBun
  * 把快照中的 Wiki 内容替换为一个门封资源；其余条目保持原顺序。构建和运行时导出共用，
  * 已有门封会被当前内容重新生成的新门封取代。
  */
-export const sealWikiContent = async (items: readonly StoreItem[], password: string): Promise<readonly StoreItem[]> => {
+export const sealWikiContent = async (items: readonly StoreItem[], password: string) => {
   const bundle = items.find(isVaultBundle)
   if (!bundle) throw new Error(`Wiki vault requires the Plugin Bundle: ${vaultBundleId}`)
   const retained = items.filter((item) => !isWikiContent(item))
   const sealed = await encryptVault(JSON.stringify(items.filter(isWikiContent)), password)
   const now = new Date().toISOString()
-  const vault: Resource = {
+  const vault = {
     id: vaultResourceId,
     readonly: true,
     content: { mimeType: 'application/json', data: sealed },
@@ -53,14 +53,14 @@ export const sealWikiContent = async (items: readonly StoreItem[], password: str
 }
 
 /** 解开门封并返回原始的 Wiki 内容条目。 */
-export const openWikiVault = async (vault: Resource, password: string): Promise<readonly StoreItem[]> => {
+export const openWikiVault = async (vault: Resource, password: string) => {
   const content: unknown = JSON.parse(await decryptVault(vault.content.data, password))
   if (!Array.isArray(content)) throw new Error('Wiki vault content must be an array of Store items.')
   return content as readonly StoreItem[]
 }
 
 /** 把内容写回 Store；同 ID 的可写条目已存在时保留当前内容，不覆盖本次打开后的修改。 */
-export const restoreWikiContent = (store: StoreReader & StoreWriter, content: readonly StoreItem[]): void => {
+export const restoreWikiContent = (store: StoreReader & StoreWriter, content: readonly StoreItem[]) => {
   const changes: StoreChange[] = []
   for (const item of content) {
     const current = store.get(item.id)

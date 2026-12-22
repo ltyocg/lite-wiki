@@ -9,12 +9,11 @@ import {
   iterateRuntimeModuleRequests,
   type ModuleResource,
   prepareRuntimeModuleSource,
-  type RecordCatalogCandidate,
   RuntimeModuleLoader
 } from './index.ts'
 
 const compiler = getRuntimeApi().readRuntimeCompiler()
-const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
+const resource = (id: string, data: string, mimeType = 'application/javascript') => ({
   id,
   content: { mimeType, data }
 })
@@ -125,11 +124,11 @@ test('宿主管理的入口在热更新时只由宿主重新求值', async () =>
 })
 
 test('createRecordCatalogFrom 生效选择、别名合并与 content 隔离', () => {
-  const readonlyDep: RecordCatalogCandidate = {
+  const readonlyDep = {
     ...resource('$:/dependencies/dep.js', 'export default 1'),
     readonly: true
   }
-  const writableDep: RecordCatalogCandidate = resource('$:/dependencies/dep.js', 'export default 2')
+  const writableDep = resource('$:/dependencies/dep.js', 'export default 2')
   const catalog = createRecordCatalogFrom(
     [readonlyDep, writableDep],
     [
@@ -205,7 +204,7 @@ test('模块加载、编译缓存、循环引用与动态导入', async () => {
   })
 
   try {
-    const records: ModuleResource[] = [
+    const records = [
       createModuleRecord(
         '$:/core/entry.js',
         `import value from '$:/core/value.js'\nimport user from 'user-value' with { resolver: 'documents' }\nexport default value + user`
@@ -606,13 +605,13 @@ async function testFailedExecutionCleanup() {
   }
 }
 
-function createModuleRecord(id: string, text: string, mimeType = 'application/javascript'): ModuleResource {
+function createModuleRecord(id: string, text: string, mimeType = 'application/javascript') {
   return {
     id,
     content: { mimeType, data: text }
   }
 }
 
-async function readResourceUrl(url: string): Promise<string> {
+async function readResourceUrl(url: string) {
   return await (await fetch(url)).text()
 }

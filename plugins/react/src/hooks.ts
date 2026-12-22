@@ -4,7 +4,7 @@ import { createContext, use, useCallback, useEffect, useEffectEvent, useMemo, us
 export const ApplicationHostContext = createContext<ApplicationHost | null>(null)
 
 /** 读取当前 React 子树的应用宿主；调用方必须位于 Provider 内。 */
-export function useApplicationHost(): ApplicationHost {
+export function useApplicationHost() {
   'use no memo'
 
   const application = use(ApplicationHostContext)
@@ -15,7 +15,7 @@ export function useApplicationHost(): ApplicationHost {
 // 外部 Store 和本地化实例会原地更新，hooks 显式控制缓存和订阅时机。
 
 /** 随生效资源或 Bundle 的变化重新读取；未变更时复用本次查询的结果。 */
-export function useResourceSnapshot<T>(store: ResourceStore, read: (store: StoreReader) => T): T {
+export function useResourceSnapshot<T>(store: ResourceStore, read: (store: StoreReader) => T) {
   'use no memo'
 
   const subscribe = useCallback((notify: () => void) => subscribeToResources(store, notify), [store])
@@ -27,7 +27,7 @@ export function useResourceSnapshot<T>(store: ResourceStore, read: (store: Store
 }
 
 /** 订阅提交后的原始变更事件，回调变化不需要重建订阅。 */
-export function useResourceChanges(store: StoreReader, listener: ResourceListener): void {
+export function useResourceChanges(store: StoreReader, listener: ResourceListener) {
   'use no memo'
 
   const onChange = useEffectEvent(listener)
@@ -47,7 +47,7 @@ export function useTranslation(localization: ApplicationHost['localization'], na
   }
 }
 
-function subscribeToResources(store: StoreReader, listener: ResourceListener): () => void {
+function subscribeToResources(store: StoreReader, listener: ResourceListener) {
   const controller = new AbortController()
   store.subscribe(listener, { signal: controller.signal })
   return () => controller.abort()

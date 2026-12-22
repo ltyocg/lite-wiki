@@ -1,9 +1,4 @@
-import {
-  createRecordCatalogFrom,
-  RuntimeModuleLoader,
-  type RuntimeResourceCatalog,
-  systemMainPath
-} from '@lite-wiki/runtime'
+import { createRecordCatalogFrom, RuntimeModuleLoader, systemMainPath } from '@lite-wiki/runtime'
 import { getRuntimeInitializationApi } from '@lite-wiki/runtime/initialization'
 
 export type SnapshotSource = (embedded: readonly unknown[]) => readonly unknown[] | Promise<readonly unknown[]>
@@ -21,7 +16,7 @@ interface RuntimeResourceBundle {
 }
 
 /** 快照源完成后才建立目录和发布桥接；Core 负责完整物理快照校验。 */
-export async function bootstrap(document: Document, source: SnapshotSource): Promise<void> {
+export async function bootstrap(document: Document, source: SnapshotSource) {
   const store = await source(readHtmlJsonStore(document))
   const catalog = prepareRuntimeCatalog(store)
   if (!catalog.read(systemMainPath)) throw new Error(`Entry module not found: ${systemMainPath}`)
@@ -34,7 +29,7 @@ export async function bootstrap(document: Document, source: SnapshotSource): Pro
   await start()
 }
 
-function prepareRuntimeCatalog(store: readonly unknown[]): RuntimeResourceCatalog {
+function prepareRuntimeCatalog(store: readonly unknown[]) {
   const candidates: RuntimeResource[] = []
   const aliasSources: RuntimeResourceBundle[] = []
   for (const item of store) {
@@ -52,7 +47,7 @@ function isRuntimeResourceBundle(item: unknown): item is RuntimeResourceBundle {
 }
 
 /** 仅校验构建 Runtime 目录所需的形状，不解释业务字段和 Bundle 类型。 */
-function readCatalogResource(item: unknown): RuntimeResource {
+function readCatalogResource(item: unknown) {
   const resource = item as RuntimeResource | null | undefined
   if (
     typeof resource?.id !== 'string' ||

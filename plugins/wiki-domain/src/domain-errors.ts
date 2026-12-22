@@ -12,11 +12,7 @@ export type WikiDomainError = Error & {
 }
 
 /** translationKey 使用 wiki-domain 自己的 namespace 和 locale key 名。 */
-export function createWikiDomainError(
-  message: string,
-  translationKey: string,
-  values?: WikiDomainErrorValues
-): WikiDomainError {
+export function createWikiDomainError(message: string, translationKey: string, values?: WikiDomainErrorValues) {
   const error = new Error(message) as WikiDomainError
   error.translationKey = `@lite-wiki/wiki-domain:${translationKey}`
   if (values) error.values = values

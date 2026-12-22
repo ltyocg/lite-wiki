@@ -25,7 +25,7 @@ export function startHtmlResourceStorePersistence(
   plugins: readonly PluginHtmlDefinition[],
   targetDocument: Document,
   signal: AbortSignal
-): { flush(): void } {
+) {
   signal.throwIfAborted()
   let scheduled = false
   let lastFlushedRevision: number | undefined
@@ -72,7 +72,7 @@ export function createApplicationHtmlDocument(
   title: string,
   plugins: readonly PluginHtmlDefinition[],
   sourceDocument: Document
-): string {
+) {
   const nextDocumentElement = sourceDocument.documentElement.cloneNode(true) as HTMLHtmlElement
   pruneHtmlRuntimeNodes(nextDocumentElement)
   nextDocumentElement.querySelector(`head > meta[name="${serverConnectionMetaName}"]`)?.remove()
@@ -87,18 +87,18 @@ export function syncApplicationHtmlDocument(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
   plugins: readonly PluginHtmlDefinition[]
-): void {
+) {
   ensureHtmlStoreScript(root).textContent = JSON.stringify(items)
   syncPluginHtmlNodes(root, items, plugins)
 }
 
 /** 序列化为可重新打开的 HTML；script 的原始文本需要在此边界单独处理。 */
-export function serializeApplicationHtmlDocument(root: Document | HTMLHtmlElement): string {
+export function serializeApplicationHtmlDocument(root: Document | HTMLHtmlElement) {
   const documentElement = root.nodeType === 9 ? (root as Document).documentElement : (root as HTMLHtmlElement)
   return serializeDocumentRoot(documentElement.cloneNode(true) as HTMLHtmlElement)
 }
 
-function serializeDocumentRoot(serializedRoot: HTMLHtmlElement): string {
+function serializeDocumentRoot(serializedRoot: HTMLHtmlElement) {
   const store = findHtmlStoreScript(serializedRoot)
   // HTML 序列化不会转义 script.textContent；JSON 中的 < 会影响 script tokenizer。
   // 只修改序列化副本，保持当前 DOM 中的 JSON 原文和插件渲染输入不变。
@@ -112,7 +112,7 @@ function serializeDocumentRoot(serializedRoot: HTMLHtmlElement): string {
 }
 
 /** 只拆分 html/head/body 的空壳，直接子元素的 outerHTML 保持完整。 */
-function serializeHtmlContainer(element: Element, children: readonly string[]): string {
+function serializeHtmlContainer(element: Element, children: readonly string[]) {
   const emptyElementHtml = (element.cloneNode(false) as Element).outerHTML
   const closingOffset = emptyElementHtml.lastIndexOf('</')
   return [emptyElementHtml.slice(0, closingOffset), ...children, emptyElementHtml.slice(closingOffset)].join('\n')
@@ -132,14 +132,14 @@ function getPluginHtmlRenderers(plugins: readonly PluginHtmlDefinition[]) {
     .map((plugin) => ({ pluginId: plugin.id, render: plugin.html }))
 }
 
-export function findHtmlStoreScript(root: ParentNode): HTMLScriptElement | null {
+export function findHtmlStoreScript(root: ParentNode) {
   return root.querySelector<HTMLScriptElement>(
     `script[${liteWikiDataAttribute}="${resourceSnapshotStoreName}"][type="application/json"]`
   )
 }
 
 /** 确保 HTML Resource Store 节点存在；插件可以重建 body 内容而不破坏持久化入口。 */
-export function ensureHtmlStoreScript(root: Document | HTMLHtmlElement): HTMLScriptElement {
+export function ensureHtmlStoreScript(root: Document | HTMLHtmlElement) {
   const existing = findHtmlStoreScript(root)
   if (existing) return existing
 
@@ -159,7 +159,7 @@ export function syncPluginHtmlNodes(
   root: Document | HTMLHtmlElement,
   items: readonly StoreItem[],
   plugins: readonly PluginHtmlDefinition[]
-): void {
+) {
   const renderers = getPluginHtmlRenderers(plugins)
   const ownerDocument = getHtmlOwnerDocument(root)
   const body = root.querySelector('body')
@@ -188,12 +188,12 @@ export function syncPluginHtmlNodes(
   }
 }
 
-function getHtmlOwnerDocument(root: Document | HTMLHtmlElement): Document {
+function getHtmlOwnerDocument(root: Document | HTMLHtmlElement) {
   // Document.ownerDocument 为 null；使用 nodeType，避免依赖全局 Document 或跨 Window 的 instanceof。
   return root.nodeType === 9 ? (root as Document) : (root as HTMLHtmlElement).ownerDocument
 }
 
-export function pruneHtmlRuntimeNodes(root: ParentNode): void {
+export function pruneHtmlRuntimeNodes(root: ParentNode) {
   const body = root.querySelector('body')
   if (!body) return
 
@@ -209,7 +209,7 @@ export async function saveApplicationHtml(options: {
   title?: string
   resourceStore: StorePersistence
   transformItems?: (items: readonly StoreItem[]) => readonly StoreItem[] | Promise<readonly StoreItem[]>
-}): Promise<void> {
+}) {
   const title = options.title?.trim() || document.title || 'lite-wiki'
   const rawItems = readStoreItemsRaw(options.resourceStore)
   const items = options.transformItems ? await options.transformItems(rawItems) : rawItems

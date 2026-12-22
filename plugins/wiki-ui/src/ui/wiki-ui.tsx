@@ -202,7 +202,7 @@ export function WikiUI({
 
   const startEditor = (original: LiteWikiEntity | null, parentId: string | null = null) => {
     const key = original ? original.id : newDocumentKey
-    const draft: PageDraft = {
+    const draft = {
       contentType: original?.contentType ?? 'text/markdown',
       title: original?.title ?? '',
       parentId: original?.kind === 'document' ? original.parentId : parentId,
@@ -452,7 +452,7 @@ function rebaseDocumentEditors(
   editors: Map<string, EditorSession>,
   previousDocuments: readonly LiteWikiDocument[],
   nextDocuments: readonly LiteWikiDocument[]
-): Map<string, EditorSession> {
+) {
   if (editors.size === 0) return editors
   const before = new Map(previousDocuments.map((document) => [document.id, document]))
   const after = new Map(nextDocuments.map((document) => [document.id, document]))
@@ -486,7 +486,7 @@ function rebaseEditors(
   { previous, wiki, pathChanges }: NonNullable<ReturnType<typeof moveFile>>,
   idChanges: ReadonlyMap<string, string>,
   latestDrafts: Map<string, PageDraft>
-): Map<string, EditorSession> {
+) {
   if (editors.size === 0) return editors
   const before = new Map(
     [...previous.documents, ...previous.userComponents, ...previous.userStyles].map((page) => [page.id, page])

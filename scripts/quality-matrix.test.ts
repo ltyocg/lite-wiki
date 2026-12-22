@@ -1,9 +1,4 @@
-import {
-  createResourceBundleSnapshot,
-  type DependencyResourceBundle,
-  ResourceStore,
-  type StoreItem
-} from '@lite-wiki/core'
+import { createResourceBundleSnapshot, type DependencyResourceBundle, ResourceStore } from '@lite-wiki/core'
 import { compileLocalCssModule } from '@lite-wiki/css-modules/api'
 import {
   collectModuleRequests,
@@ -24,7 +19,6 @@ import path from 'node:path'
 import { assert, expect, test } from 'vitest'
 import {
   compileContentRequest,
-  type ContentCompileRequest,
   type ContentCompilerOptions,
   createContentCompilerCache
 } from '../plugins/content-compiler/src/compiler.ts'
@@ -146,7 +140,7 @@ function testResourceIdMatrix() {
 }
 
 function testHtmlExportMatrix() {
-  const resourceBundleSnapshot: StoreItem[] = createResourceBundleSnapshot(
+  const resourceBundleSnapshot = createResourceBundleSnapshot(
     [
       {
         id: '特殊内容',
@@ -274,7 +268,7 @@ async function testPreviewMatrix() {
       documents: entry.kind === 'document' ? [entry, ...documents] : documents,
       userComponents: entry.kind === 'component' ? [entry, button] : [button]
     })
-    const request: ContentCompileRequest = {
+    const request = {
       entry: { provider: wikiContentModuleProviderId, id: wikiContentModuleId(entry) },
       contentModules,
       hostModules: [

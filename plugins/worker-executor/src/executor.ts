@@ -92,7 +92,7 @@ export function createWorkerExecutor<Input, Output>(
   signal.addEventListener('abort', () => stop(signal.reason), { once: true })
 
   return {
-    async run(input: Input, requestSignal: AbortSignal): Promise<Output> {
+    async run(input: Input, requestSignal: AbortSignal) {
       signal.throwIfAborted()
       requestSignal.throwIfAborted()
       const { worker } = (running ??= start())

@@ -17,7 +17,6 @@ import {
   isPluginResourceBundle,
   isResourceBundle,
   parseStoreSnapshot,
-  type PluginResourceBundle,
   type Resource,
   type ResourceStore,
   type StoreItem
@@ -43,15 +42,15 @@ export function createPluginPackageManager(
     })
   return {
     /** 安装独立构建输出的 resource-bundles.json。 */
-    install(snapshot: unknown, options: { enabled?: boolean; expectedId?: string } = {}): PluginResourceBundle {
+    install(snapshot: unknown, options: { enabled?: boolean; expectedId?: string } = {}) {
       return edit((items) => planInstall(items, snapshot, options))
     },
     /** 移除包及其覆盖项；不回收其他插件可能使用的共享依赖。 */
-    uninstall(pluginId: string): void {
+    uninstall(pluginId: string) {
       edit((items) => ({ items: planUninstall(items, pluginId), result: undefined }))
     },
     /** 校验最终的启用组合，只变更启用标记。 */
-    setEnabled(pluginIds: readonly string[], enabled: boolean): void {
+    setEnabled(pluginIds: readonly string[], enabled: boolean) {
       edit((items) => ({ items: planEnabled(items, pluginIds, enabled), result: undefined }))
     }
   }
@@ -113,7 +112,7 @@ function planInstall(
     installedDependencies.find(({ id }) => id === dependencyChunksBundleId)?.entries ?? []
   )
   const installedIds = new Set(installedDependencies.map(({ id }) => id))
-  const items = current.flatMap((item): StoreItem[] => {
+  const items = current.flatMap((item) => {
     if (!isDependencyBundle(item)) return [item]
     const bundle = dependencies.get(item.id)
     return bundle ? [bundle] : []
@@ -156,7 +155,7 @@ function isDependencyBundle(item: StoreItem): item is DependencyResourceBundle {
   return isResourceBundle(item) && item.bundleType === 'dependency'
 }
 
-function assertInstallableDependency(bundle: DependencyResourceBundle): void {
+function assertInstallableDependency(bundle: DependencyResourceBundle) {
   const invalid = () => new Error(`Invalid dependency archive Bundle: ${bundle.id}`)
   const aliases = Object.keys(bundle.moduleAliases)
   if (bundle.id === dependencyChunksBundleId) {
@@ -183,10 +182,7 @@ function assertInstallableDependency(bundle: DependencyResourceBundle): void {
     throw invalid()
 }
 
-function mergeDependencyBundles(
-  existing: DependencyResourceBundle | undefined,
-  incoming: DependencyResourceBundle
-): DependencyResourceBundle {
+function mergeDependencyBundles(existing: DependencyResourceBundle | undefined, incoming: DependencyResourceBundle) {
   if (!existing) return incoming
   if (existing.version !== incoming.version) {
     throw new Error(
@@ -210,7 +206,7 @@ function mergeDependencyBundles(
 function assertPluginDependencyRequirements(
   manifest: PluginManifest,
   dependencies: ReadonlyMap<string, DependencyResourceBundle>
-): void {
+) {
   for (const [packageName, { version, modules }] of Object.entries(manifest.dependencyRequirements ?? {})) {
     const bundle = dependencies.get(`$:/dependencies/${packageName}`)
     if (bundle?.version !== version) {
@@ -225,10 +221,7 @@ function assertPluginDependencyRequirements(
   }
 }
 
-function retainDependencyChunks(
-  dependencies: Map<string, DependencyResourceBundle>,
-  existing: readonly Resource[]
-): void {
+function retainDependencyChunks(dependencies: Map<string, DependencyResourceBundle>, existing: readonly Resource[]) {
   const pool = dependencies.get(dependencyChunksBundleId)
   const chunks = new Map(pool?.entries.map((entry) => [entry.id, entry]))
   const modules = new Set(

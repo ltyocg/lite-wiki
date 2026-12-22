@@ -14,7 +14,7 @@ export function createPluginPackageManager(store: ResourceStore) {
 }
 
 /** 选择一个主界面时，只禁用其余主界面插件，非主界面插件的启用状态不变。 */
-export function planApplicationUIChoices(plugins: readonly PluginManifest[]): readonly ApplicationUIChoice[] {
+export function planApplicationUIChoices(plugins: readonly PluginManifest[]) {
   const candidates = plugins.flatMap(({ id, ui }) => (ui === undefined ? [] : [{ pluginId: id, entry: ui }]))
   if (candidates.length === 0) throw new Error('Expected at least one enabled Application UI.')
   if (candidates.length === 1) return candidates

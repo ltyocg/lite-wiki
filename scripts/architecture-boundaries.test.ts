@@ -135,7 +135,7 @@ const boundaryRules: readonly BoundaryRule[] = [
 test('架构依赖边界：运行时代码的模块导入约束', async () => {
   // 测试文件与 scripts/ 一样不受运行时依赖边界约束：
   // 它们不进入插件构建的模块闭包，也不得声明为包 exports。
-  const isTestScopeFile = (filePath: string): boolean => /\.test\.tsx?$/.test(filePath)
+  const isTestScopeFile = (filePath: string) => /\.test\.tsx?$/.test(filePath)
 
   const sourceFiles = (await Promise.all(sourceRoots.map((sourceRoot) => listSourceFiles(sourceRoot))))
     .flat()
@@ -156,7 +156,7 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
   const corePackage = platformPackages.find(({ id }) => id === '@lite-wiki/core')!
   const pluginPackages = (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
-    .map((entry): PluginPackage => {
+    .map((entry) => {
       const pkg = loadPluginPackageSync(path.join(repositoryRoot, 'plugins', entry.name), repositoryRoot)
       return {
         root: pkg.directory,
@@ -288,7 +288,7 @@ async function listSourceFiles(directory: string): Promise<string[]> {
 
 function collectModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
   const specifiers: string[] = []
-  const visit = (node: ts.Node): void => {
+  const visit = (node: ts.Node) => {
     if (
       (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
       node.moduleSpecifier &&
@@ -315,9 +315,9 @@ function collectModuleSpecifiers(sourceFile: ts.SourceFile): string[] {
   return specifiers
 }
 
-function collectBootSnapshotNames(sourceFile: ts.SourceFile): string[] {
+function collectBootSnapshotNames(sourceFile: ts.SourceFile) {
   const names = new Set<string>()
-  const visit = (node: ts.Node): void => {
+  const visit = (node: ts.Node) => {
     if (ts.isIdentifier(node) && bootSnapshotNames.has(node.text)) names.add(node.text)
     ts.forEachChild(node, visit)
   }
@@ -337,7 +337,7 @@ function resolveSourceTarget(
   specifier: string,
   sourceFileSet: ReadonlySet<string>,
   packageById: ReadonlyMap<string, PluginPackage>
-): string | null {
+) {
   let candidate: string
   if (specifier.startsWith('.')) {
     candidate = path.resolve(path.dirname(fromPath), specifier)
@@ -361,7 +361,7 @@ function resolveSourceTarget(
   return null
 }
 
-function getExport(pkg: PluginPackage, specifier: string): string | undefined {
+function getExport(pkg: PluginPackage, specifier: string) {
   const { id, exports } = pkg
   if (specifier !== id && !specifier.startsWith(`${id}/`)) return
   const target = exports[specifier === id ? '.' : '.' + specifier.slice(id.length)]
@@ -417,15 +417,15 @@ test('按实际文件跟踪总入口的间接依赖，含再导出、类型引�
   expect(traceDependency(entry, graph, (file) => file === service)).toEqual([entry, index, subpath, service])
 })
 
-function toRepositoryPath(filePath: string): string {
+function toRepositoryPath(filePath: string) {
   return path.relative(repositoryRoot, filePath).split(path.sep).join('/')
 }
 
-function matchesPathPrefix(filePath: string, prefix: string): boolean {
+function matchesPathPrefix(filePath: string, prefix: string) {
   return filePath === prefix || filePath.startsWith(prefix)
 }
 
-function formatViolations(items: readonly BoundaryViolation[]): string {
+function formatViolations(items: readonly BoundaryViolation[]) {
   if (items.length === 0) return ''
   return items
     .map((item) => {

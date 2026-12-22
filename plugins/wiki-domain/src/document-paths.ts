@@ -3,13 +3,13 @@ import { createWikiDomainError } from './domain-errors.ts'
 const invalidDocumentPrefixPattern = /^[$@]/
 const invalidDocumentCharacterPattern = /[#?\\\r\n]/
 
-export function createDocumentPath(name: string): string {
+export function createDocumentPath(name: string) {
   const normalizedName = normalizeDocumentName(name)
   assertValidDocumentName(normalizedName)
   return normalizedName
 }
 
-export function createDocumentSlug(name: string): string {
+export function createDocumentSlug(name: string) {
   const normalizedName = normalizeDocumentName(name)
   assertValidDocumentName(normalizedName)
   if (normalizedName.includes('/')) {
@@ -22,7 +22,7 @@ export function createDocumentSlug(name: string): string {
   return normalizedName
 }
 
-export function normalizeDocumentTitle(title: string): string {
+export function normalizeDocumentTitle(title: string) {
   const normalizedTitle = title.trim()
   if (normalizedTitle === '') {
     throw new Error('Document title cannot be empty.')
@@ -30,14 +30,11 @@ export function normalizeDocumentTitle(title: string): string {
   return normalizedTitle
 }
 
-export function getDocumentSlug(path: string): string {
+export function getDocumentSlug(path: string) {
   return path.split('/').at(-1) ?? path
 }
 
-export function parseDocumentReference(value: string): {
-  fragment: string | null
-  path: string
-} | null {
+export function parseDocumentReference(value: string) {
   const [pathValue, fragment] = value.split('#', 2)
   if (!pathValue || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(pathValue)) return null
   try {
@@ -50,7 +47,7 @@ export function parseDocumentReference(value: string): {
   }
 }
 
-export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferredName: string): string {
+export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferredName: string) {
   const existingPaths = new Set(knownPaths)
   const baseName = preferredName.trim().replace(/\s+/g, ' ')
   let candidate = baseName
@@ -62,7 +59,7 @@ export function createUniqueDocumentPath(knownPaths: Iterable<string>, preferred
   return createDocumentPath(candidate)
 }
 
-function normalizeDocumentName(value: string): string {
+function normalizeDocumentName(value: string) {
   return value.trim()
 }
 
@@ -82,7 +79,7 @@ function assertValidDocumentName(value: string) {
   }
 }
 
-function decodeFragment(fragment: string): string {
+function decodeFragment(fragment: string) {
   try {
     return decodeURIComponent(fragment)
   } catch {

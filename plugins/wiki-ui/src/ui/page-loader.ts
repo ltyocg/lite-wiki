@@ -1,6 +1,6 @@
 import type { ContentCompiler } from '@lite-wiki/content-compiler'
 import type { ApplicationHost } from '@lite-wiki/core'
-import { createRecordCatalog, type ModuleResource } from '@lite-wiki/runtime'
+import { createRecordCatalog } from '@lite-wiki/runtime'
 import {
   type LiteWikiDocument,
   type LiteWikiUserComponentEntity,
@@ -59,6 +59,6 @@ export function createPageLoader(application: ApplicationHost, uiSignal: AbortSi
   }
 }
 
-function jsRecord(id: string, source: string): ModuleResource {
+function jsRecord(id: string, source: string) {
   return { id, content: { mimeType: 'application/javascript', data: source } }
 }

@@ -49,10 +49,7 @@ export type DependencyPluginDefinition = {
 
 export type LiteWikiPackageKind = 'core' | 'external' | 'plugin' | 'runtime'
 
-export function getThirdPartyDependencies(
-  dependencies: Readonly<Record<string, string>> | undefined,
-  rootDir: string
-): Readonly<Record<string, string>> {
+export function getThirdPartyDependencies(dependencies: Readonly<Record<string, string>> | undefined, rootDir: string) {
   return Object.fromEntries(
     Object.entries(dependencies ?? {}).filter(([packageName]) => classifyPackage(packageName, rootDir) === 'external')
   )
@@ -61,7 +58,7 @@ export function getThirdPartyDependencies(
 // 分类需要读盘解析 package.json，构建过程中同一包会被反复查询，以 rootDir+包名 为键缓存。
 const packageKindCache = new Map<string, LiteWikiPackageKind>()
 
-export function classifyPackage(packageName: string, rootDir: string): LiteWikiPackageKind {
+export function classifyPackage(packageName: string, rootDir: string) {
   if (packageName === '@lite-wiki/core') return 'core'
   if (packageName === '@lite-wiki/runtime') return 'runtime'
 
@@ -76,7 +73,7 @@ export function classifyPackage(packageName: string, rootDir: string): LiteWikiP
 }
 
 /** 查找已安装的包声明，不要求包公开根导出或 package.json。 */
-export function findDependencyPackageJson(packageName: string, fromDirectory: string): string | undefined {
+export function findDependencyPackageJson(packageName: string, fromDirectory: string) {
   if (!isPluginId(packageName)) return
   const resolver = createRequire(path.join(fromDirectory, 'package.json'))
   const metadata = `${packageName}/package.json`
@@ -97,7 +94,7 @@ export type DependencyBuildOptions = {
 export function createDependencyDeclarations(
   pluginDefinitions: readonly DependencyPluginDefinition[],
   systemDependencies: Readonly<Record<string, string>>
-): DependencyDeclarations {
+) {
   const pluginIdsBySourceDirectory = Object.fromEntries(
     pluginDefinitions.map((plugin) => [normalizePath(plugin.sourceDirectory), plugin.id])
   )
@@ -117,7 +114,7 @@ export function createDependencyDeclarations(
 }
 
 /** 无缓存时直接读盘解析；有缓存时复用会话内已解析的结果。 */
-async function readBareModuleSpecifiers(file: string, cache?: SourceTextCache): Promise<Set<string>> {
+async function readBareModuleSpecifiers(file: string, cache?: SourceTextCache) {
   return cache
     ? cache.collectBareModuleSpecifiers(file)
     : parseBareModuleSpecifiers(await fs.readFile(file, 'utf8'), file)
@@ -197,7 +194,7 @@ export async function collectDependencyBuildPlan(
 
   const imports: LiteWikiImportAliases = Object.create(null)
   const specifiers = [...resolved.keys()].sort()
-  const entries = specifiers.map((specifier): ModuleEntry => {
+  const entries = specifiers.map((specifier) => {
     const { resolvedPath, packageEntry, version, commonJs } = resolved.get(specifier)!
     const name = createVendorBundleSlug(specifier, version, packageEntry)
     imports[specifier] = toDependencyPath(`${name}.js`)
@@ -232,7 +229,7 @@ export async function assertDependencyDeclarations(
   declarations: DependencyDeclarations,
   sourceCache?: SourceTextCache,
   resolver?: DependencyResolver
-): Promise<void> {
+) {
   const resolve = resolver ?? createDependencyResolver()
   const cache = sourceCache ?? createSourceTextCache()
   for (const entry of entries) {
@@ -283,7 +280,7 @@ export async function assertDependencyDeclarations(
   }
 }
 
-export function parseVirtualDependencyId(id: string): VirtualDependencyRequest | null {
+export function parseVirtualDependencyId(id: string) {
   if (!id.startsWith(virtualDependencyPrefix)) {
     return null
   }
@@ -291,11 +288,7 @@ export function parseVirtualDependencyId(id: string): VirtualDependencyRequest |
   return JSON.parse(decodeURIComponent(id.slice(virtualDependencyPrefix.length))) as VirtualDependencyRequest
 }
 
-function isApplicationPackageSpecifier(
-  specifier: string,
-  rootDir: string,
-  declarations?: DependencyDeclarations
-): boolean {
+function isApplicationPackageSpecifier(specifier: string, rootDir: string, declarations?: DependencyDeclarations) {
   const packageName = getBarePackageName(specifier)
   if (!packageName) return false
   const kind = classifyPackage(packageName, rootDir)
@@ -311,7 +304,7 @@ function isApplicationPackageSpecifier(
   )
 }
 
-function readPackageKind(packageJsonPath: string): LiteWikiPackageKind {
+function readPackageKind(packageJsonPath: string) {
   let packageJson: { liteWiki?: { kind?: unknown } }
   try {
     packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { liteWiki?: { kind?: unknown } }
@@ -392,7 +385,7 @@ export function createDependencyResolver(): DependencyResolver {
   }
 }
 
-function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDeclarations): string | null {
+function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDeclarations) {
   if (!declarations) return null
   const normalizedEntryName = normalizePath(entry.name)
   const sourceDirectory = declarations.orderedSourceDirectories.find(
@@ -402,15 +395,12 @@ function resolveDependencyOwner(entry: ModuleEntry, declarations?: DependencyDec
   return declarations.pluginIdsBySourceDirectory[sourceDirectory] ?? 'system'
 }
 
-function getOwnerDependencies(
-  ownerId: string | null,
-  declarations: DependencyDeclarations
-): Readonly<Record<string, string>> {
+function getOwnerDependencies(ownerId: string | null, declarations: DependencyDeclarations) {
   if (!ownerId || ownerId === 'system') return declarations.system
   return declarations.plugins[ownerId] ?? {}
 }
 
-function satisfiesVersion(actualVersion: string, versionRange: string): boolean {
+function satisfiesVersion(actualVersion: string, versionRange: string) {
   // 只实现 npm 最常用的三种范围写法；其余（||、>= 等）按不满足处理并报错——宁可误报也不放过声明漂移。
   const actual = parseVersion(actualVersion)
   const declaredRange = versionRange.trim()
@@ -443,7 +433,7 @@ function satisfiesVersion(actualVersion: string, versionRange: string): boolean 
   return expected !== null && compareVersions(actual, expected) === 0 && actual.prerelease === expected.prerelease
 }
 
-function parseVersion(value: string): { major: number; minor: number; patch: number; prerelease?: string } | null {
+function parseVersion(value: string) {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(value.trim())
   if (!match) return null
   return {
@@ -457,15 +447,15 @@ function parseVersion(value: string): { major: number; minor: number; patch: num
 function compareVersions(
   left: { major: number; minor: number; patch: number },
   right: { major: number; minor: number; patch: number }
-): number {
+) {
   return left.major - right.major || left.minor - right.minor || left.patch - right.patch
 }
 
-function createVirtualDependencyId(request: VirtualDependencyRequest): string {
+function createVirtualDependencyId(request: VirtualDependencyRequest) {
   return `${virtualDependencyPrefix}${encodeURIComponent(JSON.stringify(request))}`
 }
 
-function createVendorBundleSlug(specifier: string, version: string, packageEntry: string): string {
+function createVendorBundleSlug(specifier: string, version: string, packageEntry: string) {
   const baseName = specifier.replace(/^@/, '').replace(/[^a-zA-Z0-9.-]+/g, '-')
   // 用包内相对入口而不是安装目录；同版本、同入口的独立构建可复用此资源。
   const hash = createHash('sha256').update(`${specifier}\0${version}\0${packageEntry}`).digest('hex').slice(0, 16)

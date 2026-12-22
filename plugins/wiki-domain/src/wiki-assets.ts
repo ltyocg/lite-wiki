@@ -10,6 +10,6 @@ export const wikiAssetContentTypeByExtension = new Map<string, string>([
 
 const wikiAssetContentTypes = new Set(wikiAssetContentTypeByExtension.values())
 
-export function isWikiAssetContentType(mimeType: string): boolean {
+export function isWikiAssetContentType(mimeType: string) {
   return wikiAssetContentTypes.has(mimeType)
 }

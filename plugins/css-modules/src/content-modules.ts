@@ -9,7 +9,7 @@ export default definePluginContentModules((request) =>
     : null
 )
 
-function createLocalCssModuleSource(cssText: string, { path }: { path: string }): string {
+function createLocalCssModuleSource(cssText: string, { path }: { path: string }) {
   return `const runtime = globalThis[Symbol.for(${JSON.stringify(runtimeGlobalSymbolDescription)})]
 const sharedSingletons = runtime.getSharedSingletons()
 if (!sharedSingletons) throw new Error('LiteWiki shared singletons not found.')

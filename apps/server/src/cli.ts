@@ -16,7 +16,7 @@ try {
   console.error('LiteWiki 启动失败：', error instanceof Error ? error.message : String(error))
 }
 
-async function main(): Promise<void> {
+async function main() {
   const { values } = parseArgs({
     args: process.argv.slice(2),
     options: {

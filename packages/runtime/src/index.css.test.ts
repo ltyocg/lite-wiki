@@ -3,15 +3,15 @@
 import '../../core/src/platform/compiler.ts'
 import { expect, test } from 'vitest'
 import { installAdoptedStyleSheetsStub } from '../../../scripts/lib/dom-stubs.ts'
-import { createRecordCatalog, getRuntimeApi, type ModuleResource, RuntimeModuleLoader } from './index.ts'
+import { createRecordCatalog, getRuntimeApi, RuntimeModuleLoader } from './index.ts'
 
-const resource = (id: string, data: string, mimeType = 'application/javascript'): ModuleResource => ({
+const resource = (id: string, data: string, mimeType = 'application/javascript') => ({
   id,
   content: { mimeType, data }
 })
 
 test('text/css 样式表模块的挂载、复用和热更新', async () => {
-  const cssRecords: ModuleResource[] = [
+  const cssRecords = [
     { id: '$:/core/main.css', content: { mimeType: 'text/css', data: 'body { color: red }' } },
     { id: '$:/core/bare.css', content: { mimeType: 'text/css', data: 'body { padding: 0 }' } },
     resource(

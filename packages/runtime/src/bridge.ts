@@ -13,9 +13,7 @@ export interface ModuleResource {
 }
 
 /** 合并多份模块别名声明；同一别名指向不同资源时抛出冲突错误。 */
-export function mergeModuleAliasRecords(
-  sources: Iterable<Readonly<Record<string, string>> | undefined>
-): Record<string, string> {
+export function mergeModuleAliasRecords(sources: Iterable<Readonly<Record<string, string>> | undefined>) {
   const moduleAliases = new Map<string, string>()
   for (const source of sources)
     for (const [alias, id] of Object.entries(source ?? {})) {
@@ -26,11 +24,11 @@ export function mergeModuleAliasRecords(
   return Object.fromEntries(moduleAliases)
 }
 
-export function isJavaScriptMimeType(mimeType: string): boolean {
+export function isJavaScriptMimeType(mimeType: string) {
   return mimeType === 'application/javascript' || mimeType === 'text/javascript'
 }
 
-export function isTextMimeType(mimeType: string): boolean {
+export function isTextMimeType(mimeType: string) {
   return (
     mimeType.startsWith('text/') ||
     isJavaScriptMimeType(mimeType) ||

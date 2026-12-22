@@ -1,9 +1,4 @@
-import {
-  collectRequiredPlugins,
-  planApplicationUIChoices,
-  planPluginActivation,
-  type PluginManifest
-} from '@lite-wiki/core'
+import { collectRequiredPlugins, planApplicationUIChoices, planPluginActivation } from '@lite-wiki/core'
 import type { LoadedPluginPackage } from '../../tools/plugin-cli/src/plugin-package.ts'
 import {
   availableFirstPartyPlugins,
@@ -11,16 +6,16 @@ import {
   resolveFirstPartyPlugin
 } from './first-party-plugin-catalog.ts'
 
-export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]): readonly PluginManifest[] {
+export function resolveFirstPartyPluginDefinitions(requested?: readonly string[]) {
   return resolveFirstPartyPlugins(requested).map(({ manifest }) => manifest)
 }
 
-export function resolveFirstPartyPlugins(requested?: readonly string[]): readonly LoadedPluginPackage[] {
+export function resolveFirstPartyPlugins(requested?: readonly string[]) {
   const roots = requested?.length ? requested.map(resolveFirstPartyPlugin) : defaultFirstPartyPluginRoots
   return collectApplicationPlugins(roots)
 }
 
-export function collectApplicationPlugins(roots: readonly LoadedPluginPackage[]): readonly LoadedPluginPackage[] {
+export function collectApplicationPlugins(roots: readonly LoadedPluginPackage[]) {
   const available = new Map(availableFirstPartyPlugins.map((pkg) => [pkg.manifest.id, pkg]))
   for (const pkg of roots) {
     const { id } = pkg.manifest

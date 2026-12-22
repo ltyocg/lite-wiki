@@ -1,4 +1,4 @@
-import { type ContentRequest, createContentCompiler } from '@lite-wiki/content-compiler'
+import { createContentCompiler } from '@lite-wiki/content-compiler'
 import { dependencyChunkPrefix, isPluginResourceBundle, ResourceStore } from '@lite-wiki/core'
 import {
   createRecordCatalogFrom,
@@ -226,12 +226,7 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
   }
 }, 180_000)
 
-async function testBuiltApplication(
-  dom: JSDOM,
-  pluginIds: readonly string[],
-  uiId: string,
-  alternateUIId: string
-): Promise<void> {
+async function testBuiltApplication(dom: JSDOM, pluginIds: readonly string[], uiId: string, alternateUIId: string) {
   const { document } = dom.window
   Object.assign(dom.window, { Blob, structuredClone, TextDecoder, TextEncoder })
   installAdoptedStyleSheetsStub(document)
@@ -342,7 +337,7 @@ async function testBuiltApplication(
 }
 
 /** 在独立 realm 中执行真实 Worker 和 bootstrap，避免主进程的编译器掩盖初始化问题。 */
-async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 'file:'): Promise<void> {
+async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 'file:') {
   const mdx = store.getBundle('$:/plugins/@lite-wiki/mdx')
   if (!mdx || !isPluginResourceBundle(mdx)) throw new Error('Missing MDX plugin bundle.')
   const { contentModules: mdxProvider } = mdx.manifest
@@ -416,7 +411,7 @@ async function testBuiltContentWorker(store: ResourceStore, protocol: 'http:' | 
     )
     const style = fixtureStyle('ui/Button.module.css', '.root { color: red; }')
     const wiki = fixtureWiki({ documents: [entry, notes, plain], userComponents: [button], userStyles: [style] })
-    const request: ContentRequest = {
+    const request = {
       entry: { id: wikiContentModuleId(entry), provider: wikiContentModuleProviderId },
       snapshots: { [wikiContentModuleProviderId]: wiki },
       hostModules: ['react', 'react/jsx-runtime', '@lite-wiki/mdx/components']

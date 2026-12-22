@@ -7,8 +7,7 @@ import {
   isResourceBundle,
   type PluginResourceBundle,
   type Resource,
-  type ResourceBundle,
-  type StoreItem
+  type ResourceBundle
 } from '@lite-wiki/core'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -48,7 +47,7 @@ export async function collectPackageModuleAliases(
   }
   return aliases
 }
-export function toResources(entries: readonly BuildResourceEntry[]): Resource[] {
+export function toResources(entries: readonly BuildResourceEntry[]) {
   return entries.map((entry) => ({
     id: entry.path,
     content: { mimeType: entry.type, data: entry.data },
@@ -59,10 +58,7 @@ export function toResources(entries: readonly BuildResourceEntry[]): Resource[] 
   }))
 }
 
-export function buildResourceBundleItems(
-  entries: readonly BuildResourceEntry[],
-  options: ResourceBundleBuildOptions
-): StoreItem[] {
+export function buildResourceBundleItems(entries: readonly BuildResourceEntry[], options: ResourceBundleBuildOptions) {
   const resources = toResources(entries)
   const dependencyAliases = collectModuleAliases(entries, options.moduleAliases)
   const declaredBundles = new Map<string, NonNullable<BuildResourceEntry['bundle']>>()
@@ -93,7 +89,7 @@ export function buildResourceBundleItems(
 function collectModuleAliases(
   entries: readonly BuildResourceEntry[],
   moduleAliases: Readonly<Record<string, string>> = {}
-): ReadonlyMap<string, Readonly<Record<string, string>>> {
+) {
   const aliasesByPackage = new Map<string, Record<string, string>>()
   const aliases: [string, string][] = entries.flatMap((entry) =>
     entry.moduleAlias ? [[entry.moduleAlias, entry.path]] : []

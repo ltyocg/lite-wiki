@@ -8,8 +8,7 @@ import {
   defineApplicationUI,
   definePluginLifecycle,
   type IApplicationUI,
-  type PluginActivationContext,
-  type PluginPreparationContext
+  type PluginActivationContext
 } from './application/contracts.ts'
 import { applicationStateKey } from './application/update.ts'
 import type { PluginResourceBundle } from './kernel/resources.ts'
@@ -163,7 +162,7 @@ test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启
   const events: string[] = []
   const failure = new Error(outcome)
   const hooks = definePluginLifecycle({
-    async prepare(context: PluginPreparationContext) {
+    async prepare(context) {
       const { application, pluginId, signal } = context
       expect(pluginId).toBe(uiBundle.manifest.id)
       expect(signal.aborted).toBe(false)
@@ -187,7 +186,7 @@ test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启
       if (outcome === '准备失败') throw failure
       return 'unlocked'
     },
-    activate(context: PluginActivationContext) {
+    activate(context) {
       const { application, prepareResult, signal, onDispose } = context
       expect(prepareResult).toBe('unlocked')
       expect(context).not.toHaveProperty('host')
