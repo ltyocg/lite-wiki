@@ -22,7 +22,6 @@ export type LiteWikiPackageJson = {
 
 export type LoadedPluginPackage = {
   directory: string
-  activateEntry?: string
   packageJson: LiteWikiPackageJson
   packageJsonPath: string
   manifest: PluginManifest
@@ -32,7 +31,6 @@ export type LoadedPluginPackage = {
   htmlEntry?: string
   contentModulesEntry?: string
   workerSources?: { entry: string; modules: readonly string[] }
-  prepareEntry?: string
   browserEntries: readonly string[]
 }
 
@@ -65,8 +63,10 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   const toResource = (file: string) =>
     '$:/plugins/' + packageJson.name + '/' + normalizePath(path.relative(sourceRoot, file))
-  const prepareEntry = findConventionalEntry(sourceRoot, 'prepare')
-  const activateEntry = findConventionalEntry(sourceRoot, 'activate')
+  const lifecycleFile = path.join(sourceRoot, 'lifecycle.ts')
+  const lifecycleHooks = statSync(lifecycleFile, { throwIfNoEntry: false })?.isFile()
+    ? readLifecycleHooks(lifecycleFile)
+    : []
   const buildEntry = findConventionalEntry(sourceRoot, 'build')
   const htmlEntry = findConventionalEntry(sourceRoot, 'html')
   const uiEntry = findConventionalEntry(sourceRoot, 'ui')
@@ -94,8 +94,8 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   const manifest: PluginManifest = {
     id: packageJson.name,
     version: packageJson.version,
-    ...(prepareEntry ? { prepare: toResource(prepareEntry) } : {}),
-    ...(activateEntry ? { activate: toResource(activateEntry) } : {}),
+    ...(lifecycleHooks.includes('prepare') ? { prepare: toResource(lifecycleFile) } : {}),
+    ...(lifecycleHooks.includes('activate') ? { activate: toResource(lifecycleFile) } : {}),
     pluginDependencies: Object.keys(packageJson.dependencies ?? {})
       .filter((id) => classifyPackage(id, packageDirectory) === 'plugin')
       .sort(),
@@ -109,7 +109,8 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   assertPluginManifest(manifest)
   const browserEntries = new Set<string>()
-  for (const entry of [prepareEntry, activateEntry, htmlEntry, uiEntry]) if (entry) browserEntries.add(entry)
+  if (lifecycleHooks.length) browserEntries.add(lifecycleFile)
+  for (const entry of [htmlEntry, uiEntry]) if (entry) browserEntries.add(entry)
   for (const [specifier, value] of Object.entries(packageJson.exports ?? {})) {
     if (specifier.includes('*')) throw new Error('Plugin exports must be explicit: ' + specifier)
     if (typeof value !== 'string') throw new Error('Plugin export must point to a source file: ' + specifier)
@@ -128,8 +129,6 @@ export function loadPluginPackageSync(directory: string, projectRoot = process.c
   }
   return {
     directory: packageDirectory,
-    ...(prepareEntry ? { prepareEntry } : {}),
-    ...(activateEntry ? { activateEntry } : {}),
     packageJson,
     packageJsonPath,
     manifest,
@@ -169,7 +168,7 @@ function readOptionalPluginDependencies(pkg: LiteWikiPackageJson, directory: str
 
 function findConventionalEntry(
   sourceRoot: string,
-  name: 'prepare' | 'activate' | 'build' | 'html' | 'ui' | 'content-modules'
+  name: 'build' | 'html' | 'ui' | 'content-modules'
 ): string | undefined {
   return [`${name}.ts`, `${name}/index.ts`, `${name}/index.tsx`]
     .map((candidate) => path.join(sourceRoot, candidate))
@@ -203,42 +202,47 @@ export async function inspectPluginPackage(directory: string, projectRoot = proc
       errors.push('Plugins must declare @lite-wiki/plugin-cli in devDependencies.')
     if (!loaded.packageJson.dependencies?.['@lite-wiki/core'])
       errors.push('Plugins must declare @lite-wiki/core in dependencies.')
-    if (loaded.prepareEntry) await inspectLifecycleEntry(loaded.prepareEntry, 'prepare', errors)
-    if (loaded.activateEntry) await inspectLifecycleEntry(loaded.activateEntry, 'activate', errors)
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error))
   }
   return { errors: [...new Set(errors)], package: loaded }
 }
 
-async function inspectLifecycleEntry(file: string, phase: 'prepare' | 'activate', errors: string[]): Promise<void> {
-  const source = await fs.readFile(file, 'utf8')
+/** 只枚举静态声明的钩子，避免为判断是否有 prepare 而提前求值激活模块。 */
+function readLifecycleHooks(file: string): ('prepare' | 'activate')[] {
+  const source = readFileSync(file, 'utf8')
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
   const declaration = ast.statements.find(ts.isExportAssignment)
-  if (!declaration || declaration.isExportEquals) {
-    errors.push(`Plugin ${phase} entry must provide a default export.`)
-    return
-  }
+  if (!declaration || declaration.isExportEquals)
+    throw new Error(`Plugin lifecycle entry must provide a default export: ${file}`)
   const { expression } = declaration
-  const factory = phase === 'prepare' ? 'definePluginPreparation' : 'definePluginActivation'
   const descriptor =
-    ts.isCallExpression(expression) && ts.isIdentifier(expression.expression) && expression.expression.text === factory
+    ts.isCallExpression(expression) &&
+    ts.isIdentifier(expression.expression) &&
+    expression.expression.text === 'definePluginLifecycle' &&
+    expression.arguments.length === 1
       ? expression.arguments[0]
       : expression
-  if (descriptor && (ts.isArrowFunction(descriptor) || ts.isFunctionExpression(descriptor))) {
-    errors.push(`Plugin ${phase} entry must default-export a descriptor.`)
-    return
-  }
-  // 只检查可静态确定的结构，不执行浏览器入口；其余形状在运行时校验。
-  if (!descriptor || !ts.isObjectLiteralExpression(descriptor)) return
-  let mayHavePhase = false
+  if (!ts.isObjectLiteralExpression(descriptor))
+    throw new Error(`Plugin lifecycle entry must default-export a descriptor object literal: ${file}`)
+  const hooks: ('prepare' | 'activate')[] = []
   for (const property of descriptor.properties) {
+    if (
+      !ts.isMethodDeclaration(property) &&
+      !ts.isPropertyAssignment(property) &&
+      !ts.isShorthandPropertyAssignment(property)
+    )
+      throw new Error(`Plugin lifecycle hooks must use explicit property names: ${file}`)
     const name = property.name
-    if (!name || ts.isComputedPropertyName(name)) mayHavePhase = true
-    else if (name.text === phase) mayHavePhase = true
-    else errors.push(`Unsupported plugin ${phase} descriptor field: ${name.text}`)
+    if (!ts.isIdentifier(name) && !ts.isStringLiteral(name))
+      throw new Error(`Plugin lifecycle hooks must use explicit property names: ${file}`)
+    if (name.text !== 'prepare' && name.text !== 'activate')
+      throw new Error(`Unsupported plugin lifecycle field: ${name.text} (${file})`)
+    if (hooks.includes(name.text)) throw new Error(`Duplicate plugin lifecycle hook: ${name.text} (${file})`)
+    hooks.push(name.text)
   }
-  if (phase === 'prepare' && !mayHavePhase) errors.push('Plugin prepare descriptor must declare prepare(context).')
+  if (hooks.length === 0) throw new Error(`Plugin lifecycle descriptor must declare prepare or activate: ${file}`)
+  return hooks
 }
 
 export async function createPluginPackage(options: {

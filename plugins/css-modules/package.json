@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/activate.ts",
+    ".": "./src/lifecycle.ts",
     "./api": "./src/api.ts"
   },
   "scripts": {

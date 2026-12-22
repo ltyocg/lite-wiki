@@ -12,9 +12,9 @@ export interface PluginIdentity {
 /** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
 export interface PluginManifest extends PluginIdentity {
   version: string
-  /** 可选的浏览器启动准备入口资源地址。 */
+  /** 声明了 prepare 时指向生命周期模块。 */
   prepare?: string
-  /** 可选的浏览器激活入口资源地址。 */
+  /** 声明了 activate 时指向生命周期模块。 */
   activate?: string
   /** 构建时锁定的共享依赖入口；与 package.json 的版本范围不同。 */
   dependencyRequirements?: PluginDependencyRequirements
@@ -119,12 +119,11 @@ function validatePluginManifest(value: unknown) {
     (path) => path !== undefined
   )
   for (const path of paths) assertPath(path)
-  for (const phase of ['prepare', 'activate'] as const) {
-    const path = manifest[phase]?.slice(prefix.length)
-    if (path === undefined) continue
-    if (!new RegExp(`^(?:${phase}\\.(?:js|ts)|${phase}/index\\.(?:js|ts|tsx))$`).test(path))
-      throw new Error(`Invalid Plugin Manifest ${phase} entry: ${manifest[phase]}`)
-  }
+  if (manifest.prepare && manifest.activate && manifest.prepare !== manifest.activate)
+    throw new Error('Plugin Manifest lifecycle hooks must share one resource: ' + manifest.id)
+  const lifecycle = manifest.prepare ?? manifest.activate
+  if (lifecycle !== undefined && lifecycle !== `${prefix}lifecycle.js` && lifecycle !== `${prefix}lifecycle.ts`)
+    throw new Error('Invalid Plugin Manifest lifecycle entry: ' + lifecycle)
   const workerScripts: string[] = []
   if (manifest.worker !== undefined) {
     const worker = manifest.worker

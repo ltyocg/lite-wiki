@@ -1,16 +1,16 @@
-import { definePluginPreparation, type Resource, serverConnectionMetaName, type StoreItem } from '@lite-wiki/core'
+import { definePluginLifecycle, type Resource, serverConnectionMetaName, type StoreItem } from '@lite-wiki/core'
 import { assertVaultCanOpen, VaultError } from './crypto.ts'
 import { createLockScreen, type LockScreen, type Translate } from './lock-screen.ts'
-import { encryptionPluginId, openWikiVault, vaultResourceId } from './seal.ts'
+import { encryptionPluginId, openWikiVault, restoreWikiContent, sealWikiContent, vaultResourceId } from './seal.ts'
 
 /** 解锁结果：还原出的内容和导出时重新封存所用的口令。 */
-export type UnlockResult = {
+type UnlockResult = {
   content: readonly StoreItem[]
   password: string
 }
 
-/** 启动准备：在选择主界面和激活插件之前解锁；没有门封时返回 undefined。 */
-export default definePluginPreparation({
+export default definePluginLifecycle({
+  /** 在选择主界面和激活插件之前解锁；没有门封时返回 undefined。 */
   async prepare({ application, signal }): Promise<UnlockResult | undefined> {
     const { document: targetDocument, resourceStore: store } = application
     const vault = store.getResource(vaultResourceId)
@@ -34,6 +34,14 @@ export default definePluginPreparation({
     } finally {
       lock.close()
     }
+  },
+  activate({ application, prepareResult, registerSavedHtmlTransform }) {
+    // 没有加密内容就没有准备结果，也不改写导出。
+    if (prepareResult === undefined) return
+    const { content, password } = prepareResult as UnlockResult
+    restoreWikiContent(application.resourceStore, content)
+    // 导出时用同一口令重新封存，下载的 HTML 不包含明文。
+    registerSavedHtmlTransform((items) => sealWikiContent(items, password))
   }
 })
 

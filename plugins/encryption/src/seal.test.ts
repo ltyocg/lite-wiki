@@ -49,8 +49,8 @@ const encryptionBundle: PluginResourceBundle = {
   manifest: { id: '@lite-wiki/encryption', version: '0.1.0', pluginDependencies: [] },
   entries: [
     {
-      id: '$:/plugins/@lite-wiki/encryption/activate.js',
-      content: { mimeType: 'application/javascript', data: 'export default {}' },
+      id: '$:/plugins/@lite-wiki/encryption/lifecycle.js',
+      content: { mimeType: 'application/javascript', data: 'export default { activate() {} }' },
       fields: {}
     }
   ]

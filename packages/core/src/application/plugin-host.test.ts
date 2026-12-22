@@ -2,10 +2,10 @@ import * as core from '@lite-wiki/core'
 import { expect, test, vi } from 'vitest'
 import { createPluginManifest } from '../../../../scripts/lib/plugin-fixtures.ts'
 import type { StoreItem } from '../kernel/resources.ts'
-import { type ApplicationHost, definePluginActivation, type PluginActivation } from './contracts.ts'
+import { type ApplicationHost, definePluginLifecycle, type PluginLifecycleHooks } from './contracts.ts'
 import { ApplicationPluginHost } from './plugin-host.ts'
 
-const add = (host: ApplicationPluginHost, id: string, module: PluginActivation) =>
+const add = (host: ApplicationPluginHost, id: string, module: PluginLifecycleHooks) =>
   host.register(createPluginManifest(id), () => module)
 
 test('插件生命周期与启动/停止错误处理', testLifecycle)
@@ -19,14 +19,14 @@ test('没有激活入口的插件仍参与依赖排序和生命周期', async ()
   host.register(createPluginManifest('a-consumer', { pluginDependencies: ['bridge'] }), () => {
     expect(host.lifecycle.listStates()).toContainEqual({ id: 'z-provider', state: 'active' })
     expect(host.lifecycle.listStates()).toContainEqual({ id: 'bridge', state: 'active' })
-    return definePluginActivation({
+    return definePluginLifecycle({
       activate({ prepareResult }) {
         expect(prepareResult).toBeUndefined()
       }
     })
   })
   host.register({ id: 'bridge', version: '1', pluginDependencies: ['z-provider'] })
-  add(host, 'z-provider', definePluginActivation({}))
+  add(host, 'z-provider', definePluginLifecycle({ activate() {} }))
 
   await host.lifecycle.start()
   expect(host.lifecycle.listStates().every(({ state }) => state === 'active')).toBe(true)
@@ -48,7 +48,7 @@ test('等待依赖就绪再启动依赖方，停止时等待依赖方完成清�
   ] as const) {
     host.register(createPluginManifest(id, { pluginDependencies }), () => {
       log.push('load:' + id)
-      return definePluginActivation({
+      return definePluginLifecycle({
         async activate({ signal, onDispose }) {
           if (id === 'z-provider') {
             providerEntered.resolve()
@@ -94,7 +94,7 @@ test.each([
   ] as const) {
     host.register(createPluginManifest(id, { pluginDependencies }), () => {
       loaded.push(id)
-      return definePluginActivation({})
+      return definePluginLifecycle({ activate() {} })
     })
   }
   await expect(host.lifecycle.start()).rejects.toThrow(message)
@@ -107,7 +107,7 @@ test('依赖方入口求值失败会清理此前激活的提供方', async () =>
   add(
     host,
     'z-provider',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ onDispose }) {
         log.push('active')
         onDispose(() => {
@@ -136,7 +136,7 @@ test('取消启动时等正在求值的入口结束再停依赖，不激活取�
   add(
     host,
     'z-provider',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ signal }) {
         active = true
         signal.addEventListener(
@@ -153,7 +153,7 @@ test('取消启动时等正在求值的入口结束再停依赖，不激活取�
     entered.resolve()
     await release.promise
     expect(active).toBe(true)
-    return definePluginActivation({
+    return definePluginLifecycle({
       activate() {
         consumerActivated = true
       }
@@ -175,7 +175,7 @@ async function testLifecycle() {
   add(
     host,
     'second',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ onDispose }) {
         log.push('second')
         onDispose(() => {
@@ -187,7 +187,7 @@ async function testLifecycle() {
   add(
     host,
     'first',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ onDispose }) {
         log.push('first')
         onDispose(() => {
@@ -210,7 +210,7 @@ async function testLifecycle() {
   add(
     failed,
     'first',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ onDispose }) {
         onDispose(() => {
           released = true
@@ -221,7 +221,7 @@ async function testLifecycle() {
   add(
     failed,
     'second',
-    definePluginActivation({
+    definePluginLifecycle({
       activate(context) {
         context.signal.addEventListener(
           'abort',
@@ -249,7 +249,7 @@ async function testLifecycle() {
   add(
     stops,
     'first',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ onDispose }) {
         onDispose(() => {
           log.push('continued-cleanup')
@@ -260,7 +260,7 @@ async function testLifecycle() {
   add(
     stops,
     'second',
-    definePluginActivation({
+    definePluginLifecycle({
       activate({ onDispose }) {
         onDispose(() => {
           log.push('earlier-cleanup')
@@ -292,7 +292,7 @@ async function testSavedHtmlTransforms() {
     add(
       host,
       id,
-      definePluginActivation({
+      definePluginLifecycle({
         activate({ registerSavedHtmlTransform }) {
           registerAfterStop = () => registerSavedHtmlTransform(() => [])
           if (id === 'b-second')
@@ -349,7 +349,7 @@ async function testCancellation() {
   add(
     host,
     'pending',
-    definePluginActivation({
+    definePluginLifecycle({
       async activate({ onDispose, signal }) {
         onDispose(async () => {
           cleanupEntered.resolve()
@@ -394,13 +394,15 @@ async function testBoundary() {
     expect(field in core, 'Core 不规定插件 API：' + field).toBe(false)
   }
   const host = new ApplicationPluginHost({} as ApplicationHost)
-  expect(() => add(host, 'INVALID', definePluginActivation({}))).toThrow(/Invalid plugin ID/)
+  expect(() => add(host, 'INVALID', definePluginLifecycle({ activate() {} }))).toThrow(/Invalid plugin ID/)
   expect(() => host.register(createPluginManifest('missing-loader'))).toThrow(/activation entry requires a loader/)
   expect(() =>
-    host.register({ id: 'no-entry', version: '1', pluginDependencies: [] }, () => definePluginActivation({}))
+    host.register({ id: 'no-entry', version: '1', pluginDependencies: [] }, () =>
+      definePluginLifecycle({ activate() {} })
+    )
   ).toThrow(/without an activation entry cannot have a loader/)
-  add(host, 'valid', definePluginActivation({}))
-  expect(() => add(host, 'valid', definePluginActivation({}))).toThrow(/already registered/)
-  add(host, 'old-protocol', { consumes: {} } as unknown as PluginActivation)
-  await expect(host.lifecycle.start()).rejects.toThrow(/Unsupported plugin activation field/)
+  add(host, 'valid', definePluginLifecycle({ activate() {} }))
+  expect(() => add(host, 'valid', definePluginLifecycle({ activate() {} }))).toThrow(/already registered/)
+  add(host, 'old-protocol', { consumes: {} } as unknown as PluginLifecycleHooks)
+  await expect(host.lifecycle.start()).rejects.toThrow(/Unsupported plugin lifecycle field/)
 }

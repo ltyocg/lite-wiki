@@ -17,15 +17,15 @@ import '../../../packages/core/src/platform/compiler.ts'
 import startApplication from '../../../packages/core/src/main.ts'
 import { installAttributeStyleMapStub, installDialogStub, installPopoverStub } from '../../../scripts/lib/dom-stubs.ts'
 import { fixtureApplicationHost, fixtureLocalization } from '../../../scripts/lib/localization-fixtures.ts'
-import encryptionActivation from './activate.ts'
+import encryptionLifecycle from './lifecycle.ts'
 import en from './locales/en.json'
 import zhCN from './locales/zh-CN.json'
 import { lockScreenTag } from './lock-screen.ts'
-import encryptionPreparation from './prepare.ts'
 import { sealWikiContent, vaultResourceId, wikiVaultResourceType } from './seal.ts'
 
 const password = '正确口令'
 const encryptionId = '@lite-wiki/encryption'
+const lifecycleEntry = `$:/plugins/${encryptionId}/lifecycle.js`
 const uiId = 'encryption-test-ui'
 const uiEntry = `$:/plugins/${uiId}/ui.js`
 const alternateUiId = 'encryption-test-alternate-ui'
@@ -41,8 +41,7 @@ installDialogStub(document)
 installAttributeStyleMapStub(document)
 const shownPopovers = installPopoverStub(document)
 ;(globalThis as Record<string, unknown>).__encryptionTest = {
-  encryptionPreparation,
-  encryptionActivation,
+  encryptionLifecycle,
   start: startApplication
 }
 
@@ -69,18 +68,11 @@ const plainItems = [
       id: encryptionId,
       version: '0.1.0',
       pluginDependencies: [],
-      activate: `$:/plugins/${encryptionId}/activate.js`,
-      prepare: `$:/plugins/${encryptionId}/prepare.js`
+      activate: lifecycleEntry,
+      prepare: lifecycleEntry
     },
     entries: [
-      resource(
-        `$:/plugins/${encryptionId}/activate.js`,
-        'export default globalThis.__encryptionTest.encryptionActivation'
-      ),
-      resource(
-        `$:/plugins/${encryptionId}/prepare.js`,
-        'export default globalThis.__encryptionTest.encryptionPreparation'
-      ),
+      resource(lifecycleEntry, 'export default globalThis.__encryptionTest.encryptionLifecycle'),
       resource(`$:/plugins/${encryptionId}/locales/zh-CN.json`, JSON.stringify(zhCN), 'application/json'),
       resource(`$:/plugins/${encryptionId}/locales/en.json`, JSON.stringify(en), 'application/json')
     ]
@@ -270,7 +262,7 @@ test('门封无法解读时终止启动，不留下解锁框并说明原因', as
     ])
   )
 
-  await expect(encryptionPreparation.prepare(context)).rejects.toThrow('加密内容已损坏，或由不支持的版本生成。')
+  await expect(encryptionLifecycle.prepare(context)).rejects.toThrow('加密内容已损坏，或由不支持的版本生成。')
 
   expect(lockScreen()).toBeNull()
 })
@@ -279,11 +271,11 @@ test('没有门封时不需要启动准备，激活不改写导出', async () =>
   const resourceStore = new ResourceStore([])
   const context = preparationContext(resourceStore)
 
-  expect(await encryptionPreparation.prepare(context)).toBeUndefined()
+  expect(await encryptionLifecycle.prepare(context)).toBeUndefined()
   expect(lockScreen()).toBeNull()
 
   const registerSavedHtmlTransform = vi.fn()
-  await encryptionActivation.activate?.({
+  encryptionLifecycle.activate({
     pluginId: context.pluginId,
     signal: context.signal,
     application: fixtureApplicationHost({ document, resourceStore, localization: context.application.localization }),

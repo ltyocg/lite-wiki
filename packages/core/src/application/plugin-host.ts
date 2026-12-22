@@ -1,7 +1,12 @@
 import { PluginLifecycle } from '../kernel/plugin-lifecycle.ts'
 import { assertPluginManifest, type PluginManifest } from '../kernel/plugin-manifest.ts'
 import type { StoreItem, StoreReader } from '../kernel/resources.ts'
-import type { ApplicationHost, ApplicationPreparationHost, PluginActivation, SavedHtmlTransform } from './contracts.ts'
+import {
+  type ApplicationHost,
+  type ApplicationPreparationHost,
+  assertPluginLifecycleHook,
+  type SavedHtmlTransform
+} from './contracts.ts'
 
 /** 只投影准备阶段的能力；类型收窄不能隐藏实际 Store 上的写入和导出方法。 */
 export function createApplicationPreparationHost({
@@ -45,14 +50,14 @@ export class ApplicationPluginHost {
           // 入口求值不能中断；取消时仍等求值结束，且不再进入 activate。
           const activation = await loadActivation()
           signal.throwIfAborted()
-          assertPluginActivation(activation, pluginId)
+          assertPluginLifecycleHook(activation, 'activate', pluginId)
           const transforms: SavedHtmlTransform[] = []
           onDispose(() => {
             this.#transforms.delete(pluginId)
           })
           const result = await abortable(
             Promise.resolve(
-              activation.activate?.({
+              activation.activate({
                 pluginId,
                 signal,
                 onDispose,
@@ -89,15 +94,6 @@ export class ApplicationPluginHost {
     }
     return transformed
   }
-}
-
-function assertPluginActivation(value: unknown, id: string): asserts value is PluginActivation {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('Plugin activation entry must default-export a descriptor: ' + id)
-  for (const field of Object.keys(value))
-    if (field !== 'activate') throw new Error('Unsupported plugin activation field: ' + field)
-  const { activate } = value as Partial<PluginActivation>
-  if (activate !== undefined && typeof activate !== 'function') throw new Error('Invalid plugin activate: ' + id)
 }
 
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {

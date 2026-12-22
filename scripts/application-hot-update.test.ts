@@ -2,8 +2,7 @@
 import {
   createPluginPackageManager,
   defineApplicationUI,
-  definePluginActivation,
-  definePluginPreparation,
+  definePluginLifecycle,
   type DependencyResourceBundle,
   type PluginResourceBundle,
   ResourceStore
@@ -34,7 +33,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   const globals = globalThis as unknown as Record<string, unknown>
   globals.__liteWikiApplicationTest = {
     events,
-    kernel: { defineApplicationUI, definePluginActivation, definePluginPreparation },
+    kernel: { defineApplicationUI, definePluginLifecycle },
     start: async () => {
       latest = await startApplication()
       return latest
@@ -53,11 +52,11 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
   const styleId = `${prefix}main.css`
   const uiEntry = `${prefix}ui.js`
   const plugin = resource(
-    `${prefix}activate.js`,
+    `${prefix}lifecycle.js`,
     `
   import { version } from 'dep'
-  const {definePluginActivation} = globalThis.__liteWikiApplicationTest.kernel
-  export default definePluginActivation({
+  const {definePluginLifecycle} = globalThis.__liteWikiApplicationTest.kernel
+  export default definePluginLifecycle({
     activate(context) {
       globalThis.__liteWikiApplicationTest.events.push('activate:' + version)
       const cancelledReady = new AbortController()
@@ -166,7 +165,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
         `
       import { version } from 'dep'
       const fixture = globalThis.__liteWikiApplicationTest
-      export default fixture.kernel.definePluginActivation({
+      export default fixture.kernel.definePluginLifecycle({
         async activate({ signal }) {
           await Promise.resolve()
           signal.throwIfAborted()
@@ -191,7 +190,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
         `
         const { events, kernel } = globalThis.__liteWikiApplicationTest
         export const value = 42
-        export default kernel.definePluginActivation({
+        export default kernel.definePluginLifecycle({
           activate({ signal }) {
             events.push('provider:activate')
             signal.addEventListener('abort', () => events.push('provider:stop'), { once: true })
@@ -365,7 +364,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
           `
         import { version } from 'dep'
         const { events, kernel } = globalThis.__liteWikiApplicationTest
-        export default kernel.definePluginActivation({ activate({ onDispose }) {
+        export default kernel.definePluginLifecycle({ activate({ onDispose }) {
           events.push('installed:' + version)
           onDispose(() => events.push('installed:stop'))
         } })
@@ -388,10 +387,10 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
 
     const alternativeId = 'hot-fixture-alternative-ui'
     const alternativeEntry = `$:/plugins/${alternativeId}/ui.js`
-    const alternativePrepareEntry = `$:/plugins/${alternativeId}/prepare.js`
+    const alternativeLifecycleEntry = `$:/plugins/${alternativeId}/lifecycle.js`
     const alternativeManifest = createPluginManifest(alternativeId, {
       ui: alternativeEntry,
-      prepare: alternativePrepareEntry
+      prepare: alternativeLifecycleEntry
     })
     const alternative: PluginResourceBundle = {
       id: `$:/plugins/${alternativeId}`,
@@ -402,17 +401,25 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       manifest: alternativeManifest,
       entries: [
         resource(
-          alternativePrepareEntry,
+          alternativeLifecycleEntry,
           `
           const { events, kernel } = globalThis.__liteWikiApplicationTest
-          export default kernel.definePluginPreparation({ prepare() { events.push('alternative:prepare') } })
+          events.push('alternative:lifecycle-loaded')
+          export default kernel.definePluginLifecycle({
+            prepare() { events.push('alternative:prepare') },
+            async activate() { await import('./activation-only.js') }
+          })
         `,
           'application/javascript',
           true
         ),
-        ...[alternativeManifest.activate, alternativeEntry].map((id) =>
-          resource(id, 'throw new Error("未选择的插件不能求值激活或挂载入口")', 'application/javascript', true)
-        )
+        resource(
+          `$:/plugins/${alternativeId}/activation-only.js`,
+          'throw new Error("未选择的插件不能求值仅供激活的依赖")',
+          'application/javascript',
+          true
+        ),
+        resource(alternativeEntry, 'throw new Error("未选择的插件不能求值挂载入口")', 'application/javascript', true)
       ]
     }
     const mountsBeforeChoice = events.filter((event) => event === 'activate:v5').length
@@ -427,6 +434,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       return button!
     })
     expect(ui()).toBeNull()
+    expect(events.filter((event) => event === 'alternative:lifecycle-loaded')).toHaveLength(1)
     expect(events.filter((event) => event === 'alternative:prepare')).toHaveLength(1)
     choice.click()
     await choosing

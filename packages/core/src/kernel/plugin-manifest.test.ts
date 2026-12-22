@@ -46,14 +46,23 @@ const libraryManifest = { id: 'library', version: '1', pluginDependencies: [] }
 test.each(['prepare', 'activate'] as const)('%s 入口可省略，声明时必须使用约定地址', (phase) => {
   const manifest = libraryManifest
   expect(() => assertPluginManifest(manifest)).not.toThrow()
-  for (const path of [`${phase}.js`, `${phase}.ts`, `${phase}/index.js`, `${phase}/index.ts`, `${phase}/index.tsx`]) {
+  for (const path of ['lifecycle.js', 'lifecycle.ts']) {
     expect(() => assertPluginManifest({ ...manifest, [phase]: `$:/plugins/library/${path}` })).not.toThrow()
   }
-  expect(() => assertPluginManifest({ ...manifest, [phase]: `$:/plugins/other/${phase}.js` })).toThrow(
+  expect(() => assertPluginManifest({ ...manifest, [phase]: '$:/plugins/other/lifecycle.js' })).toThrow(
     /outside its namespace/
   )
-  expect(() => assertPluginManifest({ ...manifest, [phase]: '$:/plugins/library/index.js' })).toThrow(
-    `Invalid Plugin Manifest ${phase} entry`
+  expect(() => assertPluginManifest({ ...manifest, [phase]: `$:/plugins/library/${phase}.js` })).toThrow(
+    'Invalid Plugin Manifest lifecycle entry'
+  )
+})
+
+test('同时声明 prepare 和 activate 时必须指向同一个生命周期模块', () => {
+  const lifecycle = '$:/plugins/library/lifecycle.js'
+  const manifest = { ...libraryManifest, prepare: lifecycle, activate: lifecycle }
+  expect(() => assertPluginManifest(manifest)).not.toThrow()
+  expect(() => assertPluginManifest({ ...manifest, activate: '$:/plugins/library/lifecycle.ts' })).toThrow(
+    'lifecycle hooks must share one resource'
   )
 })
 

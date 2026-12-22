@@ -2,7 +2,7 @@ import { getSharedSingletons, type RuntimeModuleLoader } from '@lite-wiki/runtim
 import {
   type ApplicationHost,
   type ApplicationPreparationHost,
-  assertPluginPreparation,
+  assertPluginLifecycleHook,
   type IApplicationUI
 } from './application/contracts.ts'
 import { createApplicationModuleLoader } from './application/module-loader.ts'
@@ -311,10 +311,10 @@ async function preparePlugins(
   for (const manifest of planPluginActivation(manifests)) {
     if (!manifest.prepare) continue
     signal.throwIfAborted()
-    const preparation = (await loader.import(manifest.prepare, { reload: 'host' })).default
+    const lifecycle = (await loader.import(manifest.prepare, { reload: 'host' })).default
     signal.throwIfAborted()
-    assertPluginPreparation(preparation, manifest.id)
-    results.set(manifest.id, await preparation.prepare({ pluginId: manifest.id, signal, application }))
+    assertPluginLifecycleHook(lifecycle, 'prepare', manifest.id)
+    results.set(manifest.id, await lifecycle.prepare({ pluginId: manifest.id, signal, application }))
   }
   return results
 }

@@ -120,7 +120,7 @@ test('同版共享依赖可原子增加入口；版本和别名冲突不改变�
 
 test('禁用的包也阻止卸载依赖；最后一次卸载同时清除只读资源、覆盖和别名', () => {
   const providerId = '$:/plugins/provider'
-  const id = `${providerId}/activate.js`
+  const id = `${providerId}/lifecycle.js`
   const original = {
     id,
     readonly: true,

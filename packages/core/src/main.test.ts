@@ -6,7 +6,7 @@ import { afterAll, expect, test, vi } from 'vitest'
 import './platform/compiler.ts'
 import {
   defineApplicationUI,
-  definePluginPreparation,
+  definePluginLifecycle,
   type IApplicationUI,
   type PluginActivationContext,
   type PluginPreparationContext
@@ -16,9 +16,8 @@ import type { PluginResourceBundle } from './kernel/resources.ts'
 import startApplication from './main.ts'
 
 const uiEntry = '$:/plugins/test-ui/ui.js'
-const prepareEntry = '$:/plugins/test-ui/prepare.js'
+const lifecycleEntry = '$:/plugins/test-ui/lifecycle.js'
 const htmlEntry = '$:/plugins/test-ui/html.js'
-const activateEntry = '$:/plugins/test-ui/activate.js'
 const uiBundle: PluginResourceBundle = {
   id: '$:/plugins/test-ui',
   bundleType: 'plugin',
@@ -29,11 +28,11 @@ const uiBundle: PluginResourceBundle = {
     version: '1.0.0',
     pluginDependencies: [],
     ui: uiEntry,
-    prepare: prepareEntry,
+    prepare: lifecycleEntry,
     html: htmlEntry,
-    activate: activateEntry
+    activate: lifecycleEntry
   },
-  entries: [uiEntry, prepareEntry, htmlEntry, activateEntry].map((id) => ({
+  entries: [uiEntry, lifecycleEntry, htmlEntry].map((id) => ({
     id,
     content: { mimeType: 'application/javascript', data: '' },
     fields: {}
@@ -58,9 +57,8 @@ test.each(['加载 UI 入口', '等待异步 mount'] as const)('%s期间取消�
     application.onReady(onReady)
   })
   const importUi = vi.spyOn(loader, 'import').mockImplementation(async (id) => {
-    if (id === prepareEntry) return { default: { prepare() {} } }
+    if (id === lifecycleEntry) return { default: { prepare() {}, activate() {} } }
     if (id === htmlEntry) return { default: () => [] }
-    if (id === activateEntry) return { default: {} }
     if (phase === '加载 UI 入口') await pause()
     return { default: defineApplicationUI({ mount }) }
   })
@@ -99,11 +97,11 @@ test('就绪通知隔离同步异常和异步拒绝，保持立即调用、取�
   const abortResult = Promise.withResolvers<void>()
   let application: PluginActivationContext['application'] | undefined
   const imports = vi.spyOn(loader, 'import').mockImplementation(async (id) => {
-    if (id === prepareEntry) return { default: { prepare() {} } }
     if (id === htmlEntry) return { default: () => [] }
     if (id === uiEntry) return { default: defineApplicationUI({ mount() {} }) }
     return {
       default: {
+        prepare() {},
         activate(context: PluginActivationContext) {
           application = context.application
           application.onReady(() => {
@@ -164,67 +162,58 @@ test('就绪通知隔离同步异常和异步拒绝，保持立即调用、取�
 test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启动顺序及回滚：%s', async (outcome) => {
   const events: string[] = []
   const failure = new Error(outcome)
+  const hooks = definePluginLifecycle({
+    async prepare(context: PluginPreparationContext) {
+      const { application, pluginId, signal } = context
+      expect(pluginId).toBe(uiBundle.manifest.id)
+      expect(signal.aborted).toBe(false)
+      expect(application.document).toBe(document)
+      expect(application.localization.language).toBeTruthy()
+      expect(application.moduleLoader.createScope).toBeTypeOf('function')
+      expect(application.resourceStore.getResource(lifecycleEntry)?.id).toBe(lifecycleEntry)
+      expect(application.resourceStore.getBundle(uiBundle.id)?.entries).toHaveLength(uiBundle.entries.length)
+      for (const key of ['listEnabledPlugins', 'onReady', 'saveHtml']) expect(application).not.toHaveProperty(key)
+      for (const key of [
+        'applyChanges',
+        'writeResource',
+        'deleteResource',
+        'writeBundle',
+        'deleteBundle',
+        'exportItems'
+      ])
+        expect(application.resourceStore).not.toHaveProperty(key)
+      await Promise.resolve()
+      events.push('prepare')
+      if (outcome === '准备失败') throw failure
+      return 'unlocked'
+    },
+    activate(context: PluginActivationContext) {
+      const { application, prepareResult, signal, onDispose } = context
+      expect(prepareResult).toBe('unlocked')
+      expect(context).not.toHaveProperty('host')
+      const enabled = application.listEnabledPlugins()
+      expect(enabled).toEqual([uiBundle.manifest])
+      expect(enabled[0]).not.toBe(application.listEnabledPlugins()[0])
+      expect(application.resourceStore.applyChanges).toBeTypeOf('function')
+      expect(application.saveHtml).toBeTypeOf('function')
+      application.onReady(() => events.push('ready'))
+      events.push('activate')
+      onDispose(() => {
+        expect(signal.aborted).toBe(true)
+        events.push('dispose')
+      })
+    }
+  })
   const imports = vi.spyOn(loader, 'import').mockImplementation(async (id) => {
     switch (id) {
-      case prepareEntry:
-        if (outcome === '准备入口无效') return { default: () => 'unlocked' }
-        return {
-          default: definePluginPreparation({
-            async prepare(context: PluginPreparationContext) {
-              const { application, pluginId, signal } = context
-              expect(pluginId).toBe(uiBundle.manifest.id)
-              expect(signal.aborted).toBe(false)
-              expect(application.document).toBe(document)
-              expect(application.localization.language).toBeTruthy()
-              expect(application.moduleLoader.createScope).toBeTypeOf('function')
-              expect(application.resourceStore.getResource(prepareEntry)?.id).toBe(prepareEntry)
-              expect(application.resourceStore.getBundle(uiBundle.id)?.entries).toHaveLength(uiBundle.entries.length)
-              for (const key of ['listEnabledPlugins', 'onReady', 'saveHtml'])
-                expect(application).not.toHaveProperty(key)
-              for (const key of [
-                'applyChanges',
-                'writeResource',
-                'deleteResource',
-                'writeBundle',
-                'deleteBundle',
-                'exportItems'
-              ])
-                expect(application.resourceStore).not.toHaveProperty(key)
-              await Promise.resolve()
-              events.push('prepare')
-              if (outcome === '准备失败') throw failure
-              return 'unlocked'
-            }
-          })
-        }
+      case lifecycleEntry:
+        return { default: outcome === '准备入口无效' ? { activate: hooks.activate } : hooks }
       case htmlEntry:
         events.push('load-html')
         return {
           default: () => {
             events.push('flush')
             return []
-          }
-        }
-      case activateEntry:
-        events.push('load-activation')
-        return {
-          default: {
-            activate(context: PluginActivationContext) {
-              const { application, prepareResult, signal, onDispose } = context
-              expect(prepareResult).toBe('unlocked')
-              expect(context).not.toHaveProperty('host')
-              const enabled = application.listEnabledPlugins()
-              expect(enabled).toEqual([uiBundle.manifest])
-              expect(enabled[0]).not.toBe(application.listEnabledPlugins()[0])
-              expect(application.resourceStore.applyChanges).toBeTypeOf('function')
-              expect(application.saveHtml).toBeTypeOf('function')
-              application.onReady(() => events.push('ready'))
-              events.push('activate')
-              onDispose(() => {
-                expect(signal.aborted).toBe(true)
-                events.push('dispose')
-              })
-            }
           }
         }
       case uiEntry:
@@ -252,37 +241,16 @@ test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启
   try {
     if (outcome === '成功') {
       await starting
-      expect(events).toEqual([
-        'prepare',
-        'load-html',
-        'flush',
-        'load-activation',
-        'activate',
-        'load-ui',
-        'mount',
-        'flush',
-        'ready'
-      ])
+      expect(events).toEqual(['prepare', 'load-html', 'flush', 'activate', 'load-ui', 'mount', 'flush', 'ready'])
     } else if (outcome === '准备入口无效') {
-      await expect(starting).rejects.toThrow('Invalid plugin preparation for test-ui')
+      await expect(starting).rejects.toThrow('Invalid plugin prepare hook: test-ui')
       expect(events).toEqual([])
     } else {
       await expect(starting).rejects.toBe(failure)
       expect(events).toEqual(
         outcome === '准备失败'
           ? ['prepare']
-          : [
-              'prepare',
-              'load-html',
-              'flush',
-              'load-activation',
-              'activate',
-              'load-ui',
-              'mount',
-              'unmount',
-              'flush',
-              'dispose'
-            ]
+          : ['prepare', 'load-html', 'flush', 'activate', 'load-ui', 'mount', 'unmount', 'flush', 'dispose']
       )
     }
   } finally {

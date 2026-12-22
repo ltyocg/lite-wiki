@@ -50,8 +50,8 @@ test('加密构建不包含明文，解锁后才能访问，导出仍是密文',
     const encryption = store.getBundle(`$:/plugins/${encryptionId}`)
     expect(encryption).toMatchObject({
       manifest: {
-        prepare: `$:/plugins/${encryptionId}/prepare.js`,
-        activate: `$:/plugins/${encryptionId}/activate.js`
+        prepare: `$:/plugins/${encryptionId}/lifecycle.js`,
+        activate: `$:/plugins/${encryptionId}/lifecycle.js`
       }
     })
     expect(store.getBundle(documentsBundleId), '文档 Bundle 不随产物交付').toBeNull()

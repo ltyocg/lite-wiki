@@ -135,10 +135,10 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
     expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
     for (const { manifest } of pluginBundles) {
       if (manifest.id === cssPluginId) {
-        expect(manifest.activate).toBe(`$:/plugins/${cssPluginId}/activate.js`)
+        expect(manifest.activate).toBe(`$:/plugins/${cssPluginId}/lifecycle.js`)
       } else {
         expect(manifest).not.toHaveProperty('activate')
-        expect(store.getResource(`$:/plugins/${manifest.id}/activate.js`)).toBeNull()
+        expect(store.getResource(`$:/plugins/${manifest.id}/lifecycle.js`)).toBeNull()
       }
       if (manifest.id === uiId || manifest.id === alternateUIId) {
         const entry = manifest.id === uiId ? 'ui/index.js' : 'ui.js'
@@ -213,7 +213,7 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
         checked.push(record.id)
       }
       expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/catalog.js')
-      expect(checked).toContain(`$:/plugins/${cssPluginId}/activate.js`)
+      expect(checked).toContain(`$:/plugins/${cssPluginId}/lifecycle.js`)
       expect(checked).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/wiki-ui.js')
       expect(checked.length > 50).toBeTruthy()
       await testBuiltContentWorker(store, 'http:')

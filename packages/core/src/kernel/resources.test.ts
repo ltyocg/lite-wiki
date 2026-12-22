@@ -166,7 +166,7 @@ test('Bundle 写入只采纳声明字段，隔离输入与返回值中的嵌套�
 
 test('插件 Bundle 的布尔 enabled 必须显式提供，并随快照和写入保留', () => {
   const id = '$:/plugins/fixture'
-  const entry = resource(`${id}/activate.js`, 'export default {}', 'application/javascript')
+  const entry = resource(`${id}/lifecycle.js`, 'export default { activate() {} }', 'application/javascript')
   const bundle: Omit<PluginResourceBundle, 'enabled'> = {
     id,
     bundleType: 'plugin',
@@ -185,7 +185,7 @@ test('插件 Bundle 的布尔 enabled 必须显式提供，并随快照和写入
 
 test('仅有主界面入口的插件不需要激活资源，但声明的入口必须随 Bundle 交付', () => {
   const id = '$:/plugins/fixture'
-  const entry = resource(`${id}/activate.js`, 'export default {}', 'application/javascript')
+  const entry = resource(`${id}/lifecycle.js`, 'export default { activate() {} }', 'application/javascript')
   const ui = resource(`${id}/ui.js`, 'export default { mount() {} }', 'application/javascript')
   const bundle: PluginResourceBundle = {
     id,
@@ -209,7 +209,7 @@ test.each(['activate', 'prepare', 'html', 'ui', 'contentModules'] as const)(
   '插件的 %s 不能由包外同名资源补足',
   (field) => {
     const id = '$:/plugins/fixture'
-    const path = `${id}/${field}.js`
+    const path = `${id}/${field === 'prepare' || field === 'activate' ? 'lifecycle' : field}.js`
     const store = new ResourceStore([resource(path, '', 'application/javascript')])
     const write: ResourceBundleWrite = {
       bundleType: 'plugin',

@@ -7,12 +7,10 @@ export {
   type ApplicationPreparationHost,
   type ApplicationUIContext,
   defineApplicationUI,
-  definePluginActivation,
-  definePluginPreparation,
+  definePluginLifecycle,
   type IApplicationUI,
-  type PluginActivation,
   type PluginActivationContext,
-  type PluginPreparation,
+  type PluginLifecycleHooks,
   type PluginPreparationContext,
   type SavedHtmlTransform
 } from './application/contracts.ts'

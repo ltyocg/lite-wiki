@@ -1,8 +1,8 @@
 import type { PluginActivationContext } from '@lite-wiki/core'
 import { defineSharedKey, getSharedSingletons } from '@lite-wiki/runtime'
 import { assert, expect, test } from 'vitest'
-import cssModulesActivation from './activate.ts'
 import provideContentModules, { cssModuleRuntimeServiceKeyDescription } from './content-modules.ts'
+import cssModulesLifecycle from './lifecycle.ts'
 
 test('CSS Modules 编译器不接管没有 .module.css 后缀的 CSS 文件', () => {
   for (const path of ['Button.css', 'Button.module.css.bak']) {
@@ -28,7 +28,7 @@ test('CSS Modules 插件激活时注册运行时，停止时注销', async () =>
   expect(singletons.has(key), '导入与编译都不注册运行时').toBe(false)
 
   try {
-    await cssModulesActivation.activate?.({ signal: controller.signal } as PluginActivationContext)
+    cssModulesLifecycle.activate({ signal: controller.signal } as PluginActivationContext)
     expect(singletons.has(key)).toBe(true)
   } finally {
     controller.abort()

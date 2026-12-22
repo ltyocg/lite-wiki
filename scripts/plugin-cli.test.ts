@@ -44,9 +44,9 @@ test('可选插件导入保留为公开别名：无本地包也能独立打包�
     optionalDependencies: { [absent]: '^1.0.0', '@lite-wiki/worker-executor': 'workspace:*' }
   }
   await fs.writeFile(pkg.packageJsonPath, JSON.stringify(config))
-  const entry = path.join(pkg.sourceRoot, 'activate.ts')
+  const entry = path.join(pkg.sourceRoot, 'lifecycle.ts')
   const source = `import type { WorkerTaskDirectory } from '@lite-wiki/worker-executor'; export { type T } from '${absent}/types';
-    export const load = () => import(\`${absent}/api\`); export default {}`
+    export const load = () => import(\`${absent}/api\`); export default { activate() {} }`
   await fs.writeFile(entry, source)
   const build = (source = false) =>
     buildPluginPackage({ packageDirectory: temp.path, outputDirectory: path.join(temp.path, 'out'), source })
@@ -84,10 +84,13 @@ test('可选插件导入保留为公开别名：无本地包也能独立打包�
     `export { value } from '@lite-wiki/worker-executor';`,
     `const provider = require('${absent}');`
   ]) {
-    await fs.writeFile(entry, `${spec}\nexport default {}`)
+    await fs.writeFile(entry, `${spec}\nexport default { activate() {} }`)
     await expect(build()).rejects.toThrow(/Optional plugin requires a literal dynamic import/)
   }
-  await fs.writeFile(entry, `export const bad = () => import('@lite-wiki/worker-executor/private'); export default {}`)
+  await fs.writeFile(
+    entry,
+    `export default { async activate() { await import('@lite-wiki/worker-executor/private') } }`
+  )
   await expect(build(true)).rejects.toThrow(/Optional plugin export is not public/)
   await fs.writeFile(
     pkg.packageJsonPath,
@@ -161,7 +164,7 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   const projectRoot = process.cwd()
   await using temporary = await fs.mkdtempDisposable(path.join(projectRoot, 'plugins', '.plugin-cli-entry-'))
   const created = await createPluginPackage({ directory: temporary.path, pluginId: 'entry-fixture' })
-  const extensions = ['prepare', 'activate', 'build', 'html', 'ui', 'content-modules'] as const
+  const extensions = ['build', 'html', 'ui', 'content-modules'] as const
   const source = "throw new Error('发现入口时不能执行源码')\n"
 
   for (const name of extensions) {
@@ -169,6 +172,8 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
     await fs.mkdir(path.join(created.sourceRoot, name))
   }
   await fs.writeFile(path.join(created.sourceRoot, 'index.ts'), source, 'utf8')
+  await fs.writeFile(path.join(created.sourceRoot, 'prepare.ts'), source, 'utf8')
+  await fs.writeFile(path.join(created.sourceRoot, 'activate.ts'), source, 'utf8')
   const withoutEntries = loadPluginPackageSync(temporary.path)
   expect(withoutEntries.manifest).not.toHaveProperty('activate')
   expect(withoutEntries.buildEntry).toBeUndefined()
@@ -180,35 +185,34 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
 
   for (const suffix of ['/index.tsx', '/index.ts', '.ts']) {
     const buildFile = path.join(created.sourceRoot, `build${suffix}`)
-    const preparationFile = path.join(created.sourceRoot, `prepare${suffix}`)
-    const activationFile = path.join(created.sourceRoot, `activate${suffix}`)
     const htmlFile = path.join(created.sourceRoot, `html${suffix}`)
     const uiFile = path.join(created.sourceRoot, `ui${suffix}`)
     const providerFile = path.join(created.sourceRoot, `content-modules${suffix}`)
     await fs.writeFile(buildFile, source, 'utf8')
-    await fs.writeFile(preparationFile, source, 'utf8')
-    await fs.writeFile(activationFile, source, 'utf8')
     await fs.writeFile(htmlFile, source, 'utf8')
     await fs.writeFile(uiFile, source, 'utf8')
     await fs.writeFile(providerFile, source, 'utf8')
     const loaded = loadPluginPackageSync(temporary.path)
     expect(loaded.buildEntry).toBe(buildFile)
-    expect(loaded.prepareEntry).toBe(preparationFile)
-    expect(loaded.activateEntry).toBe(activationFile)
     expect(loaded.htmlEntry).toBe(htmlFile)
     expect(loaded.contentModulesEntry).toBe(providerFile)
-    expect(loaded.manifest.prepare).toBe(`$:/plugins/entry-fixture/prepare${suffix}`)
-    expect(loaded.manifest.activate).toBe(`$:/plugins/entry-fixture/activate${suffix}`)
     expect(loaded.manifest.contentModules).toBe(`$:/plugins/entry-fixture/content-modules${suffix}`)
     expect(loaded.manifest.html).toBe(`$:/plugins/entry-fixture/html${suffix}`)
     expect(loaded.manifest.ui).toBe(`$:/plugins/entry-fixture/ui${suffix}`)
-    expect(loaded.browserEntries).toStrictEqual([preparationFile, activationFile, htmlFile, uiFile])
+    expect(loaded.browserEntries).toStrictEqual([htmlFile, uiFile])
   }
 
-  expect((await inspectPluginPackage(temporary.path)).errors).toEqual([
-    'Plugin prepare entry must provide a default export.',
-    'Plugin activate entry must provide a default export.'
-  ])
+  const lifecycleFile = path.join(created.sourceRoot, 'lifecycle.ts')
+  await fs.writeFile(lifecycleFile, `${source}export default { prepare() {} }`, 'utf8')
+  const { manifest, browserEntries } = loadPluginPackageSync(temporary.path)
+  expect(manifest.prepare).toBe('$:/plugins/entry-fixture/lifecycle.ts')
+  expect(manifest.activate).toBeUndefined()
+  expect(browserEntries).toContain(lifecycleFile)
+  expect((await inspectPluginPackage(temporary.path)).errors).toEqual([])
+  await fs.writeFile(lifecycleFile, source, 'utf8')
+  expect((await inspectPluginPackage(temporary.path)).errors[0]).toMatch(
+    /Plugin lifecycle entry must provide a default export/
+  )
 })
 
 test('没有包脚本的插件可在包目录检查、打包并安装', async () => {
@@ -352,19 +356,14 @@ test('插件脚手架、源码模式构建、exports 别名与约定 UI、HTML �
     const uiSource =
       "if (typeof document === 'undefined') throw new Error('UI entry was evaluated by CLI')\n" + uiTemplate
     await fs.writeFile(uiFile, uiSource, 'utf8')
-    const entryFile = path.join(created.sourceRoot, 'activate', 'index.tsx')
-    const entrySource = `import { definePluginActivation } from '@lite-wiki/core'
-export const fixtureEntry = () => <span>entry</span>
-export default definePluginActivation({})
+    const entryFile = path.join(created.sourceRoot, 'lifecycle.ts')
+    const entrySource = `import { definePluginLifecycle } from '@lite-wiki/core'
+export default definePluginLifecycle({
+  prepare() { return 'prepared' },
+  activate() {}
+})
 `
-    await fs.mkdir(path.dirname(entryFile))
     await fs.writeFile(entryFile, entrySource, 'utf8')
-    const prepareFile = path.join(created.sourceRoot, 'prepare.ts')
-    const prepareSource = `import { definePluginPreparation } from '@lite-wiki/core'
-if (typeof document === 'undefined') throw new Error('Preparation entry was evaluated by CLI')
-export default definePluginPreparation({ prepare() { return 'prepared' } })
-`
-    await fs.writeFile(prepareFile, prepareSource, 'utf8')
     const jsxSource = 'export const fixtureElement = <span>source</span>\n'
     await fs.writeFile(path.join(packageDirectory, 'src', 'fixture.jsx'), jsxSource, 'utf8')
     const packageJson = JSON.parse(await fs.readFile(path.join(packageDirectory, 'package.json'), 'utf8')) as {
@@ -447,16 +446,11 @@ export default definePluginContentModules((request) =>
       resourceBundles: string
       contentModules?: string
     }
-    expect(manifest.activate).toBe('$:/plugins/@acme/plugin-cli-fixture/activate/index.js')
-    expect(manifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/prepare.js')
+    expect(manifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/lifecycle.js')
+    expect(manifest.activate).toBe(manifest.prepare)
     expect(manifest.ui).toBe('$:/plugins/@acme/plugin-cli-fixture/ui.js')
     expect(manifest.resourceBundles).toBe('resource-bundles.json')
-    expect(manifest.files).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ path: manifest.activate }),
-        expect.objectContaining({ path: manifest.prepare })
-      ])
-    )
+    expect(manifest.files.filter(({ path }) => path === manifest.prepare)).toHaveLength(1)
     const contentProviderPath = '$:/plugins/@acme/plugin-cli-fixture/content-modules/index.js'
     expect(manifest.contentModules).toBe(contentProviderPath)
     expect(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/fixture-handler.js'))).toBe(false)
@@ -499,9 +493,7 @@ export default definePluginContentModules((request) =>
     expect(resourceBundles[0]?.manifest?.prepare).toBe(manifest.prepare)
     expect(resourceBundles[0]?.manifest?.activate).toBe(manifest.activate)
     expect(resourceBundles[0]?.entries.some(({ id }) => id === contentProviderPath)).toBe(true)
-    expect(resourceBundles[0]?.entries.map(({ id }) => id)).toEqual(
-      expect.arrayContaining([manifest.prepare, manifest.activate])
-    )
+    expect(resourceBundles[0]?.entries.filter(({ id }) => id === manifest.prepare)).toHaveLength(1)
 
     const sourceBuild = await buildPluginPackage({
       outputDirectory: sourceOutputDirectory,
@@ -514,8 +506,8 @@ export default definePluginContentModules((request) =>
       ui: string
       files: readonly { path: string }[]
     }
-    expect(sourceManifest.activate).toBe('$:/plugins/@acme/plugin-cli-fixture/activate/index.tsx')
-    expect(sourceManifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/prepare.ts')
+    expect(sourceManifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/lifecycle.ts')
+    expect(sourceManifest.activate).toBe(sourceManifest.prepare)
     expect(sourceManifest.ui).toBe(created.manifest.ui)
     expect(sourceManifest.files).toContainEqual(expect.objectContaining({ path: contentProviderPath }))
     expect(sourceManifest.files).toContainEqual(expect.objectContaining({ path: sourceManifest.ui }))
@@ -530,9 +522,7 @@ export default definePluginContentModules((request) =>
     const sourceBundle = sourceBundleSnapshot.find(({ id }) => id === '$:/plugins/@acme/plugin-cli-fixture')
     expect(sourceBundle).toBeTruthy()
     const sourceEntry = sourceBundle!.entries.find(({ id }) => id === sourceManifest.activate)
-    expect(sourceEntry?.content).toStrictEqual({ mimeType: 'text/tsx', data: entrySource })
-    const sourcePreparation = sourceBundle!.entries.find(({ id }) => id === sourceManifest.prepare)
-    expect(sourcePreparation?.content).toEqual({ mimeType: 'text/typescript', data: prepareSource })
+    expect(sourceEntry?.content).toStrictEqual({ mimeType: 'text/typescript', data: entrySource })
     const sourceUI = sourceBundle!.entries.find(({ id }) => id === sourceManifest.ui)
     expect(sourceUI?.content).toEqual({ mimeType: 'text/typescript', data: uiSource })
     const sourceJsx = sourceBundle!.entries.find(({ id }) => id.endsWith('/fixture.jsx'))
@@ -612,16 +602,15 @@ export default definePluginContentModules((request) =>
     const guardedEntry = await fs.readFile(entryFile, 'utf8')
     await fs.writeFile(
       entryFile,
-      guardedEntry.replace('definePluginActivation({', 'definePluginActivation({ contentModules: {}, '),
+      guardedEntry.replace('definePluginLifecycle({', 'definePluginLifecycle({ contentModules: {}, '),
       'utf8'
     )
     expect((await inspectPluginPackage(packageDirectory)).errors.join('\n')).toMatch(
-      /Unsupported plugin activate descriptor field: contentModules/
+      /Unsupported plugin lifecycle field: contentModules/
     )
-    await fs.writeFile(entryFile, guardedEntry, 'utf8')
-    await fs.writeFile(prepareFile, 'export default () => {}', 'utf8')
-    expect((await inspectPluginPackage(packageDirectory)).errors).toContain(
-      'Plugin prepare entry must default-export a descriptor.'
+    await fs.writeFile(entryFile, 'export default () => {}', 'utf8')
+    expect((await inspectPluginPackage(packageDirectory)).errors[0]).toMatch(
+      /Plugin lifecycle entry must default-export a descriptor object literal/
     )
   } finally {
     expect(path.resolve(packageDirectory)).toBe(path.join(path.resolve(projectRoot), 'plugins', '.plugin-cli-fixture'))
@@ -641,7 +630,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
   const build = async (pluginId: string, exportName: string, version = '1.0.0', worker = false) => {
     const packageDirectory = path.join(temporary.path, pluginId)
     const { sourceRoot } = await createPluginPackage({ directory: packageDirectory, pluginId })
-    const entryFile = path.join(sourceRoot, 'activate.ts')
+    const entryFile = path.join(sourceRoot, 'lifecycle.ts')
     const packageFile = path.join(packageDirectory, 'package.json')
     const pkg = JSON.parse(await fs.readFile(packageFile, 'utf8'))
     pkg.dependencies[dependencyName] = version
@@ -683,7 +672,7 @@ test('独立构建的插件增删只变更所有者，后装插件可使用同�
     )
     await fs.writeFile(
       entryFile,
-      `export { ${exportName} as value } from '${dependencyName}'\nexport default {}\n`,
+      `export { ${exportName} as value } from '${dependencyName}'\nexport default { activate() {} }\n`,
       'utf8'
     )
     if (worker) {

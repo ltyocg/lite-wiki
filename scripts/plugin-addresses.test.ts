@@ -86,7 +86,9 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }
   )
-  expect(sourcePathMapper('plugins/css-modules/src/activate.ts')).toBe('$:/plugins/@lite-wiki/css-modules/activate.js')
+  expect(sourcePathMapper('plugins/css-modules/src/lifecycle.ts')).toBe(
+    '$:/plugins/@lite-wiki/css-modules/lifecycle.js'
+  )
   expect(sourcePathMapper('plugins/wiki-ui/src/ui/index.tsx')).toBe('$:/plugins/@lite-wiki/wiki-ui/ui/index.js')
   expect(sourcePathMapper('plugins/react/src/content-modules.ts')).toBe(
     '$:/plugins/@lite-wiki/react/content-modules.js'

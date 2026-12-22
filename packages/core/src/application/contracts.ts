@@ -63,32 +63,6 @@ export interface PluginPreparationContext {
   readonly application: ApplicationPreparationHost
 }
 
-export interface PluginPreparation {
-  /** 完成启动前置条件；返回值只交给同一轮同一插件的 activate。 */
-  prepare(context: PluginPreparationContext): unknown | Promise<unknown>
-}
-
-/** 只声明启动准备，由 Core 在应用启动时调用 prepare。 */
-export function definePluginPreparation(preparation: PluginPreparation): PluginPreparation {
-  assertPluginPreparation(preparation)
-  return Object.freeze({ prepare: preparation.prepare })
-}
-
-export function assertPluginPreparation(value: unknown, pluginId?: string): asserts value is PluginPreparation {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    !Object.hasOwn(value, 'prepare') ||
-    typeof (value as Partial<PluginPreparation>).prepare !== 'function' ||
-    Object.keys(value).some((field) => field !== 'prepare')
-  ) {
-    throw new Error(
-      `Invalid plugin preparation${pluginId ? ' for ' + pluginId : ''}: expected a default export with prepare(context).`
-    )
-  }
-}
-
 export interface PluginActivationContext extends PluginActivationScope {
   readonly application: ApplicationHost
   /** prepare 的返回值；插件没有声明准备入口时为 undefined。 */
@@ -101,11 +75,32 @@ export interface PluginActivationContext extends PluginActivationScope {
 /** 保存 HTML 前改写物理快照；返回值只写入导出的 HTML，不写回 Store。 */
 export type SavedHtmlTransform = (items: readonly StoreItem[]) => readonly StoreItem[] | Promise<readonly StoreItem[]>
 
-export interface PluginActivation {
+export interface PluginLifecycleHooks {
+  /** 完成启动前置条件；返回值只交给同一轮同一插件的 activate。 */
+  prepare?(context: PluginPreparationContext): unknown | Promise<unknown>
   activate?(context: PluginActivationContext): void | Promise<void>
 }
 
-/** 只声明插件激活，由 Core 按依赖顺序调用 activate。 */
-export function definePluginActivation(activation: PluginActivation): PluginActivation {
-  return Object.freeze({ ...activation })
+type NonEmptyLifecycleHooks = PluginLifecycleHooks &
+  (Required<Pick<PluginLifecycleHooks, 'prepare'>> | Required<Pick<PluginLifecycleHooks, 'activate'>>)
+
+/** 声明由 Core 在各自阶段调用的生命周期钩子。 */
+export function definePluginLifecycle<T extends PluginLifecycleHooks>(
+  hooks: T & NonEmptyLifecycleHooks & Record<Exclude<keyof T, keyof PluginLifecycleHooks>, never>
+): Readonly<T> {
+  return Object.freeze({ ...hooks })
+}
+
+export function assertPluginLifecycleHook<K extends keyof PluginLifecycleHooks>(
+  value: unknown,
+  hook: K,
+  pluginId: string
+): asserts value is PluginLifecycleHooks & Required<Pick<PluginLifecycleHooks, K>> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('Plugin lifecycle entry must default-export a descriptor: ' + pluginId)
+  for (const field of Object.keys(value)) {
+    if (field !== 'prepare' && field !== 'activate') throw new Error('Unsupported plugin lifecycle field: ' + field)
+  }
+  if (!Object.hasOwn(value, hook) || typeof (value as PluginLifecycleHooks)[hook] !== 'function')
+    throw new Error(`Invalid plugin ${hook} hook: ${pluginId}. Expected ${hook}(context).`)
 }

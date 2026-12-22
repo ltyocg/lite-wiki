@@ -28,15 +28,14 @@
 
 ### 约定入口
 
-约定入口均可省略，不在 `package.json` 中配置。每种入口按 `./src/<name>.ts` → `./src/<name>/index.ts` → `./src/<name>/index.tsx` 查找，采用第一个存在的文件。Build Host 不执行 `prepare`、`activate` 或 `ui`；它们保留独立模块，避免在启动准备时提前求值激活入口及其依赖。
+约定入口均可省略，不在 `package.json` 中配置。生命周期统一写在 `./src/lifecycle.ts`。其他入口按 `./src/<name>.ts` → `./src/<name>/index.ts` → `./src/<name>/index.tsx` 查找，采用第一个存在的文件。Build Host 不执行生命周期或主界面模块。
 
-| 入口       | 默认导出                               | 调用方与时机                         |
-| ---------- | -------------------------------------- | ------------------------------------ |
-| `prepare`  | `definePluginPreparation({ prepare })` | 应用：选择主界面和激活之前           |
-| `activate` | `definePluginActivation({ activate })` | 应用：确定启用组合后，按依赖顺序激活 |
-| `ui`       | `defineApplicationUI({ mount })`       | 应用：全部插件激活后挂载选定的主界面 |
+| 入口        | 默认导出                                       | 调用方与时机                                                              |
+| ----------- | ---------------------------------------------- | ------------------------------------------------------------------------- |
+| `lifecycle` | `definePluginLifecycle({ prepare, activate })` | 应用：选择主界面前调用 `prepare`；确定启用组合后按依赖顺序调用 `activate` |
+| `ui`        | `defineApplicationUI({ mount })`               | 应用：全部插件激活后挂载选定的主界面                                      |
 
-运行时入口在 Manifest 中分别为 `prepare`、`activate` 和 `ui`。普通模块可以通过 `exports` 公开，导入它不等于进入生命周期。
+生命周期模块的默认导出是对象字面量，可用 `definePluginLifecycle` 包装。至少显式声明 `prepare` 或 `activate` 中的一个；不使用属性展开或计算属性名。构建器静态识别声明的钩子，在 Manifest 中写入相应的 `prepare`、`activate` 字段，两个字段同时存在时指向同一资源。主界面入口仍写入 `manifest.ui`。普通模块可以通过 `exports` 公开，导入它不等于进入生命周期。
 
 | 扩展点            | 默认导出                                                         | 调用方与时机                                                                                                                  |
 | ----------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +74,7 @@
 
 - Core 初始化本地化后，按依赖顺序执行当前启用插件的 `prepare`。每个回调可以异步等待，例如[内容加密](encryption.md)等待口令；任一准备抛出或本次启动被取消，应用不继续启动。准备时尚未[选择主界面](#主界面挂载与清理)，因此执行过准备的界面插件不一定会被激活。
 - [`ApplicationPreparationHost`](../../packages/core/src/application/contracts.ts) 提供文档、本地化、模块子作用域和只读 `StoreReader`，不提供 Store 写入、物理快照导出、`listEnabledPlugins`、`onReady` 或 `saveHtml`。此时尚未连接[热更新](module-runtime.md#热更新)，也没有已激活的插件服务；临时资源须自行清理，不依赖后续激活。
-- 准备结果只交给本轮同一插件的 [`PluginActivationContext.prepareResult`](../../packages/core/src/application/contracts.ts)；没有准备入口时为 `undefined`。页面内重建会重新执行准备。不要在 `prepare`、静态 HTML 或编译扩展中导入激活入口，或在这些模块求值时读取活动服务。
+- 准备结果只交给本轮同一插件的 [`PluginActivationContext.prepareResult`](../../packages/core/src/application/contracts.ts)；没有准备钩子时为 `undefined`。页面内重建会重新执行准备，不使用模块级状态跨阶段传递。声明 `prepare` 的生命周期模块会在准备阶段求值，所以只在 `activate` 阶段可用的依赖应在该钩子中用字面量 `import()` 加载，不要顶层静态导入。不声明 `prepare` 的模块仍在激活时求值。静态 HTML 和编译扩展不要导入生命周期模块，也不要在求值时读取活动服务。
 
 ### 插件激活与停用
 

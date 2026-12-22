@@ -26,14 +26,8 @@ export default definePluginHtml(() => {
   font: 14px system-ui, sans-serif;
 }
 
-.${loadingClass}:where(:not([popover]), :popover-open) {
+.${loadingClass}:popover-open:not([hidden]) {
   display: flex;
-}
-
-@media (scripting: none) {
-  .${loadingClass} {
-    display: none;
-  }
 }
 
 .${spinnerClass} {
@@ -63,6 +57,7 @@ export default definePluginHtml(() => {
 `.trim()
   const element = document.createElement('div')
   element.classList.add(loadingClass)
+  element.hidden = true
   element.setAttribute('role', 'status')
   element.setAttribute('aria-live', 'polite')
   const spinner = document.createElement('span')
