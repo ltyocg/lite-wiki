@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
-import { loadPluginPackageSync } from '../tools/plugin-cli/src/plugin-package.ts'
+import { availableFirstPartyPlugins } from './lib/first-party-plugin-catalog.ts'
 
 const scriptsDirectory = path.dirname(fileURLToPath(import.meta.url))
 const repositoryRoot = path.resolve(scriptsDirectory, '..')
@@ -154,17 +154,12 @@ test('架构依赖边界：运行时代码的模块导入约束', async () => {
     })
   )
   const corePackage = platformPackages.find(({ id }) => id === '@lite-wiki/core')!
-  const pluginPackages = (await readdir(path.join(repositoryRoot, 'plugins'), { withFileTypes: true }))
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => {
-      const pkg = loadPluginPackageSync(path.join(repositoryRoot, 'plugins', entry.name), repositoryRoot)
-      return {
-        root: pkg.directory,
-        id: pkg.manifest.id,
-        exports: pkg.packageJson.exports ?? {},
-        buildEntry: pkg.buildEntry
-      }
-    })
+  const pluginPackages = availableFirstPartyPlugins.map((pkg) => ({
+    root: pkg.directory,
+    id: pkg.manifest.id,
+    exports: pkg.packageJson.exports ?? {},
+    buildEntry: pkg.buildEntry
+  }))
   const pluginById = new Map(pluginPackages.map((pkg) => [pkg.id, pkg]))
   const packageById = new Map([...platformPackages, ...pluginPackages].map((pkg) => [pkg.id, pkg]))
 

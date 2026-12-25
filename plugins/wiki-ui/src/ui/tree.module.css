@@ -1,5 +1,5 @@
 .expandedSection {
-  padding-block-end: 1rem;
+  padding-block-end: 0.85rem;
 }
 
 .branch {
@@ -9,21 +9,23 @@
 }
 
 .nestedBranch {
-  margin-inline-start: 0.86rem;
-  padding-inline-start: 0.43rem;
-  border-inline-start: 1px solid var(--line);
+  margin-inline-start: 0.9rem;
+  padding-inline-start: 0.25rem;
+  border-inline-start: 1px solid var(--border);
 }
 
 .row {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 0.4rem;
+  margin-block: 0.125rem;
+  padding-inline-start: 0.25rem;
+  border-radius: var(--radius);
   cursor: pointer;
   user-select: none;
 
   &:hover {
-    background: color-mix(in srgb, var(--muted) 8%, transparent);
+    background: var(--hover);
   }
 
   &[data-drop-position='inside'] {
@@ -50,15 +52,26 @@
 }
 
 .entry {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   flex: 1;
   min-inline-size: 0;
-  padding: 0.32rem 0.55rem;
-  padding-inline-start: 1.5rem;
-  padding-inline-end: var(--entry-end-padding, 0.55rem);
+  padding-block: 0.45rem;
+  padding-inline: 1.375rem var(--entry-end-padding, 0.55rem);
+  border-radius: var(--radius);
   color: inherit;
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: inherit;
+
+  & svg {
+    color: var(--muted);
+  }
+
+  &[aria-current] svg {
+    color: inherit;
+  }
 }
 
 .entryWithToggle {
@@ -73,17 +86,15 @@
 .draft {
   color: var(--accent);
   background: var(--tint);
-  font-weight: 620;
+  font-weight: 600;
 }
 
 .row[data-dirty='true'] .entry::after {
-  display: inline-block;
+  flex: none;
   inline-size: 0.36rem;
   block-size: 0.36rem;
-  margin-inline-start: 0.35rem;
   border-radius: 50%;
   background: var(--accent);
-  vertical-align: 0.14em;
   content: '';
 }
 
@@ -96,9 +107,9 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.32rem 0.55rem;
-  padding-inline-start: 1.5rem;
-  border-radius: 0.4rem;
+  padding: 0.45rem 0.65rem;
+  padding-inline-start: 1.625rem;
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
   cursor: pointer;
   user-select: none;
@@ -114,13 +125,14 @@
   visibility: hidden;
 }
 
+.rootAction,
 .toggle,
 .create {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
   padding: 0;
   border: 0;
   border-radius: 0.25rem;
@@ -128,8 +140,18 @@
   color: var(--muted);
 
   &:hover {
-    background: color-mix(in srgb, var(--muted) 9%, transparent);
+    color: var(--ink);
+    background: var(--hover);
   }
+}
+
+.rootAction {
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+}
+
+.toggle[aria-expanded='true'] svg {
+  rotate: 90deg;
 }
 
 .create {
@@ -189,7 +211,7 @@
   padding: 0.3rem 0.55rem;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 0.4rem;
+  border-radius: var(--radius);
   background: var(--paper);
   color: inherit;
   white-space: nowrap;

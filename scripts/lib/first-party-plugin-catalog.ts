@@ -55,9 +55,6 @@ const catalog = discoverFirstPartyPlugins(fileURLToPath(new URL('../../', import
 
 export const availableFirstPartyPlugins = catalog.packages
 export const resolveFirstPartyPlugin = catalog.resolve
-export const defaultFirstPartyPluginRoots = [
-  '@lite-wiki/loading',
-  '@lite-wiki/noscript',
-  '@lite-wiki/worker-executor',
-  '@lite-wiki/wiki-ui'
-].map(resolveFirstPartyPlugin)
+export const defaultFirstPartyPluginRoots = ['@lite-wiki/loading', '@lite-wiki/noscript', '@lite-wiki/wiki-ui'].map(
+  resolveFirstPartyPlugin
+)

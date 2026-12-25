@@ -9,6 +9,7 @@ import type { PageDraft } from '@lite-wiki/wiki-domain/page-edit'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CatalogHeading } from './catalog-heading.tsx'
 import { formatError, type Translate } from './content.ts'
+import { Icon } from './icon.tsx'
 import { pageHref } from './navigation.ts'
 import styles from './tree.module.css'
 import {
@@ -164,13 +165,13 @@ export function DocumentTree({
         <CatalogHeading title={t('documents')} disclosure={{ open: rootOpen, toggle: () => setRootOpen(!rootOpen) }}>
           <button
             type="button"
-            className={`${uiStyles.quiet} ${styles.rootAction}`}
+            className={styles.rootAction}
             aria-label={t('newRootPage')}
             title={t('newRootPage')}
             disabled={!onCreate}
             onClick={() => onCreate?.(null)}
           >
-            <span aria-hidden="true">＋</span>
+            <Icon name="plus" size={17} />
           </button>
         </CatalogHeading>
         {rootOpen && branch(null)}
@@ -260,7 +261,7 @@ function DocumentRow({
             title={toggleLabel}
             onClick={() => setOpen(id, !open)}
           >
-            <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+            <Icon name="chevron" size={14} />
           </button>
         )}
         <a
@@ -282,6 +283,7 @@ function DocumentRow({
               : undefined
           }
         >
+          <Icon name="document" />
           {title}
         </a>
         {onCreate && (
@@ -292,7 +294,7 @@ function DocumentRow({
             title={newChildLabel}
             onClick={() => onCreate(id)}
           >
-            <span aria-hidden="true">＋</span>
+            <Icon name="plus" />
           </button>
         )}
         <TreeDropZones targets={targets} />

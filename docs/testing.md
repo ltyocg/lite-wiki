@@ -14,7 +14,7 @@
 
 ## 产物检查
 
-修改构建选择或启动链路时，串行构建默认 Wiki、Minimal UI、TiddlyWiki UI、多主界面、部分源码和全源码组合；影响启动准备或导出时另验加密组合。使用不同输出名，只清理本次生成的产物。用 `node ./scripts/measure-artifacts.ts <HTML 路径...>` 复测未压缩 HTML 和物理资源字节，记录相同内容、锁文件、构建参数和工具版本。
+修改构建选择或启动链路时，串行构建默认 Wiki、Minimal UI、TiddlyWiki UI、多主界面、部分源码和全源码组合。使用不同输出名，只清理本次生成的产物。用 `node ./scripts/measure-artifacts.ts <HTML 路径...>` 复测未压缩 HTML 和物理资源字节，记录相同内容、锁文件、构建参数和工具版本。
 
 体积报告分别统计内容编译器和可选 Worker 执行器。[离线安装测试](../scripts/worker-installation.test.ts)对比两种后端的 Markdown、MDX、TSX、样式、草稿与诊断；覆盖本地安装、禁用、卸载、浏览器无 Worker 或阻止创建，以及导出后重开。编译目标和源码目标均须覆盖。
 

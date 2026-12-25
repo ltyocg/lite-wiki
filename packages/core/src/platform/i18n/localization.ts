@@ -37,7 +37,7 @@ export function initializeLocalization({
   const normalize = (value: string | undefined) => resolveSupportedLocale(value, locales, locales) ?? fallback
   const currentLanguage = () => normalize(instance.resolvedLanguage ?? instance.language ?? initial)
 
-  // 同步加载应用携带的语言包；启动准备和激活无需等待异步资源。
+  // 同步加载应用携带的语言包；选择主界面和激活无需等待异步资源。
   void instance
     .init({
       fallbackLng: locales.length ? locales : fallback,

@@ -4,7 +4,7 @@ Kernel 的 [`resources.ts`](../../packages/core/src/kernel/resources.ts) 定义�
 
 ## 物理快照与资源地址
 
-- 每项是顶层 `Resource` 或 `ResourceBundle`。Bundle 是资源容器，`entries` 只能是资源，不得嵌套 Bundle。Core 在 `ResourceStore.fromSnapshot(unknown)` 校验外部快照，并把缺省的资源 `fields` 补为 `{}`，不改动输入快照。
+- 每项是顶层 `Resource` 或 `ResourceBundle`。Bundle 是资源容器，`entries` 只能是资源，不得嵌套 Bundle。`ResourceStore.fromSnapshot(unknown)` 校验外部快照，把缺省的资源 `fields` 补为 `{}`，不改动输入。
 - `id` 是非空字符串，不能含换行或 NUL；普通资源地址的路径部分是不透明字符串。Bundle ID 全局唯一，不能与任何顶层或 Bundle 内的资源 ID 冲突。
 - Core 只为下表三类 Bundle 定义平台契约。业务元数据放在 `fields`，不加到 Core 资源的顶层字段；文档、组件和样式的地址由 [Wiki Domain](../../plugins/wiki-domain/AGENTS.md#领域约定) 定义。
 

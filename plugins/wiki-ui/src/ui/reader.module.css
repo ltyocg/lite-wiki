@@ -1,79 +1,128 @@
 .reading {
   box-sizing: border-box;
-  max-inline-size: 52rem;
+  max-inline-size: 53rem;
   margin-inline: auto;
-  padding: clamp(2.2rem, 5vw, 4.2rem) clamp(1.15rem, 4.5vw, 3.1rem) 4.5rem;
-}
-
-.format {
-  margin: 0 0 0.55rem;
-  color: var(--accent);
-  font-size: 0.76rem;
-  font-weight: 660;
-  letter-spacing: 0.075em;
+  padding: clamp(2.25rem, 6cqi, 5rem) clamp(1.25rem, 5cqi, 3.5rem) 5rem;
 }
 
 .prose {
-  font-size: 1.04rem;
-  line-height: 1.78;
+  font-size: 1rem;
+  line-height: 1.85;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 
-  & > :where(h1),
-  & h2,
-  & h3 {
-    margin-block: 2rem 0.55rem;
-    line-height: 1.3;
+  & :where(h1, h2, h3, h4, h5, h6) {
+    margin-block: 1.7em 0.6em;
+    color: var(--ink);
+    font-weight: 650;
+    line-height: 1.4;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
   }
 
-  & > :where(h1) {
-    font-size: clamp(1.7rem, 3vw, 2.25rem);
+  & :where(h1) {
+    font-size: clamp(1.875rem, 1.45rem + 1.2cqi, 2.375rem);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    line-height: 1.25;
   }
 
-  & > :where(h1:first-child) {
+  & :where(h2) {
+    font-size: 1.375rem;
+  }
+
+  & :where(h3) {
+    font-size: 1.125rem;
+  }
+
+  & :where(p, ul, ol, pre, blockquote, table) {
+    margin-block: 0.85em;
+  }
+
+  & > :first-child,
+  & > div > :first-child {
     margin-block-start: 0;
   }
 
-  & h2 {
-    font-size: 1.46rem;
+  & :where(strong) {
+    color: var(--ink);
+    font-weight: 650;
   }
 
   & a {
     color: var(--accent);
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-decoration-thickness: 1px;
     text-underline-offset: 0.2em;
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
   }
 
   & [id] {
     scroll-margin-block-start: 6.5rem;
   }
 
+  & :where(ul, ol) {
+    padding-inline-start: 1.5em;
+  }
+
+  & :where(li) {
+    margin-block: 0.35em;
+    padding-inline-start: 0.2em;
+
+    &::marker {
+      color: var(--muted);
+    }
+  }
+
+  & :global(.contains-task-list) {
+    padding-inline-start: 0;
+    list-style: none;
+  }
+
   & img {
     max-inline-size: 100%;
     block-size: auto;
-    border-radius: 0.35rem;
+    border-radius: var(--radius);
   }
 
-  & :is(pre, blockquote) {
-    margin-inline: 0;
-    padding: 0.65rem 1rem;
-    background: color-mix(in srgb, var(--muted) 7%, var(--paper));
+  & :where(hr) {
+    margin-block: 2em;
+    border: 0;
+    border-block-start: 1px solid var(--line);
   }
 
   & blockquote {
-    border-inline-start: 2px solid var(--line);
+    margin-inline: 0;
+    padding-inline-start: 1rem;
+    border-inline-start: 3px solid var(--border);
+    color: var(--muted);
+  }
+
+  & :where(pre, code) {
+    font-family: var(--mono);
   }
 
   & pre {
     overflow: auto;
+    padding: 1rem 1.25rem;
     border: 1px solid var(--line);
-    border-radius: 0.45rem;
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-size: 0.875rem;
+    line-height: 1.7;
+    text-wrap: nowrap;
   }
 
   & :not(pre) > code {
-    padding: 0.1em 0.28em;
-    border-radius: 0.24rem;
-    background: var(--tint);
-    color: var(--accent);
-    font-size: 0.88em;
+    padding: 0.12em 0.35em;
+    border-radius: 0.25rem;
+    background: var(--hover);
+    color: var(--ink);
+    font-size: 0.9em;
+    box-decoration-break: clone;
   }
 
   & table {
@@ -81,11 +130,19 @@
     max-inline-size: 100%;
     overflow: auto;
     border-collapse: collapse;
+    font-size: 0.9375rem;
   }
 
   & :is(th, td) {
-    padding: 0.35rem 0.65rem;
+    padding: 0.5rem 0.875rem;
     border: 1px solid var(--line);
+  }
+
+  & th {
+    background: var(--panel);
+    color: var(--ink);
+    font-weight: 600;
+    text-align: start;
   }
 }
 
@@ -94,14 +151,5 @@
 }
 
 .pageTitle {
-  margin: 0 0 1.6rem;
-  padding-block-end: 1.15rem;
-  border-block-end: 1px solid var(--line);
-  font:
-    620 clamp(2.1rem, 4vw, 3.15rem) / 1.18 'Instrument Serif',
-    Georgia,
-    'Songti SC',
-    'Noto Serif CJK SC',
-    serif;
-  letter-spacing: -0.038em;
+  margin-block-end: 1.75rem;
 }

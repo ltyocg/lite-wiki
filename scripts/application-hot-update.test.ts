@@ -387,11 +387,7 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
 
     const alternativeId = 'hot-fixture-alternative-ui'
     const alternativeEntry = `$:/plugins/${alternativeId}/ui.js`
-    const alternativeLifecycleEntry = `$:/plugins/${alternativeId}/lifecycle.js`
-    const alternativeManifest = createPluginManifest(alternativeId, {
-      ui: alternativeEntry,
-      prepare: alternativeLifecycleEntry
-    })
+    const alternativeManifest = createPluginManifest(alternativeId, { ui: alternativeEntry })
     const alternative: PluginResourceBundle = {
       id: `$:/plugins/${alternativeId}`,
       bundleType: 'plugin',
@@ -401,21 +397,14 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       manifest: alternativeManifest,
       entries: [
         resource(
-          alternativeLifecycleEntry,
+          alternativeManifest.activate,
           `
           const { events, kernel } = globalThis.__liteWikiApplicationTest
           events.push('alternative:lifecycle-loaded')
           export default kernel.definePluginLifecycle({
-            prepare() { events.push('alternative:prepare') },
-            async activate() { await import('./activation-only.js') }
+            activate() { throw new Error('未选择的插件不能激活') }
           })
         `,
-          'application/javascript',
-          true
-        ),
-        resource(
-          `$:/plugins/${alternativeId}/activation-only.js`,
-          'throw new Error("未选择的插件不能求值仅供激活的依赖")',
           'application/javascript',
           true
         ),
@@ -434,12 +423,13 @@ test('应用热更新的插件重建、主界面卸载、草稿保留、CSS 刷�
       return button!
     })
     expect(ui()).toBeNull()
-    expect(events.filter((event) => event === 'alternative:lifecycle-loaded')).toHaveLength(1)
-    expect(events.filter((event) => event === 'alternative:prepare')).toHaveLength(1)
+    expect(events.filter((event) => event === 'activate:v5')).toHaveLength(mountsBeforeChoice)
+    expect(events).not.toContain('alternative:lifecycle-loaded')
     choice.click()
     await choosing
     await applicationRuntimeContext.hotUpdates.whenIdle()
     expect(events.filter((event) => event === 'activate:v5')).toHaveLength(mountsBeforeChoice + 1)
+    expect(events).not.toContain('alternative:lifecycle-loaded')
     expect(store.getBundle(alternative.id)).toMatchObject({ enabled: false })
     expect(document.querySelector('input')?.value).toBe('尚未保存的草稿')
 

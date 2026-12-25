@@ -27,7 +27,6 @@ const uiBundle: PluginResourceBundle = {
     version: '1.0.0',
     pluginDependencies: [],
     ui: uiEntry,
-    prepare: lifecycleEntry,
     html: htmlEntry,
     activate: lifecycleEntry
   },
@@ -56,7 +55,7 @@ test.each(['加载 UI 入口', '等待异步 mount'] as const)('%s期间取消�
     application.onReady(onReady)
   })
   const importUi = vi.spyOn(loader, 'import').mockImplementation(async (id) => {
-    if (id === lifecycleEntry) return { default: { prepare() {}, activate() {} } }
+    if (id === lifecycleEntry) return { default: { activate() {} } }
     if (id === htmlEntry) return { default: () => [] }
     if (phase === '加载 UI 入口') await pause()
     return { default: defineApplicationUI({ mount }) }
@@ -100,7 +99,6 @@ test('就绪通知隔离同步异常和异步拒绝，保持立即调用、取�
     if (id === uiEntry) return { default: defineApplicationUI({ mount() {} }) }
     return {
       default: {
-        prepare() {},
         activate(context: PluginActivationContext) {
           application = context.application
           application.onReady(() => {
@@ -158,12 +156,15 @@ test('就绪通知隔离同步异常和异步拒绝，保持立即调用、取�
   }
 })
 
-test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启动顺序及回滚：%s', async (outcome) => {
+test.each(['成功', '激活失败', '激活入口无效', '挂载失败'])('启动顺序及回滚：%s', async (outcome) => {
   const events: string[] = []
   const failure = new Error(outcome)
+  const staleNode = document.createElement('div')
+  const activationNode = document.createElement('div')
+  document.body.append(staleNode)
   const hooks = definePluginLifecycle({
-    async prepare(context) {
-      const { application, pluginId, signal } = context
+    async activate(context) {
+      const { application, pluginId, signal, onDispose } = context
       expect(pluginId).toBe(uiBundle.manifest.id)
       expect(signal.aborted).toBe(false)
       expect(application.document).toBe(document)
@@ -171,42 +172,30 @@ test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启
       expect(application.moduleLoader.createScope).toBeTypeOf('function')
       expect(application.resourceStore.getResource(lifecycleEntry)?.id).toBe(lifecycleEntry)
       expect(application.resourceStore.getBundle(uiBundle.id)?.entries).toHaveLength(uiBundle.entries.length)
-      for (const key of ['listEnabledPlugins', 'onReady', 'saveHtml']) expect(application).not.toHaveProperty(key)
-      for (const key of [
-        'applyChanges',
-        'writeResource',
-        'deleteResource',
-        'writeBundle',
-        'deleteBundle',
-        'exportItems'
-      ])
-        expect(application.resourceStore).not.toHaveProperty(key)
-      await Promise.resolve()
-      events.push('prepare')
-      if (outcome === '准备失败') throw failure
-      return 'unlocked'
-    },
-    activate(context) {
-      const { application, prepareResult, signal, onDispose } = context
-      expect(prepareResult).toBe('unlocked')
       expect(context).not.toHaveProperty('host')
       const enabled = application.listEnabledPlugins()
       expect(enabled).toEqual([uiBundle.manifest])
       expect(enabled[0]).not.toBe(application.listEnabledPlugins()[0])
       expect(application.resourceStore.applyChanges).toBeTypeOf('function')
       expect(application.saveHtml).toBeTypeOf('function')
+      expect(staleNode.isConnected, '激活前清理遗留节点').toBe(false)
+      document.body.append(activationNode)
       application.onReady(() => events.push('ready'))
       events.push('activate')
       onDispose(() => {
+        activationNode.remove()
         expect(signal.aborted).toBe(true)
         events.push('dispose')
       })
+      await Promise.resolve()
+      if (outcome === '激活失败') throw failure
     }
   })
   const imports = vi.spyOn(loader, 'import').mockImplementation(async (id) => {
     switch (id) {
       case lifecycleEntry:
-        return { default: outcome === '准备入口无效' ? { activate: hooks.activate } : hooks }
+        events.push('load-lifecycle')
+        return { default: outcome === '激活入口无效' ? {} : hooks }
       case htmlEntry:
         events.push('load-html')
         return {
@@ -224,6 +213,7 @@ test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启
               expect(context).not.toHaveProperty('host')
               expect(application.listEnabledPlugins()).toEqual([uiBundle.manifest])
               expect(sessionSignal).not.toBe(signal)
+              expect(activationNode.isConnected, '挂载时保留本轮激活创建的节点').toBe(true)
               events.push('mount')
               signal.addEventListener('abort', () => events.push('unmount'), { once: true })
               if (outcome === '挂载失败') throw failure
@@ -238,18 +228,19 @@ test.each(['成功', '准备失败', '准备入口无效', '挂载失败'])('启
   const shared = getSharedSingletons()
   const state = shared.require(applicationStateKey)
   try {
+    const beforeActivation = ['load-html', 'flush', 'load-lifecycle']
     if (outcome === '成功') {
       await starting
-      expect(events).toEqual(['prepare', 'load-html', 'flush', 'activate', 'load-ui', 'mount', 'flush', 'ready'])
-    } else if (outcome === '准备入口无效') {
-      await expect(starting).rejects.toThrow('Invalid plugin prepare hook: test-ui')
-      expect(events).toEqual([])
+      expect(events).toEqual([...beforeActivation, 'activate', 'load-ui', 'mount', 'flush', 'ready'])
+    } else if (outcome === '激活入口无效') {
+      await expect(starting).rejects.toThrow('Invalid plugin activate hook: test-ui')
+      expect(events).toEqual([...beforeActivation, 'flush'])
     } else {
       await expect(starting).rejects.toBe(failure)
       expect(events).toEqual(
-        outcome === '准备失败'
-          ? ['prepare']
-          : ['prepare', 'load-html', 'flush', 'activate', 'load-ui', 'mount', 'unmount', 'flush', 'dispose']
+        outcome === '激活失败'
+          ? [...beforeActivation, 'activate', 'dispose', 'flush']
+          : [...beforeActivation, 'activate', 'load-ui', 'mount', 'unmount', 'flush', 'dispose']
       )
     }
   } finally {

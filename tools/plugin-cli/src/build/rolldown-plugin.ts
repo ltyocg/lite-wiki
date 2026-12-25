@@ -161,7 +161,7 @@ function resolveModulePath(specifier: string, importer: string) {
 
 function isInternalSourcePath(filePath: string, srcDir: string) {
   if (!isWithinDirectory(filePath, srcDir)) return false
-  return /\.(?:css|json|txt|js|jsx|mjs|ts|tsx)$/.test(filePath)
+  return /\.(?:css|json|svg|txt|js|jsx|mjs|ts|tsx)$/.test(filePath)
 }
 
 function isWithinDirectory(filePath: string, srcDir: string) {

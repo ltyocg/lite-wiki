@@ -12,7 +12,17 @@ type Drag = {
   remPerPixel: number
 }
 
-export function CatalogPane({ catalogId, label, children }: { catalogId: string; label: string; children: ReactNode }) {
+export function CatalogPane({
+  catalogId,
+  label,
+  hidden,
+  children
+}: {
+  catalogId: string
+  label: string
+  hidden?: boolean
+  children: ReactNode
+}) {
   const [width, setWidth] = useState(defaultWidth)
   const [drag, setDrag] = useState<Drag>()
   const pane = useRef<HTMLDivElement>(null)
@@ -22,7 +32,7 @@ export function CatalogPane({ catalogId, label, children }: { catalogId: string;
   }, [width])
 
   return (
-    <div ref={pane} className={styles.pane}>
+    <div ref={pane} className={styles.pane} hidden={hidden}>
       {children}
       <div
         className={styles.divider}

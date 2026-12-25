@@ -15,6 +15,9 @@ export const bootstrapMarkerName = 'bootstrap'
 /** 仅存在于服务端提供的页面，不能随 HTML 下载。 */
 export const serverConnectionMetaName = 'lite-wiki-server'
 
+const faviconMarkerName = 'favicon'
+const faviconSelector = `head > link[${liteWikiDataAttribute}="${faviconMarkerName}"]`
+
 /** 插件生成的持久化 HTML 节点及其归属标记。 */
 const pluginHtmlMarkerName = 'plugin-html'
 const pluginHtmlOwnerAttribute = 'data-lite-wiki-plugin'
@@ -33,6 +36,7 @@ export function startHtmlResourceStorePersistence(
     'revision' in resourceStore && typeof resourceStore.revision === 'number' ? resourceStore.revision : undefined
   const flush = () => {
     scheduled = false
+    syncApplicationFavicon(targetDocument, resourceStore)
     syncApplicationHtmlDocument(targetDocument, readStoreItemsRaw(resourceStore), plugins)
     lastFlushedRevision = readRevision()
   }
@@ -92,6 +96,27 @@ export function syncApplicationHtmlDocument(
   syncPluginHtmlNodes(root, items, plugins)
 }
 
+function syncApplicationFavicon(document: Document, resourceStore: StoreReader) {
+  const { head } = document
+  if (!head) return
+
+  const logo = resourceStore.getResource('$:/core/logo.svg')?.content
+  const existing = document.querySelector<HTMLLinkElement>(faviconSelector)
+  if (logo?.mimeType !== 'image/svg+xml') {
+    existing?.remove()
+    return
+  }
+
+  const href = `data:${logo.mimeType},${encodeURIComponent(logo.data)}`
+  if (existing?.getAttribute('href') === href) return
+  const link = existing ?? document.createElement('link')
+  link.setAttribute(liteWikiDataAttribute, faviconMarkerName)
+  link.rel = 'icon'
+  link.type = logo.mimeType
+  link.href = href
+  if (!existing) head.append(link)
+}
+
 /** 序列化为可重新打开的 HTML；script 的原始文本需要在此边界单独处理。 */
 export function serializeApplicationHtmlDocument(root: Document | HTMLHtmlElement) {
   const documentElement = root.nodeType === 9 ? (root as Document).documentElement : (root as HTMLHtmlElement)
@@ -99,6 +124,8 @@ export function serializeApplicationHtmlDocument(root: Document | HTMLHtmlElemen
 }
 
 function serializeDocumentRoot(serializedRoot: HTMLHtmlElement) {
+  // favicon 由运行时从 Store 重建，序列化时不再内嵌一份 SVG。
+  serializedRoot.querySelector(faviconSelector)?.remove()
   const store = findHtmlStoreScript(serializedRoot)
   // HTML 序列化不会转义 script.textContent；JSON 中的 < 会影响 script tokenizer。
   // 只修改序列化副本，保持当前 DOM 中的 JSON 原文和插件渲染输入不变。
@@ -203,16 +230,14 @@ export function pruneHtmlRuntimeNodes(root: ParentNode) {
     if (child.nodeType !== 1 || !(child as Element).hasAttribute(liteWikiDataAttribute)) child.remove()
 }
 
-/** 导出当前快照为可下载的 HTML；`transformItems` 的结果只写入文件，不写回 Store。 */
-export async function saveApplicationHtml(options: {
+/** 导出当前物理快照为可下载的 HTML。 */
+export function saveApplicationHtml(options: {
   plugins: readonly PluginHtmlDefinition[]
   title?: string
   resourceStore: StorePersistence
-  transformItems?: (items: readonly StoreItem[]) => readonly StoreItem[] | Promise<readonly StoreItem[]>
 }) {
   const title = options.title?.trim() || document.title || 'lite-wiki'
-  const rawItems = readStoreItemsRaw(options.resourceStore)
-  const items = options.transformItems ? await options.transformItems(rawItems) : rawItems
+  const items = readStoreItemsRaw(options.resourceStore)
   const serializedHtml = createApplicationHtmlDocument(items, title, options.plugins, document)
   const downloadUrl = URL.createObjectURL(new Blob([serializedHtml], { type: 'text/html' }))
   const anchor = document.createElement('a')

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { contentTypes, entityKind, formatError, readPageDraft, type Translate } from './content.ts'
 import { EditorPreview } from './editor-preview.tsx'
 import styles from './editor.module.css'
+import { Icon } from './icon.tsx'
 import type { LoadPage } from './page-loader.ts'
 import { RenderBoundary } from './reader.tsx'
 import uiStyles from './wiki-ui.module.css'
@@ -101,7 +102,7 @@ export function Editor({
           </select>
         </label>
         {type !== 'text/plain' && (
-          <label>
+          <label className={styles.previewToggle}>
             <input
               type="checkbox"
               checked={showPreview}
@@ -109,7 +110,7 @@ export function Editor({
                 event.stopPropagation()
                 setShowPreview(event.currentTarget.checked)
               }}
-            />{' '}
+            />
             {t('livePreview')}
           </label>
         )}
@@ -117,12 +118,14 @@ export function Editor({
 
       <div className={styles.panes}>
         <div className={styles.source} onChange={updateDraft}>
+          <label className={styles.paneHeading} htmlFor="wiki-source">
+            {t('source')}
+          </label>
           <textarea
-            className={`${uiStyles.field} ${styles.codeField} ${styles.mainSource}`}
+            className={`${styles.codeField} ${styles.mainSource}`}
             id="wiki-source"
             name="source"
             form="wiki-edit-form"
-            aria-label={t('source')}
             defaultValue={draft.source}
             ref={sourceEditor}
             spellCheck={kind === 'document'}
@@ -143,9 +146,12 @@ export function Editor({
           )}
         </div>
         {showPreview && type !== 'text/plain' && (
-          <RenderBoundary t={t}>
-            <EditorPreview draft={localDraft} original={page} wiki={wiki} t={t} load={load} />
-          </RenderBoundary>
+          <div className={styles.preview}>
+            <div className={styles.paneHeading}>{t('preview')}</div>
+            <RenderBoundary t={t}>
+              <EditorPreview draft={localDraft} original={page} wiki={wiki} t={t} load={load} />
+            </RenderBoundary>
+          </div>
         )}
       </div>
 
@@ -159,7 +165,7 @@ export function Editor({
           {page && (
             <button
               type="button"
-              className={styles.deleteButton}
+              className={`${uiStyles.quiet} ${styles.deleteButton}`}
               onClick={() => {
                 if (!page || !window.confirm(t('confirmDelete', { title: page.title }))) return
                 try {
@@ -169,6 +175,7 @@ export function Editor({
                 }
               }}
             >
+              <Icon name="trash" />
               {t('delete')}
             </button>
           )}

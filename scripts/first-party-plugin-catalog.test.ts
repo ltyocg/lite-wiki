@@ -24,7 +24,6 @@ test('从 plugins 的直接子目录发现带插件标记的包，不求值入�
   expect(catalog.packages.map(({ manifest }) => manifest.id)).toStrictEqual(['a-plugin', '@example/new'])
   expect(catalog.resolve('z-new')).toBe(catalog.resolve('@example/new'))
   expect(catalog.resolve('z-new').manifest.activate).toBe('$:/plugins/@example/new/lifecycle.ts')
-  expect(catalog.resolve('z-new').manifest.prepare).toBeUndefined()
   expect(() => catalog.resolve('ordinary')).toThrow('未知插件：ordinary')
 })
 

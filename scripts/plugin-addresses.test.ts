@@ -3,6 +3,7 @@ import { systemMainPath } from '@lite-wiki/runtime'
 import { expect, test } from 'vitest'
 import { classifyPackage } from '../tools/plugin-cli/src/build/dependencies.ts'
 import { createPluginSourcePathMapper, toBootPath } from '../tools/plugin-cli/src/build/paths.ts'
+import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { resolveBuildPluginDefinitions } from './lib/plugin-build-definition.ts'
 import { resolveFirstPartyPlugins } from './lib/plugin-selection.ts'
 
@@ -66,6 +67,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   expect(
     firstPartyPluginDefinitions.find(({ id }) => id === '@lite-wiki/content-compiler')?.optionalPluginDependencies
   ).toEqual(['@lite-wiki/worker-executor'])
+  expect(firstPartyPluginDefinitions.map(({ id }) => id)).not.toContain('@lite-wiki/worker-executor')
   expect(resolveFirstPartyPlugins(['wiki-ui']).map(({ manifest }) => manifest.id)).not.toContain(
     '@lite-wiki/worker-executor'
   )
@@ -81,7 +83,7 @@ test('插件 ID、资源入口地址、运行时插件定义和源码目录边�
   ])
 
   const sourcePathMapper = createPluginSourcePathMapper(
-    resolveBuildPluginDefinitions(firstPartyPlugins, process.cwd()),
+    resolveBuildPluginDefinitions([...firstPartyPlugins, resolveFirstPartyPlugin('worker-executor')], process.cwd()),
     {
       systemMappings: [{ sourceDirectory: 'packages/core/src', outputDirectory: '' }]
     }

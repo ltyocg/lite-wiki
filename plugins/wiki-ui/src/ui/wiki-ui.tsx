@@ -20,8 +20,8 @@ import { deletePage, entityKind, formatError, moveDocument, moveFile, sameEditab
 import type { DocumentDraft } from './document-tree.tsx'
 import editorStyles from './editor.module.css'
 import { Editor } from './editor.tsx'
+import { Icon } from './icon.tsx'
 import { pageHref } from './navigation.ts'
-import { type OptionalPlugin, OptionalPlugins } from './optional-plugins.tsx'
 import type { LoadPage } from './page-loader.ts'
 import readerStyles from './reader.module.css'
 import { Reader } from './reader.tsx'
@@ -45,13 +45,11 @@ const newFileKey = 'new:file'
 
 export function WikiUI({
   load,
-  optionalPlugins,
   serverSave,
   initialPending,
   onPendingChange
 }: {
   load: LoadPage
-  optionalPlugins: readonly OptionalPlugin[]
   serverSave?: ServerSave
   initialPending: boolean
   onPendingChange(pending: boolean): void
@@ -66,6 +64,7 @@ export function WikiUI({
   const latestDrafts = useRef(new Map<string, PageDraft>())
   const [pending, setPending] = useState(initialPending)
   const [exportError, setExportError] = useState('')
+  const [catalogOpen, setCatalogOpen] = useState(true)
   const saveStatus = useSyncExternalStore(
     serverSave?.subscribe ?? noServerSubscription,
     serverSave?.getStatus ?? noServerStatus
@@ -134,6 +133,7 @@ export function WikiUI({
       lang={language === 'en' ? 'zh-CN' : 'en'}
       onClick={() => void localization.changeLanguage(language === 'en' ? 'zh-CN' : 'en')}
     >
+      <Icon name="globe" />
       {language === 'en' ? '简体中文' : 'English'}
     </button>
   )
@@ -218,7 +218,7 @@ export function WikiUI({
   const createAtRoot = () => create(null)
   return (
     <>
-      <CatalogPane catalogId={catalogId} label={t('catalog')}>
+      <CatalogPane catalogId={catalogId} label={t('catalog')} hidden={!catalogOpen}>
         <Catalog
           id={catalogId}
           documents={documents}
@@ -278,40 +278,45 @@ export function WikiUI({
           t={t}
         />
       </CatalogPane>
-      <div className={editing ? styles.editingMain : undefined}>
+      <div className={editing ? `${styles.workspace} ${styles.editingMain}` : styles.workspace}>
         <header className={styles.bar}>
+          <button
+            type="button"
+            className={`${styles.quiet} ${styles.catalogToggle}`}
+            aria-controls={catalogId}
+            aria-expanded={catalogOpen}
+            aria-label={t('catalog')}
+            title={t('catalog')}
+            onClick={() => setCatalogOpen(!catalogOpen)}
+          >
+            <Icon name="panel" size={18} />
+          </button>
           <div className={styles.mobileBrand}>
             <Brand href={homeHref} mobile />
           </div>
           <nav className={styles.crumbs} aria-label={t('location')}>
             {breadcrumbs.map((parent) => (
-              <a key={parent.id} className={styles.crumbLink} href={pageHref(parent.id)}>
-                {parent.title}
-              </a>
+              <Fragment key={parent.id}>
+                <a className={styles.crumbLink} href={pageHref(parent.id)}>
+                  {parent.title}
+                </a>
+                <Icon name="chevron" size={12} />
+              </Fragment>
             ))}
             <span className={styles.currentCrumb} aria-current="page">
               {creating ? t('newPage') : (page?.title ?? t('documents'))}
             </span>
+            {!editing && page && <span className={styles.format}>{getContentTypeLabel(t, page.contentType)}</span>}
           </nav>
           <div className={styles.barActions}>
-            {!serverSave && optionalPlugins.length > 0 && (
-              <OptionalPlugins
-                plugins={optionalPlugins}
-                blocked={editing || hasUnappliedDrafts}
-                t={t}
-                onChange={() => {
-                  onPendingChange(true)
-                  setPending(true)
-                }}
-              />
-            )}
             <button
               type="button"
               className={`${styles.quiet} ${styles.mobileSearch}`}
               {...searchCommand}
               aria-haspopup="dialog"
+              aria-label={t('find')}
             >
-              {t('catalog')}
+              <Icon name="search" size={19} />
             </button>
             {saveStatus && (
               <span className={styles.serverSave} data-server-save={saveStatus} role="status">
@@ -339,12 +344,18 @@ export function WikiUI({
               </Fragment>
             ) : (
               <Fragment key="reader">
-                <button type="button" className={`${styles.quiet} ${styles.mobileCreate}`} onClick={createAtRoot}>
-                  {t('newPage')}
+                <button
+                  type="button"
+                  className={`${styles.quiet} ${styles.mobileCreate}`}
+                  aria-label={t('newPage')}
+                  onClick={createAtRoot}
+                >
+                  <Icon name="plus" size={20} />
                 </button>
                 {page && (
-                  <button type="button" className={styles.quiet} onClick={() => startEditor(page)}>
-                    {t('edit')}
+                  <button type="button" className={styles.quiet} aria-label={t('edit')} onClick={() => startEditor(page)}>
+                    <Icon name="edit" />
+                    <span className={styles.actionLabel}>{t('edit')}</span>
                   </button>
                 )}
               </Fragment>
@@ -352,7 +363,8 @@ export function WikiUI({
             {(!editing || serverSave) && (
               <button
                 type="button"
-                className={styles.download}
+                className={`${styles.primary} ${styles.download}`}
+                aria-label={t('download')}
                 data-pending={(!serverSave && pending) || undefined}
                 title={!serverSave && pending ? t('pending') : undefined}
                 aria-description={!serverSave && pending ? t('pending') : undefined}
@@ -369,7 +381,8 @@ export function WikiUI({
                   }
                 }}
               >
-                {t('download')}
+                <Icon name="download" size={17} />
+                <span className={styles.actionLabel}>{t('download')}</span>
               </button>
             )}
           </div>
@@ -426,7 +439,6 @@ export function WikiUI({
             />
           ) : page ? (
             <article aria-label={page.title}>
-              <p className={readerStyles.format}>{getContentTypeLabel(t, page.contentType)}</p>
               <div className={readerStyles.prose}>
                 {page.kind !== 'document' && <h1 className={readerStyles.pageTitle}>{page.title}</h1>}
                 <Reader key={page.id} page={page} wiki={wiki} load={load} section={section} t={t} />

@@ -18,7 +18,7 @@ Loader 解析并复用；`close()` 等待本地模块清理，关闭子作用域
 - 模块格式由 `content.mimeType` 决定，不能从 `.js` 后缀推断。[Build Host](../../tools/plugin-cli/src/build/resources.ts) 将编译目标转为 `text/x-lite-wiki-module` 函数体。Loader 直接执行，不调用 Runtime Compiler；执行失败也不按源码重试。构建校验、插件安装和 Worker 收集通过 `iterateRuntimeModuleRequests(record)` 读取源码导入或函数体中的 `require`、`__liteWikiImport` 字面量请求及其属性。
 - JavaScript、TypeScript、JSX 和 TSX 源码在首次求值时才转译，包括预编译模块的同步依赖。子作用域使用根 Loader 的编译器；未注入时复用当前 realm 已发布的编译器，尚未发布则同步执行目录中 [`runtimeCompilerResourceId`](../../packages/runtime/src/bridge.ts) 指向的自包含脚本。浏览器产物保留该资源，供离线安装源码插件、源码覆盖和动态生成的内容使用。
 - 模块请求扫描只把模板字面量的 `${…}` 插值作为代码处理，不解析模板文本中的 `import`；导入和转发导出不依赖语句末尾的分号。
-- 普通 CSS、JSON 和 TXT 与 JavaScript 一样由 Runtime 内置，不需要声明插件扩展。`with { type: 'json' }` 解析 `application/json`，`with { type: 'text' }` 默认导出原始文本，`text/plain` 也接受 `type: 'text/plain'`。非代码资源需要支持的 `type` 属性。
+- 普通 CSS、JSON、SVG 和 TXT 与 JavaScript 一样由 Runtime 内置，不需要声明插件扩展。`with { type: 'json' }` 解析 `application/json`，`with { type: 'text' }` 默认导出原始文本，`text/plain` 也接受 `type: 'text/plain'`。非代码资源需要支持的 `type` 属性。
 - 模块实例按 **资源 ID + `type`** 缓存。同一资源可同时作为 JSON 和原文、或样式表和原文加载；同一解释复用实例，别名和 `resolver` 不影响实例身份。其他解释已缓存也不会跳过缺失或不匹配的 `type` 检查。
 - `text/css` 以 `with { type: 'css' }` 导入时默认导出构造样式表；调用方持有引用并经 `document.adoptedStyleSheets` 挂载，裸副作用导入不挂载。同一资源复用样式表对象，内容更新用 `replaceSync` 原位生效；显式 `type` 导入 `.module.css`
   时访问原始资源；类名映射使用 [CSS Modules](css-modules.md)。

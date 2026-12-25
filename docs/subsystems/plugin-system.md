@@ -7,7 +7,7 @@
 - 插件是独立 workspace package，`package.json` 声明 `liteWiki.kind: "plugin"`。`name` 与 `version` 是身份和版本的唯一手写来源。
 - ID 是全局唯一的 npm 包名形式，见 [`isPluginId`](../../packages/core/src/kernel/plugin-manifest.ts) 的字符及 214 字符限制；构建与运行时均拒绝非法或重复身份。插件按 ID 得到 `$:/plugins/<plugin-id>/` 资源前缀，不另设资源命名空间；不能按 npm scope 判定插件或 Core。
 - 包按需用明确的 `exports` 公开模块，不使用 wildcard，也不要求根导出 `exports["."]`。构建器将公开入口投影为 Bundle 的 `moduleAliases`；公开导入名不必等于源文件名。
-- [`PluginManifest`](../../packages/core/src/kernel/plugin-manifest.ts) 由 [Build Host](../../tools/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 声明的入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
+- [`PluginManifest`](../../packages/core/src/kernel/plugin-manifest.ts) 由 [Build Host](../../tools/plugin-cli/src/plugin-package.ts) 根据包声明与约定入口生成，随插件 Bundle 交付。Manifest 不接受未知字段，声明的入口都必须在该 Bundle 内；没有运行时资源的插件也会交付 Bundle，保留其身份及依赖声明。
 - `pluginDependencies` 是直接插件 ID 数组。Build Host 从 `package.json.dependencies` 中选取声明 `liteWiki.kind: "plugin"` 的包，不依赖其公开入口；Core、Runtime、普通库及开发依赖不进激活图。写入 `dependencies` 的 LiteWiki 插件是启用时的硬依赖。
 - LiteWiki 插件用 `package.json.optionalDependencies` 声明可选插件，投影为 `manifest.optionalPluginDependencies`。同一目标不能既是硬依赖又是可选依赖，也不能可选依赖自身。可选插件可以不装在 Build Host 上；若已装则验证其插件身份和实际使用的公开入口。普通共享库用 `dependencies`。和硬插件依赖一样，包管理器使用版本范围，HTML 中的插件关系按 ID 判断。
 
@@ -30,12 +30,12 @@
 
 约定入口均可省略，不在 `package.json` 中配置。生命周期统一写在 `./src/lifecycle.ts`。其他入口按 `./src/<name>.ts` → `./src/<name>/index.ts` → `./src/<name>/index.tsx` 查找，采用第一个存在的文件。Build Host 不执行生命周期或主界面模块。
 
-| 入口        | 默认导出                                       | 调用方与时机                                                              |
-| ----------- | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| `lifecycle` | `definePluginLifecycle({ prepare, activate })` | 应用：选择主界面前调用 `prepare`；确定启用组合后按依赖顺序调用 `activate` |
-| `ui`        | `defineApplicationUI({ mount })`               | 应用：全部插件激活后挂载选定的主界面                                      |
+| 入口        | 默认导出                              | 调用方与时机                                  |
+| ----------- | ------------------------------------- | --------------------------------------------- |
+| `lifecycle` | `definePluginLifecycle({ activate })` | 应用：确定启用组合后按依赖顺序调用 `activate` |
+| `ui`        | `defineApplicationUI({ mount })`      | 应用：全部插件激活后挂载选定的主界面          |
 
-生命周期模块的默认导出是对象字面量，可用 `definePluginLifecycle` 包装。至少显式声明 `prepare` 或 `activate` 中的一个；不使用属性展开或计算属性名。构建器静态识别声明的钩子，在 Manifest 中写入相应的 `prepare`、`activate` 字段，两个字段同时存在时指向同一资源。主界面入口仍写入 `manifest.ui`。普通模块可以通过 `exports` 公开，导入它不等于进入生命周期。
+生命周期模块的默认导出是只声明 `activate` 的对象字面量，可用 `definePluginLifecycle` 包装；不使用属性展开或计算属性名。构建器静态校验该声明，将入口写入 `manifest.activate`。主界面入口写入 `manifest.ui`。普通模块可以通过 `exports` 公开，导入它不等于进入生命周期。
 
 | 扩展点            | 默认导出                                                         | 调用方与时机                                                                                                                  |
 | ----------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -51,7 +51,7 @@
 
 从 `@lite-wiki/core` 调用 [`createPluginPackageManager(store)`](../../packages/core/src/application/plugins.ts) 创建应用包管理器。`install`、`uninstall` 和 `setEnabled` 在当前物理快照上同步规划，提交前检查候选依赖图及是否至少有一个可选主界面。禁止禁用或卸载最后一个可选主界面，也拒绝任何使所有候选界面都无法单独启用的组合。失败与无变化均不通知、不增加修订号；成功变更只提交一次。
 
-这项检查只验证声明的组合，不求值模块，也不执行 `prepare`、`activate` 或 `mount`。提交后如果实际启动失败，应用清理已登记的资源并报告错误，不自动回滚快照。直接用 Store 编辑快照也不经过应用包管理器的主界面检查。
+这项检查只验证声明的组合，不求值模块，也不执行 `activate` 或 `mount`。提交后如果实际启动失败，应用清理已登记的资源并报告错误，不自动回滚快照。直接用 Store 编辑快照也不经过应用包管理器的主界面检查。
 
 - `packages.install(snapshot, { enabled, expectedId })` 原子安装独立构建输出的 `resource-bundles.json`。输入只包含一个只读插件 Bundle 和随附的只读共享依赖；已有兼容依赖可以不重复提供。独立构建默认未启用，安装时可传 `enabled: true`；可选的 `expectedId` 用于拒绝选错的包。
 - Core 在提交前检查插件硬依赖、共享包的精确版本和所需共享入口。缺少硬依赖时即使安装后不启用也会拒绝；缺少可选插件不影响安装或启用。相同版本和资源 ID 的共享入口复用已安装模块，不替换实现；随包提供的同版新入口可以补进依赖 Bundle。版本或别名冲突、缺少声明的资源时拒绝整次安装，不更新模块目录。
@@ -59,34 +59,29 @@
 
 ## 应用与插件生命周期
 
-一轮应用启动依次完成 `prepare` → 选择主界面 → `activate` → `mount` → 同步 → `ready`。应用结束本轮时，先卸载主界面，再停用插件。热更新重建会开始新的一轮，不等于卸载插件包。
+一轮应用启动先选择主界面并清理遗留的运行时节点，再依次执行 `activate` → `mount` → 同步 → `ready`。应用结束本轮时，先卸载主界面，再停用插件。热更新重建会开始新的一轮，不等于卸载插件包。
 
-| 对象   | 术语                     | 含义                                                                       |
-| ------ | ------------------------ | -------------------------------------------------------------------------- |
-| 插件包 | 安装 / 卸载，启用 / 禁用 | 安装决定资源是否存在；启用决定是否加入应用的运行组合                       |
-| 插件   | 准备 / 激活 / 停用       | 准备满足启动前置条件；激活建立本轮能力；停用释放本轮资源，不改变 `enabled` |
-| 主界面 | 挂载 / 卸载界面          | 创建或移除当前界面，不改变插件包是否安装                                   |
-| 应用   | 启动 / 就绪 / 停止       | 应用可停止一轮并重建；就绪是应用状态，不是插件激活状态                     |
+| 对象   | 术语                     | 含义                                                   |
+| ------ | ------------------------ | ------------------------------------------------------ |
+| 插件包 | 安装 / 卸载，启用 / 禁用 | 安装决定资源是否存在；启用决定是否加入应用的运行组合   |
+| 插件   | 激活 / 停用              | 激活建立本轮能力；停用释放本轮资源，不改变 `enabled`   |
+| 主界面 | 挂载 / 卸载界面          | 创建或移除当前界面，不改变插件包是否安装               |
+| 应用   | 启动 / 就绪 / 停止       | 应用可停止一轮并重建；就绪是应用状态，不是插件激活状态 |
 
-`prepare`、`activate` 和 `mount` 是宿主调用并等待的入口。`onReady` 是应用就绪通知，`onDispose` 是资源清理登记；两者都不是插件要实现的方法。`AbortSignal` 用来中止任务和解绑订阅，不是单独的生命周期阶段。
-
-### 启动准备
-
-- Core 初始化本地化后，按依赖顺序执行当前启用插件的 `prepare`。每个回调可以异步等待，例如[内容加密](encryption.md)等待口令；任一准备抛出或本次启动被取消，应用不继续启动。准备时尚未[选择主界面](#主界面挂载与清理)，因此执行过准备的界面插件不一定会被激活。
-- [`ApplicationPreparationHost`](../../packages/core/src/application/contracts.ts) 提供文档、本地化、模块子作用域和只读 `StoreReader`，不提供 Store 写入、物理快照导出、`listEnabledPlugins`、`onReady` 或 `saveHtml`。此时尚未连接[热更新](module-runtime.md#热更新)，也没有已激活的插件服务；临时资源须自行清理，不依赖后续激活。
-- 准备结果只交给本轮同一插件的 [`PluginActivationContext.prepareResult`](../../packages/core/src/application/contracts.ts)；没有准备钩子时为 `undefined`。页面内重建会重新执行准备，不使用模块级状态跨阶段传递。声明 `prepare` 的生命周期模块会在准备阶段求值，所以只在 `activate` 阶段可用的依赖应在该钩子中用字面量 `import()` 加载，不要顶层静态导入。不声明 `prepare` 的模块仍在激活时求值。静态 HTML 和编译扩展不要导入生命周期模块，也不要在求值时读取活动服务。
+`activate` 和 `mount` 是宿主调用并等待的入口。`onReady` 是应用就绪通知，`onDispose` 是资源清理登记；两者都不是插件要实现的方法。`AbortSignal` 用来中止任务和解绑订阅，不是单独的生命周期阶段。
 
 ### 插件激活与停用
 
 - 插件 Bundle 的 `enabled` 是应用状态。应用构建启用所选根插件及其传递硬依赖；独立打包的插件标为 `false`。`packages.setEnabled(pluginIds, enabled)` 原子修改启用标记（包括只读插件 Bundle），不改包内容；如果会破坏依赖图则拒绝。运行中修改标记会通过[热更新](module-runtime.md#热更新)重建应用。
 - 启用集合按依赖排序：提供方先激活、后停用；可选关系仅在双方启用时约束顺序，不会自动安装或启用提供方。缺少硬依赖或实际启用图有环时，报出依赖链，不执行部分激活。没有激活入口的插件也参与排序。
+- 确定启用组合后，Core 在激活相应插件时才加载其生命周期入口。静态 HTML 和编译扩展不要导入生命周期模块，也不要在求值时读取活动服务。
 - `activate(context)` 在返回前完成依赖方需要的初始化，不返回值。Core 不注册插件的服务、命令、事件或工厂；这些 API 由公开模块提供。禁用后不参与[内容编译扩展](content-compilation.md#内容模块提供者)的发现，但已安装的普通模块和别名仍然可寻址。
 - `activate` 和 `mount` 通过 [`ApplicationHost`](../../packages/core/src/application/contracts.ts) 访问文档、资源读写、[模块子作用域](module-runtime.md#模块目录与作用域)、本地化、HTML 保存和就绪通知。`application.listEnabledPlugins()` 返回本轮最终启用组合的副本，而不是活动实例列表。使用可选能力时，先检查启用状态再按需动态导入；不要用能否解析别名判断是否启用，也不要用捕获导入异常判断是否安装。
 - 创建资源后立即用 `onDispose(cleanup)` 登记需要等待的清理；用本轮 `signal` 取消任务、解绑订阅和做同步清理。应用停止本轮或回滚启动时，Core 按激活逆序逐个中止插件信号，再逆序等待其清理，汇总清理错误。取消后不能再登记清理或发布活动状态；不能响应取消的任务必须自行释放迟到的资源，见[异步初始化示例](../cookbook/adding-a-plugin.md#异步初始化与清理)。模块实例有独立的[清理时机](module-runtime.md#热更新)，不要把本轮活动服务留在可跨轮缓存的模块中。
 
 ## 主界面挂载与清理
 
-应用构建和启动要求启用的插件（含硬依赖）中至少有一个声明 `manifest.ui`，独立插件打包不受此限制。只有一个时直接选定；有多个时，Core 在启动准备后、插件激活前显示选择界面。未选中的主界面插件被禁用但不卸载，其余插件的启用状态不变；会破坏依赖图的选项不可选，没有可选项时报告依赖错误。
+应用构建和启动要求启用的插件（含硬依赖）中至少有一个声明 `manifest.ui`，独立插件打包不受此限制。只有一个时直接选定；有多个时，Core 在插件激活前显示选择界面。未选中的主界面插件被禁用但不卸载，其余插件的启用状态不变；会破坏依赖图的选项不可选，没有可选项时报告依赖错误。
 
 选择写入当前页面的 Store 快照，不写回打开的文件，也不记录为浏览器偏好。选中界面启动后，页面会在浏览器顶层显示非模态的保存提示。点击「保存 HTML」可下载包含本次选择的文件，重新打开保存后的 HTML 时不再询问；点击 `×` 只收起提示，不保存或撤销选择。重新打开原文件仍须选择。选择框和保存提示的文案随 `<html lang>` 更新。
 
@@ -97,13 +92,6 @@ Core 只在本轮信号未中止时调用 `mount(context)`，并在 `mount` 完�
 [`localization`](../../packages/core/src/localization.ts) 提供当前语言、翻译、命名空间和可取消订阅，不暴露本地化库实例。应用双向同步 `<html lang>`，并随当前挂载轮次清理宿主的本地化订阅。
 
 验证入口：[Manifest 校验](../../packages/core/src/kernel/plugin-manifest.test.ts)、[Kernel 生命周期](../../packages/core/src/kernel/plugin-lifecycle.test.ts)、[浏览器插件接入](../../packages/core/src/application/plugin-host.test.ts)、[主界面挂载取消](../../packages/core/src/main.test.ts)、[产物中的选择与保存](../../scripts/built-runtime.test.ts)、[包检查与独立打包](../../scripts/plugin-cli.test.ts)。
-
-## 快照改写
-
-写入 HTML 的物理快照可以与 Store 中的内容不同，用于交付前把内容改写为不可直接读取的形式，例如[内容加密](encryption.md)。构建和运行时导出各有一个接入点；改写函数返回一份新的快照，不修改传入的条目。
-
-- 构建时，应用组装在 Bundle 组装完成后、引用校验和 HTML 生成之前，按插件激活顺序调用各插件的 [`transformStoreItems`](../../tools/plugin-cli/src/build/hooks.ts)。`context.items` 是完整的应用快照，返回值整体替换它；`context.password` 来自环境变量 `LITE_WIKI_PASSWORD`，未设置时为 `undefined`，是否必需由钩子决定。[独立插件打包](../cookbook/adding-a-plugin.md#3-检查并独立打包)没有应用快照，不调用该钩子。
-- 运行时，插件在 `activate` 中调用 [`registerSavedHtmlTransform`](../../packages/core/src/application/contracts.ts) 登记导出改写，停用时移除。保存 HTML 时，Core 按激活顺序把当前物理快照依次交给已激活插件的改写，再把结果写入文件；改写必须返回由 Store 条目组成的数组，否则保存失败。改写结果不写回 Store，页面的 Store 节点仍同步内存中的快照。
 
 ## React 宿主适配
 

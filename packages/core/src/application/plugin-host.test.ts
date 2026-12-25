@@ -1,7 +1,6 @@
 import * as core from '@lite-wiki/core'
 import { expect, test, vi } from 'vitest'
 import { createPluginManifest } from '../../../../scripts/lib/plugin-fixtures.ts'
-import type { StoreItem } from '../kernel/resources.ts'
 import { type ApplicationHost, definePluginLifecycle, type PluginLifecycleHooks } from './contracts.ts'
 import { ApplicationPluginHost } from './plugin-host.ts'
 
@@ -12,18 +11,13 @@ test('插件生命周期与启动/停止错误处理', testLifecycle)
 test('激活返回无效值仍会执行已登记的清理', testInvalidActivation)
 test('取消启动时等待已登记的清理，不接收迟到的激活', testCancellation)
 test('Core 边界与插件注册校验', testBoundary)
-test('保存 HTML 的快照改写按激活顺序应用，停止后移除', testSavedHtmlTransforms)
 
 test('没有激活入口的插件仍参与依赖排序和生命周期', async () => {
   const host = new ApplicationPluginHost({} as ApplicationHost)
   host.register(createPluginManifest('a-consumer', { pluginDependencies: ['bridge'] }), () => {
     expect(host.lifecycle.listStates()).toContainEqual({ id: 'z-provider', state: 'active' })
     expect(host.lifecycle.listStates()).toContainEqual({ id: 'bridge', state: 'active' })
-    return definePluginLifecycle({
-      activate({ prepareResult }) {
-        expect(prepareResult).toBeUndefined()
-      }
-    })
+    return definePluginLifecycle({ activate() {} })
   })
   host.register({ id: 'bridge', version: '1', pluginDependencies: ['z-provider'] })
   add(host, 'z-provider', definePluginLifecycle({ activate() {} }))
@@ -281,43 +275,6 @@ async function testLifecycle() {
   })
   expect(log.slice(-3)).toStrictEqual(['later-cleanup', 'earlier-cleanup', 'continued-cleanup'])
   expect(stops.lifecycle.state).toBe('stopped')
-}
-
-async function testSavedHtmlTransforms() {
-  const item = (id: string): StoreItem => ({ id, content: { mimeType: 'text/plain', data: id }, fields: {} })
-  const host = new ApplicationPluginHost({} as ApplicationHost)
-  let registerAfterStop: (() => void) | undefined
-  let registerInvalid: (() => void) | undefined
-  for (const id of ['a-first', 'b-second', 'c-invalid']) {
-    add(
-      host,
-      id,
-      definePluginLifecycle({
-        activate({ registerSavedHtmlTransform }) {
-          registerAfterStop = () => registerSavedHtmlTransform(() => [])
-          if (id === 'b-second')
-            expect(() => registerSavedHtmlTransform('not a function' as unknown as () => [])).toThrow(
-              'Invalid plugin saved HTML transform: b-second'
-            )
-          if (id === 'c-invalid')
-            registerInvalid = () => registerSavedHtmlTransform(() => null as unknown as readonly StoreItem[])
-          else registerSavedHtmlTransform((items) => [...items, item(id[0]!)])
-        }
-      })
-    )
-  }
-  const original = [item('start')]
-  expect(await host.transformSavedHtml(original), '启动前没有已激活的插件').toStrictEqual(original)
-
-  await host.lifecycle.start()
-  expect(await host.transformSavedHtml(original)).toStrictEqual([item('start'), item('a'), item('b')])
-  registerInvalid!()
-  await expect(host.transformSavedHtml(original)).rejects.toThrow(
-    'Plugin saved HTML transform must return an array of Store items: c-invalid'
-  )
-  await host.lifecycle.stop()
-  expect(await host.transformSavedHtml(original), '停止后不再改写').toStrictEqual(original)
-  expect(registerAfterStop).toThrow(expect.objectContaining({ name: 'AbortError' }))
 }
 
 async function testInvalidActivation() {

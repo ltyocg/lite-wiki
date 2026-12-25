@@ -172,7 +172,6 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
     await fs.mkdir(path.join(created.sourceRoot, name))
   }
   await fs.writeFile(path.join(created.sourceRoot, 'index.ts'), source, 'utf8')
-  await fs.writeFile(path.join(created.sourceRoot, 'prepare.ts'), source, 'utf8')
   await fs.writeFile(path.join(created.sourceRoot, 'activate.ts'), source, 'utf8')
   const withoutEntries = loadPluginPackageSync(temporary.path)
   expect(withoutEntries.manifest).not.toHaveProperty('activate')
@@ -180,7 +179,6 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   expect(withoutEntries.htmlEntry).toBeUndefined()
   expect(withoutEntries.manifest.html).toBeUndefined()
   expect(withoutEntries.manifest.ui).toBeUndefined()
-  expect(withoutEntries.manifest.prepare).toBeUndefined()
   expect(withoutEntries.contentModulesEntry).toBeUndefined()
 
   for (const suffix of ['/index.tsx', '/index.ts', '.ts']) {
@@ -203,12 +201,13 @@ test('可选插件入口先查同名 .ts 文件，再查目录的 index.ts 和 i
   }
 
   const lifecycleFile = path.join(created.sourceRoot, 'lifecycle.ts')
-  await fs.writeFile(lifecycleFile, `${source}export default { prepare() {} }`, 'utf8')
+  await fs.writeFile(lifecycleFile, `${source}export default { activate() {} }`, 'utf8')
   const { manifest, browserEntries } = loadPluginPackageSync(temporary.path)
-  expect(manifest.prepare).toBe('$:/plugins/entry-fixture/lifecycle.ts')
-  expect(manifest.activate).toBeUndefined()
+  expect(manifest.activate).toBe('$:/plugins/entry-fixture/lifecycle.ts')
   expect(browserEntries).toContain(lifecycleFile)
   expect((await inspectPluginPackage(temporary.path)).errors).toEqual([])
+  await fs.writeFile(lifecycleFile, `${source}export default { prepare() {} }`, 'utf8')
+  expect((await inspectPluginPackage(temporary.path)).errors[0]).toMatch(/Unsupported plugin lifecycle field: prepare/)
   await fs.writeFile(lifecycleFile, source, 'utf8')
   expect((await inspectPluginPackage(temporary.path)).errors[0]).toMatch(
     /Plugin lifecycle entry must provide a default export/
@@ -359,7 +358,6 @@ test('插件脚手架、源码模式构建、exports 别名与约定 UI、HTML �
     const entryFile = path.join(created.sourceRoot, 'lifecycle.ts')
     const entrySource = `import { definePluginLifecycle } from '@lite-wiki/core'
 export default definePluginLifecycle({
-  prepare() { return 'prepared' },
   activate() {}
 })
 `
@@ -440,17 +438,15 @@ export default definePluginContentModules((request) =>
 
     const manifest = JSON.parse(await fs.readFile(build.manifestFile, 'utf8')) as {
       activate: string
-      prepare: string
       ui: string
       files: readonly { path: string }[]
       resourceBundles: string
       contentModules?: string
     }
-    expect(manifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/lifecycle.js')
-    expect(manifest.activate).toBe(manifest.prepare)
+    expect(manifest.activate).toBe('$:/plugins/@acme/plugin-cli-fixture/lifecycle.js')
     expect(manifest.ui).toBe('$:/plugins/@acme/plugin-cli-fixture/ui.js')
     expect(manifest.resourceBundles).toBe('resource-bundles.json')
-    expect(manifest.files.filter(({ path }) => path === manifest.prepare)).toHaveLength(1)
+    expect(manifest.files.filter(({ path }) => path === manifest.activate)).toHaveLength(1)
     const contentProviderPath = '$:/plugins/@acme/plugin-cli-fixture/content-modules/index.js'
     expect(manifest.contentModules).toBe(contentProviderPath)
     expect(manifest.files.some(({ path: resourcePath }) => resourcePath.endsWith('/fixture-handler.js'))).toBe(false)
@@ -472,7 +468,6 @@ export default definePluginContentModules((request) =>
         pluginDependencies?: readonly string[]
         contentModules?: string
         ui?: string
-        prepare?: string
         activate?: string
       }
       entries: readonly { id: string }[]
@@ -490,10 +485,9 @@ export default definePluginContentModules((request) =>
     expect(resourceBundles[0]?.manifest?.pluginDependencies).toStrictEqual(['@lite-wiki/react'])
     expect(resourceBundles[0]?.manifest?.contentModules).toBe(contentProviderPath)
     expect(resourceBundles[0]?.manifest?.ui).toBe(manifest.ui)
-    expect(resourceBundles[0]?.manifest?.prepare).toBe(manifest.prepare)
     expect(resourceBundles[0]?.manifest?.activate).toBe(manifest.activate)
     expect(resourceBundles[0]?.entries.some(({ id }) => id === contentProviderPath)).toBe(true)
-    expect(resourceBundles[0]?.entries.filter(({ id }) => id === manifest.prepare)).toHaveLength(1)
+    expect(resourceBundles[0]?.entries.filter(({ id }) => id === manifest.activate)).toHaveLength(1)
 
     const sourceBuild = await buildPluginPackage({
       outputDirectory: sourceOutputDirectory,
@@ -502,12 +496,10 @@ export default definePluginContentModules((request) =>
     })
     const sourceManifest = JSON.parse(await fs.readFile(sourceBuild.manifestFile, 'utf8')) as {
       activate: string
-      prepare: string
       ui: string
       files: readonly { path: string }[]
     }
-    expect(sourceManifest.prepare).toBe('$:/plugins/@acme/plugin-cli-fixture/lifecycle.ts')
-    expect(sourceManifest.activate).toBe(sourceManifest.prepare)
+    expect(sourceManifest.activate).toBe('$:/plugins/@acme/plugin-cli-fixture/lifecycle.ts')
     expect(sourceManifest.ui).toBe(created.manifest.ui)
     expect(sourceManifest.files).toContainEqual(expect.objectContaining({ path: contentProviderPath }))
     expect(sourceManifest.files).toContainEqual(expect.objectContaining({ path: sourceManifest.ui }))

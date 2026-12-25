@@ -11,6 +11,7 @@ import { type ReactNode, type Ref, useCallback, useId, useLayoutEffect, useMemo,
 import { CatalogHeading } from './catalog-heading.tsx'
 import { formatError, type Translate } from './content.ts'
 import styles from './file-tree.module.css'
+import { Icon } from './icon.tsx'
 import { pageHref } from './navigation.ts'
 import treeStyles from './tree.module.css'
 import {
@@ -87,7 +88,7 @@ export function FileTree({
     if (!root && !onCreateFile) return null
     return (
       <CreateMenu
-        className={root ? `${uiStyles.quiet} ${treeStyles.rootAction}` : treeStyles.create}
+        className={root ? treeStyles.rootAction : treeStyles.create}
         disabled={!onCreateFile}
         file={() => {
           setOpen(path, true)
@@ -146,14 +147,14 @@ export function FileTree({
               <input
                 autoFocus
                 required
-                className={`${uiStyles.field} ${styles.directoryName}`}
+                className={uiStyles.field}
                 aria-label={t('directoryName')}
                 placeholder={t('directoryName')}
                 value={draft.name}
                 onChange={(event) => setDirectoryDraft({ parent: path, name: event.currentTarget.value })}
               />
               <button className={uiStyles.quiet} aria-label={t('createEntry')}>
-                ✓
+                <Icon name="check" />
               </button>
               <button
                 type="button"
@@ -161,7 +162,7 @@ export function FileTree({
                 aria-label={t('cancel')}
                 onClick={() => setDirectoryDraft(undefined)}
               >
-                ×
+                <Icon name="close" />
               </button>
             </form>
           </li>
@@ -279,7 +280,8 @@ function FileRow({
             aria-keyshortcuts="Space"
             draggable={false}
           >
-            {name}
+            <Icon name={node.entry.kind} />
+            <span>{name}</span>
           </a>
         ) : (
           <FolderButton
@@ -323,7 +325,7 @@ function CreateMenu({
         aria-label={t('createEntry')}
         title={t('createEntry')}
       >
-        <span aria-hidden="true">＋</span>
+        <Icon name="plus" size={17} />
       </button>
       <div id={id} popover="auto" className={styles.createMenu}>
         <button
@@ -384,7 +386,7 @@ function FolderButton({
       }}
     >
       <span className={styles.folderToggle} aria-hidden="true">
-        {open ? '▾' : '▸'}
+        <Icon name="chevron" size={14} />
       </span>
       {name}
     </button>

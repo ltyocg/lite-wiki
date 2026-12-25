@@ -1,17 +1,4 @@
 {
-  "plugins": {
-    "title": "可选插件",
-    "hint": "Worker 执行器将编译移到后台线程。不安装也能正常阅读和实时预览。请只安装可信的插件包，更改后下载 HTML。",
-    "finishEditing": "请先应用或取消草稿，再更改插件。",
-    "enabled": "已启用",
-    "disabled": "已禁用",
-    "missing": "未安装",
-    "install": "选择本地插件包以安装并启用：",
-    "enable": "启用",
-    "disable": "禁用",
-    "uninstall": "卸载",
-    "confirmUninstall": "卸载 {{id}} 并删除其本地覆盖项？"
-  },
   "find": "查找页面",
   "searchPlaceholder": "输入标题或路径",
   "noResults": "没有匹配的页面。",

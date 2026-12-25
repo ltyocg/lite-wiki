@@ -12,7 +12,7 @@ pnpm plugin create '@example/example-plugin'
 
 ## 2. 接入实际能力
 
-需要初始化运行时资源或在选择主界面之前等待前置条件时，添加 `src/lifecycle.ts`，默认导出 `definePluginLifecycle({ prepare, activate })`，只填写用到的钩子。`prepare` 的返回值通过 `prepareResult` 交给同一插件的 `activate`。查看[约定入口](../subsystems/plugin-system.md#约定入口)选择适合的扩展点；把调用方需要导入的模块加入 `package.json.exports`，依赖的其他插件加入 `package.json.dependencies`。
+需要初始化运行时资源时，添加 `src/lifecycle.ts`，默认导出 `definePluginLifecycle({ activate })`。查看[约定入口](../subsystems/plugin-system.md#约定入口)选择适合的扩展点；把调用方需要导入的模块加入 `package.json.exports`，依赖的其他插件加入 `package.json.dependencies`。
 
 如果没有某个插件也能正常工作，把它放在 `optionalDependencies` 而不是 `dependencies` 中。例如内容编译器声明 `"optionalDependencies": { "@lite-wiki/worker-executor": "workspace:*" }`。首次编译时检查执行器 Bundle 是否启用、浏览器是否支持 Worker，满足条件才动态导入。分别构建不包含和显式包含可选提供方的组合；完整流程见[构建指南](building-an-html.md#2-按需选择组合或源码目标)。
 
@@ -42,7 +42,7 @@ export default definePluginLifecycle({
 })
 ```
 
-`prepare` 中的临时资源用 `try/finally` 自行清理，例如[加密插件的解锁框](../../plugins/encryption/src/lifecycle.ts)。`mount` 中的渲染根和事件订阅绑定本轮 `signal`，可参考 [Minimal UI](../../plugins/minimal-ui/src/ui.ts)。只有明确要跨同一主界面重挂载保留的资源才绑定 `sessionSignal`。
+`mount` 中的渲染根和事件订阅绑定本轮 `signal`，可参考 [Minimal UI](../../plugins/minimal-ui/src/ui.ts)。只有明确要跨同一主界面重挂载保留的资源才绑定 `sessionSignal`。
 
 ## 3. 检查并独立打包
 

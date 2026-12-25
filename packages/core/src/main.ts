@@ -1,12 +1,7 @@
 import { getSharedSingletons, type RuntimeModuleLoader } from '@lite-wiki/runtime'
-import {
-  type ApplicationHost,
-  type ApplicationPreparationHost,
-  assertPluginLifecycleHook,
-  type IApplicationUI
-} from './application/contracts.ts'
+import type { ApplicationHost, IApplicationUI } from './application/contracts.ts'
 import { createApplicationModuleLoader } from './application/module-loader.ts'
-import { ApplicationPluginHost, createApplicationPreparationHost } from './application/plugin-host.ts'
+import { ApplicationPluginHost } from './application/plugin-host.ts'
 import {
   type ApplicationUIChoice,
   createPluginPackageManager,
@@ -15,7 +10,7 @@ import {
 import { prepareApplicationRuntimeContext, refreshApplicationRuntimeContext } from './application/runtime.ts'
 import { chooseApplicationUI, showUIChoiceSaveNotice } from './application/ui-choice.ts'
 import { type ApplicationState, applicationStateKey, handleApplicationUpdate } from './application/update.ts'
-import { planPluginActivation, type PluginManifest } from './kernel/plugin-manifest.ts'
+import type { PluginManifest } from './kernel/plugin-manifest.ts'
 import { isPluginResourceBundle } from './kernel/resources.ts'
 import { listStoreBundlesRaw } from './kernel/store-internal.ts'
 import type { Localization } from './localization.ts'
@@ -52,9 +47,7 @@ async function startApplicationRound(state: ApplicationState) {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   let localization: Localization
   let selectedUI: ApplicationUIChoice
-  let prepareResults: Map<string, unknown>
   const mountController = new AbortController()
-  const moduleLoader = createApplicationModuleLoader(runtimeModuleLoader)
   try {
     const choices = planApplicationUIChoices(plugins)
     localization = initializeLocalization({
@@ -63,10 +56,6 @@ async function startApplicationRound(state: ApplicationState) {
       language: navigator.language,
       signal: mountController.signal
     })
-    // 启动准备先于主界面选择：需要口令等前置条件的应用不应先显示其他界面。
-    const preparationHost = createApplicationPreparationHost({ document, resourceStore, moduleLoader, localization })
-    prepareResults = await preparePlugins(plugins, preparationHost, runtimeModuleLoader, hotUpdateController.signal)
-    hotUpdateController.signal.throwIfAborted()
     if (choices.length === 1) {
       selectedUI = choices[0]
     } else {
@@ -131,7 +120,7 @@ async function startApplicationRound(state: ApplicationState) {
   const applicationHost: ApplicationHost = {
     document,
     resourceStore,
-    moduleLoader,
+    moduleLoader: createApplicationModuleLoader(runtimeModuleLoader),
     localization,
     listEnabledPlugins: () => structuredClone(plugins),
     onReady(listener, { signal } = {}) {
@@ -151,15 +140,10 @@ async function startApplicationRound(state: ApplicationState) {
     },
     async saveHtml(options) {
       mountController.signal.throwIfAborted()
-      await saveApplicationHtml({
+      saveApplicationHtml({
         resourceStore,
         plugins: htmlPlugins,
-        title: options?.title,
-        transformItems: async (items) => {
-          const transformed = await pluginsHost.transformSavedHtml(items)
-          mountController.signal.throwIfAborted()
-          return transformed
-        }
+        title: options?.title
       })
       state.unsavedUIChoice = false
       removeSaveChoiceNotice?.()
@@ -220,13 +204,14 @@ async function startApplicationRound(state: ApplicationState) {
   state.current = runtime
   let createdUISession = false
   try {
+    // 清理上一轮的运行时节点，不移除本轮插件激活时创建的节点。
+    pruneHtmlRuntimeNodes(document)
     htmlPersistence = startHtmlResourceStorePersistence(resourceStore, htmlPlugins, document, mountController.signal)
     for (const manifest of plugins) {
       const { activate } = manifest
       pluginsHost.register(
         manifest,
-        activate ? async () => (await runtimeModuleLoader.import(activate, { reload: 'host' })).default : undefined,
-        prepareResults.get(manifest.id)
+        activate ? async () => (await runtimeModuleLoader.import(activate, { reload: 'host' })).default : undefined
       )
     }
     await host.start()
@@ -243,7 +228,6 @@ async function startApplicationRound(state: ApplicationState) {
       state.uiSession = session
       createdUISession = true
     }
-    pruneHtmlRuntimeNodes(document)
     await ui.mount({
       application: applicationHost,
       signal: mountController.signal,
@@ -293,25 +277,6 @@ function endUISession(state: ApplicationState) {
   const session = state.uiSession
   state.uiSession = undefined
   session?.controller.abort()
-}
-
-/** 按激活顺序完成启动准备；任一准备失败或被取消时，应用不继续启动。 */
-async function preparePlugins(
-  manifests: readonly PluginManifest[],
-  application: ApplicationPreparationHost,
-  loader: RuntimeModuleLoader,
-  signal: AbortSignal
-) {
-  const results = new Map<string, unknown>()
-  for (const manifest of planPluginActivation(manifests)) {
-    if (!manifest.prepare) continue
-    signal.throwIfAborted()
-    const lifecycle = (await loader.import(manifest.prepare, { reload: 'host' })).default
-    signal.throwIfAborted()
-    assertPluginLifecycleHook(lifecycle, 'prepare', manifest.id)
-    results.set(manifest.id, await lifecycle.prepare({ pluginId: manifest.id, signal, application }))
-  }
-  return results
 }
 
 async function loadPluginHtml(manifests: readonly PluginManifest[], loader: RuntimeModuleLoader) {

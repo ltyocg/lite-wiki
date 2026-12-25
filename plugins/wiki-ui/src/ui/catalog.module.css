@@ -1,104 +1,90 @@
 .catalog {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   box-sizing: border-box;
   block-size: 100%;
   border-inline-end: 1px solid var(--line);
   background: var(--panel);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  padding: 1.4rem 0.85rem 0;
-}
-
-.sections {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 0.35rem;
-  overflow: auto;
-  overscroll-behavior-block: contain;
-  padding: 0 0.85rem 0.85rem;
-}
-
-.footer {
-  display: flex;
-  padding: 0.45rem 0.85rem;
-  border-block-start: 1px solid var(--line);
-  color: var(--muted);
+  padding: 0 1rem;
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
   align-self: start;
-  padding-inline: 0.55rem;
-  color: inherit;
+  gap: 0.5rem;
+  min-block-size: 4rem;
+  padding-inline: 0.4rem;
+  color: var(--ink);
   text-decoration: none;
-  font-size: 1.16rem;
-  font-weight: 680;
-  letter-spacing: -0.035em;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.045em;
 }
 
-.book {
-  box-sizing: border-box;
-  display: inline-block;
-  inline-size: 1rem;
-  block-size: 1.2rem;
-  flex: none;
-  border: 1px solid var(--accent);
-  border-inline-start-width: 3px;
-  border-radius: 0.18rem 0.28rem 0.28rem 0.18rem;
-  background: linear-gradient(var(--accent), var(--accent)) center 38% / 45% 1px no-repeat;
-  color: var(--accent);
+.mobileBrand {
+  min-block-size: 0;
+  padding: 0;
+  font-size: 1.125rem;
+}
+
+.logo {
+  inline-size: 1.4em;
+  block-size: 1.4em;
 }
 
 .searchButton {
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  margin: 1.5rem 0.34rem 1.9rem;
-  padding: 0.43rem 0.57rem;
-  border: 1px solid var(--line);
-  border-radius: 0.45rem;
+  margin-block: 0.7rem 1.55rem;
+  padding: 0.4rem 0.55rem 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--muted);
   text-align: start;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--ink);
+    border-color: var(--muted);
+  }
 }
 
 .searchShortcut {
   margin-inline-start: auto;
-  white-space: nowrap;
-  font:
-    0.75em Inter,
-    system-ui,
-    sans-serif;
+  padding: 0.05rem 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.6875rem;
 }
 
-.searchIcon {
-  position: relative;
-  inline-size: 0.58rem;
-  block-size: 0.58rem;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-
-  &::after {
-    position: absolute;
-    inset: 100% auto auto 82%;
-    inline-size: 0.34rem;
-    border-block-start: 1px solid currentColor;
-    transform: rotate(45deg);
-    transform-origin: left;
-    content: '';
-  }
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.65rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-block: contain;
+  padding: 0 0.75rem 1rem;
 }
 
-@media (width <= 48rem) {
-  .mobileBrand {
-    padding-inline: 0;
-  }
+.footer {
+  display: flex;
+  align-items: center;
+  margin-inline: 0.875rem;
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
 }

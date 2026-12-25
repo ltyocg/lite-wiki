@@ -1,4 +1,4 @@
-.fileLink {
+.fileLink > span {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -9,10 +9,10 @@
   align-items: center;
   flex: 1;
   min-inline-size: 0;
-  padding-block: 0.32rem;
+  padding-block: 0.45rem;
   padding-inline: 0 var(--entry-end-padding, 0.55rem);
   border: 0;
-  border-radius: 0.4rem;
+  border-radius: var(--radius);
   background: transparent;
   color: inherit;
   text-align: start;
@@ -20,35 +20,41 @@
 }
 
 .folderToggle {
+  display: grid;
+  place-items: center;
   flex: none;
-  inline-size: 1.5rem;
+  inline-size: 1.375rem;
   color: var(--muted);
-  text-align: center;
+
+  .folder[aria-expanded='true'] & {
+    rotate: 90deg;
+  }
 }
 
 .createMenu {
   position-area: bottom span-left;
   inset: auto;
+  min-inline-size: 7rem;
   margin: 0;
   padding: 0.25rem;
   border: 1px solid var(--line);
-  border-radius: 0.4rem;
+  border-radius: calc(var(--radius) + 0.25rem);
   background: var(--paper);
   color: inherit;
+  box-shadow: 0 0.5rem 1.5rem #0a21191a;
 }
 
-.createOption {
-  display: block;
+.createMenu .createOption {
+  justify-content: start;
   inline-size: 100%;
-  text-align: start;
 }
 
 .directoryForm {
   display: flex;
   align-items: center;
   padding-inline-start: 0.55rem;
-}
 
-.directoryName {
-  min-inline-size: 0;
+  & button {
+    padding-inline: 0.3rem;
+  }
 }

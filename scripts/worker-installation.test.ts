@@ -1,4 +1,4 @@
-import { createPluginPackageManager } from '@lite-wiki/core'
+import { createPluginPackageManager, type ResourceStore } from '@lite-wiki/core'
 import { type RuntimeApi, runtimeCompilerResourceId, runtimeGlobalSymbolDescription } from '@lite-wiki/runtime'
 import { createWorkerExecutor, WorkerUnavailableError } from '@lite-wiki/worker-executor'
 import { JSDOM } from 'jsdom'
@@ -21,7 +21,6 @@ async function openFile(html: string, worker: 'available' | 'absent' | 'blocked'
   const { document } = window
   document.documentElement.lang = 'en'
   window.scrollTo = () => {}
-  window.confirm = () => true
   window.HTMLElement.prototype.scrollIntoView = () => {}
   installAdoptedStyleSheetsStub(document)
   installDialogStub(document)
@@ -58,15 +57,28 @@ async function openFile(html: string, worker: 'available' | 'absent' | 'blocked'
     const context = dom.getInternalVMContext()
     await vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context)
     expect(document.querySelector('[data-lite-wiki-bootstrap-error]')?.textContent).toBeUndefined()
+    const api = Reflect.get(window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
+    const singletons = api.getSharedSingletons()
+    const runtimeState = singletons.get(applicationStateKey)!
     return {
       window,
       document,
       harness,
+      runtimeState,
       get blockedStarts() {
         return blockedStarts
       },
-      install(archive: string, selector = 'main input[type=file]') {
-        const input = document.querySelector<HTMLInputElement>(selector)!
+      async packageManager() {
+        const { resourceStore } = singletons.get(
+          api.defineSharedKey<{ resourceStore: ResourceStore }>('lite-wiki.application-runtime-context')
+        )!
+        const { createPluginPackageManager: createBrowserPackageManager } = (await api
+          .readRuntimeLoader()
+          .import('$:/core/index.js')) as { createPluginPackageManager: typeof createPluginPackageManager }
+        return createBrowserPackageManager(resourceStore)
+      },
+      install(archive: string) {
+        const input = document.querySelector<HTMLInputElement>('main input[type=file]')!
         Object.defineProperty(input, 'files', {
           configurable: true,
           value: [new File([archive], 'resource-bundles.json')]
@@ -89,8 +101,7 @@ async function openFile(html: string, worker: 'available' | 'absent' | 'blocked'
       },
       async close() {
         try {
-          const api = Reflect.get(window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
-          await api.getSharedSingletons().get(applicationStateKey)?.current?.stop()
+          await runtimeState.current?.stop()
           expect(fetch).not.toHaveBeenCalled()
         } finally {
           window.close()
@@ -179,22 +190,10 @@ test.each([false, true])(
           'conflict',
           `Error: Conflicting content module compilers for $:/example/message (text/x-uppercase): ${consumerId}, ${competingId}`
         )
-        const api = Reflect.get(page.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi
-        const runtimeState = api.getSharedSingletons().get(applicationStateKey)!
-        const context = api
-          .getSharedSingletons()
-          .get(
-            api.defineSharedKey<{ resourceStore: Parameters<typeof createPluginPackageManager>[0] }>(
-              'lite-wiki.application-runtime-context'
-            )
-          )!
-        const { createPluginPackageManager: createBrowserPackageManager } = (await api
-          .readRuntimeLoader()
-          .import('$:/core/index.js')) as { createPluginPackageManager: typeof createPluginPackageManager }
-        const packages = createBrowserPackageManager(context.resourceStore)
+        const packages = await page.packageManager()
         packages.setEnabled([competingId], false)
         await vi.waitFor(() => {
-          expect(runtimeState.current?.plugins.map(({ id }) => id)).not.toContain(competingId)
+          expect(page.runtimeState.current?.plugins.map(({ id }) => id)).not.toContain(competingId)
           expect(page.document.querySelector('form')).not.toBeNull()
           expect(page.document.querySelector('main ul')?.textContent).not.toContain(competingId)
         })
@@ -288,7 +287,14 @@ test('独立执行器能运行与 Wiki、编译无关的任务，不需要内容
 const wait = (check: () => void) => vi.waitFor(check, { timeout: 8000 })
 const home = '欢迎来到 LiteWiki'
 const pane = '#wiki-editor section[aria-label="Preview"]'
-const input = 'details input[type=file]'
+async function changeWikiPlugins(doc: Document, change: () => void) {
+  const root = doc.querySelector('[data-wiki-ui]')
+  change()
+  await wait(() => {
+    expect(root?.isConnected).toBe(false)
+    expect(doc.querySelector('[data-wiki-ui]')).not.toBeNull()
+  })
+}
 function button(doc: Document, label: string) {
   const el = [...doc.querySelectorAll('button')].find((b) => b.textContent === label)
   if (!el) throw new Error(`Missing button: ${label}`)
@@ -364,22 +370,23 @@ test.each([false, true])(
           outputDirectory: tmp.path,
           source
         })
-        const archive = await readFile(resourceBundleFile, 'utf8')
+        const archive = JSON.parse(await readFile(resourceBundleFile, 'utf8'))
         const page = await openFile(html)
         let enabled: string, disabled: string
         try {
           const doc = page.document
           const expected = await exercisePages(page, home)
+          const toolbar = button(doc, 'Download HTML').closest('header')!
+          expect(toolbar.textContent).not.toContain('Optional plugins')
           expect(page.harness.contexts).toHaveLength(0)
-          page.install(archive, input)
-          await wait(() => expect(button(doc, 'Disable')).toBeDefined())
+          const packages = await page.packageManager()
+          await changeWikiPlugins(doc, () => packages.install(archive, { enabled: true, expectedId: id }))
           expect(await exercisePages(page, home)).toEqual(expected)
           expect(page.harness.contexts).toHaveLength(1)
           expect(page.harness.activeWorkers).toBe(1)
           expect(page.harness.taskCount).toBeGreaterThan(1)
           enabled = await page.save(button(doc, 'Download HTML'))
-          button(doc, 'Disable').click()
-          await wait(() => expect(button(doc, 'Enable')).toBeDefined())
+          await changeWikiPlugins(doc, () => packages.setEnabled([id], false))
           expect(await exercisePages(page, home)).toEqual(expected)
           expect(page.harness.activeWorkers).toBe(0)
           const type = await edit(page)
@@ -412,12 +419,11 @@ test.each([false, true])(
           const doc = reopened.document
           await heading(doc, 'Saved locally')
           expect(reopened.harness.contexts).toHaveLength(0)
-          button(doc, 'Enable').click()
-          await wait(() => expect(button(doc, 'Disable')).toBeDefined())
+          const packages = await reopened.packageManager()
+          await changeWikiPlugins(doc, () => packages.setEnabled([id], true))
           await heading(doc, 'Saved locally')
           expect(reopened.harness.activeWorkers).toBe(1)
-          button(doc, 'Uninstall').click()
-          await wait(() => expect(doc.querySelector(input)).not.toBeNull())
+          await changeWikiPlugins(doc, () => packages.uninstall(id))
           await heading(doc, 'Saved locally')
           expect(reopened.harness.activeWorkers).toBe(0)
           const saved = await reopened.save(button(doc, 'Download HTML'))

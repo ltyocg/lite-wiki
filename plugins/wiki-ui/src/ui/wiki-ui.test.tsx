@@ -58,7 +58,7 @@ async function mountWikiUI(entries: Resource[], hash = '', load = vi.fn<LoadPage
     await act(async () => {
       root.render(
         <ApplicationHostContext value={application}>
-          <WikiUI load={load} optionalPlugins={[]} initialPending={false} onPendingChange={onPendingChange} />
+          <WikiUI load={load} initialPending={false} onPendingChange={onPendingChange} />
         </ApplicationHostContext>
       )
     })

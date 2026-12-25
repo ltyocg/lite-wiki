@@ -1,109 +1,184 @@
 .editing {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   min-inline-size: 0;
-  padding: 1.2rem clamp(0.95rem, 3vw, 2.3rem) 1rem;
+  min-block-size: 0;
 }
 
 .editor {
   display: grid;
+  flex: 1;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 0.85rem;
   min-block-size: 0;
 }
 
 .fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(6.6rem, max-content);
-  gap: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.25rem var(--gutter);
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
-.label {
-  display: grid;
-  gap: 0.25rem;
+.label,
+.previewToggle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  white-space: nowrap;
+}
+
+.label:first-child {
+  flex: 1;
   min-inline-size: 0;
+}
+
+.label select {
+  inline-size: auto;
+}
+
+.previewToggle {
+  cursor: pointer;
+  color: var(--text);
+
+  & input {
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
+  }
 }
 
 .panes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
+  display: flex;
+  min-block-size: 0;
   border-block-start: 1px solid var(--line);
-  padding-block-start: 0.8rem;
+}
+
+.source,
+.preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .source {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-  padding-inline: 2px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  background: var(--panel);
 
-  &:only-child {
-    grid-column: 1 / -1;
+  &:has(.mainSource:focus-visible) .paneHeading {
+    color: var(--accent);
   }
+}
+
+.preview {
+  border-inline-start: 1px solid var(--line);
+}
+
+.paneHeading {
+  padding: 1rem var(--gutter) 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 .codeField {
   display: block;
-  field-sizing: content;
-  font:
-    0.9rem / 1.55 'IBM Plex Mono',
-    ui-monospace,
-    monospace;
+  box-sizing: border-box;
+  inline-size: 100%;
+  font: 0.9rem / 1.75 var(--mono);
+  tab-size: 2;
+  caret-color: var(--accent);
 }
 
 .mainSource {
   flex: 1;
-  min-block-size: min(34dvh, 18rem);
+  min-block-size: 9rem;
+  padding: 0.5rem var(--gutter) 1.5rem;
   resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 2px 0 var(--accent);
+  }
 }
 
 .previewConfig {
-  margin-block-start: 0.7rem;
+  padding: 0.875rem var(--gutter);
+  border-block-start: 1px solid var(--line);
+  font-size: 0.875rem;
 }
 
 .previewSource {
-  margin-block-start: 0.3rem;
-  min-block-size: 4.5rem;
+  margin-block-start: 0.5rem;
+  min-block-size: 5rem;
   max-block-size: 20dvh;
   resize: vertical;
 }
 
 .footer {
+  padding: 0.65rem var(--gutter);
   border-block-start: 1px solid var(--line);
-  padding-block-start: 0.75rem;
 }
 
 .error {
   margin: 0 0 0.5rem;
 }
 
-.deleteButton {
-  padding: 0.32rem 0.65rem;
-  border: 1px solid transparent;
-  border-radius: 0.32rem;
-  background: transparent;
-  color: light-dark(#963d37, #ffb4ac);
+.footer .deleteButton {
+  margin-inline-start: -0.65rem;
+  color: var(--danger);
 
   &:hover {
-    border-color: currentColor;
+    background: color-mix(in srgb, currentColor 8%, transparent);
   }
 }
 
-@media (width <= 48rem) {
+@container (width < 42rem) {
+  .editing {
+    display: block;
+    overflow: auto;
+  }
+
+  .editor,
   .panes {
     display: block;
   }
 
-  .source {
+  .fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.875rem;
+    padding-block: 1rem;
+  }
+
+  .label {
+    display: grid;
+    gap: 0.25rem;
+  }
+
+  .previewToggle {
+    grid-column: 1 / -1;
+  }
+
+  .source,
+  .preview {
     display: block;
     overflow: visible;
   }
 
+  .preview {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+
   .mainSource {
-    min-block-size: min(26dvh, 12rem);
-    max-block-size: min(42dvh, 19rem);
+    block-size: 35dvh;
     resize: vertical;
   }
 }

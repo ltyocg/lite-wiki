@@ -4,7 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./content-modules": "./src/content-modules.ts"
+    "./content-modules": "./src/content-modules.ts",
+    "./logo.svg": "./src/logo.svg"
   },
   "dependencies": {
     "@lite-wiki/runtime": "workspace:*",

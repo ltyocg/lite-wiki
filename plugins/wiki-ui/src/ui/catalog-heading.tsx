@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import styles from './catalog-heading.module.css'
+import { Icon } from './icon.tsx'
 
 export function CatalogHeading({
   title,
@@ -19,7 +20,7 @@ export function CatalogHeading({
       <h2 className={styles.title}>
         <button type="button" className={styles.toggle} aria-expanded={disclosure.open} onClick={disclosure.toggle}>
           {title}
-          <span aria-hidden="true">{disclosure.open ? '▾' : '▸'}</span>
+          <Icon name="chevron" size={12} />
         </button>
       </h2>
       {children}

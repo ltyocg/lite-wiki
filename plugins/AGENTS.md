@@ -6,7 +6,6 @@
 | 子包                                              | 职责                                 |
 | ------------------------------------------------- | ------------------------------------ |
 | [`wiki-domain/`](wiki-domain/AGENTS.md)           | 文档、组件、样式和工作区领域规则     |
-| [`encryption/`](encryption/AGENTS.md)             | 用口令加密 Wiki 内容并在打开时解锁   |
 | [`wiki-ui/`](wiki-ui/AGENTS.md)                   | 默认 React 主界面和内容预览          |
 | [`content-compiler/`](content-compiler/AGENTS.md) | 内容编译、缓存与执行方式选择         |
 | [`worker-executor/`](worker-executor/AGENTS.md)   | 在独立 Worker 中运行模块任务         |

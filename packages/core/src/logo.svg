@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64" role="img">
+  <title>LiteWiki</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #lw-fold { fill: #55ac8b; }
+      #lw-cover { fill: #8cd4b8; }
+      #lw-page { fill: #b4f5c9; }
+    }
+  </style>
+  <path id="lw-fold" fill="#235c4d" d="M20 34 32 16 44 34 40 46 Q48 34 62 30 L58 47 Q57 50.5 53 51 Q45 52 38 58 L32 43 26 58Z"/>
+  <path id="lw-cover" fill="#318e73" d="M2 12 Q12 12 19 18 L26 58 Q20 52 12 51 Q8.6 50.6 8 47Z"/>
+  <path id="lw-page" fill="#2abb87" d="M40 46 45 16 Q51 8 60 6 L57 25 Q46 30 40 46Z"/>
+</svg>

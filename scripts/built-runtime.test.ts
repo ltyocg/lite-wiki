@@ -28,6 +28,9 @@ import {
 import { resolveFirstPartyPlugin } from './lib/first-party-plugin-catalog.ts'
 import { fixtureComponent, fixtureDocument, fixtureStyle, fixtureWiki } from './lib/wiki-preview-fixtures.ts'
 
+const logoId = '$:/core/logo.svg'
+const faviconSelector = 'head > link[rel="icon"][type="image/svg+xml"]'
+
 test.each(['minimal-ui', 'tiddlywiki-ui'])(
   '实际 %s 无需执行 Runtime Compiler，也不交付内容编译器或 Worker',
   async (name) => {
@@ -53,6 +56,9 @@ test.each(['minimal-ui', 'tiddlywiki-ui'])(
         }
       })
       try {
+        const logo = store.getBundle('$:/core')?.entries.find(({ id }) => id === logoId)
+        expect(logo?.content.mimeType).toBe('image/svg+xml')
+        expect(window.document.querySelector(faviconSelector)).toBeNull()
         Object.assign(window, { structuredClone })
         installAttributeStyleMapStub(window.document)
         const context = dom.getInternalVMContext()
@@ -67,6 +73,9 @@ test.each(['minimal-ui', 'tiddlywiki-ui'])(
         await vm.runInContext(`(async () => {\n${bootstrap}\n})()`, context)
         const error = window.document.querySelector('[data-lite-wiki-bootstrap-error]')
         expect(error, error?.textContent ?? 'Boot 启动成功').toBeNull()
+        expect(window.document.querySelector(faviconSelector)?.getAttribute('href')).toBe(
+          `data:image/svg+xml,${encodeURIComponent(logo!.content.data)}`
+        )
         const body = window.document.body
         if (name === 'minimal-ui') expect(body.textContent).toContain('@lite-wiki/minimal-ui')
         else expect(body.textContent).toContain(store.getBundle(documentsBundleId)!.entries[0].fields.title)
@@ -130,6 +139,11 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
     expect(store.getResource(runtimeCompilerResourceId)?.content.mimeType).toBe('application/javascript')
     const catalog = createRecordCatalogFrom(store.listResources(), store.listBundles())
     expect(catalog.resolve(`${uiId}/link`)?.id).toBe(`$:/plugins/${uiId}/ui/link.js`)
+    expect(catalog.resolve('@lite-wiki/core/logo.svg')).toMatchObject({
+      id: logoId,
+      content: { mimeType: 'image/svg+xml', data: expect.stringContaining('<svg') }
+    })
+    expect(store.getResource(`$:/plugins/${uiId}/ui/logo.svg`)).toBeNull()
     const reactBundle = pluginBundles.find(({ manifest }) => manifest.id === reactPluginId)
     expect(reactBundle?.entries.every((entry) => entry.id.startsWith('$:/plugins/@lite-wiki/react/'))).toBeTruthy()
     expect(reactBundle?.moduleAliases?.['@lite-wiki/react/hooks']).toBe('$:/plugins/@lite-wiki/react/hooks.js')
@@ -226,26 +240,35 @@ test('实际 HTML 的插件激活、预编译函数体与内容 Worker', async (
   }
 }, 180_000)
 
-async function testBuiltApplication(dom: JSDOM, pluginIds: readonly string[], uiId: string, alternateUIId: string) {
-  const { document } = dom.window
-  Object.assign(dom.window, { Blob, structuredClone, TextDecoder, TextEncoder })
+function prepareWikiDom(dom: JSDOM, onHtmlDownload?: (blob: Blob) => void) {
+  const { window } = dom
+  const { document } = window
+  Object.assign(window, { Blob, structuredClone, TextDecoder, TextEncoder })
   installAdoptedStyleSheetsStub(document)
   installAttributeStyleMapStub(document)
   installDialogStub(document)
-  const shownPopovers = installPopoverStub(document)
-  let savedHtml: Promise<string> | undefined
   // Runtime 也会为样式等资源创建 Blob URL；这里只记录导出的 HTML。
-  dom.window.URL.createObjectURL = (blob: Blob) => {
-    if (blob.type === 'text/html') savedHtml = blob.text()
+  window.URL.createObjectURL = (blob: Blob) => {
+    if (blob.type === 'text/html') onHtmlDownload?.(blob)
     return 'blob:lite-wiki-ui-choice-test'
   }
-  dom.window.URL.revokeObjectURL = () => {}
-  dom.window.HTMLAnchorElement.prototype.click = () => {}
+  window.URL.revokeObjectURL = () => {}
+  window.HTMLAnchorElement.prototype.click = () => {}
+  return installPopoverStub(document)
+}
+
+async function testBuiltApplication(dom: JSDOM, pluginIds: readonly string[], uiId: string, alternateUIId: string) {
+  const { document } = dom.window
+  expect(document.querySelector(faviconSelector)).toBeNull()
+  let savedHtml: Promise<string> | undefined
+  const shownPopovers = prepareWikiDom(dom, (blob) => {
+    savedHtml = blob.text()
+  })
   const context = dom.getInternalVMContext()
   const bootstrap = document.querySelector('script[data-lite-wiki="bootstrap"]')!.textContent
-  const state = () =>
-    (Reflect.get(dom.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi)
-      .getSharedSingletons()
+  const state = (target = dom) =>
+    (Reflect.get(target.window, Symbol.for(runtimeGlobalSymbolDescription)) as RuntimeApi | undefined)
+      ?.getSharedSingletons()
       .get(applicationStateKey)
   const choiceTag = 'lw-ui-choice'
   const saveTag = 'lw-ui-choice-save'
@@ -283,6 +306,12 @@ async function testBuiltApplication(dom: JSDOM, pluginIds: readonly string[], ui
     expect(document.querySelector(choiceTag)).toBeNull()
     expect(state()?.current?.host.lifecycle.listStates()).toEqual(pluginIds.map((id) => ({ id, state: 'active' })))
     expect(document.querySelector('[data-wiki-ui]')?.className).toMatch(/^lw_/)
+    const favicon = document.querySelector(faviconSelector)?.getAttribute('href')
+    expect(favicon).toMatch(/^data:image\/svg\+xml,/)
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-wiki-ui] aside > header a img')?.getAttribute('src')).toBe(favicon)
+    })
+    expect(document.querySelectorAll(faviconSelector)).toHaveLength(1)
     expect(document.adoptedStyleSheets.length, '静态导入的 CSS Modules 随主界面加载').toBeGreaterThan(1)
     expect(savedHtml, '选择不会自动下载 HTML').toBeUndefined()
     const saveNotice = document.querySelector(saveTag)!
@@ -310,11 +339,21 @@ async function testBuiltApplication(dom: JSDOM, pluginIds: readonly string[], ui
     expect(closeButton.textContent).toBe('×')
     saveButton.click()
     await vi.waitFor(() => expect(savedHtml, '导出完成后开始下载').toBeDefined())
-    const saved = new JSDOM(await savedHtml!)
+    const downloaded = await savedHtml!
+    expect(downloaded).not.toContain(favicon!)
+    expect(document.querySelector(faviconSelector)?.getAttribute('href')).toBe(favicon)
+    const saved = new JSDOM(downloaded, {
+      runScripts: 'outside-only',
+      pretendToBeVisual: true,
+      url: 'file:///lite-wiki-exported.html'
+    })
     try {
       const savedDocument = saved.window.document
+      expect(savedDocument.querySelector(faviconSelector)).toBeNull()
       const snapshot = savedDocument.querySelector('script[data-lite-wiki="store"]')!.textContent
-      const plugins = ResourceStore.fromSnapshot(JSON.parse(snapshot)).listBundles().filter(isPluginResourceBundle)
+      const savedStore = ResourceStore.fromSnapshot(JSON.parse(snapshot))
+      expect(savedStore.getResourceVersions(logoId)).toHaveLength(1)
+      const plugins = savedStore.listBundles().filter(isPluginResourceBundle)
       expect(plugins.find(({ manifest }) => manifest.id === alternateUIId)).toMatchObject({
         enabled: false,
         readonly: true
@@ -323,8 +362,20 @@ async function testBuiltApplication(dom: JSDOM, pluginIds: readonly string[], ui
         plugins.filter(({ enabled, manifest }) => enabled && manifest.ui).map(({ manifest }) => manifest.id)
       ).toEqual([uiId])
       expect(savedDocument.querySelector(`${choiceTag}, ${saveTag}`)).toBeNull()
+
+      prepareWikiDom(saved)
+      const savedBootstrap = savedDocument.querySelector('script[data-lite-wiki="bootstrap"]')!.textContent
+      await vm.runInContext(`(async () => {\n${savedBootstrap}\n})()`, saved.getInternalVMContext())
+      expect(savedDocument.querySelector('[data-lite-wiki-bootstrap-error]')).toBeNull()
+      expect(savedDocument.querySelector(faviconSelector)?.getAttribute('href')).toBe(favicon)
     } finally {
-      saved.window.close()
+      const reopened = state(saved)
+      reopened?.hotUpdateController?.abort()
+      try {
+        await reopened?.current?.stop()
+      } finally {
+        saved.window.close()
+      }
     }
     expect(document.querySelector(saveTag)).toBeNull()
   } finally {

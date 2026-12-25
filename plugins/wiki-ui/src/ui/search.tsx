@@ -1,6 +1,7 @@
 import type { LiteWikiEntity } from '@lite-wiki/wiki-domain/helpers'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { entityPath, type Translate } from './content.ts'
+import { Icon } from './icon.tsx'
 import { pageHref } from './navigation.ts'
 import styles from './search.module.css'
 import uiStyles from './wiki-ui.module.css'
@@ -20,6 +21,7 @@ export function Search({
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const queryInput = useRef<HTMLInputElement>(null)
+  const selectedResult = useRef<HTMLAnchorElement>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -34,6 +36,10 @@ export function Search({
     [items, needle, open]
   )
   const selectedIndex = matches.length ? Math.min(activeIndex, matches.length - 1) : 0
+
+  useEffect(() => {
+    selectedResult.current?.scrollIntoView({ block: 'nearest' })
+  }, [matches, selectedIndex])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -59,7 +65,7 @@ export function Search({
       id="wiki-search"
       className={styles.dialog}
       closedby="any"
-      aria-labelledby="wiki-search-title"
+      aria-label={t('find')}
       onToggle={(event) => {
         const isOpen = event.currentTarget.open
         setOpen(isOpen)
@@ -83,14 +89,13 @@ export function Search({
           }
         }}
       >
-        <label className={styles.label} htmlFor="wiki-query" id="wiki-search-title">
-          {t('find')}
-        </label>
+        <Icon name="search" size={20} />
         <input
           ref={queryInput}
           type="search"
           id="wiki-query"
-          className={`${uiStyles.field} ${styles.query}`}
+          className={styles.query}
+          aria-label={t('find')}
           placeholder={t('searchPlaceholder')}
           autoFocus
           value={query}
@@ -115,7 +120,7 @@ export function Search({
           {...{ commandfor: 'wiki-search', command: 'close' }}
           aria-label={t('cancel')}
         >
-          ×
+          <Icon name="close" size={18} />
         </button>
       </form>
       {open &&
@@ -124,20 +129,24 @@ export function Search({
             {matches.map((item, index) => (
               <li key={item.id}>
                 <a
+                  ref={index === selectedIndex ? selectedResult : undefined}
                   className={styles.result}
                   href={pageHref(item.id)}
                   aria-current={item.id === current ? 'page' : undefined}
                   data-selected={index === selectedIndex || undefined}
                   onClick={() => dialog.current?.close()}
                 >
-                  {item.title}
-                  {entityPath(item) !== item.title && <small className={styles.resultPath}>{entityPath(item)}</small>}
+                  <Icon name={item.kind} size={17} />
+                  <span>
+                    {item.title}
+                    {entityPath(item) !== item.title && <small className={styles.resultPath}>{entityPath(item)}</small>}
+                  </span>
                 </a>
               </li>
             ))}
           </ul>
         ) : (
-          <p className={uiStyles.muted} role="status">
+          <p className={styles.empty} role="status">
             {t('noResults')}
           </p>
         ))}

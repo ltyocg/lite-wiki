@@ -1,7 +1,6 @@
-import { adoptStyleSheet, collectRequiredPlugins, defineApplicationUI, serverConnectionMetaName } from '@lite-wiki/core'
+import { adoptStyleSheet, defineApplicationUI, serverConnectionMetaName } from '@lite-wiki/core'
 import { ApplicationHostContext } from '@lite-wiki/react/hooks'
 import { createRoot } from 'react-dom/client'
-import type { OptionalPlugin } from './optional-plugins.tsx'
 import { createPageLoader } from './page-loader.ts'
 import { type ServerSave, startServerSave } from './server-save.ts'
 import variables from './variables.css' with { type: 'css' }
@@ -11,19 +10,6 @@ import { WikiUI } from './wiki-ui.tsx'
 export default defineApplicationUI({
   mount({ application, signal, state, sessionSignal }) {
     const { document, resourceStore } = application
-    const enabled = application.listEnabledPlugins()
-    const required = collectRequiredPlugins(enabled, ['@lite-wiki/wiki-ui'])
-    const declared = new Set(required.flatMap((plugin) => plugin.optionalPluginDependencies ?? []))
-    const optionalPlugins: OptionalPlugin[] = [...declared]
-      .filter((id) => !required.some((plugin) => plugin.id === id))
-      .map((id) => ({
-        id,
-        state: enabled.some((plugin) => plugin.id === id)
-          ? 'enabled'
-          : resourceStore.getBundle(`$:/plugins/${id}`)
-            ? 'disabled'
-            : 'missing'
-      }))
     const etag = document.querySelector<HTMLMetaElement>(`head > meta[name="${serverConnectionMetaName}"]`)?.content
     const serverSave =
       etag && /^https?:$/.test(document.location.protocol)
@@ -52,7 +38,6 @@ export default defineApplicationUI({
       <ApplicationHostContext value={application}>
         <WikiUI
           load={createPageLoader(application, signal)}
-          optionalPlugins={optionalPlugins}
           serverSave={serverSave}
           initialPending={state.exportPending === true}
           onPendingChange={(pending) => {

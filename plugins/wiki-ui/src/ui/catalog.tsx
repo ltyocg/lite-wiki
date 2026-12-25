@@ -1,3 +1,4 @@
+import logo from '@lite-wiki/core/logo.svg' with { type: 'text' }
 import type {
   DocumentDropTarget,
   FileDropTarget,
@@ -11,7 +12,10 @@ import styles from './catalog.module.css'
 import type { Translate } from './content.ts'
 import { type DocumentDraft, DocumentTree } from './document-tree.tsx'
 import { FileTree } from './file-tree.tsx'
+import { Icon } from './icon.tsx'
 import { searchCommand } from './search.tsx'
+
+const logoUrl = `data:image/svg+xml,${encodeURIComponent(logo)}`
 
 export function ancestorsOf(page: LiteWikiEntity | undefined, documents: LiteWikiDocument[]): LiteWikiDocument[] {
   const ancestors: LiteWikiDocument[] = []
@@ -75,7 +79,7 @@ export function Catalog({
           aria-haspopup="dialog"
           aria-keyshortcuts="Control+K Meta+K"
         >
-          <span className={styles.searchIcon} aria-hidden="true" />
+          <Icon name="search" size={17} />
           {t('find')}
           <kbd className={styles.searchShortcut}>{navigator.platform.startsWith('Mac') ? '⌘ K' : 'Ctrl K'}</kbd>
         </button>
@@ -115,7 +119,7 @@ export function Catalog({
 export function Brand({ href, mobile = false }: { href: string; mobile?: boolean }) {
   return (
     <a className={mobile ? `${styles.brand} ${styles.mobileBrand}` : styles.brand} href={href}>
-      <span className={styles.book} aria-hidden="true" />
+      <img className={styles.logo} src={logoUrl} alt="" />
       LiteWiki
     </a>
   )

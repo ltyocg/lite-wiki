@@ -199,24 +199,21 @@ test('仅有主界面入口的插件不需要激活资源，但声明的入口�
   expect(store.getBundle(id)).toMatchObject({ manifest: { ui: ui.id }, enabled: false })
 })
 
-test.each(['activate', 'prepare', 'html', 'ui', 'contentModules'] as const)(
-  '插件的 %s 不能由包外同名资源补足',
-  (field) => {
-    const id = '$:/plugins/fixture'
-    const path = `${id}/${field === 'prepare' || field === 'activate' ? 'lifecycle' : field}.js`
-    const store = new ResourceStore([resource(path, '', 'application/javascript')])
-    const write: ResourceBundleWrite = {
-      bundleType: 'plugin',
-      title: 'fixture',
-      enabled: true,
-      entries: [],
-      manifest: { id: 'fixture', version: '1', pluginDependencies: [], [field]: path }
-    }
-    expect(() => store.writeBundle(id, write)).toThrow(`Plugin Manifest resource is missing: ${path}`)
-    expect(store.getBundle(id)).toBeNull()
-    expect(store.revision).toBe(0)
+test.each(['activate', 'html', 'ui', 'contentModules'] as const)('插件的 %s 不能由包外同名资源补足', (field) => {
+  const id = '$:/plugins/fixture'
+  const path = `${id}/${field === 'activate' ? 'lifecycle' : field}.js`
+  const store = new ResourceStore([resource(path, '', 'application/javascript')])
+  const write: ResourceBundleWrite = {
+    bundleType: 'plugin',
+    title: 'fixture',
+    enabled: true,
+    entries: [],
+    manifest: { id: 'fixture', version: '1', pluginDependencies: [], [field]: path }
   }
-)
+  expect(() => store.writeBundle(id, write)).toThrow(`Plugin Manifest resource is missing: ${path}`)
+  expect(store.getBundle(id)).toBeNull()
+  expect(store.revision).toBe(0)
+})
 
 test('插件 Worker 的脚本类型在普通提交时也会校验，失败不发布整批改动', () => {
   const id = '$:/plugins/fixture'

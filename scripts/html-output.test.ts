@@ -18,7 +18,6 @@ import loadingActivation from '@lite-wiki/loading'
 import { JSDOM } from 'jsdom'
 import { expect, test } from 'vitest'
 import { ApplicationPluginHost } from '../packages/core/src/application/plugin-host.ts'
-import loadingHtml from '../plugins/loading/src/html.ts'
 import noscriptHtml from '../plugins/noscript/src/html.ts'
 import { inspectBuiltArtifact, withBuiltArtifact } from './lib/built-artifact.ts'
 import { installAttributeStyleMapStub, installPopoverStub } from './lib/dom-stubs.ts'
@@ -28,7 +27,7 @@ import { fixtureLocalization } from './lib/localization-fixtures.ts'
 import { packageManifest } from './lib/plugin-fixtures.ts'
 import { resolveFirstPartyPluginDefinitions } from './lib/plugin-selection.ts'
 
-const loadingPlugin = { id: packageManifest('loading').id, html: loadingHtml }
+const loadingManifest = packageManifest('loading')
 const noscriptPlugin = { id: packageManifest('noscript').id, html: noscriptHtml }
 
 const specialId = `文档 & <标签> "双引号" '单引号' </noscript><script>bad()</script>`
@@ -81,15 +80,20 @@ test('HTML 换行与缩进保留', () => withRendererDocument(testHtmlLineBreaks
 test('HTML 序列化保留文档内容', () => withRendererDocument(testHtmlSerializationPreservesContent))
 test('插件 HTML 声明校验', () => withRendererDocument(testDeclarations))
 test('持久化、导出与重新解析', () => withRendererDocument(testPersistenceAndExport))
-test('loading 插件生命周期', testLoadingLifecycle)
+test.each(['就绪', '停止'] as const)('应用%s后移除运行时加载遮罩', testLoadingLifecycle)
 test('一方插件选择', testPluginSelection)
 
-test.each(['minimal-ui', '默认 Wiki'])(
-  '%s 产物可测量且发布的别名都有目标',
-  async (label) => {
-    const minimal = label === 'minimal-ui'
-    const options = minimal ? { pluginPackages: [resolveFirstPartyPlugin(label)] } : {}
-    await withBuiltArtifact(minimal ? label : 'default-wiki', options, (html) => {
+test.each([
+  { label: 'Minimal UI', roots: ['minimal-ui'] },
+  { label: '默认 Wiki', roots: [] },
+  { label: 'Worker Wiki', roots: ['wiki-ui', 'loading', 'noscript', 'worker-executor'] }
+])(
+  '$label 产物可测量且发布的别名都有目标',
+  async ({ roots }) => {
+    const minimal = roots.includes('minimal-ui')
+    const withWorker = roots.includes('worker-executor')
+    const options = roots.length ? { pluginPackages: roots.map(resolveFirstPartyPlugin) } : {}
+    await withBuiltArtifact('plugin-combination', options, (html) => {
       const artifact = inspectBuiltArtifact(html)
       expect(artifact.bytes.boot).toBeGreaterThan(0)
       expect(artifact.bytes.compiler).toBeGreaterThan(0)
@@ -99,19 +103,34 @@ test.each(['minimal-ui', '默认 Wiki'])(
       if (minimal) expect(artifact.plugins).toHaveLength(1)
       for (const [alias, id] of artifact.aliases) expect(artifact.ids.has(id), `${alias} → ${id}`).toBe(true)
       const executor = artifact.aliases.get('@lite-wiki/worker-executor')
-      if (minimal) {
+      if (!withWorker) {
+        expect(artifact.plugins.map(({ id }) => id)).not.toContain('@lite-wiki/worker-executor')
         expect(executor).toBeUndefined()
         expect(artifact.bytes.workerExecutor).toBe(0)
+      }
+      if (minimal) {
         expect(artifact.bytes.contentCompiler).toBe(0)
         expect([...artifact.ids].filter((id) => /\b(?:wiki-domain|mdx|react|css-modules)\b/.test(id))).toEqual([])
       } else {
-        expect(executor).toBe('$:/plugins/@lite-wiki/worker-executor/executor.js')
+        const { window } = new JSDOM(html)
+        try {
+          expect(resourceIds(window.document).length, '无脚本资源清单仍可读取').toBeGreaterThan(0)
+          expect(
+            window.document.querySelector(`[data-lite-wiki-plugin="${loadingManifest.id}"]`),
+            '构建产物不序列化加载遮罩和样式'
+          ).toBeNull()
+        } finally {
+          window.close()
+        }
         const ui = artifact.plugins.find(({ ui }) => ui)!.ui!
-        expect(artifact.traceImport(ui, executor!)).toContain('$:/plugins/@lite-wiki/content-compiler/engine.js')
+        if (withWorker) {
+          expect(executor).toBe('$:/plugins/@lite-wiki/worker-executor/executor.js')
+          expect(artifact.traceImport(ui, executor!)).toContain('$:/plugins/@lite-wiki/content-compiler/engine.js')
+          expect(artifact.ids.has('$:/plugins/@lite-wiki/worker-executor/worker.js')).toBe(true)
+        }
         const compiler = artifact.aliases.get('@lite-wiki/content-compiler')!
         expect(artifact.traceImport(ui, compiler)).toContain('$:/plugins/@lite-wiki/wiki-ui/ui/page-loader.js')
         for (const id of [
-          '$:/plugins/@lite-wiki/worker-executor/worker.js',
           '$:/plugins/@lite-wiki/content-compiler/compiler.js',
           '$:/plugins/@lite-wiki/wiki-ui/ui/editor-preview.js'
         ])
@@ -537,8 +556,8 @@ async function testPersistenceAndExport() {
   }
 }
 
-async function testLoadingLifecycle() {
-  const plugins = [loadingPlugin, noscriptPlugin]
+async function testLoadingLifecycle(end: '就绪' | '停止') {
+  const plugins = [noscriptPlugin]
   const html = buildHtml(items, bootstrap, plugins)
   const dom = new JSDOM(html)
   const document = dom.window.document
@@ -548,7 +567,7 @@ async function testLoadingLifecycle() {
   const controller = new dom.window.AbortController()
   const readyListeners = new Set<() => void>()
   const host = new ApplicationPluginHost({
-    listEnabledPlugins: () => [packageManifest('loading')],
+    listEnabledPlugins: () => [loadingManifest],
     document,
     resourceStore: store,
     moduleLoader: {
@@ -565,71 +584,60 @@ async function testLoadingLifecycle() {
     }
   })
   const shownPopovers = installPopoverStub(document)
-  // loading 节点通过 Core 归属标记定位，持久化同步会重建节点，每次都重新查询。
-  const loadingSelector = `[data-lite-wiki-plugin="${loadingPlugin.id}"][role="status"]`
-  const currentLoading = () => document.querySelector<HTMLElement>(loadingSelector)!
+  const loadingSelector = 'body > [role="status"]'
+  const currentLoading = () => document.querySelector<HTMLElement>(loadingSelector)
   try {
-    const loading = currentLoading()
-    expect(loading).toBeTruthy()
-    expect(loading.textContent).toBe('Loading…')
-    expect(loading.hasAttribute('popover')).toBe(false)
-    expect(loading.hidden).toBe(true)
+    expect(currentLoading(), '脚本未运行时没有加载节点').toBeNull()
     expect(resourceIds(document)).toStrictEqual(items.map(({ id }) => id))
-    expect(dom.window.getComputedStyle(loading).display, 'noscript 降级时不显示 loading').toBe('none')
 
     const persistence = startHtmlResourceStorePersistence(store, plugins, document, controller.signal)
-    host.register(packageManifest('loading'), () => loadingActivation)
+    host.register(loadingManifest, () => loadingActivation)
     await host.lifecycle.start()
-    const openedLoading = currentLoading()
-    expect(openedLoading.hidden).toBe(false)
-    expect(openedLoading.getAttribute('popover')).toBe('manual')
-    expect(shownPopovers.has(openedLoading), '插件激活后将遮罩送入顶层').toBe(true)
+    const overlay = currentLoading()!
+    const style = document.querySelector('body > style')!
+    expect(overlay.textContent).toBe('Loading…')
+    expect(overlay.getAttribute('popover')).toBe('manual')
+    expect(shownPopovers.has(overlay), '插件激活后将遮罩送入顶层').toBe(true)
 
     persistence.flush()
-    await Promise.resolve()
-    const replacedLoading = currentLoading()
-    expect(replacedLoading).not.toBe(openedLoading)
-    expect(replacedLoading.hidden).toBe(false)
-    expect(shownPopovers.has(replacedLoading), '就绪前重建的遮罩仍进入顶层').toBe(true)
+    expect(currentLoading(), '同步快照不替换运行时遮罩').toBe(overlay)
+    expect(style.isConnected).toBe(true)
+
+    // jsdom 不实现 :popover-open；临时移除属性，避免 UA 的关闭样式掩盖错误规则。
+    overlay.removeAttribute('popover')
+    const getDisplay = () => dom.window.getComputedStyle(overlay).display
+    expect(getDisplay()).not.toBe('none')
+    const bootError = document.createElement('pre')
+    bootError.setAttribute('data-lite-wiki-bootstrap-error', '')
+    for (const error of [bootError, document.createElement('lw-runtime-error')]) {
+      document.body.append(error)
+      expect(getDisplay(), '错误提示不会被加载层遮挡').toBe('none')
+      error.remove()
+    }
+    overlay.setAttribute('popover', 'manual')
 
     const ui = document.createElement('main')
     document.body.append(ui)
-    for (const listener of readyListeners) listener()
-    expect(replacedLoading.hasAttribute('popover'), '应用就绪后退出顶层').toBe(false)
-    expect(replacedLoading.hidden, '应用就绪后隐藏 loading').toBe(true)
     store.writeResource('loading 测试文档', { content: { mimeType: 'text/plain', data: '' }, fields: {} })
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(currentLoading().hidden, '应用就绪后重建的静态遮罩仍是隐藏的').toBe(true)
-    expect(shownPopovers.has(currentLoading()), '就绪后重建的遮罩不会再进入顶层').toBe(false)
     const exportedHtml = createApplicationHtmlDocument(store.exportItems(), 'Loading 测试', plugins, document)
     const exported = new JSDOM(exportedHtml)
     try {
       const nextDocument = exported.window.document
-      const nextLoading = nextDocument.querySelector<HTMLElement>(loadingSelector)!
-      expect(nextLoading.hasAttribute('popover')).toBe(false)
-      expect(exported.window.getComputedStyle(nextLoading).display, '导出后在 noscript 降级时不显示 loading').toBe(
-        'none'
-      )
+      expect(nextDocument.querySelector(loadingSelector), '就绪前导出也不能留下加载层').toBeNull()
+      expect(nextDocument.querySelector('body > style')).toBeNull()
       expect(resourceIds(nextDocument)).toContain('loading 测试文档')
       expect(nextDocument.querySelector('main')).toBe(null)
-      expect(currentLoading().hidden, '导出后当前页面维持隐藏状态').toBe(true)
-
-      // jsdom 不实现 :popover-open；移除 hidden 来模拟正在显示的遮罩。
-      nextLoading.hidden = false
-      expect(exported.window.getComputedStyle(nextLoading).display).not.toBe('none')
-      const error = nextDocument.createElement('pre')
-      error.setAttribute('data-lite-wiki-bootstrap-error', '')
-      error.textContent = '启动失败'
-      nextDocument.body.append(error)
-      expect(exported.window.getComputedStyle(nextLoading).display, '启动错误不会被 loading 遮挡').toBe('none')
-      error.remove()
-      nextDocument.body.append(nextDocument.createElement('lw-runtime-error'))
-      expect(exported.window.getComputedStyle(nextLoading).display, '热更新错误不会被 loading 遮挡').toBe('none')
+      expect(currentLoading(), '导出不修改当前页面').toBe(overlay)
     } finally {
       exported.window.close()
     }
 
+    if (end === '就绪') for (const listener of readyListeners) listener()
+    else await host.lifecycle.stop()
+    expect(overlay.isConnected).toBe(false)
+    expect(style.isConnected).toBe(false)
+    persistence.flush()
+    expect(currentLoading(), '后续同步不会重新创建加载层').toBeNull()
     await host.lifecycle.stop()
     expect(readyListeners.size, '插件停止后退订就绪事件').toBe(0)
   } finally {
@@ -649,7 +657,7 @@ function testPluginSelection() {
       .filter(({ ui }) => ui !== undefined)
       .map(({ id }) => id)
   ).toEqual(['@lite-wiki/minimal-ui', '@lite-wiki/tiddlywiki-ui'])
-  expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingPlugin.id)).toBeTruthy()
+  expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === loadingManifest.id)).toBeTruthy()
   expect(resolveFirstPartyPluginDefinitions().some(({ id }) => id === noscriptPlugin.id)).toBeTruthy()
   expect(resolveFirstPartyPluginDefinitions(['minimal-ui', 'loading']).map(({ id }) => id)).toStrictEqual([
     '@lite-wiki/loading',

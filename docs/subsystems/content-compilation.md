@@ -31,7 +31,7 @@ JavaScript 内容直接作为模块，`text/plain` 内容把原文作为字符�
 
 ## Worker 与主线程
 
-[编译入口](../../plugins/content-compiler/src/engine.ts)在首次请求按本轮组合选择后端。未安装、已禁用或不支持 Web Worker 时，在主线程运行；启用了可选的 `@lite-wiki/worker-executor` 时，按需创建并复用 Worker。默认 Wiki 带执行器，只选 `wiki-ui` 不带。创建被环境阻止或后台执行环境失效时，本轮挂载改用主线程。任务的编译错误照常返回，不因源码错误或请求取消再换线程重编。
+[编译入口](../../plugins/content-compiler/src/engine.ts)在首次请求按本轮组合选择后端。默认构建不包含 `@lite-wiki/worker-executor`，在主线程运行；[显式选入执行器](../cookbook/building-an-html.md#2-按需选择组合或源码目标)后，启用且浏览器支持 Web Worker 时，按需创建并复用 Worker。创建被环境阻止或后台执行环境失效时，本轮挂载改用主线程。任务的编译错误照常返回，不因源码错误或请求取消再换线程重编。
 
 两个后端调用[同一个编译任务](../../plugins/content-compiler/src/task.ts)，使用同一快照、提供者、缓存策略和诊断格式。Wiki UI 总是在主线程用 [Runtime 子作用域](module-runtime.md#模块目录与作用域)加载输出并渲染。主线程执行时，较大的编译任务可能占用交互时间；切换线程不改变渲染语义。
 

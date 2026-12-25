@@ -12,9 +12,7 @@ export interface PluginIdentity {
 /** 根据包声明和约定入口生成并随 Bundle 保存的插件资源声明。 */
 export interface PluginManifest extends PluginIdentity {
   version: string
-  /** 声明了 prepare 时指向生命周期模块。 */
-  prepare?: string
-  /** 声明了 activate 时指向生命周期模块。 */
+  /** 可选的生命周期模块，默认导出 activate 描述符。 */
   activate?: string
   /** 构建时锁定的共享依赖入口；与 package.json 的版本范围不同。 */
   dependencyRequirements?: PluginDependencyRequirements
@@ -26,6 +24,19 @@ export interface PluginManifest extends PluginIdentity {
   /** 内容模块提供者的入口资源地址；主线程与 Worker 共用。 */
   contentModules?: string
 }
+
+const manifestFields = new Set<string>([
+  'id',
+  'version',
+  'pluginDependencies',
+  'optionalPluginDependencies',
+  'activate',
+  'dependencyRequirements',
+  'worker',
+  'html',
+  'ui',
+  'contentModules'
+] satisfies (keyof PluginManifest)[])
 
 export type PluginDependencyRequirements = Readonly<
   Record<string, { version: string; modules: Readonly<Record<string, string>> }>
@@ -105,9 +116,8 @@ function validatePluginManifest(value: unknown) {
   if (typeof manifest.version !== 'string' || !manifest.version.trim()) {
     throw new Error('Plugin Manifest version cannot be empty: ' + manifest.id)
   }
-  // 不能把旧产物当作没有生命周期入口的插件，否则可能跳过必需的启动准备。
-  for (const field of ['entry', 'gate']) {
-    if (Object.hasOwn(manifest, field)) throw new Error(`Unsupported Plugin Manifest field ${field}: ${manifest.id}`)
+  for (const field of Object.keys(manifest)) {
+    if (!manifestFields.has(field)) throw new Error(`Unsupported Plugin Manifest field ${field}: ${manifest.id}`)
   }
   const prefix = '$:/plugins/' + manifest.id + '/'
   const assertPath = (path: unknown) => {
@@ -115,13 +125,11 @@ function validatePluginManifest(value: unknown) {
       throw new Error('Plugin Manifest resource is outside its namespace: ' + String(path))
     }
   }
-  const paths = [manifest.prepare, manifest.activate, manifest.html, manifest.ui, manifest.contentModules].filter(
+  const paths = [manifest.activate, manifest.html, manifest.ui, manifest.contentModules].filter(
     (path) => path !== undefined
   )
   for (const path of paths) assertPath(path)
-  if (manifest.prepare && manifest.activate && manifest.prepare !== manifest.activate)
-    throw new Error('Plugin Manifest lifecycle hooks must share one resource: ' + manifest.id)
-  const lifecycle = manifest.prepare ?? manifest.activate
+  const lifecycle = manifest.activate
   if (lifecycle !== undefined && lifecycle !== `${prefix}lifecycle.js` && lifecycle !== `${prefix}lifecycle.ts`)
     throw new Error('Invalid Plugin Manifest lifecycle entry: ' + lifecycle)
   const workerScripts: string[] = []

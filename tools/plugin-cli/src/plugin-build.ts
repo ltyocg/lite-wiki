@@ -43,6 +43,7 @@ import {
 export const resourceTypes = new Map<string, string>([
   ['.json', 'application/json'],
   ['.css', 'text/css'],
+  ['.svg', 'image/svg+xml'],
   ['.txt', 'text/plain']
 ])
 const resourceBundleFileName = 'resource-bundles.json'

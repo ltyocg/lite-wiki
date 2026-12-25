@@ -10,5 +10,4 @@
 | [模块运行时](module-runtime.md)              | 模块目录、导入、作用域与热更新                   |
 | [CSS Modules](css-modules.md)                | 类名映射的编译时机、支持范围与失败行为           |
 | [插件系统](plugin-system.md)                 | 包身份、公开入口、应用组合、插件与主界面生命周期 |
-| [内容加密](encryption.md)                    | Wiki 内容的加密范围、门封格式、解锁流程与限制    |
 | [内容编译与实时预览](content-compilation.md) | 正文与草稿编译、主线程和可选 Worker 执行         |
